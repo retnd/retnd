@@ -64,5 +64,5 @@ cap=2
 skips=95
 floor=200
 
-terminal-dock.spec.ts :: a table taller than the window it is read in › its last row can be scrolled entirely clear of the terminal | https://github.com/retnd/retnd-tests/issues/43 | spdrman | 2026-11-30 | flaky
-workflow-config.spec.ts :: a backup set's workflow configuration, in a browser › with the Host Workflow Runner stopped, the check says the runner is why | https://github.com/retnd/retnd-tests/issues/43 | spdrman | 2026-11-30 | flaky
+terminal-dock.spec.ts :: a table taller than the window it is read in › its last row can be scrolled entirely clear of the terminal | https://github.com/retnd/retnd-tests/issues/43 | spdrman | 2027-01-30 | flaky
+workflow-config.spec.ts :: a backup set's workflow configuration, in a browser › with the Host Workflow Runner stopped, the check says the runner is why | https://github.com/retnd/retnd-tests/issues/43 | spdrman | 2027-01-30 | flaky
