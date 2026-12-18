@@ -394,6 +394,8 @@ func (s *Service) probeRepository(
 	repo, err := s.Repositories.OpenRepository(ctx, loc)
 	if err != nil {
 		switch {
+		case errors.Is(err, backupengine.ErrPassphraseUnavailable):
+			out.Detail = appendDetail(out.Detail, "this repository domain's passphrase could not be read from the source it declares, so its credentials are invalid and nothing here can be opened or written. A missing or unreadable passphrase is not an empty repository, and nothing is created here until the passphrase it names is back")
 		case errors.Is(err, backupengine.ErrPassphrase):
 			// The storage answered; the secret did not fit. Reachable and
 			// readable are both true of a repository whose format blob

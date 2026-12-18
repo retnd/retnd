@@ -511,16 +511,17 @@ var destructiveGateExemptRoutes = map[string]bool{
 	// a new key active and keeps the old one readable. Retire is refused
 	// while any copy still needs the key (ErrEncryptionKeyInUse). Verify
 	// only reads. Export is not here: it carries its own gate and step-up.
-	"PATCH /api/v1/encryption/policy":                      true,
-	"POST /api/v1/encryption/policy/reset":                 true,
-	"PUT /api/v1/backup-sets/{source}/{set}/encryption":    true,
-	"DELETE /api/v1/backup-sets/{source}/{set}/encryption": true,
-	"POST /api/v1/encryption/keys":                         true,
-	"POST /api/v1/encryption/keys/rotate":                  true,
-	"POST /api/v1/encryption/keys/{id}/retire":             true,
-	"POST /api/v1/encryption/keys/{id}/confirm":            true,
-	"POST /api/v1/encryption/providers/test":               true,
-	"POST /api/v1/encryption/verify":                       true,
+	"PATCH /api/v1/encryption/policy":                              true,
+	"POST /api/v1/encryption/policy/reset":                         true,
+	"PUT /api/v1/backup-sets/{source}/{set}/encryption":            true,
+	"DELETE /api/v1/backup-sets/{source}/{set}/encryption":         true,
+	"POST /api/v1/encryption/keys":                                 true,
+	"POST /api/v1/encryption/keys/rotate":                          true,
+	"POST /api/v1/encryption/keys/{id}/retire":                     true,
+	"POST /api/v1/encryption/keys/{id}/confirm":                    true,
+	"POST /api/v1/repositories/{domain}/passphrase/confirm-export": true,
+	"POST /api/v1/encryption/providers/test":                       true,
+	"POST /api/v1/encryption/verify":                               true,
 
 	"POST /api/v1/repositories/{domain}/maintenance/run": true,
 }

@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 
 	"github.com/retnd/retnd/core/internal/config"
 	"github.com/retnd/retnd/core/internal/health"
 	"github.com/retnd/retnd/core/internal/model"
+	"github.com/retnd/retnd/core/internal/obs"
 )
 
 // Declaring a repository domain (issue #862): the write half of EPIC K's
@@ -104,6 +106,8 @@ type CreateRepositoryDomainRequest struct {
 	// "this". It declares nothing durable -- see the ADR 0017 check in
 	// CreateRepositoryDomain for what it does and why it cannot do more.
 	MaintenanceOwner string
+
+	GeneratePassphrase bool
 }
 
 // The two maintenance-owner answers this request understands.
@@ -155,17 +159,18 @@ func (b *BackupService) CreateRepositoryDomain(ctx context.Context, req CreateRe
 	if err := repositoryDomainIDIsWellFormed(req.ID); err != nil {
 		return RepositoryHealth{}, err
 	}
-	// Asked here rather than left to config.Validate because config has
-	// no field for it: a domain declared with no passphrase at all is a
-	// legal configuration (an operator building a boundary up before
-	// pointing anything at it), and the refusal an API caller would
-	// otherwise meet is the one raised about the BACKUP SET that names
-	// the domain, later, somewhere else. A create that cannot say "this
-	// domain needs a passphrase" would be a create whose result is a
-	// domain nothing may use.
-	if req.Passphrase.isZero() {
+	switch {
+	case req.GeneratePassphrase && !req.Passphrase.isZero():
 		return RepositoryHealth{}, fmt.Errorf(
-			"%w: a repository domain needs a passphrase reference (file, env or command); a repository this product creates is always encrypted",
+			"%w: name a passphrase reference or ask for a generated passphrase, not both", ErrInvalidRequest)
+	case req.GeneratePassphrase:
+		if _, err := model.ParseRepositoryIsolation(strings.TrimSpace(req.Isolation)); err != nil {
+			return RepositoryHealth{}, fmt.Errorf(
+				"%w: a generated passphrase still needs the isolation answer, shared or isolated, and there is no default: %v", ErrInvalidRequest, err)
+		}
+	case req.Passphrase.isZero():
+		return RepositoryHealth{}, fmt.Errorf(
+			"%w: a repository domain needs a passphrase reference (file, env or command) or a generated passphrase; a repository this product creates is always encrypted",
 			ErrInvalidRequest)
 	}
 
@@ -216,15 +221,26 @@ func (b *BackupService) CreateRepositoryDomain(ctx context.Context, req CreateRe
 		}
 	}
 
+	passphrase := config.Passphrase{
+		File:    req.Passphrase.File,
+		Env:     req.Passphrase.Env,
+		Command: req.Passphrase.Command,
+	}
+	discardGenerated := func() {}
+	if req.GeneratePassphrase {
+		path, cleanup, err := b.generateRepositoryPassphrase(ctx, id)
+		if err != nil {
+			return RepositoryHealth{}, err
+		}
+		passphrase = config.Passphrase{File: path}
+		discardGenerated = cleanup
+	}
+
 	declared := config.RepositoryDomainConfig{
 		ID:          id,
 		Description: strings.TrimSpace(req.Description),
 		Isolation:   strings.TrimSpace(req.Isolation),
-		Passphrase: config.Passphrase{
-			File:    req.Passphrase.File,
-			Env:     req.Passphrase.Env,
-			Command: req.Passphrase.Command,
-		},
+		Passphrase:  passphrase,
 	}
 	if owner == maintenanceOwnerAnother {
 		maintainedElsewhere := false
@@ -241,10 +257,20 @@ func (b *BackupService) CreateRepositoryDomain(ctx context.Context, req CreateRe
 	// submitted value; the passphrase is not, and there is no field here
 	// one could have arrived in).
 	if err := b.persistConfig(cfg); err != nil {
+		discardGenerated()
 		return RepositoryHealth{}, err
 	}
 
-	return declaredRepositoryHealth(id, strings.TrimSpace(req.Isolation)), nil
+	created := declaredRepositoryHealth(id, strings.TrimSpace(req.Isolation))
+	created.PassphraseCustody = passphraseCustodyReference
+	if req.GeneratePassphrase {
+		created.PassphraseCustody = passphraseCustodyGenerated
+		created.Detail += " " + passphraseCustodySentence(id, passphraseCustodyGenerated)
+		b.logger.Event(ctx, obs.LevelInfo, "repository_passphrase_generated", "a repository domain was declared with a passphrase this deployment generated",
+			slog.String("domain", id))
+	}
+
+	return created, nil
 }
 
 // declaredRepositoryHealth is the 201's body: one repository domain as

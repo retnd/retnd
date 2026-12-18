@@ -297,6 +297,8 @@ type RepositoryHealth struct {
 	// Detail is one sentence naming what is wrong. It never carries a
 	// path, an endpoint or any part of a credential.
 	Detail string
+
+	PassphraseCustody string
 }
 
 // RepositoryHealthReport is every declared domain's verdict, taken at one
@@ -480,7 +482,9 @@ func (b *BackupService) ListRepositories(ctx context.Context) (RepositoryHealthR
 
 	out := RepositoryHealthReport{GeneratedAt: now()}
 	for _, r := range repos {
-		out.Repositories = append(out.Repositories, toRepositoryHealth(r))
+		repo := toRepositoryHealth(r)
+		b.applyPassphraseCustody(&repo)
+		out.Repositories = append(out.Repositories, repo)
 	}
 
 	return out, nil

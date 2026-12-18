@@ -567,7 +567,10 @@ var routes = map[string]entry{
 			c.flagIfSet("passphrase-file", req.Passphrase.File)
 			c.flagIfSet("passphrase-env", req.Passphrase.Env)
 			if len(req.Passphrase.Command) > 0 {
-				c.placeholderFlag("passphrase-command", "the command that prints this repository's passphrase")
+				c.placeholderFlag("passphrase-command", "the command that prints the repository passphrase")
+			}
+			if req.GeneratePassphrase {
+				c.bare("generate-passphrase")
 			}
 			return c
 		},
@@ -575,7 +578,27 @@ var routes = map[string]entry{
 		examples: []Action{
 			{Body: []byte(`{"id":"offsite-b2","isolation":"isolated","description":"Second copy, off site","passphrase":{"file":"/etc/retnd/offsite-b2.passphrase"}}`)},
 			{Body: []byte(`{"id":"production","isolation":"shared","maintenance_owner":"another-instance","passphrase":{"env":"RETND_PRODUCTION_PASSPHRASE"}}`)},
+			{Body: []byte(`{"id":"vault","isolation":"isolated","generate_passphrase":true}`)},
 		},
+	},
+	key("POST", "/repositories/{domain}/passphrase/export"): {
+		build: func(a Action) *cmd {
+			var req apicontract.ExportRepositoryPassphraseRequest
+			c := newCmd("repository", "passphrase", "export", a.Params["domain"])
+			if decode(a.Body, &req) && req.Destination != "" {
+				return c.flag("to", req.Destination)
+			}
+			return c.placeholderFlag("to", "a path to write the passphrase to")
+		},
+		examples: []Action{
+			{Params: map[string]string{"domain": "vault"}, Body: []byte(`{"destination":"/config/exports/vault.passphrase"}`)},
+		},
+	},
+	key("POST", "/repositories/{domain}/passphrase/confirm-export"): {
+		build: func(a Action) *cmd {
+			return newCmd("repository", "passphrase", "confirm-export", a.Params["domain"])
+		},
+		examples: []Action{{Params: map[string]string{"domain": "vault"}}},
 	},
 	key("GET", "/repositories/{domain}/maintenance"): {
 		build: func(a Action) *cmd {

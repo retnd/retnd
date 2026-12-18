@@ -210,14 +210,16 @@ var contractBindings = map[string]contractBinding{
 	// backup-set reads above do, and the snapshot detail adds a third:
 	// a run id is one segment, so a route that says so lets chi answer a
 	// malformed one with a 404.
-	"listBackupSetSnapshots":        {nil, listSnapshotsResponse{}, "/api/v1/backup-sets/src/set-1/snapshots"},
-	"getBackupSetSnapshot":          {nil, snapshotDetailResponse{}, "/api/v1/backup-sets/src/set-1/snapshots/run-1"},
-	"listBackupSetSnapshotHolds":    {nil, listSnapshotHoldsResponse{}, "/api/v1/backup-sets/src/set-1/holds"},
-	"getBackupSetSnapshotRetention": {nil, snapshotRetentionResponse{}, "/api/v1/backup-sets/src/set-1/snapshot-retention"},
-	"listRepositories":              {nil, listRepositoriesResponse{}, "/api/v1/repositories"},
-	"getRepositoryMaintenance":      {nil, repositoryMaintenanceResponse{}, "/api/v1/repositories/vault/maintenance"},
-	"runRepositoryMaintenance":      {runRepositoryMaintenanceRequest{}, apicontract.RepositoryMaintenanceRun{}, "/api/v1/repositories/vault/maintenance/run"},
-	"createRepositoryDomain":        {createRepositoryDomainRequest{}, repositoryHealthResponse{}, "/api/v1/repositories"},
+	"listBackupSetSnapshots":            {nil, listSnapshotsResponse{}, "/api/v1/backup-sets/src/set-1/snapshots"},
+	"getBackupSetSnapshot":              {nil, snapshotDetailResponse{}, "/api/v1/backup-sets/src/set-1/snapshots/run-1"},
+	"listBackupSetSnapshotHolds":        {nil, listSnapshotHoldsResponse{}, "/api/v1/backup-sets/src/set-1/holds"},
+	"getBackupSetSnapshotRetention":     {nil, snapshotRetentionResponse{}, "/api/v1/backup-sets/src/set-1/snapshot-retention"},
+	"listRepositories":                  {nil, listRepositoriesResponse{}, "/api/v1/repositories"},
+	"getRepositoryMaintenance":          {nil, repositoryMaintenanceResponse{}, "/api/v1/repositories/vault/maintenance"},
+	"createRepositoryDomain":            {createRepositoryDomainRequest{}, repositoryHealthResponse{}, "/api/v1/repositories"},
+	"exportRepositoryPassphrase":        {exportRepositoryPassphraseRequest{}, repositoryPassphraseCustodyResponse{}, "/api/v1/repositories/vault/passphrase/export"},
+	"confirmRepositoryPassphraseExport": {nil, repositoryPassphraseCustodyResponse{}, "/api/v1/repositories/vault/passphrase/confirm-export"},
+	"runRepositoryMaintenance":          {runRepositoryMaintenanceRequest{}, apicontract.RepositoryMaintenanceRun{}, "/api/v1/repositories/vault/maintenance/run"},
 
 	// EPIC L's workflow surface (#813). Two shapes are shared by more
 	// than one operation on purpose, and both are worth reading as

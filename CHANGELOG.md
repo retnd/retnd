@@ -35,6 +35,21 @@ Worth reading before you upgrade:
   `_last_full_timestamp_seconds` and `_reclaimed_bytes` per domain. A snapshot retention apply's
   deletes and a full window never overlap inside one process. The contract change is additive
   (one new route, `scheduled` on `RepositoryMaintenance`).
+- **A repository domain a fresh install can get without hand-editing secrets** (#1701).
+  `retnd repository create <domain> --isolation shared|isolated --generate-passphrase` and
+  `generate_passphrase` on `POST /repositories` draw 32 random bytes and keep them as a 0600 file
+  in a 0700 `repository_passphrases` directory beside `config.yaml`, declared as the domain's
+  `passphrase.file`. The isolation answer is still required, a directory another account can write
+  is refused (`REPOSITORY_SECRETS_DIRECTORY_UNSAFE`), and a passphrase file already there is never
+  written over (`REPOSITORY_PASSPHRASE_EXISTS`). The domain reads `DEGRADED` until
+  `retnd repository passphrase export <domain> --to <file>` (`POST /repositories/{domain}/passphrase/export`,
+  behind the key-export gate) and `retnd repository passphrase confirm-export <domain>` have both
+  happened, and `repository health` and `GET /repositories` say where it stands in the new
+  `passphrase_custody` field. A deleted or unreadable passphrase file now reads as invalid
+  credentials rather than as storage that can't be reached. The contract change is additive: one
+  optional request field, one response field, two routes and four error codes. An existing
+  deployment sees `passphrase_custody: reference` on every domain it already declares and nothing
+  else changes, and there's no migration.
 - **Snapshot retention can be applied** (#1699). `retnd snapshot retention apply <set>
   --acknowledge` and `POST /backup-sets/{source}/{set}/snapshot-retention/apply` delete the
   snapshots a confirmed plan names and no others, under the artifact apply's rules: the preview
@@ -62,6 +77,16 @@ Worth reading before you upgrade:
   comes in a later stage; until then saving a set's retention card or the retention settings
   keeps the selection that is already there. See
   [`docs/incremental-engine.md`](docs/incremental-engine.md#snapshot-retention-holds-and-the-restore-point).
+- **ADR 0037 and the EPIC W conformance matrix** (#1698). The record of why incremental backups are going to
+  become the default, the table of what a deployment sees on the first start of that build in each of four
+  states, and the custody answer for a generated repository passphrase. Words only: nothing about the default
+  or any behaviour changes with this entry, and `docs/incremental-runbooks.md` runbook 1 step 2 now names
+  `retnd repository create`, which has declared a domain since #862.
+
+### Changed
+
+- **The fast tier shares the gate library's lock and stall watchdog** (#1561). `scripts/ci-fast.sh` no longer carries its own lock loop and watchdog: its queue is `gate_lock_acquire ci-fast` and its steps run under the library's stall watchdog, with the library's `==> ci-local: FAILED (STALLED: ...)` verdict. A link whose holder directory is gone is now reclaimed by the library's lock for every name. `RETND_GATE_STALL_MIN`, `RETND_GATE_STEP_CAP_MIN` (30 in the fast tier) and `GATE_STALL_GRACE` are the knobs; `CI_FAST_STALL_MIN`, `CI_FAST_CAP_MIN` and `CI_FAST_KILL_GRACE` still work as aliases for one more release.
+- **merge-gate skips the fast-tier queue, and the reference names its knobs** (#1562). `scripts/merge-gate.sh` runs exactly one fast tier, so it now sets `CI_FAST_LOCK=0` instead of queuing on `ci-fast.lock` behind commits. `docs/reference/local-gate.md` describes the queue and has a row for each `CI_FAST_*` knob, and `scripts/tests/local-gate-reference.test.sh` now reads `CI_FAST_*` names too, so the next one cannot go unnamed.
 
 ## [0.8.1] - 2026-11-22
 

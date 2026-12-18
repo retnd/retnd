@@ -55,6 +55,7 @@ type repositoryHealthResponse struct {
 	LastVerificationStatus string   `json:"last_verification_status,omitempty"`
 	BackupSets             []string `json:"backup_sets,omitempty"`
 	Detail                 string   `json:"detail,omitempty"`
+	PassphraseCustody      string   `json:"passphrase_custody"`
 }
 
 type listRepositoriesResponse struct {
@@ -140,6 +141,7 @@ func toRepositoryHealthBody(repo service.RepositoryHealth) repositoryHealthRespo
 		LastVerificationStatus: repo.LastVerificationStatus,
 		BackupSets:             repo.BackupSets,
 		Detail:                 repo.Detail,
+		PassphraseCustody:      repo.PassphraseCustody,
 	}
 	if repo.ClockSkew != nil {
 		// Whole seconds, signed: positive is a clock ahead of this
@@ -165,12 +167,13 @@ const maxRepositoryDomainBodyBytes = 1 << 13 // 8 KiB
 // command, exactly as the storage medium's credentials block does, and
 // for the same reason (FR-33).
 type createRepositoryDomainRequest struct {
-	ID               string                        `json:"id"`
-	Description      string                        `json:"description"`
-	Isolation        string                        `json:"isolation"`
-	Passphrase       repositoryPassphraseReference `json:"passphrase"`
-	Location         string                        `json:"location"`
-	MaintenanceOwner string                        `json:"maintenance_owner"`
+	ID                 string                        `json:"id"`
+	Description        string                        `json:"description"`
+	Isolation          string                        `json:"isolation"`
+	Passphrase         repositoryPassphraseReference `json:"passphrase"`
+	GeneratePassphrase bool                          `json:"generate_passphrase"`
+	Location           string                        `json:"location"`
+	MaintenanceOwner   string                        `json:"maintenance_owner"`
 }
 
 type repositoryPassphraseReference struct {
@@ -189,8 +192,9 @@ func (b createRepositoryDomainRequest) request() service.CreateRepositoryDomainR
 			Env:     b.Passphrase.Env,
 			Command: b.Passphrase.Command,
 		},
-		Location:         b.Location,
-		MaintenanceOwner: b.MaintenanceOwner,
+		Location:           b.Location,
+		MaintenanceOwner:   b.MaintenanceOwner,
+		GeneratePassphrase: b.GeneratePassphrase,
 	}
 }
 
@@ -249,6 +253,21 @@ func (h *handlers) writeRepositoryDomainError(w http.ResponseWriter, r *http.Req
 		// publish to each other.
 		h.logRefusal(r, http.StatusConflict, "REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE",
 			writeError(w, http.StatusConflict, "REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE", err.Error()), err)
+	case errors.Is(err, service.ErrRepositorySecretsDirectoryUnsafe):
+		h.logRefusal(r, http.StatusConflict, "REPOSITORY_SECRETS_DIRECTORY_UNSAFE",
+			writeError(w, http.StatusConflict, "REPOSITORY_SECRETS_DIRECTORY_UNSAFE", err.Error()), err)
+	case errors.Is(err, service.ErrRepositoryPassphraseExists):
+		h.logRefusal(r, http.StatusConflict, "REPOSITORY_PASSPHRASE_EXISTS",
+			writeError(w, http.StatusConflict, "REPOSITORY_PASSPHRASE_EXISTS", err.Error()), err)
+	case errors.Is(err, service.ErrRepositoryPassphraseNotGenerated):
+		h.logRefusal(r, http.StatusConflict, "REPOSITORY_PASSPHRASE_NOT_GENERATED",
+			writeError(w, http.StatusConflict, "REPOSITORY_PASSPHRASE_NOT_GENERATED", err.Error()), err)
+	case errors.Is(err, service.ErrRepositoryPassphraseNotExported):
+		h.logRefusal(r, http.StatusConflict, "REPOSITORY_PASSPHRASE_NOT_EXPORTED",
+			writeError(w, http.StatusConflict, "REPOSITORY_PASSPHRASE_NOT_EXPORTED", err.Error()), err)
+	case errors.Is(err, service.ErrRepositoryDomainNotFound):
+		h.logRefusal(r, http.StatusNotFound, "REPOSITORY_DOMAIN_NOT_FOUND",
+			writeError(w, http.StatusNotFound, "REPOSITORY_DOMAIN_NOT_FOUND", err.Error()), err)
 	case errors.Is(err, service.ErrInvalidRequest):
 		// Safe to echo, on core/service's own guarantee: a
 		// config.ValidationError's text is built from that package's
@@ -301,6 +320,60 @@ func (h *handlers) getRepositoryMaintenance(w http.ResponseWriter, r *http.Reque
 		Failing:        state.Failing,
 		Scheduled:      state.Scheduled,
 	})
+}
+
+type exportRepositoryPassphraseRequest struct {
+	Destination string `json:"destination"`
+}
+
+type repositoryPassphraseCustodyResponse struct {
+	Domain      string `json:"domain"`
+	State       string `json:"state"`
+	GeneratedAt string `json:"generated_at"`
+	ExportedAt  string `json:"exported_at,omitempty"`
+	ConfirmedAt string `json:"confirmed_at,omitempty"`
+}
+
+func toPassphraseCustodyBody(c service.RepositoryPassphraseCustody) repositoryPassphraseCustodyResponse {
+	return repositoryPassphraseCustodyResponse{
+		Domain:      c.Domain,
+		State:       c.State,
+		GeneratedAt: formatTime(c.GeneratedAt),
+		ExportedAt:  formatTime(c.ExportedAt),
+		ConfirmedAt: formatTime(c.ConfirmedAt),
+	}
+}
+
+func (h *handlers) exportRepositoryPassphrase(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxRepositoryDomainBodyBytes)
+
+	var body exportRepositoryPassphraseRequest
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeDecodeError(w, err, maxRepositoryDomainBodyBytes)
+
+		return
+	}
+
+	got, err := h.backend.ExportRepositoryPassphrase(r.Context(), chi.URLParam(r, "domain"), body.Destination)
+	if err != nil {
+		h.writeRepositoryDomainError(w, r, err)
+
+		return
+	}
+
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, toPassphraseCustodyBody(got))
+}
+
+func (h *handlers) confirmRepositoryPassphraseExport(w http.ResponseWriter, r *http.Request) {
+	got, err := h.backend.ConfirmRepositoryPassphraseExport(r.Context(), chi.URLParam(r, "domain"))
+	if err != nil {
+		h.writeRepositoryDomainError(w, r, err)
+
+		return
+	}
+
+	writeJSON(w, http.StatusOK, toPassphraseCustodyBody(got))
 }
 
 type runRepositoryMaintenanceRequest struct {

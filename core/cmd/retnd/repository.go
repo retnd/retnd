@@ -3,10 +3,12 @@ package main
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/retnd/retnd/core/cliecho"
 	"github.com/retnd/retnd/core/internal/app"
 	"github.com/retnd/retnd/core/service"
 )
@@ -34,6 +36,7 @@ var repositoryVerbs = map[string]func(args []string) int{
 	"create":      repositoryCreate,
 	"health":      repositoryHealth,
 	"maintenance": repositoryMaintenance,
+	"passphrase":  repositoryPassphrase,
 }
 
 func repositoryVerbNames() []string {
@@ -82,6 +85,7 @@ func repositoryCreate(args []string) int {
 	passphraseEnv := fs.String("passphrase-env", "", "name of an environment variable holding this repository's passphrase")
 	var passphraseCommand stringList
 	fs.Var(&passphraseCommand, "passphrase-command", "a command whose stdout is this repository's passphrase; repeat the flag once per argv word")
+	generate := fs.Bool("generate-passphrase", false, "generate the passphrase here: 32 random bytes in a 0600 file beside config.yaml, never printed. Export it with `repository passphrase export` and confirm that with `repository passphrase confirm-export`")
 
 	operands, err := parseFlagsAroundOperands(fs, args)
 	if err != nil {
@@ -101,13 +105,13 @@ func repositoryCreate(args []string) int {
 		return usageError("repository create: --isolation is required and is shared or isolated; a domain that does not state its co-tenancy is not a boundary")
 	}
 	named := 0
-	for _, set := range []bool{*passphraseFile != "", *passphraseEnv != "", len(passphraseCommand) > 0} {
+	for _, set := range []bool{*passphraseFile != "", *passphraseEnv != "", len(passphraseCommand) > 0, *generate} {
 		if set {
 			named++
 		}
 	}
 	if named != 1 {
-		return usageError("repository create: name exactly one of --passphrase-file, --passphrase-env or --passphrase-command; a repository this product creates is always encrypted, and there is no flag to type a passphrase into")
+		return usageError("repository create: name exactly one of --passphrase-file, --passphrase-env, --passphrase-command or --generate-passphrase; a repository this product creates is always encrypted, and there is no flag to type a passphrase into")
 	}
 
 	ctx := context.Background()
@@ -128,8 +132,9 @@ func repositoryCreate(args []string) int {
 			Env:     *passphraseEnv,
 			Command: passphraseCommand,
 		},
-		Location:         *location,
-		MaintenanceOwner: *owner,
+		Location:           *location,
+		MaintenanceOwner:   *owner,
+		GeneratePassphrase: *generate,
 	})
 	if err != nil {
 		return fail(err)
@@ -236,6 +241,7 @@ func printRepositoryHealth(r service.RepositoryHealth) {
 	fmt.Printf("  readable:        %v\n", r.Readable)
 	fmt.Printf("  writable:        %v\n", r.Writable)
 	fmt.Printf("  credentials:     %s\n", credentialWords(r.CredentialsValid))
+	fmt.Printf("  passphrase:      %s\n", passphraseCustodyWords(r.PassphraseCustody))
 	fmt.Printf("  clock:           %s\n", clockWords(r))
 	fmt.Printf("  maintenance:     %s\n", maintenanceWords(r))
 	fmt.Printf("  last snapshot:   %s\n", eventWords(r.LastSnapshotAt, r.LastSnapshotStatus))
@@ -246,6 +252,81 @@ func printRepositoryHealth(r service.RepositoryHealth) {
 	if r.Detail != "" {
 		fmt.Printf("  %s\n", r.Detail)
 	}
+}
+
+func passphraseCustodyWords(custody string) string {
+	switch custody {
+	case "generated":
+		return "generated here and not yet exported, so the only copy is on this machine"
+	case "exported":
+		return "generated here and exported, and nobody has confirmed the copy is kept elsewhere"
+	case "confirmed":
+		return "generated here, export confirmed"
+	default:
+		return "a reference this deployment was given"
+	}
+}
+
+func repositoryPassphrase(args []string) int {
+	fs, cfgPath := newFlagSet("repository passphrase")
+	to := fs.String("to", "", "export: the file to write the passphrase to; created 0600, and never over a file that exists")
+	asJSON := fs.Bool("json", false, "print the API's RepositoryPassphraseCustody object instead of text")
+	operands, err := parseFlagsAroundOperands(fs, args)
+	if err != nil {
+		return exitUsage
+	}
+	if len(operands) < 2 || operands[0] != "passphrase" {
+		return usageError("repository passphrase: expected `passphrase export <repository-domain> --to FILE` or `passphrase confirm-export <repository-domain>`")
+	}
+	sub, rest := operands[1], operands[2:]
+	switch sub {
+	case "export", "confirm-export":
+	default:
+		return usageError("repository passphrase: %q is neither export nor confirm-export", sub)
+	}
+	if len(rest) != 1 {
+		return usageError("repository passphrase %s: expected exactly one repository domain", sub)
+	}
+	if sub == "export" && *to == "" {
+		return usageError("repository passphrase export: --to FILE is required; the passphrase is written to a file and never printed")
+	}
+	if sub != "export" && *to != "" {
+		return usageError("repository passphrase %s: --to is for export", sub)
+	}
+	destination := *to
+	if destination != "" {
+		if abs, aerr := filepath.Abs(destination); aerr == nil {
+			destination = abs
+		}
+	}
+
+	ctx := context.Background()
+	route, cleanup, err := openConfigWriteRoute(ctx, *cfgPath)
+	if err != nil {
+		return fail(err)
+	}
+	defer cleanup()
+
+	domain := rest[0]
+	var got service.RepositoryPassphraseCustody
+	if sub == "export" {
+		got, err = route.ExportRepositoryPassphrase(ctx, domain, destination)
+	} else {
+		got, err = route.ConfirmRepositoryPassphraseExport(ctx, domain)
+	}
+	if err != nil {
+		return fail(err)
+	}
+	if *asJSON {
+		return emitWireJSON(service.RepositoryPassphraseCustodyWire(got))
+	}
+	if sub == "export" {
+		fmt.Printf("wrote the passphrase of repository domain %s to %s\n", domain, destination)
+		fmt.Printf("keep that file somewhere other than this machine, then run: %s repository passphrase confirm-export %s\n", cliecho.Binary, domain)
+		return exitOK
+	}
+	fmt.Printf("repository domain %s: export confirmed at %s; the domain no longer reads DEGRADED for its passphrase\n", domain, got.ConfirmedAt.UTC().Format(time.RFC3339))
+	return exitOK
 }
 
 func credentialWords(valid bool) string {
