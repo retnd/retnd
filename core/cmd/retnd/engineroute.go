@@ -11,6 +11,7 @@ import (
 	"github.com/retnd/retnd/core/apicontract"
 	"github.com/retnd/retnd/core/cliecho"
 	"github.com/retnd/retnd/core/internal/apiclient"
+	"github.com/retnd/retnd/core/internal/model"
 	"github.com/retnd/retnd/core/service"
 )
 
@@ -53,6 +54,29 @@ import (
 // engineRoute is backupSetRoute over the running engine.
 type engineRoute struct {
 	client *apiclient.Client
+}
+
+func (r *engineRoute) NewBackupSetDefaults(ctx context.Context) ([]service.NewSetDefaults, error) {
+	resp, err := r.client.GetNewBackupSetDefaults(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]service.NewSetDefaults, 0, len(resp.Defaults))
+	for _, d := range resp.Defaults {
+		out = append(out, service.NewSetDefaults{
+			RemoteType:                    d.RemoteType,
+			Backend:                       d.Backend,
+			BoundedListing:                d.BoundedListing,
+			Engine:                        model.BackupEngine(d.Engine),
+			EngineReason:                  d.EngineReason,
+			SourceConsistency:             model.ConsistencyMode(d.SourceConsistency),
+			VerificationLevel:             model.VerificationLevel(d.VerificationLevel),
+			VerificationSamplePercent:     d.VerificationSamplePercent,
+			VerificationFullEvery:         time.Duration(d.VerificationFullEverySeconds) * time.Second,
+			VerificationRestoreDrillEvery: time.Duration(d.VerificationRestoreDrillEverySeconds) * time.Second,
+		})
+	}
+	return out, nil
 }
 
 // ImportSSHKey hands the key material to the engine's own key store.
@@ -232,13 +256,20 @@ func backupSetSpecToWire(req service.CreateBackupSetRequest) (apicontract.Backup
 	if err != nil {
 		return apicontract.BackupSetSpec{}, err
 	}
-	verificationFullEvery, err := wireSeconds(req.VerificationFullEvery, "--verification-full-every")
-	if err != nil {
-		return apicontract.BackupSetSpec{}, err
+	var verificationFullEvery, verificationRestoreDrill *int64
+	if req.VerificationFullEvery != nil {
+		seconds, err := wireSeconds(*req.VerificationFullEvery, "--verification-full-every")
+		if err != nil {
+			return apicontract.BackupSetSpec{}, err
+		}
+		verificationFullEvery = new(int64(seconds))
 	}
-	verificationRestoreDrill, err := wireSeconds(req.VerificationRestoreDrillEvery, "--verification-restore-drill-every")
-	if err != nil {
-		return apicontract.BackupSetSpec{}, err
+	if req.VerificationRestoreDrillEvery != nil {
+		seconds, err := wireSeconds(*req.VerificationRestoreDrillEvery, "--verification-restore-drill-every")
+		if err != nil {
+			return apicontract.BackupSetSpec{}, err
+		}
+		verificationRestoreDrill = new(int64(seconds))
 	}
 
 	return apicontract.BackupSetSpec{
@@ -285,8 +316,9 @@ func backupSetSpecToWire(req service.CreateBackupSetRequest) (apicontract.Backup
 		SourceConsistency:                    req.SourceConsistency,
 		VerificationLevel:                    req.VerificationLevel,
 		VerificationSamplePercent:            req.VerificationSamplePercent,
-		VerificationFullEverySeconds:         int64(verificationFullEvery),
-		VerificationRestoreDrillEverySeconds: int64(verificationRestoreDrill),
+		VerificationFullEverySeconds:         verificationFullEvery,
+		VerificationRestoreDrillEverySeconds: verificationRestoreDrill,
+		RemoteType:                           req.RemoteType,
 	}, nil
 }
 

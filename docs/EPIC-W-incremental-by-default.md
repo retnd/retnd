@@ -246,11 +246,11 @@ Dependency order: this specification, then #1698, then {#1699, #1700, #1701}, th
 ### Phase 1 exit gate
 
 - [x] Applying a confirmed plan removes exactly its `DELETE` verdicts, a stale plan is refused the same way on both routes, and a held snapshot and the last known good survive.
-- [ ] The daemon records quick and full windows for an owned domain, storage falls after a retention apply once the margins converge, and a second instance is refused before the repository is opened.
+- [x] The daemon records quick and full windows for an owned domain, storage falls after a retention apply once the margins converge, and a second instance is refused before the repository is opened.
 - [ ] A domain created with a generated passphrase takes a first run and restores byte for byte, its passphrase is on no surface, and its health is `DEGRADED` until the export is confirmed.
-- [ ] With no block in the file an incremental set runs, with `enabled: false` it refuses and the artifact sets beside it run, and the environment variable wins both ways on compose.
-- [ ] A create without `--engine` stores `kopia` for a `local_volume` source and `artifact` for `sftp`, and the CLI and the wizard store the same set from the same answers.
-- [ ] Every compat fixture resolves each set to the engine it resolved to before, and a 0.8.1 state directory upgrades with its artifact sets writing the same journal rows.
+- [x] With no block in the file an incremental set runs, with `enabled: false` it refuses and the artifact sets beside it run, and the environment variable wins both ways on compose.
+- [x] A create without `--engine` stores `kopia` for a `local_volume` source and `artifact` for `sftp`, and the CLI and the wizard store the same set from the same answers.
+- [x] Every compat fixture resolves each set to the engine it resolved to before, and a 0.8.1 state directory upgrades with its artifact sets writing the same journal rows.
 
 ## Phase 2, the browser, the way across, off-site, the cost and the proof (`W:phase-2`)
 

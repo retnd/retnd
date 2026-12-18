@@ -35,6 +35,13 @@ type snapshotFixture struct {
 	lastCreate  service.CreateRepositoryDomainRequest
 	errOnCreate error
 
+	maintenanceRun      service.RepositoryMaintenanceRun
+	lastMaintenanceRun  service.RunRepositoryMaintenanceRequest
+	errOnMaintenanceRun error
+
+	newSetDefaults      []service.NewSetDefaults
+	errOnNewSetDefaults error
+
 	// err, when set, is what every read in this fixture returns. One
 	// field rather than one per read: the tests that use it are about the
 	// mapping from a service refusal to a status code, and which read
@@ -116,6 +123,20 @@ func (f *syncFakeBackend) ListRepositories(context.Context) (service.RepositoryH
 	fx := snapshotsOf(f)
 
 	return fx.repos, fx.err
+}
+
+func (f *syncFakeBackend) RunRepositoryMaintenance(_ context.Context, req service.RunRepositoryMaintenanceRequest) (service.RepositoryMaintenanceRun, error) {
+	fx := snapshotsOf(f)
+	fx.lastMaintenanceRun = req
+
+	return fx.maintenanceRun, fx.errOnMaintenanceRun
+}
+
+func (f *asyncFakeBackend) RunRepositoryMaintenance(_ context.Context, req service.RunRepositoryMaintenanceRequest) (service.RepositoryMaintenanceRun, error) {
+	fx := snapshotsOf(f)
+	fx.lastMaintenanceRun = req
+
+	return fx.maintenanceRun, fx.errOnMaintenanceRun
 }
 
 func (f *syncFakeBackend) RepositoryMaintenanceState(context.Context, string) (service.RepositoryMaintenance, error) {

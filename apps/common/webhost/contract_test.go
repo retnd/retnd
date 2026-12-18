@@ -84,6 +84,7 @@ var contractBindings = map[string]contractBinding{
 	"applyRetention":          {applyRetentionRequest{}, retentionPlanResponse{}, "/api/v1/backup-sets/src/set/retention/apply"},
 	"applySnapshotRetention":  {applyRetentionRequest{}, snapshotRetentionResponse{}, "/api/v1/backup-sets/src/set/snapshot-retention/apply"},
 	"listBackupSets":          {nil, listBackupSetsResponse{}, "/api/v1/backup-sets"},
+	"getNewBackupSetDefaults": {nil, apicontract.NewBackupSetDefaultsResponse{}, "/api/v1/backup-sets/defaults"},
 	"createBackupSet":         {backupSetRequest{}, createBackupSetResponse{}, "/api/v1/backup-sets"},
 	"testCandidateConnection": {testConnectionRequest{}, testConnectionResponse{}, "/api/v1/backup-sets/test-connection"},
 	"getBackupSet":            {nil, backupSetResponse{}, "/api/v1/backup-sets/src/set"},
@@ -219,6 +220,7 @@ var contractBindings = map[string]contractBinding{
 	"createRepositoryDomain":            {createRepositoryDomainRequest{}, repositoryHealthResponse{}, "/api/v1/repositories"},
 	"exportRepositoryPassphrase":        {exportRepositoryPassphraseRequest{}, repositoryPassphraseCustodyResponse{}, "/api/v1/repositories/vault/passphrase/export"},
 	"confirmRepositoryPassphraseExport": {nil, repositoryPassphraseCustodyResponse{}, "/api/v1/repositories/vault/passphrase/confirm-export"},
+	"runRepositoryMaintenance":          {runRepositoryMaintenanceRequest{}, apicontract.RepositoryMaintenanceRun{}, "/api/v1/repositories/vault/maintenance/run"},
 
 	// EPIC L's workflow surface (#813). Two shapes are shared by more
 	// than one operation on purpose, and both are worth reading as

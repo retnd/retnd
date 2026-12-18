@@ -496,6 +496,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		// snapshot in it. The claim is recorded in
 		// destructiveGateExemptRoutes (router_test.go) with the rest.
 		r.With(requireCSRF).Post("/repositories", h.createRepositoryDomain)
+		r.With(requireCSRF).Post("/repositories/{domain}/maintenance/run", h.runRepositoryMaintenance)
 		r.With(requireCSRF, requireKeyExportGate(h.enforce, "export a repository passphrase")).Post("/repositories/{domain}/passphrase/export", h.exportRepositoryPassphrase)
 		r.With(requireCSRF).Post("/repositories/{domain}/passphrase/confirm-export", h.confirmRepositoryPassphraseExport)
 
@@ -566,6 +567,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		// read back with chi.URLParam(r, "*").
 		r.With(requireCSRF).Post("/backup-sets", h.createBackupSet)
 		r.Get("/backup-sets", h.listBackupSets)
+		r.Get("/backup-sets/defaults", h.getNewBackupSetDefaults)
 		r.With(requireCSRF).Post("/backup-sets/test-connection", h.testConnection)
 		// Issue #211: enabling and disabling a persisted set. Two named
 		// segments rather than the catch-all below, because this route

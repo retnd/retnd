@@ -313,7 +313,11 @@ var routes = map[string]entry{
 			{Body: []byte(`{"source_name":"api-server","name":"var-backups","host":"10.0.0.14","user":"backups","remote_path":"/var/backups","local_path":"/data/backups","ssh_key_id":"key_1","known_hosts_line":"10.0.0.14 ssh-ed25519 AAAAC3Nz","completion_strategy":"rename","engine":"kopia","repository_domain":"production-vault","source_consistency":"quiesced","verification_level":"sample","verification_sample_percent":10,"verification_full_every_seconds":604800,"verification_restore_drill_every_seconds":2592000}`)},
 			// Re-declaring a set under its old lineage key (#1151).
 			{Body: []byte(`{"source_name":"api-server","name":"var-backups","host":"10.0.0.14","user":"backups","remote_path":"/srv/var-backups","local_path":"/data/backups","ssh_key_id":"key_1","known_hosts_line":"10.0.0.14 ssh-ed25519 AAAAC3Nz","completion_strategy":"rename","engine":"kopia","repository_domain":"production-vault","uuid":"7d1c5a6e-3b8f-4c2a-9e41-0f6b2d8a5c13","source_mount_prefix":"/srv"}`)},
+			{Body: []byte(`{"source_name":"files","name":"photos","remote_type":"local","remote_path":"/srv/photos","repository_domain":"production-vault","verification_full_every_seconds":0}`)},
 		},
+	},
+	key("GET", "/backup-sets/defaults"): {
+		why: "there is no verb that lists the defaults a new backup set starts from; a create without --engine prints the engine it chose and why, and the verification budget it was given",
 	},
 	key("POST", "/backup-sets/test-connection"): {
 		// This entry was a `why` line for two issues. #596 built the
@@ -605,6 +609,23 @@ var routes = map[string]entry{
 			return newCmd("repository", "maintenance", a.Params["domain"])
 		},
 		examples: []Action{{Params: map[string]string{"domain": "production-vault"}}},
+	},
+	key("POST", "/repositories/{domain}/maintenance/run"): {
+		build: func(a Action) *cmd {
+			var req apicontract.RunRepositoryMaintenanceRequest
+			if len(a.Body) > 0 && !decode(a.Body, &req) {
+				return nil
+			}
+			c := newCmd("repository", "maintenance", "run", a.Params["domain"])
+			if req.Full {
+				c.bare("full")
+			}
+			return c
+		},
+		examples: []Action{
+			{Params: map[string]string{"domain": "production-vault"}, Body: []byte(`{"full":true}`)},
+			{Params: map[string]string{"domain": "production-vault"}, Body: []byte(`{}`)},
+		},
 	},
 	key("GET", "/backup-sets/{source}/{set}/retention"): {
 		build:    func(a Action) *cmd { return newCmd("backup-set", "retention", setID(a)) },
@@ -2742,18 +2763,16 @@ func backupSetCreateCommand(spec apicontract.BackupSetSpec, runNow, acknowledgeR
 	c.flagIfSet("repository-domain", spec.RepositoryDomain)
 	c.flagIfSet("source-consistency", spec.SourceConsistency)
 	c.flagIfSet("verification-level", spec.VerificationLevel)
-	if spec.VerificationSamplePercent > 0 {
-		c.flag("verification-sample-percent", itoa(spec.VerificationSamplePercent))
+	if spec.VerificationSamplePercent != nil {
+		c.flag("verification-sample-percent", itoa(*spec.VerificationSamplePercent))
 	}
-	// Zero is this cadence's own default (never), so an absent field and
-	// a zero one are the same request and neither is worth a flag: the
-	// create verb's flags default to 0 too.
-	if spec.VerificationFullEverySeconds > 0 {
-		c.flag("verification-full-every", seconds(spec.VerificationFullEverySeconds))
+	if spec.VerificationFullEverySeconds != nil {
+		c.flag("verification-full-every", seconds(*spec.VerificationFullEverySeconds))
 	}
-	if spec.VerificationRestoreDrillEverySeconds > 0 {
-		c.flag("verification-restore-drill-every", seconds(spec.VerificationRestoreDrillEverySeconds))
+	if spec.VerificationRestoreDrillEverySeconds != nil {
+		c.flag("verification-restore-drill-every", seconds(*spec.VerificationRestoreDrillEverySeconds))
 	}
+	c.flagIfSet("remote-type", spec.RemoteType)
 	if spec.Disabled {
 		c.bare("disabled")
 	}

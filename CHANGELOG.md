@@ -4,12 +4,67 @@
 
 Worth reading before you upgrade:
 
+- The incremental engine is on by default now (#1702, ADR 0037). What you see on the first start
+  depends on what your `config.yaml` says:
+  - No `incremental_engine` block and no `engine: kopia` set: the gate resolves on and nothing
+    else happens. No repository is opened, no probe runs, nothing new is written. The next set
+    you create on a local source is incremental.
+  - No block, and `engine: kopia` sets already declared: those sets start running. Until now
+    each cycle refused them. They take a first full read, a repository is created in each
+    declared domain, and maintenance starts for domains this instance owns. To keep today's
+    behaviour, add `incremental_engine: {enabled: false}` or set `RETND_INCREMENTAL_ENGINE=0`.
+  - `enabled: false` written down: exactly what you have today. Those sets refuse with one
+    sentence and the artifact sets beside them run. Check the line is really still there
+    first, because a settings save on 0.8.1 drops `enabled: false` from the file, and a file
+    that lost it reads as on.
+  - `RETND_INCREMENTAL_ENGINE` set: it still wins over the file both ways, and on compose it now
+    reaches the engine, because `container/compose.yaml` passes it through by name. That's the
+    one declared change to the canonical deployment in this release.
+
+  An absent `engine:` key still means `artifact`, and that won't change, so no existing artifact
+  set changes engine, artifacts or journal rows. The repository format didn't move, so 0.8.1
+  still opens what this release writes. Rolling back to 0.8.1 leaves artifact sets running and
+  incremental sets refusing unless the file enables them.
+- Repository maintenance now runs on its own (#1700). The daemon of the deployment that owns a
+  repository domain runs quick maintenance hourly and full maintenance daily. A config that sets
+  the new `repository_maintenance` block, or `maintenance` under a repository domain, is
+  refused by 0.8.1 and older as an unknown key, so take it out before rolling back. A config
+  that doesn't set either is untouched.
+- A repository domain declared with `repository create --owner another-instance` (or
+  `maintenance_owner: another-instance` on the route) before this release has nothing in
+  `config.yaml` that says so, because that answer used to be written nowhere. Add
+  `maintenance: {enabled: false}` under that domain before you upgrade, or this deployment's
+  daemon can claim it before the instance that really looks after it does, and there's no verb
+  yet that moves a claim.
 - A config that sets the new `retention.selection` key is refused by 0.8.1 and older as an
   unknown key, so take the key out before rolling back. A config that doesn't set it is
   untouched.
 
 ### Added
 
+- **A new set gets the engine its source can use** (#1702). `GET /backup-sets/defaults` says, for
+  a `local` and an `sftp` source, which engine a new set starts on and why, and the budget an
+  incremental set is written with (`content_sample` at 5 percent, a full read every 7 days, a
+  restore drill every 30). A create without an engine gets `kopia` on a local source and
+  `artifact` on sftp, and `backup-set create` prints the choice and the reason. Routed to a running engine, it takes the engine's own answer from that route rather than its own shell's. A local source that is, sits inside or holds the state directory, the configuration directory, a storage medium's path or another set's source or `local_path` is refused at create, on every route. Every create now
+  writes the engine and the budget into `config.yaml` explicitly, so the CLI, the API and the
+  wizard store the same set from the same answers. `backup-set create --remote-type local` and
+  `remote_type` on the API create a set on a directory on this machine, which no create surface
+  could do before. On a create, a left-out cadence takes the default and `0` still means never.
+- **Repository maintenance runs** (#1700). The daemon runs `Runner.RunDue` for every repository
+  domain this deployment owns, on the engine's own cadence (quick hourly, full daily, 30 minutes
+  after a failed window) and at its own safety margins, which stay untouchable. `retnd repository
+  maintenance run <domain> [--full]` and `POST /repositories/{domain}/maintenance/run` run one
+  window now. A domain another instance owns is refused before its repository is opened.
+  `repository_maintenance.enabled` turns the schedule off for the deployment and
+  `repository_domains[].maintenance.enabled` for one domain; off means nothing runs and
+  `repository health` says `DEGRADED`, overdue. `repository create --owner another-instance`
+  now writes the domain with maintenance off, and its health then follows the owning instance's
+  record instead of reading overdue. Each window writes a `repository_maintenance` event,
+  and the scrape gains `retnd_repository_maintenance_overdue`, `_scheduled`,
+  `_last_full_timestamp_seconds` and `_reclaimed_bytes` per domain. A snapshot retention apply's
+  deletes and a full window never overlap inside one process. The contract change is additive
+  (one new route, `scheduled` on `RepositoryMaintenance`).
 - **A repository domain a fresh install can get without hand-editing secrets** (#1701).
   `retnd repository create <domain> --isolation shared|isolated --generate-passphrase` and
   `generate_passphrase` on `POST /repositories` draw 32 random bytes and keep them as a 0600 file
@@ -58,10 +113,31 @@ Worth reading before you upgrade:
   or any behaviour changes with this entry, and `docs/incremental-runbooks.md` runbook 1 step 2 now names
   `retnd repository create`, which has declared a domain since #862.
 
+- **Retry can move a mismatching own copy aside when you say so** (#1639). A retry over a failed
+  backup whose own copy doesn't match a source that is still on the host is refused with
+  `RETRY_OWN_COPY_MISMATCH` (#1611), and the way out was moving the file by hand. `retnd retry
+  --move-copy-aside`, `move_copy_aside` on `POST .../retry` and the Recovery card's "Move the copy
+  aside and retry…" dialog do it for you: the copy and its sidecar move into `.aside/` in the set's
+  own directory, each with a UTC timestamp added to its name, an `own_copy_moved_aside` warn event
+  names where they went, and the ordinary retry fetches a fresh copy on the next cycle. It only
+  counts where the answer would otherwise be `RETRY_OWN_COPY_MISMATCH`: a copy whose source is gone
+  is never moved, a retry that couldn't compare moves nothing, and a rename that fails leaves
+  everything where it was. Agents can't send it. Retention and the capacity guard don't track the
+  moved files and nothing sweeps them: `retnd backups aside list` and `GET
+  /backup-sets/{source}/{set}/aside` show them, and `retnd backups aside remove ... --acknowledge`
+  or `DELETE .../aside/{name}` (behind the destructive gate) delete one. The contract change is
+  additive (an optional request field, the retry's 409 body with an optional `overridable_with`,
+  two new routes, one new code). No migration.
+
 ### Changed
 
 - **The fast tier shares the gate library's lock and stall watchdog** (#1561). `scripts/ci-fast.sh` no longer carries its own lock loop and watchdog: its queue is `gate_lock_acquire ci-fast` and its steps run under the library's stall watchdog, with the library's `==> ci-local: FAILED (STALLED: ...)` verdict. A link whose holder directory is gone is now reclaimed by the library's lock for every name. `RETND_GATE_STALL_MIN`, `RETND_GATE_STEP_CAP_MIN` (30 in the fast tier) and `GATE_STALL_GRACE` are the knobs; `CI_FAST_STALL_MIN`, `CI_FAST_CAP_MIN` and `CI_FAST_KILL_GRACE` still work as aliases for one more release.
 - **merge-gate skips the fast-tier queue, and the reference names its knobs** (#1562). `scripts/merge-gate.sh` runs exactly one fast tier, so it now sets `CI_FAST_LOCK=0` instead of queuing on `ci-fast.lock` behind commits. `docs/reference/local-gate.md` describes the queue and has a row for each `CI_FAST_*` knob, and `scripts/tests/local-gate-reference.test.sh` now reads `CI_FAST_*` names too, so the next one cannot go unnamed.
+- **The release gate's browser shard is four slices and a self-test** (#1672). `ui-browser` is now
+  `ui-browser-1` to `ui-browser-4`, each a share of the spec files in `ui/shared/e2e` that the lane picks
+  by sorted name, plus `ui-browser-selftest` for the assurance UI self-test. Each slice checks Playwright's
+  report and fails unless the files that ran are exactly its own, and each is signed on its own. Gate
+  tooling only, nothing in the product changes.
 
 ### Changed
 
@@ -79,21 +155,21 @@ Worth reading before you upgrade:
   and [`docs/encrypted-copies.md`](docs/encrypted-copies.md#an-external-key-from-a-secrets-manager-worked-through)
   works a Vault and a KMS resolver through.
 
-- **Retry can move a mismatching own copy aside when you say so** (#1639). A retry over a failed
-  backup whose own copy doesn't match a source that is still on the host is refused with
-  `RETRY_OWN_COPY_MISMATCH` (#1611), and the way out was moving the file by hand. `retnd retry
-  --move-copy-aside`, `move_copy_aside` on `POST .../retry` and the Recovery card's "Move the copy
-  aside and retry…" dialog do it for you: the copy and its sidecar move into `.aside/` in the set's
-  own directory, each with a UTC timestamp added to its name, an `own_copy_moved_aside` warn event
-  names where they went, and the ordinary retry fetches a fresh copy on the next cycle. It only
-  counts where the answer would otherwise be `RETRY_OWN_COPY_MISMATCH`: a copy whose source is gone
-  is never moved, a retry that couldn't compare moves nothing, and a rename that fails leaves
-  everything where it was. Agents can't send it. Retention and the capacity guard don't track the
-  moved files and nothing sweeps them: `retnd backups aside list` and `GET
-  /backup-sets/{source}/{set}/aside` show them, and `retnd backups aside remove ... --acknowledge`
-  or `DELETE .../aside/{name}` (behind the destructive gate) delete one. The contract change is
-  additive (an optional request field, an optional `overridable_with` on the error body, two new
-  routes, one new code). No migration.
+### Fixed
+
+- **The Actions button on the Backups page keeps the same margin as the row checkbox** (#1652).
+  In the retained backups table the button sat about 3.5px closer to the card's right edge than
+  the checkbox does to its left edge. The Actions column now has the same gutter on the right
+  that the select column has on the left. Nothing else on the page moves, and no colour changes.
+
+### Fixed
+
+- **An alert that resolves and then recurs straight away is no longer closed by the old resolve**
+  (#1635). When a resolve was waiting on a delivery or refresh still in flight and another
+  evaluation pass saw the same condition again, the recurrence's first delivery could reach the
+  receiver before the resolve did, and the resolve then closed the alert the recurrence had just
+  opened. A recurrence now waits for its predecessor's pending resolve before its first delivery,
+  for that one condition only.
 
 ## [0.8.1] - 2026-11-22
 

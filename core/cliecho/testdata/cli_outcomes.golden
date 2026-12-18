@@ -113,6 +113,9 @@ GET /backup-sets
 GET /backup-sets/*
 	example: command
 
+GET /backup-sets/defaults
+	no command: there is no verb that lists the defaults a new backup set starts from; a create without --engine prints the engine it chose and why, and the verification budget it was given
+
 GET /backup-sets/{source}/{set}/aside
 	example: command
 
@@ -442,6 +445,7 @@ POST /backup-sets
 	example {"source_name":"api-server","name":"var-backups","host":"10.0.0.14","user":"backups","remote_path":"/var/backups","local_path":"/data/backups","ssh_key_id":"key_1","known_hosts_line":"10.0.0.14 ssh-ed25519 AAAAC3Nz","skip_connection_check":true}: command
 	example {"source_name":"api-server","name":"var-backups","host":"10.0.0.14","user":"backups","remote_path":"/var/backups","local_path":"/data/backups","ssh_key_id":"key_1","known_hosts_line":"10.0.0.14 ssh-ed25519 AAAAC3Nz","completion_strategy":"rename","engine":"kopia","repository_domain":"production-vault","source_consistency":"quiesced","verification_level":"sample","verification_sample_percent":10,"verification_full_every_seconds":604800,"verification_restore_drill_every_seconds":2592000}: command
 	example {"source_name":"api-server","name":"var-backups","host":"10.0.0.14","user":"backups","remote_path":"/srv/var-backups","local_path":"/data/backups","ssh_key_id":"key_1","known_hosts_line":"10.0.0.14 ssh-ed25519 AAAAC3Nz","completion_strategy":"rename","engine":"kopia","repository_domain":"production-vault","uuid":"7d1c5a6e-3b8f-4c2a-9e41-0f6b2d8a5c13","source_mount_prefix":"/srv"}: command
+	example {"source_name":"files","name":"photos","remote_type":"local","remote_path":"/srv/photos","repository_domain":"production-vault","verification_full_every_seconds":0}: command
 	body that isn't JSON: malformed: there is no verb that creates a backup set from a request body
 
 POST /backup-sets/test-connection
@@ -655,6 +659,12 @@ POST /repositories
 	example {"id":"production","isolation":"shared","maintenance_owner":"another-instance","passphrase":{"env":"RETND_PRODUCTION_PASSPHRASE"}}: command
 	example {"id":"vault","isolation":"isolated","generate_passphrase":true}: command
 	body that isn't JSON: malformed: there is no verb that declares a repository domain from a request body
+
+POST /repositories/{domain}/maintenance/run
+	corpus: command
+	example {"full":true}: command
+	example {}: command
+	body that isn't JSON: malformed: 
 
 POST /repositories/{domain}/passphrase/confirm-export
 	example: command

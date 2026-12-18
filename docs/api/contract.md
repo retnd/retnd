@@ -585,6 +585,28 @@ message the configured server would not accept. The second one is why enrollment
 can now fail after passing validation, and the contract says so on the operation
 rather than leaving a client to discover a 502 it did not expect.
 
+## Recorded decision: W1.5 adds one read and two create fields (#1702)
+
+`GET /backup-sets/defaults` answers `NewBackupSetDefaultsResponse`: for each
+source type a backup set can be created on (`local`, `sftp`), the engine a new
+set gets, the one-sentence reason, and the verification budget an incremental
+set is written with. The engine decides it, from the source's
+`bounded_listing` capability and the deployment's gate, and `POST
+/backup-sets` and `POST /system/first-run` apply the same answer to anything
+a create leaves out and write it into `config.yaml` explicitly. A
+hand-written file keeps its old meaning for a missing key (`artifact`,
+`structural`, never).
+
+Two additions to `BackupSetSpec`, both backward compatible:
+
+- `remote_type` (`sftp` or `local`, omitted means `sftp`). Before it every
+  create wrote an sftp remote, so no surface could create a set on a local
+  directory, which is the source the incremental engine can walk.
+- `verification_sample_percent` and the two cadences are pointers now
+  (`x-go-pointer`), so a create can tell "left out" (take the default) from
+  `0` ("never"). On the wire nothing changes: the same integers, still
+  optional.
+
 ## Recorded decision: EPIC K adds six reads and no mutating route
 
 The incremental engine's operator surface (#788) grows six **read** routes:
@@ -735,15 +757,31 @@ for the material** — `file`, `env` or `command`, exactly as `config.yaml`,
 the SSH key and `key_encryption` spell a secret. A body that could carry one
 would put it in an access log.
 
-**`maintenance_owner` is a gate on the write and is persisted nowhere.**
+**`maintenance_owner` gates the write, and ownership is persisted nowhere.**
 ADR 0017 moves maintenance ownership by transfer only, so `this` is refused
 with `REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE` when a record for that id
 already names an owner, and `another-instance` declares the boundary without
-claiming it. Two more 409s, both well-formed requests refused for the state
-of the deployment: `REPOSITORY_DOMAIN_EXISTS` and
+claiming it. Since #1700 `another-instance` also writes the domain with
+`maintenance.enabled: false`, so this deployment's daemon never claims a store
+somebody else maintains. Two more 409s, both well-formed requests refused for
+the state of the deployment: `REPOSITORY_DOMAIN_EXISTS` and
 `INCREMENTAL_ENGINE_DISABLED`.
 
 There is still no route that EDITS, REMOVES or TRANSFERS a domain.
+
+`POST /repositories/{domain}/maintenance/run` (#1700) runs one maintenance
+window now, quick or with `{"full": true}` full, and answers
+`RepositoryMaintenanceRun`: what the window did, and the record as it stands
+afterwards. A failed window is a 200 with `failed: true`, because it is a
+recorded outcome and not a refused request. The refusals are
+`REPOSITORY_DOMAIN_NOT_FOUND`, `REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE` (the
+record names another deployment, and nothing was opened) and
+`INCREMENTAL_ENGINE_DISABLED`. It sits outside the destructive gate: it
+removes only content no snapshot references, behind the engine's own margins,
+and the daemon runs the same window unattended every hour, so gating the
+button and not the schedule would gate nothing. `RepositoryMaintenance` gains
+`scheduled`, false when `repository_maintenance.enabled` turns the schedule
+off.
 
 ## Recorded decision: recovery is a mint and a stream, and the stream is the first byte-range response in `/api/v1`
 

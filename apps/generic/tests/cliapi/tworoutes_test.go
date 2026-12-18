@@ -884,6 +884,8 @@ var surfaces = []surface{
 		argv: func(f fixture) []string {
 			return []string{"medium", "--config", f.configPath, "preflight", "no-such-medium"}
 		}},
+	{verb: "backups", name: "the aside files", mode: "", exit: 0, says: "nothing has been moved aside",
+		argv: func(f fixture) []string { return []string{"backups", "aside", "list", "--config", f.configPath} }},
 	{verb: "retry", name: "one failed backup", mode: "", exit: 1, needsArtifacts: true,
 		note: "nothing here is FAILED, so this refuses for the missing subject",
 		argv: func(f fixture) []string { return []string{"retry", "--config", f.configPath, f.artifactID} }},
@@ -906,14 +908,16 @@ var surfaces = []surface{
 		argv: func(f fixture) []string {
 			return []string{"recover", "--config", f.configPath, "--set", f.setID, "--to", "whole-set"}
 		}},
-	{verb: "snapshot", name: "list, refused because this deployment's incremental engine is switched off", mode: "", exit: 1,
-		says: "the incremental (kopia) backup engine is disabled in this deployment",
-		note: "EPIC K's whole surface sits behind a gate that is shut until a deployment opts in, and this fixture is an ordinary artifact-engine deployment, so the honest outcome here is that refusal and not a snapshot history. It is worth pinning for what it is not: an empty list would tell an operator this backup set has taken no snapshots, when what is true is that nothing in this deployment could have taken one",
+	{verb: "snapshot", name: "list, refused because this deployment turned its incremental engine off", mode: "", exit: 1,
+		seed: "incremental_engine:\n  enabled: false\n",
+		says: "the incremental (kopia) backup engine is turned off in this deployment",
+		note: "the gate resolves on when the file says nothing (#1702), so this row writes enabled: false the way an operator turning it off does. It is worth pinning for what it is not: an empty list would tell an operator this backup set has taken no snapshots, when what is true is that nothing in this deployment could have taken one",
 		argv: func(f fixture) []string {
 			return []string{"snapshot", "--config", f.configPath, "list", f.setID}
 		}},
 	{verb: "repository", name: "health, refused by that same shut gate rather than reporting no repositories", mode: "", exit: 1,
-		says: "the incremental (kopia) backup engine is disabled in this deployment",
+		seed: "incremental_engine:\n  enabled: false\n",
+		says: "the incremental (kopia) backup engine is turned off in this deployment",
 		note: "the other half of the gate above, and why both rows exist rather than one. `repository health` has an answer of its own for a deployment that declares no domain, and it never reaches it here, so what this row pins is which of those two an operator is actually being told: the domains are not missing, the engine that would hold them is off",
 		argv: func(f fixture) []string { return []string{"repository", "--config", f.configPath, "health"} }},
 	{verb: "settings", name: "the live policy", mode: "", exit: 0,
