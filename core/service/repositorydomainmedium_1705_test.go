@@ -295,3 +295,45 @@ func TestBucketDomain_RemovingAMediumADomainNamesIsRefused_1705(t *testing.T) {
 		})
 	}
 }
+
+func TestBucketDomain_NoConfigWriteAdoptsAHandEditThatMovedADomainHoldingSnapshots_1705(t *testing.T) {
+	interval := 20 * time.Minute
+	writes := []struct {
+		name  string
+		write func(*BackupService) error
+	}{
+		{"a settings write", func(svc *BackupService) error {
+			_, err := svc.UpdateSettings(context.Background(), UpdateSettingsRequest{Service: &ServiceUpdate{PollInterval: &interval}})
+			return err
+		}},
+		{"a backup set enable write", func(svc *BackupService) error {
+			_, err := svc.SetBackupSetEnabled(context.Background(), bucketSetID, false)
+			return err
+		}},
+	}
+	for _, w := range writes {
+		t.Run(w.name, func(t *testing.T) {
+			d := writeBucketDomainDeployment(t, closedEndpoint(t))
+			svc := reopen(t, d.configPath)
+			seedCommittedSnapshot(t, svc, "offsite")
+			before := readFileForTest(t, d.configPath)
+			edited := strings.Replace(before, "    medium: offsite_s3\n", "    medium: second_s3\n", 1)
+			if edited == before {
+				t.Fatal("the hand edit this test relies on changed nothing")
+			}
+			if err := os.WriteFile(d.configPath, []byte(edited), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			err := w.write(svc)
+			if !errors.Is(err, ErrInvalidRequest) || !strings.Contains(err.Error(), "offsite") {
+				t.Errorf("%s over a hand edit that moved a domain holding snapshots = %v, want ErrInvalidRequest naming offsite", w.name, err)
+			}
+			if got := svc.state.Load().inner.Config.RepositoryDomains[0].Medium; got != "offsite_s3" {
+				t.Errorf("%s made the running service adopt medium %q for a domain whose snapshots are in offsite_s3", w.name, got)
+			}
+			if readFileForTest(t, d.configPath) != edited {
+				t.Errorf("%s persisted a configuration over the hand edit", w.name)
+			}
+		})
+	}
+}

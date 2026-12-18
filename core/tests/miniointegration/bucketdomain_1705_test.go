@@ -456,3 +456,148 @@ func TestABucketBackedRepositoryDomain_1705(t *testing.T) {
 		}
 	}
 }
+
+func TestABucketBackedDomainIsNeverCreatedWhereItsHistoryIsNot_1705(t *testing.T) {
+	fixture := machines.Start(t).Medium(t)
+	ctx := context.Background()
+	medium := fixture.NewBucket(t)
+	other := fixture.NewBucket(t)
+
+	dir := t.TempDir()
+	tree := filepath.Join(dir, "tree")
+	writeBucketDomainTree(t, tree)
+	configPath := writeBucketDomainConfig(t, dir, fixture.Endpoint, fixture.Region, medium.Bucket, fixture.CredentialsFile, tree)
+	original, err := os.ReadFile(configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var log bytes.Buffer
+	svc, closeSvc, err := service.OpenWith(ctx, configPath, service.OpenOptions{LogTo: &log})
+	if err != nil {
+		t.Fatalf("opening a deployment whose domain names an s3 medium: %v", err)
+	}
+	first := runBucketDomainCycle(t, svc, "bucket-1745-first")
+	if !first.Succeeded {
+		t.Fatalf("the first run into the bucket-backed domain ended %s", first.Phase)
+	}
+	if err := closeSvc(); err != nil {
+		t.Fatal(err)
+	}
+	objectsBefore, bytesBefore := bucketContents(t, medium)
+
+	refused := filepath.Join(dir, "refused.creds")
+	if err := os.WriteFile(refused, []byte("[default]\naws_access_key_id = "+fixture.AccessKeyID+"\naws_secret_access_key = refused-1745-not-the-secret\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var said []string
+	cases := []struct {
+		name, from, to string
+		notEmpty       bool
+	}{
+		{"a credential the bucket refuses", "file: " + fixture.CredentialsFile, "file: " + refused, true},
+		{"a bucket that does not exist", "bucket: " + medium.Bucket + "\n", "bucket: " + medium.Bucket + "-gone\n", false},
+		{"a prefix typo the bucket lists nothing under", "prefix: retnd\n", "prefix: retdn\n", false},
+		{"a hand edit that moved the domain to an empty bucket", "bucket: " + medium.Bucket + "\n", "bucket: " + other.Bucket + "\n", false},
+	}
+	for i, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			edited := strings.Replace(string(original), c.from, c.to, 1)
+			if edited == string(original) {
+				t.Fatal("the edit this case relies on changed nothing")
+			}
+			if err := os.WriteFile(configPath, []byte(edited), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			svc, closeSvc, err := service.OpenWith(ctx, configPath, service.OpenOptions{LogTo: &log})
+			if err != nil {
+				t.Fatalf("opening the edited deployment: %v", err)
+			}
+			defer func() { _ = closeSvc() }()
+
+			op, err := svc.SubmitRunCycle(ctx, service.RunCycleRequest{IdempotencyKey: fmt.Sprintf("bucket-1745-case-%d", i), Actor: "miniointegration", ConfigRevision: svc.ConfigRevision()})
+			if err != nil {
+				t.Fatalf("SubmitRunCycle: %v", err)
+			}
+			said = append(said, fmt.Sprintf("%+v", awaitOperation(t, svc, op.ID, 10*time.Minute)))
+			runs, err := svc.ListSnapshots(ctx, bucketDomainSet)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, r := range runs {
+				said = append(said, fmt.Sprintf("%+v", r))
+				if r.Succeeded && r.RunID != first.RunID {
+					t.Errorf("run %s produced a restore point somewhere the domain's history is not", r.RunID)
+				}
+			}
+			h := bucketDomainHealth(t, svc)
+			said = append(said, fmt.Sprintf("%+v", h))
+			t.Logf("%s: %s reachable=%v %q", c.name, h.State, h.Reachable, h.Detail)
+			if h.State != "FAILING" {
+				t.Errorf("%s reads %s, want FAILING: %q", c.name, h.State, h.Detail)
+			}
+			if c.notEmpty && (h.Reachable || strings.Contains(h.Detail, "holds no repository")) {
+				t.Errorf("%s reads as a bucket that answered and holds no repository: %q", c.name, h.Detail)
+			}
+			if n, _ := bucketContents(t, other); n != 0 {
+				t.Errorf("%s left %d objects in a bucket the domain never lived in", c.name, n)
+			}
+			if n, size := bucketContents(t, medium); n != objectsBefore || size != bytesBefore {
+				t.Errorf("%s changed the bucket the history is in: %d objects, %d bytes before, %d and %d after", c.name, objectsBefore, bytesBefore, n, size)
+			}
+		})
+	}
+
+	if err := os.WriteFile(configPath, original, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	svc, closeSvc, err = service.OpenWith(ctx, configPath, service.OpenOptions{LogTo: &log})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = closeSvc() })
+	back := runBucketDomainCycle(t, svc, "bucket-1745-back")
+	if !back.Succeeded {
+		t.Fatalf("with the configuration put back, the next run ended %s", back.Phase)
+	}
+	if n, _ := bucketContents(t, medium); n < objectsBefore {
+		t.Errorf("the bucket holds %d objects after the configuration was put back, %d before", n, objectsBefore)
+	}
+
+	exposition, err := svc.HealthExposition(ctx, "test", "test")
+	if err != nil {
+		t.Fatalf("HealthExposition: %v", err)
+	}
+	activity, _, err := svc.ListActivity(ctx, 500, "")
+	if err != nil {
+		t.Fatalf("ListActivity: %v", err)
+	}
+	surfaces := map[string][]byte{
+		"the structured log":             log.Bytes(),
+		"what the service answered with": []byte(strings.Join(said, "\n")),
+		"the metrics exposition":         []byte(exposition),
+		"the activity feed":              []byte(fmt.Sprintf("%+v", activity)),
+	}
+	if err := filepath.WalkDir(dir, func(path string, d os.DirEntry, walkErr error) error {
+		if walkErr != nil || d.IsDir() || path == refused || path == filepath.Join(dir, "repo.passphrase") || strings.HasPrefix(path, tree) {
+			return walkErr
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		surfaces[path] = raw
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for name, raw := range surfaces {
+		for _, secret := range []string{fixture.AccessKeyID, fixture.SecretAccessKey, bucketDomainPass, "refused-1745-not-the-secret"} {
+			if bytes.Contains(raw, []byte(secret)) {
+				t.Errorf("a bucket credential or the repository passphrase reached %s", name)
+			}
+		}
+	}
+	t.Logf("canary scan: %d surfaces", len(surfaces))
+}
