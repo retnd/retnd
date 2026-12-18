@@ -19,7 +19,7 @@
 import { Acknowledgement } from "@shared/components/Acknowledgement";
 
 /** The act a password check is for, which decides the words. */
-export type StepUpAct = "restore" | "source" | "validator" | "bundle" | "agent";
+export type StepUpAct = "restore" | "source" | "validator" | "bundle" | "agent" | "passphrase";
 
 const WORDS: Record<StepUpAct, { help: string; nothing: string; start: string; terminal: string }> = {
   restore: {
@@ -51,6 +51,12 @@ const WORDS: Record<StepUpAct, { help: string; nothing: string; start: string; t
     terminal: "export a recovery bundle from the web interface. Run retnd encryption key export on the host."
   },
   // EPIC U (#1351): approving a request an agent made runs it as you.
+  passphrase: {
+    help: "Exporting the passphrase asks for your password again. It is sent once with this request and not kept.",
+    nothing: "No file was written.",
+    start: "Enter your password to export the passphrase.",
+    terminal: "export a passphrase from the web interface. Run retnd repository passphrase export on the host."
+  },
   agent: {
     help: "Approving a request an agent made asks for your password again. It is sent once with this request and not kept.",
     nothing: "Nothing was run.",

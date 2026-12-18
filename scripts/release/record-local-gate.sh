@@ -114,7 +114,7 @@ RECORD_SCHEMA="retnd.local-gate/1"
 GATE_KEY="${RETND_GATE_KEY:-$HOME/.ssh/retnd-release-attest}"
 
 mode=serial
-only="" host="" retry_once="" force="" jobs="" preflight_only="" status_only=""
+only="" host="" retry_once="" force="" jobs="" preflight_only="" status_only="" open_pr="" issue=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --serial) mode=serial ;;
@@ -126,6 +126,8 @@ while [ $# -gt 0 ]; do
     --jobs) [ $# -ge 2 ] || { echo "local-gate: REFUSED. --jobs needs a value" >&2; exit 2; }; jobs="$2"; shift ;;
     --retry-once) retry_once=1 ;;
     --force) force=1 ;;
+    --open-pr) open_pr=1 ;;
+    --issue) [ $# -ge 2 ] || { echo "local-gate: REFUSED. --issue needs a value" >&2; exit 2; }; issue="$2"; shift ;;
     *) echo "local-gate: REFUSED. unknown option $1" >&2; exit 2 ;;
   esac
   shift
@@ -141,9 +143,14 @@ refuse() { # <lines...>
 if [ "$mode" != shards ] && [ -n "$only$host$jobs$retry_once$force" ]; then
   refuse "--only, --host, --jobs, --retry-once and --force only mean something with --shards."
 fi
-if [ -n "$status_only" ] && [ -n "$only$host$jobs$retry_once$force$preflight_only" ]; then
+if [ -n "$status_only" ] && [ -n "$only$host$jobs$retry_once$force$preflight_only$open_pr$issue" ]; then
   refuse "--status takes no other option: it reports on HEAD and changes nothing."
 fi
+[ -z "$issue" ] || [ -n "$open_pr" ] || refuse "--issue only means something with --open-pr."
+case "$issue" in
+  *[!0-9]*) refuse "--issue takes an issue number, not '$issue'." ;;
+esac
+[ -z "$open_pr" ] || [ "$mode" = shards ] || refuse "--open-pr only means something with --shards: the PR body is built from the shard table."
 
 unset GIT_INDEX_FILE GIT_DIR GIT_WORK_TREE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_PREFIX
 
@@ -158,7 +165,7 @@ GATE_DOCKER_INFO_TIMEOUT="${GATE_DOCKER_INFO_TIMEOUT:-120}"
 # worktree (only by the run that holds the lock, below), the lock itself, and
 # the scratch directories the preflight and --status read into.
 worktree="$toplevel/.local-gate-worktree"
-worktree_owned=0 lock_mine="" pf_tmp="" status_tmp=""
+worktree_owned=0 lock_mine="" pf_tmp="" status_tmp="" pr_tree="" pr_tmp=""
 run_pid="" cache_targets=() cache_dir="$common_dir/local-gate/cache-before"
 cache_scope="rec-$(date -u +%Y%m%d%H%M%S)-$$"
 ci_docker="${CI_DOCKER_SH:-$SCRIPT_DIR/../ci-docker.sh}"
@@ -197,6 +204,11 @@ cache_cleanup() {
 on_exit() {
   stop_run
   cache_cleanup
+  if [ -n "$pr_tree" ] && [ -d "$pr_tree" ]; then
+    git worktree remove --force "$pr_tree" >/dev/null 2>&1 || true
+    git worktree prune >/dev/null 2>&1 || true
+  fi
+  [ -z "$pr_tmp" ] || rm -rf "$pr_tmp"
   if [ "$worktree_owned" = 1 ] && [ -d "$worktree" ]; then
     git worktree remove --force "$worktree" >/dev/null 2>&1 || true
     git worktree prune >/dev/null 2>&1 || true
@@ -350,14 +362,18 @@ lock_release() {
 # signed for this tree and another tree has signed shards, it names that tree's
 # head and prints git diff --stat from there, which is what moved the gate tree.
 shard_table() {
-  python3 - "$SCRIPT_DIR/../bdtools/release" "$@" "$head" "$gate_tree" "$common_dir/local-gate/shards" <<'PY'
+  local holder recorder_live=0
+  holder="$(lock_holder_dir || true)"
+  if [ -n "$holder" ] && [ "$holder" != "$lock_mine" ] && ! lock_holder_gone "$holder"; then recorder_live=1; fi
+  python3 - "$SCRIPT_DIR/../bdtools/release" "$@" "$head" "$gate_tree" "$common_dir/local-gate/shards" "$recorder_live" <<'PY'
 import argparse
 import json
 import subprocess
 import sys
+import time
 from pathlib import Path
 
-lib, manifest, manifest_sha, runner, worktree, signers, head, gate_tree, root = sys.argv[1:]
+lib, manifest, manifest_sha, runner, worktree, signers, head, gate_tree, root, recorder_live = sys.argv[1:]
 sys.path.insert(0, lib)
 import gate_shards as gs  # noqa: E402
 
@@ -386,6 +402,18 @@ for name in names:
         state = f"not signed (last attempt exit {attempts[-1].get('exit')})" if attempts else "not run"
     else:
         state = f"stale: {why}"
+    live = d / f"{name}.running.log"
+    if why is not None and live.is_file():
+        with live.open("rb") as fh:
+            fh.seek(0, 2)
+            fh.seek(max(0, fh.tell() - 4096))
+            lines = [ln for ln in fh.read().decode("utf-8", errors="replace").splitlines() if ln.strip()]
+        try:
+            last = gs.scrub((lines[-1] if lines else "").encode()).decode("utf-8", errors="replace")
+        except gs.GateError:
+            last = "(withheld: it looks like a secret)"
+        verb = "running" if recorder_live == "1" else "interrupted"
+        state = f"{verb}, last output {int(time.time() - live.stat().st_mtime)}s ago: {last[:80]}"
     where = str(attempts[-1].get("host", "?")) if attempts else "-"
     took = f"{sum(int(a.get('duration_s', 0)) for a in attempts)}s" if attempts else "-"
     print(f"    {name:<22} {state:<58} {where:<6} {len(attempts):>8} {took:>7}")
@@ -540,6 +568,20 @@ if [ "$hooks_path" != ".husky" ]; then
     "core.hooksPath is ${hooks_path:-unset} (expected: .husky), so commits here have not been gated, and a" \
     "release cut from an ungated clone needs the hook before it needs a record." \
     "Fix (once per clone; covers every worktree): bash scripts/install-hooks.sh"
+fi
+
+if [ -n "$open_pr" ]; then
+  pr_branch="gate-record/$(git rev-parse HEAD | cut -c1-12)"
+  if git show-ref --verify --quiet "refs/heads/$pr_branch"; then
+    pf_refuse "the branch $pr_branch already exists in this clone." \
+      "A record PR for this HEAD was already started. Look at it, or move it aside: git branch -m $pr_branch $pr_branch.superseded"
+  elif ! pr_remote="$(bounded 60 git ls-remote --heads origin "$pr_branch" </dev/null 2>/dev/null)"; then
+    pf_refuse "origin did not answer within 60 seconds, so $pr_branch cannot be pushed." \
+      "Fix: git ls-remote origin must work before a record PR can be opened."
+  elif [ -n "$pr_remote" ]; then
+    pf_refuse "the branch $pr_branch already exists on origin." \
+      "A record PR for this HEAD is already open or was merged. Look at it before recording again."
+  fi
 fi
 
 command -v python3 >/dev/null 2>&1 || pf_refuse "python3 is not on PATH, and the record, the shards and the release check are written in it."
@@ -771,6 +813,71 @@ install_js_workspaces() { # <worktree>
   done
 }
 
+open_record_pr() {
+  local count title url pr_base="${TRUST_REF#origin/}"
+  pr_tmp="$(mktemp -d "${TMPDIR:-/tmp}/retnd-gate-pr.XXXXXX")"
+  pr_tree="$common_dir/local-gate/pr-worktree"
+  [ ! -e "$pr_tree" ] || git worktree remove --force "$pr_tree" >/dev/null 2>&1 || true
+  count="$(python3 -c 'import json; print(len(json.load(open("provenance/local-gate.json"))["shards"]))')"
+  title="Record the local gate for ${head:0:12}: $count of $count shards signed"
+  {
+    echo "$title"
+    echo
+    echo "All $count shards of the manifest passed on gate tree ${gate_tree:0:12} and are signed with the release key, and verify-local-gate.sh accepts the record. These three files are what require-release-gate reads before publish may run."
+    [ -z "$issue" ] || { echo; echo "Refs #$issue"; }
+  } >"$pr_tmp/message"
+  python3 - provenance/local-gate.json "$issue" >"$pr_tmp/body" <<'PY'
+import json
+import sys
+
+record = json.load(open(sys.argv[1], encoding="utf-8"))
+issue = sys.argv[2]
+shards = record["shards"]
+print(f"I recorded the local gate for `{record['head'][:12]}`: all {len(shards)} shards passed and are signed with "
+      "the release key, and `scripts/release/verify-local-gate.sh` accepted the record before I committed it.")
+print()
+print(f"Gate tree `{record['gate_tree']}`, head `{record['head']}`, schema `{record['schema']}`.")
+print()
+print("| shard | host | attempts | duration |")
+print("|---|---|---|---|")
+for shard in shards:
+    print(f"| {shard['name']} | {shard['host']} | {len(shard['attempts'])} | {shard['duration_s']}s |")
+print()
+retried = [(shard["name"], attempt) for shard in shards for attempt in shard["attempts"] if attempt.get("failed_tests")]
+if retried:
+    print("Retried tests, by name:")
+    print()
+    for name, attempt in retried:
+        print(f"- {name}, attempt {attempt['attempt']} on {attempt['host']}: " + ", ".join(attempt["failed_tests"]))
+else:
+    print("No shard needed a retry.")
+print()
+print("The branch carries only provenance/local-gate.json, provenance/local-gate.log and "
+      "provenance/local-gate.json.sig. They sit outside the gate tree, so merging them doesn't move it. "
+      "Reviewing this PR is the second look at the record, and nothing here merges it.")
+if issue:
+    print()
+    print(f"Closes #{issue}")
+PY
+  git worktree add -q -b "$pr_branch" "$pr_tree" "$head"
+  mkdir -p "$pr_tree/provenance"
+  cp provenance/local-gate.json provenance/local-gate.log provenance/local-gate.json.sig "$pr_tree/provenance/"
+  git -C "$pr_tree" add -- provenance/local-gate.json provenance/local-gate.log provenance/local-gate.json.sig
+  if ! git -C "$pr_tree" commit -q -F "$pr_tmp/message"; then
+    echo "local-gate: the record is signed and verified, but the commit hook refused it on $pr_branch. The three files are still in provenance/." >&2
+    exit 1
+  fi
+  if ! git push -q origin "refs/heads/$pr_branch:refs/heads/$pr_branch"; then
+    echo "local-gate: the record is committed on $pr_branch but the push failed. Push that one branch by hand, then open the PR." >&2
+    exit 1
+  fi
+  if ! url="$(gh pr create --base "$pr_base" --head "$pr_branch" --title "$title" --body-file "$pr_tmp/body")"; then
+    echo "local-gate: $pr_branch is pushed but gh could not open the PR. Open it by hand from that branch; the body is the shard table of the record." >&2
+    exit 1
+  fi
+  echo "local-gate: opened $url from $pr_branch. It is not merged, and nothing here will merge it."
+}
+
 # --- the worktree ---------------------------------------------------------------
 #
 # Inside the checkout and gitignored, like every sandbox in this
@@ -870,6 +977,7 @@ if [ "$mode" = shards ]; then
   echo "    provenance/local-gate.log    sha256 $(sha256_of provenance/local-gate.log)"
   echo "    provenance/local-gate.json.sig   signed with ${GATE_KEY}"
   echo "    Commit all three with the release prep: they are what require-release-gate reads before publish may run."
+  [ -z "$open_pr" ] || open_record_pr
   exit 0
 fi
 

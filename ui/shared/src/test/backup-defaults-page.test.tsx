@@ -82,16 +82,15 @@ afterEach(async () => {
 });
 
 describe("what a new backup set starts with", () => {
-  it("says these are the wizard's answers and not a stored deployment default", async () => {
+  it("says these are the engine's answers for each kind of source and not a stored deployment default", async () => {
     await renderDefaults();
 
     const panel = card("New backup sets");
-    expect(within(panel).getByText(/no deployment-wide backup defaults/i)).toBeTruthy();
-    // The four the wizard asks, reported rather than offered: no control
-    // for any of them on this page.
-    expect(within(panel).getByText("Artifact")).toBeTruthy();
-    expect(within(panel).getByText("Live")).toBeTruthy();
-    expect(within(panel).getByText("Sampled content")).toBeTruthy();
+    expect(within(panel).getByText("GET /backup-sets/defaults")).toBeTruthy();
+    expect(within(within(panel).getByTestId("defaults-card-local")).getByText("Incremental")).toBeTruthy();
+    expect(within(within(panel).getByTestId("defaults-card-sftp")).getByText("Artifact")).toBeTruthy();
+    expect(within(panel).getAllByText("Live")).toHaveLength(2);
+    expect(within(panel).getAllByText("Sampled content")).toHaveLength(2);
     expect(within(panel).queryByRole("radio")).toBeNull();
     expect(within(panel).queryByRole("combobox")).toBeNull();
   });
@@ -155,8 +154,8 @@ describe("the maintenance ownership table", () => {
     // Two domains are owned by nas-01 and one by nas-02, which is the
     // answer that decides whether anything here could ever be pressed
     // from this instance.
-    expect(within(panel).getAllByText("nas-01")).toHaveLength(2);
-    expect(within(panel).getByText("nas-02")).toBeTruthy();
+    expect(within(panel).getAllByText("9c0f4a7e51d24b88a3e6f1027bd95c34")).toHaveLength(2);
+    expect(within(panel).getByText("7c2e9d01a4f3485b9d6e12f0a8b35c47")).toBeTruthy();
     // Two of the three are out of their maintenance window, and one of
     // those is owned elsewhere: the table's job is to let an operator see
     // which of the two they can do anything about.

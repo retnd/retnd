@@ -53,6 +53,10 @@ export function snapshotRestoreShapeCommand(setId: string): string {
   return "retnd snapshot restore " + shellQuote(setId) + " --to <directory>";
 }
 
+export function snapshotRetentionApplyCommand(setId: string): string {
+  return "retnd snapshot retention apply " + shellQuote(setId) + " --acknowledge";
+}
+
 export function retentionApplyCommand(setId: string): string {
   return "retnd retention apply " + shellQuote(setId) + " --acknowledge";
 }

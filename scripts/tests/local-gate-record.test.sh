@@ -121,6 +121,17 @@ echo "${STUB_NODE_VERSION:-v22.11.0}"
 STUB
 cat >"$STUB_BIN/gh" <<'STUB'
 #!/usr/bin/env bash
+echo "gh $*" >>"$STUB_SANDBOX/gh-calls"
+if [ "${1:-}" = pr ] && [ "${2:-}" = create ]; then
+  [ "${STUB_GH_CREATE:-ok}" = ok ] || { echo "GraphQL: Resource not accessible" >&2; exit 1; }
+  prev=""
+  for a in "$@"; do
+    [ "$prev" = --body-file ] && cp "$a" "$STUB_SANDBOX/gh-body"
+    prev="$a"
+  done
+  echo "https://github.com/retnd/retnd/pull/9999"
+  exit 0
+fi
 [ "${STUB_GH:-ok}" = ok ] && exit 0
 echo "You are not logged into any GitHub hosts. To log in, run: gh auth login" >&2
 exit 1
@@ -679,6 +690,7 @@ shard="$1"; shift
 host=auto
 [ "${1:-}" = "--host" ] && host="$2"
 echo "$shard $host" >>"$STUB_DIR/calls"
+[ ! -e "$STUB_DIR/on-run" ] || bash "$STUB_DIR/on-run"
 echo "run $shard keep=${CI_DOCKER_KEEP_CACHE:-unset} scope=${CI_DOCKER_CACHE_SCOPE:-unset}" >>"$STUB_DIR/events"
 [ -e "$STUB_DIR/nogo-$shard" ] || echo "==> toolchain: go go1.27.0 darwin/arm64"
 echo "==> toolchain: golangci-lint 2.15.0 built with go1.27.0"
@@ -698,6 +710,10 @@ case "$mode" in
   hold)
     echo "$$" >"$STUB_DIR/pid-$shard"
     echo "==> stub shard $shard is sleeping until it is released"
+    while [ ! -e "$STUB_DIR/release-$shard" ]; do sleep 0.1; done
+    echo "==> ci-local: ok (shard $shard)"; exit 0 ;;
+  hold-secret)
+    echo "==> the token is ghp_$(printf '%030d' 0)"
     while [ ! -e "$STUB_DIR/release-$shard" ]; do sleep 0.1; done
     echo "==> ci-local: ok (shard $shard)"; exit 0 ;;
   fail)
@@ -1171,6 +1187,146 @@ run_shards st-header "--shards --jobs 1"
 case "$OUT" in *"gate tree"*"static"*"signed, reusable"*"core-a"*) pass "a sharded run opens with the gate tree and the shard table" ;;
   *) fail "a sharded run opens with the gate tree and the shard table" "$OUT" ;; esac
 
+repo="$(new_shard_repo st-live)"
+printf 'hold\n' >"$SANDBOX/stub-st-live/mode-core-a"
+sd="$(shards_dir_of "$repo")"
+(RECORDER_ARGS="--shards --jobs 3" recorder_cmd "$repo" RETND_GATE_SHARD_RUNNER="$STUB_RUNNER" STUB_DIR="$SANDBOX/stub-st-live" >"$SANDBOX/st-live.out" 2>&1) &
+live=$!
+for _ in $(seq 1 600); do grep -q "sleeping until it is released" "$sd/core-a.running.log" 2>/dev/null && break; sleep 0.1; done
+grep -q "sleeping until it is released" "$sd/core-a.running.log" 2>/dev/null \
+  && pass "a running shard writes its output to <shard>.running.log as it goes" \
+  || fail "a running shard writes its output to <shard>.running.log as it goes" "$(ls "$sd" 2>&1)"
+run_shards st-live "--status"
+case "$OUT" in *"core-a"*"running"*"sleeping until it is released"*) pass "--status shows the last line of a sleeping shard" ;;
+  *) fail "--status shows the last line of a sleeping shard" "$OUT" ;; esac
+case "$OUT" in *"core-a"*"s ago"*) pass "and how long ago it printed it" ;;
+  *) fail "and how long ago it printed it" "$OUT" ;; esac
+: >"$SANDBOX/stub-st-live/release-core-a"
+wait "$live" 2>/dev/null
+[ ! -e "$sd/core-a.running.log" ] && pass "the running log is gone when the shard ends" \
+  || fail "the running log is gone when the shard ends" "$(ls "$sd")"
+[ -f "$repo/provenance/local-gate.json" ] && pass "and the record is written as before" \
+  || fail "and the record is written as before" "$(cat "$SANDBOX/st-live.out")"
+
+repo="$(new_shard_repo st-live-secret)"
+printf 'hold-secret\n' >"$SANDBOX/stub-st-live-secret/mode-core-a"
+sd="$(shards_dir_of "$repo")"
+(RECORDER_ARGS="--shards --jobs 3" recorder_cmd "$repo" RETND_GATE_SHARD_RUNNER="$STUB_RUNNER" STUB_DIR="$SANDBOX/stub-st-live-secret" >"$SANDBOX/st-live-secret.out" 2>&1) &
+live=$!
+for _ in $(seq 1 600); do grep -q "the token is" "$sd/core-a.running.log" 2>/dev/null && break; sleep 0.1; done
+run_shards st-live-secret "--status"
+case "$OUT" in
+  *ghp_*) fail "--status never prints a running line that looks like a secret" "$OUT" ;;
+  *"core-a"*"running"*"withheld"*) pass "--status never prints a running line that looks like a secret" ;;
+  *) fail "--status never prints a running line that looks like a secret" "$OUT" ;;
+esac
+: >"$SANDBOX/stub-st-live-secret/release-core-a"
+wait "$live" 2>/dev/null
+
+repo="$(new_shard_repo st-live-stale)"
+sd="$(shards_dir_of "$repo")"
+mkdir -p "$sd"
+printf 'a line from a run that was killed\n' >"$sd/core-a.running.log"
+run_shards st-live-stale "--status"
+case "$OUT" in
+  *"running, last output"*) fail "--status does not call the running log of a recorder that is gone running" "$OUT" ;;
+  *"core-a"*"interrupted"*"a line from a run that was killed"*) pass "--status does not call the running log of a recorder that is gone running" ;;
+  *) fail "--status does not call the running log of a recorder that is gone running" "$OUT" ;;
+esac
+
+new_pr_repo() {
+  local repo
+  repo="$(new_shard_repo "$1")"
+  git init -q --bare "$SANDBOX/$1-remote.git"
+  git_in "$repo" remote add origin "$SANDBOX/$1-remote.git"
+  printf '%s\n' "$repo"
+}
+remote_branches() { git -C "$SANDBOX/$1-remote.git" for-each-ref --format='%(refname:short)'; }
+
+repo="$(new_pr_repo pr-green)"
+printf 'fail-once\n' >"$SANDBOX/stub-pr-green/mode-core-a"
+rm -f "$SANDBOX/gh-calls" "$SANDBOX/gh-body"
+head12="$(git_in "$repo" rev-parse HEAD | cut -c1-12)"
+run_shards pr-green "--shards --jobs 1 --retry-once --open-pr --issue 1672"
+expect "--open-pr after a green sharded run records and opens the PR" 0 "pull/9999"
+[ "$(remote_branches pr-green)" = "gate-record/$head12" ] \
+  && pass "and pushes exactly one branch, gate-record/<head12>" \
+  || fail "and pushes exactly one branch, gate-record/<head12>" "$(remote_branches pr-green)"
+[ "$(git -C "$SANDBOX/pr-green-remote.git" diff --name-only "$(git_in "$repo" rev-parse HEAD)" "gate-record/$head12" | sort | tr '\n' ' ')" = "provenance/local-gate.json provenance/local-gate.json.sig provenance/local-gate.log " ] \
+  && pass "carrying exactly the three provenance files on top of HEAD" \
+  || fail "carrying exactly the three provenance files on top of HEAD" "$(git -C "$SANDBOX/pr-green-remote.git" diff --name-only "$(git_in "$repo" rev-parse HEAD)" "gate-record/$head12")"
+[ "$(grep -c '^gh pr create' "$SANDBOX/gh-calls" 2>/dev/null)" = 1 ] \
+  && pass "and makes one gh pr create call" || fail "and makes one gh pr create call" "$(cat "$SANDBOX/gh-calls" 2>/dev/null)"
+if grep -q -i 'merge' "$SANDBOX/gh-calls" 2>/dev/null; then fail "and never calls a merge" "$(cat "$SANDBOX/gh-calls")"; else pass "and never calls a merge"; fi
+body="$(cat "$SANDBOX/gh-body" 2>/dev/null)"
+case "$body" in
+  *"$(cd "$repo" && bash "$GATE_TREE" HEAD)"*"static"*"core-a"*"e2e"*) pass "the body carries the gate tree and the shard table" ;;
+  *) fail "the body carries the gate tree and the shard table" "$body" ;;
+esac
+case "$body" in
+  *"TestTheSourceCapsConnections"*) pass "and every retried test by name" ;;
+  *) fail "and every retried test by name" "$body" ;;
+esac
+case "$body" in *"Closes #1672"*) pass "and Closes #1672 because --issue was given" ;; *) fail "and Closes #1672 because --issue was given" "$body" ;; esac
+case "$body" in
+  *"$SANDBOX"*|*/Users/*|*/home/*|*/private/*|*/var/folders/*) fail "and names no path outside the repository" "$body" ;;
+  *) pass "and names no path outside the repository" ;;
+esac
+[ "$(git_in "$repo" rev-parse --abbrev-ref HEAD)" = main ] && [ "$(git_in "$repo" worktree list | wc -l | tr -d ' ')" = 1 ] \
+  && pass "and leaves the checkout on its own branch with no extra worktree" \
+  || fail "and leaves the checkout on its own branch with no extra worktree" "$(git_in "$repo" worktree list)"
+
+repo="$(new_pr_repo pr-plain)"
+rm -f "$SANDBOX/gh-body"
+run_shards pr-plain "--shards --jobs 1 --open-pr"
+case "$(cat "$SANDBOX/gh-body" 2>/dev/null)" in
+  *[Cc]loses*|*[Ff]ixes*|*[Rr]esolves*) fail "without --issue the body closes nothing" "$(cat "$SANDBOX/gh-body")" ;;
+  *"static"*) pass "without --issue the body closes nothing" ;;
+  *) fail "without --issue the body closes nothing" "no body: $(cat "$SANDBOX/gh-calls" 2>/dev/null)" ;;
+esac
+
+repo="$(new_pr_repo pr-red)"
+printf 'fail\n' >"$SANDBOX/stub-pr-red/mode-core-a"
+rm -f "$SANDBOX/gh-calls"
+run_shards pr-red "--shards --jobs 1 --open-pr"
+[ -z "$(remote_branches pr-red)" ] && ! grep -q '^gh pr' "$SANDBOX/gh-calls" 2>/dev/null \
+  && pass "a red shard pushes nothing and opens no PR" || fail "a red shard pushes nothing and opens no PR" "$(remote_branches pr-red) $(cat "$SANDBOX/gh-calls" 2>/dev/null)"
+
+repo="$(new_pr_repo pr-fail)"
+run_shards pr-fail "--shards --jobs 1 --open-pr" STUB_GH_CREATE=fail
+expect "a failing gh pr create is exit 1 and names the pushed branch" 1 "gate-record/"
+
+repo="$(new_pr_repo pr-taken)"
+git -C "$SANDBOX/pr-taken-remote.git" fetch -q "$repo" "HEAD:refs/heads/gate-record/$(git_in "$repo" rev-parse HEAD | cut -c1-12)"
+run_shards pr-taken "--shards --jobs 1 --open-pr"
+expect "a branch that already exists on origin is refused before any shard runs" 2 "gate-record/"
+[ ! -e "$SANDBOX/stub-pr-taken/calls" ] && pass "and no shard ran" || fail "and no shard ran" "$(cat "$SANDBOX/stub-pr-taken/calls")"
+
+repo="$(new_pr_repo pr-race)"
+head12="$(git_in "$repo" rev-parse HEAD | cut -c1-12)"
+other="$(git -C "$SANDBOX/pr-race-remote.git" -c user.name=t -c user.email=t@example.invalid commit-tree \
+  "$(git -C "$SANDBOX/pr-race-remote.git" mktree </dev/null)" -m "somebody else's branch")"
+printf 'git -C %q update-ref refs/heads/gate-record/%s %s\n' "$SANDBOX/pr-race-remote.git" "$head12" "$other" >"$SANDBOX/stub-pr-race/on-run"
+rm -f "$SANDBOX/gh-calls"
+run_shards pr-race "--shards --jobs 1 --open-pr"
+expect "a branch that shows up on origin during the run is not overwritten: the push fails, exit 1" 1 "the push failed"
+[ "$(git -C "$SANDBOX/pr-race-remote.git" rev-parse "refs/heads/gate-record/$head12")" = "$other" ] && ! grep -q '^gh pr' "$SANDBOX/gh-calls" 2>/dev/null \
+  && pass "and origin keeps that branch as it was, and no PR is opened" \
+  || fail "and origin keeps that branch as it was, and no PR is opened" "$(git -C "$SANDBOX/pr-race-remote.git" log --oneline "gate-record/$head12") $(cat "$SANDBOX/gh-calls" 2>/dev/null)"
+
+repo="$(new_pr_repo pr-rehearse)"
+rm -f "$SANDBOX/gh-calls"
+run_shards pr-rehearse "--shards --rehearse --open-pr"
+[ "$STATUS" = 2 ] && [ -z "$(remote_branches pr-rehearse)" ] && ! grep -q '^gh pr' "$SANDBOX/gh-calls" 2>/dev/null \
+  && pass "a rehearsal never opens a record PR" || fail "a rehearsal never opens a record PR" "$STATUS $OUT"
+
+repo="$(new_pr_repo pr-opts)"
+run_shards pr-opts "--shards --issue 12"
+expect "--issue without --open-pr is refused" 2 "--issue only means something with --open-pr"
+run_shards pr-opts "--shards --open-pr --issue abc"
+expect "--issue takes a number" 2 "--issue takes an issue number"
+run_shards pr-opts "--serial --open-pr"
+expect "--open-pr is for a sharded run" 2 "--open-pr only means something with --shards"
 STUB_CI_DOCKER="$SANDBOX/stub-ci-docker.sh"
 cat >"$STUB_CI_DOCKER" <<'STUB'
 #!/usr/bin/env bash
