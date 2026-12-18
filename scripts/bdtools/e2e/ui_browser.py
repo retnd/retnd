@@ -19,6 +19,7 @@ own /tmp and everything else is linked, `npm ci` makes a linux install there
 the command runs. Nothing is written to the tree, and `--rm` takes the rest.
 
     ui_browser.py specs <playwright config> [playwright args...]
+    ui_browser.py specs <playwright config> --slice <n>
     ui_browser.py run <command...>
 
 `specs` runs `npx playwright test -c <config>` from the config's workspace
@@ -27,7 +28,10 @@ timeout, the list reporter, a JSON report and --forbid-only: a test.only left
 in one spec would otherwise run that one test and pass for the whole suite, and
 the report is read by ui_skips.py, which refuses any skip that is not an
 E2E_VIDEO-gated recording (#1588). `run` runs any command from the copy's root;
-the gate uses it for the assurance UI self-test.
+the gate uses it for the assurance UI self-test. `--slice <n>` runs only
+the spec files the manifest's slice n is assigned (ui_slices.py, #1672) and,
+after a passing run, refuses the run unless the report's files are exactly
+those.
 
 Every run is bounded twice, because a browser that hangs is the failure the
 lane is most likely to meet and the one that is least visible:
@@ -70,6 +74,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from bdtools import harness
+from bdtools.e2e import ui_slices
 
 PROGRAM = "ui browser lane"
 
@@ -123,8 +128,15 @@ case $mode in
     export PLAYWRIGHT_JSON_OUTPUT_NAME=/tmp/pw-report.json
     ws=${cfg%/*/*}
     cd "$w/$ws" || exit 96
+    slice_patterns=()
+    if [ -n "${LANE_SLICE:-}" ]; then
+      slicer="$w/scripts/bdtools/e2e/ui_slices.py"
+      python3 "$slicer" patterns "$w/${cfg%/*}" "$LANE_SLICE" >/tmp/slice.patterns || exit 1
+      mapfile -t slice_patterns </tmp/slice.patterns
+      echo "==> ui browser lane: slice $LANE_SLICE, ${#slice_patterns[@]} spec files"
+    fi
     set -- npx playwright test -c "${cfg#"$ws"/}" --output /tmp/pw-out --reporter=list,json --forbid-only \
-      --timeout "$((LANE_TEST_TIMEOUT * 1000))" --global-timeout "$((LANE_CAP * 1000))" "$@"
+      --timeout "$((LANE_TEST_TIMEOUT * 1000))" --global-timeout "$((LANE_CAP * 1000))" "$@" "${slice_patterns[@]}"
     ;;
   run)
     cd "$w" || exit 96
@@ -164,11 +176,11 @@ done
 wait "$pid"
 status=$?
 wait "$tailer" 2>/dev/null
-# The skip guard (#1588): a green specs run that skipped something other than
-# the E2E_VIDEO recordings ran less than the suite, so it is a failure. Only a
-# run that passed is checked; a red one is already red.
 if [ "$mode" = specs ] && [ "$status" = 0 ]; then
   python3 "$w/scripts/bdtools/e2e/ui_skips.py" /tmp/pw-report.json || exit 1
+  if [ -n "${LANE_SLICE:-}" ]; then
+    python3 "$slicer" check /tmp/pw-report.json "$w/${cfg%/*}" "$LANE_SLICE" || exit 1
+  fi
 fi
 # 126 and 127 from the command are a defect in the tree (a renamed script, a
 # missing tool), not docker failing to start the container, which owns them
@@ -198,8 +210,28 @@ def playwright_version(image: str) -> str:
     return m.group(1)
 
 
+def take_slice(root: Path, rest: list[str]) -> tuple[list[str], int | None]:
+    if "--slice" not in rest[1:]:
+        return rest, None
+    if len(rest) != 3 or rest[1] != "--slice":
+        harness.die(
+            "--slice takes one slice number straight after the config and nothing else.",
+            "A spec filter on top of a slice would make the files it ran impossible to check against the slice.",
+        )
+    try:
+        numbers = ui_slices.slice_numbers((root / "scripts" / "release" / "gate-shards.txt").read_text())
+    except (OSError, ValueError) as err:
+        harness.die(f"cannot read the slices from scripts/release/gate-shards.txt: {err}")
+    if not rest[2].isdigit() or int(rest[2]) not in numbers:
+        harness.die(f"--slice {rest[2]!r} is not one of the manifest's slices ({', '.join(map(str, numbers))}).")
+    return rest[:1], int(rest[2])
+
+
 def body(root: Path, argv: list[str], name: str) -> int:
     mode, rest = argv[0], argv[1:]
+    slice_number: int | None = None
+    if mode == "specs":
+        rest, slice_number = take_slice(root, rest)
     image = os.environ.get("RETND_UI_BROWSER_IMAGE", IMAGE)
     cap = setting("RETND_UI_BROWSER_TIMEOUT", 14400 if mode == "specs" else 2700)
     stall = setting("RETND_UI_BROWSER_STALL", 600)
@@ -242,6 +274,7 @@ def body(root: Path, argv: list[str], name: str) -> int:
         "-e", "CI=1", "-e", "HOME=/tmp/h", "-e", "PYTHONUNBUFFERED=1",
         "-e", f"LANE_PW={version}", "-e", f"LANE_CAP={cap}", "-e", f"LANE_STALL={stall}",
         "-e", f"LANE_TEST_TIMEOUT={test_timeout}",
+        *(["-e", f"LANE_SLICE={slice_number}"] if slice_number is not None else []),
         "-v", f"{tree}:{tree}:ro", "-w", "/tmp",
         image, "bash", "-c", INNER, "ui-browser-lane", tree, mode, *rest,
     ]  # fmt: skip
@@ -270,7 +303,7 @@ def body(root: Path, argv: list[str], name: str) -> int:
 
 def main(argv: list[str]) -> int:
     harness.set_program(PROGRAM, step_clock=True)
-    usage = "usage: ui-browser.sh specs <playwright config> [playwright args...] | run <command...>"
+    usage = "usage: ui-browser.sh specs <playwright config> [--slice <n> | playwright args...] | run <command...>"
     if len(argv) < 2 or argv[0] not in ("specs", "run"):
         print(usage, file=sys.stderr)
         return harness.EXIT_USAGE
