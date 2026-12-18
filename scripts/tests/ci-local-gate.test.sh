@@ -950,7 +950,7 @@ echo "==> C. the success line has exactly one source"
 
 # Comments are exempt: the header explains the rule and has to be able to
 # quote the string. Only a line that can actually print counts.
-emits_success_line() { grep -q 'ci-local: ok' < <(grep -v '^[[:space:]]*#' "$1"); }
+emits_success_line() { grep -q 'ci-local: ok' <<<"$(grep -v '^[[:space:]]*#' "$1")"; }
 
 if emits_success_line "$SCRIPTS_DIR/ci-local.sh"; then
   fail "C1 ci-local.sh prints no success line of its own (it must go through gate_summary)"
