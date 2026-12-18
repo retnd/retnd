@@ -106,8 +106,18 @@ fi
 
 keep_path=""
 keep_max_mb=1024
+cache_mode=""
+cache_file=""
 while :; do
   case "${1:-}" in
+    --cache-snapshot)
+      [ "$#" -ge 2 ] || die "--cache-snapshot needs the file to write"
+      cache_mode=snapshot; cache_file="$2"; shift 2
+      ;;
+    --cache-remove-new)
+      [ "$#" -ge 2 ] || die "--cache-remove-new needs the file --cache-snapshot wrote"
+      cache_mode=remove-new; cache_file="$2"; shift 2
+      ;;
     --keep-on-failure)
       [ "$#" -ge 2 ] || die "--keep-on-failure needs a path relative to the repository"
       keep_path="$2"; shift 2
@@ -124,6 +134,8 @@ while :; do
   esac
 done
 [ -z "$keep_path" ] || [ -n "$remote" ] || die "--keep-on-failure is for a remote (--host) run: a local run's files are already on this disk"
+
+[ -z "$cache_mode" ] || [ -n "$remote" ] || die "--cache-snapshot and --cache-remove-new are for a remote (--host) run"
 
 target=""
 if [ -n "$remote" ]; then
@@ -251,6 +263,32 @@ image="retnd-ci:$(shasum -a 256 "$here/ci/Dockerfile" | cut -c1-12)-u${ci_uid}"
 # host user, and Go reports it as "permission denied" on a cache file
 # rather than as anything to do with ownership.
 vol_prefix="rcm-ci-u${ci_uid}"
+if [ -n "$cache_mode" ]; then
+  volumes_now="$(docker volume ls -q 2>/dev/null || true)"
+  present=()
+  if docker image inspect "$image" >/dev/null 2>&1; then present+=("image $image"); fi
+  for v in gocache gomodcache npm xdg nm-ui-shared nm-apps-common-tests; do
+    if grep -qxF "${vol_prefix}-$v" <<<"$volumes_now"; then present+=("volume ${vol_prefix}-$v"); fi
+  done
+  if [ "$cache_mode" = snapshot ]; then
+    : >"$cache_file"
+    for item in ${present[@]+"${present[@]}"}; do printf '%s\n' "$item" >>"$cache_file"; done
+    say "${#present[@]} of the gate's image and cache volumes are on $target now"
+    exit 0
+  fi
+  [ -f "$cache_file" ] || die "--cache-remove-new needs the file --cache-snapshot wrote, and $cache_file is not there"
+  removal_failed=0
+  for item in ${present[@]+"${present[@]}"}; do
+    if grep -qxF "$item" "$cache_file"; then continue; fi
+    case "$item" in
+      "image "*) docker rmi "${item#image }" >/dev/null 2>&1 || { printf 'ci-docker: could not remove %s on %s\n' "${item#image }" "$target" >&2; removal_failed=1; } ;;
+      "volume "*) docker volume rm "${item#volume }" >/dev/null 2>&1 || { printf 'ci-docker: could not remove %s on %s\n' "${item#volume }" "$target" >&2; removal_failed=1; } ;;
+    esac
+  done
+  [ "$removal_failed" = 0 ] || exit 1
+  say "removed what the kept run added on $target"
+  exit 0
+fi
 # Where the container sees the repo and its git dir. Locally that is where
 # they already are; remotely it is the scratch copy made here.
 run_repo="$repo"

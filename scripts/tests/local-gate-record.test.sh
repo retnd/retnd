@@ -1196,12 +1196,12 @@ new_cache_repo() { # <name> -> path; three shards, all placed on the remote host
   printf '%s\n' "$repo"
 }
 events_of() { cat "$SANDBOX/stub-$1/events" 2>/dev/null; }
-event_line() { grep -n "$2" "$SANDBOX/stub-$1/events" 2>/dev/null | cut -d: -f1 | sed -n "${3:-1}p"; }
+event_line() { grep -n -e "$2" "$SANDBOX/stub-$1/events" 2>/dev/null | cut -d: -f1 | sed -n "${3:-1}p"; }
 
 repo="$(new_cache_repo kc-green)"
 run_shards kc-green "--shards --jobs 3" CI_DOCKER_SH="$STUB_CI_DOCKER"
 expect "a sharded run over a remote host records" 0 "local-gate: recorded"
-[ "$(events_of kc-green | grep -c -e '--cache-snapshot')" = 1 ] && events_of kc-green | grep -q 'ci-docker --host t-mars --cache-snapshot' \
+[ "$(events_of kc-green | grep -c -e '--cache-snapshot')" = 1 ] && grep -q 'ci-docker --host t-mars --cache-snapshot' <<<"$(events_of kc-green)" \
   && pass "the recorder snapshots each remote host once, before the first shard" \
   || fail "the recorder snapshots each remote host once, before the first shard" "$(events_of kc-green)"
 [ "$(events_of kc-green | grep -c 'run .* keep=1')" = 3 ] \
@@ -1222,7 +1222,7 @@ repo="$(new_cache_repo kc-term)"
 printf 'hold\n' >"$SANDBOX/stub-kc-term/mode-core-a"
 (RECORDER_ARGS="--shards --jobs 3" recorder_cmd "$repo" RETND_GATE_SHARD_RUNNER="$STUB_RUNNER" STUB_DIR="$SANDBOX/stub-kc-term" CI_DOCKER_SH="$STUB_CI_DOCKER" >"$SANDBOX/kc-term.out" 2>&1) &
 term=$!
-for _ in $(seq 1 600); do events_of kc-term | grep -q 'run core-a' && break; sleep 0.1; done
+for _ in $(seq 1 600); do grep -q 'run core-a' <<<"$(events_of kc-term)" && break; sleep 0.1; done
 kill -TERM "$term" 2>/dev/null
 for _ in $(seq 1 150); do kill -0 "$term" 2>/dev/null || break; sleep 0.1; done
 : >"$SANDBOX/stub-kc-term/release-core-a"

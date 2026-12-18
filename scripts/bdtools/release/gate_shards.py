@@ -859,6 +859,22 @@ def cmd_place(argv: list[str]) -> int:
     return 0
 
 
+def cmd_targets(argv: list[str]) -> int:
+    ap = argparse.ArgumentParser(prog="gate_shards.py targets")
+    ap.add_argument("--manifest", required=True)
+    add_placement_options(ap)
+    args = ap.parse_args(argv)
+    names = parse_manifest(Path(args.manifest).read_text(encoding="utf-8"))
+    table = load_table(args, names)
+    if table is None:
+        return 0
+    used = {h for hosts in placement(table, names, args).values() for h in hosts}
+    for name, host in table.hosts.items():
+        if name in used and host.target != "-":
+            print(host.target)
+    return 0
+
+
 def cmd_probe(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(prog="gate_shards.py probe")
     ap.add_argument("--manifest", required=True)
@@ -898,9 +914,9 @@ def main(argv: list[str]) -> int:
             print(f"local-gate: REFUSED. {exc}", file=sys.stderr)
             return 2
         return 0
-    if argv[:1] in (["place"], ["probe"]):
+    if argv[:1] in (["place"], ["probe"], ["targets"]):
         try:
-            return (cmd_place if argv[0] == "place" else cmd_probe)(argv[1:])
+            return {"place": cmd_place, "probe": cmd_probe, "targets": cmd_targets}[argv[0]](argv[1:])
         except (GateError, OSError) as exc:
             print(f"local-gate: REFUSED. {exc}", file=sys.stderr)
             return 2

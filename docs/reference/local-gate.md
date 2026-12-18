@@ -188,7 +188,18 @@ holding a failure (`trace.zip`, `test-failed-*.png`, `error-context.md`).
 `--keep-max-mb` caps it (1024 by default) and names what it leaves out, a
 failed copy is a warning, and the exit status stays the command's. A green
 run keeps nothing. `scripts/release-e2e.sh` passes `--keep-on-failure
-.e2e-gate` and prints the kept directory on a red run (#1451). When the
+.e2e-gate` and prints the kept directory on a red run (#1451). A record run keeps
+the image and caches for its own length instead (#1672 P1.8): `record-local-gate.sh --shards`
+asks each remote host what it has with `ci-docker.sh --host <target>` and its `--cache-snapshot`
+mode (it writes the gate's image and cache volumes that exist to a file, ships and runs nothing), sets
+`CI_DOCKER_KEEP_CACHE=1` for the shards, so the image is built and the npm trees are installed
+once per host, and when the shards are done, and on every exit path (a failed shard, INT, TERM),
+runs its `--cache-remove-new` mode once per host, which removes only what the snapshot did not
+have. A cleanup that fails prints `CLEANUP FAILED on <host>` with the command to run by hand.
+A host that cannot be read keeps nothing, and a tree with no `gate-hosts.txt` keeps nothing.
+The Go build and module caches are content-addressed and the image comes from the same pins, so I
+see no way for the shared cache to change a verdict, but it is shared state between the shards of
+one tree. When the
 remote's non-interactive `PATH` has no `docker` but `/usr/local/bin`,
 `/opt/homebrew/bin`, `/usr/bin` or `/snap/bin` does (MERCURY: Homebrew and
 colima), a stand-in `ssh` on this machine's `PATH` calls it by that path for

@@ -159,7 +159,43 @@ GATE_DOCKER_INFO_TIMEOUT="${GATE_DOCKER_INFO_TIMEOUT:-120}"
 # the scratch directories the preflight and --status read into.
 worktree="$toplevel/.local-gate-worktree"
 worktree_owned=0 lock_mine="" pf_tmp="" status_tmp=""
+run_pid="" cache_targets=() cache_dir="$common_dir/local-gate/cache-before"
+ci_docker="${CI_DOCKER_SH:-$SCRIPT_DIR/../ci-docker.sh}"
+
+tree_of() { # <pid>: the pid and every process below it
+  local p
+  echo "$1"
+  for p in $(pgrep -P "$1" 2>/dev/null || true); do tree_of "$p"; done
+}
+stop_run() {
+  local pids p alive ticks=0
+  [ -n "$run_pid" ] && kill -0 "$run_pid" 2>/dev/null || return 0
+  pids="$(tree_of "$run_pid")"
+  for p in $pids; do kill -TERM "$p" 2>/dev/null || true; done
+  while [ "$ticks" -lt 1200 ]; do
+    alive=0
+    for p in $pids; do if kill -0 "$p" 2>/dev/null; then alive=1; fi; done
+    [ "$alive" = 0 ] && return 0
+    sleep 0.1
+    ticks=$((ticks + 1))
+  done
+  for p in $pids; do kill -KILL "$p" 2>/dev/null || true; done
+}
+cache_cleanup() {
+  local t
+  for t in ${cache_targets[@]+"${cache_targets[@]}"}; do
+    if bash "$ci_docker" --host "$t" --cache-remove-new "$cache_dir/$t" </dev/null; then
+      rm -f "$cache_dir/$t"
+    else
+      echo "local-gate: CLEANUP FAILED on $t: the toolchain image or cache volumes the shards kept are still there." >&2
+      echo "    Remove them with: bash $ci_docker --host $t --cache-remove-new $cache_dir/$t" >&2
+    fi
+  done
+  cache_targets=()
+}
 on_exit() {
+  stop_run
+  cache_cleanup
   if [ "$worktree_owned" = 1 ] && [ -d "$worktree" ]; then
     git worktree remove --force "$worktree" >/dev/null 2>&1 || true
     git worktree prune >/dev/null 2>&1 || true
@@ -778,11 +814,35 @@ if [ "$mode" = shards ]; then
   if [ "$mac_placed" = 1 ]; then
     install_js_workspaces "$worktree"
   fi
+  remote_targets="$(python3 "$SCRIPT_DIR/../bdtools/release/gate_shards.py" targets --manifest "$manifest" ${host:+--host "$host"} 2>/dev/null || true)"
+  if [ -n "$remote_targets" ]; then
+    mkdir -p "$cache_dir"
+    snapshots_ok=1
+    for t in $remote_targets; do
+      if bash "$ci_docker" --host "$t" --cache-snapshot "$cache_dir/$t" </dev/null; then
+        cache_targets+=("$t")
+      else
+        snapshots_ok=0
+        echo "local-gate: could not read what is on $t, so no host keeps its toolchain image or caches between shards in this run." >&2
+        break
+      fi
+    done
+    if [ "$snapshots_ok" = 1 ]; then
+      export CI_DOCKER_KEEP_CACHE=1
+    else
+      for t in ${cache_targets[@]+"${cache_targets[@]}"}; do rm -f "$cache_dir/$t"; done
+      cache_targets=()
+    fi
+  fi
   set +e
   python3 "$SCRIPT_DIR/../bdtools/release/gate_shards.py" run "${shard_args[@]}" --runner "$runner" --key "$GATE_KEY" \
-    ${host:+--host "$host"} ${only:+--only "$only"} ${force:+--force} ${retry_once:+--retry-once} ${jobs:+--jobs "$jobs"}
+    ${host:+--host "$host"} ${only:+--only "$only"} ${force:+--force} ${retry_once:+--retry-once} ${jobs:+--jobs "$jobs"} &
+  run_pid=$!
+  wait "$run_pid"
   run_status=$?
+  run_pid=""
   set -e
+  cache_cleanup
   case "$run_status" in
     0) ;;
     4) exit 0 ;;

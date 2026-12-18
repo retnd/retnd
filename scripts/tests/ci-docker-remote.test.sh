@@ -797,12 +797,12 @@ fi
 printf 'volume rcm-ci-u1000-gocache\n' >"$snap"
 run_script env FAKE_IMAGE=1 FAKE_VOLUMES=$'rcm-ci-u1000-gocache\nrcm-ci-u1000-npm\nrcm-ci-u1000-xdg\nsomebody-elses-volume\n' bash "$script" --host "$host" --cache-remove-new "$snap"
 if [ "$(rc)" = 0 ] && grep -q 'docker rmi retnd-ci:' "$log/docker" && grep -q 'docker volume rm rcm-ci-u1000-npm' "$log/docker" \
-   && grep -q 'docker volume rm rcm-ci-u1000-xdg' "$log/docker" && ! grep 'docker volume rm' "$log/docker" | grep -q 'gocache\|somebody'; then
+   && grep -q 'docker volume rm rcm-ci-u1000-xdg' "$log/docker" && ! grep -q 'gocache\|somebody' <<<"$(grep 'docker volume rm' "$log/docker")"; then
   pass "R21c --cache-remove-new removes the image and volumes that are not in the snapshot, and nothing that is"
 else
   fail "R21c --cache-remove-new" "rc=$(rc) $(grep -E 'rmi|volume rm' "$log/docker")"
 fi
-printf 'image retnd-ci:x-u1000\n' >"$snap"
+run_script env FAKE_IMAGE=1 FAKE_VOLUMES= bash "$script" --host "$host" --cache-snapshot "$snap"
 run_script env FAKE_IMAGE=1 FAKE_VOLUMES= bash "$script" --host "$host" --cache-remove-new "$snap"
 if [ "$(rc)" = 0 ] && ! grep -q 'docker rmi' "$log/docker"; then
   pass "R21d an image the snapshot has is kept"

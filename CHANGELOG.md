@@ -156,6 +156,12 @@ Worth reading before you upgrade:
 - **`scripts/e2e/ui-burn-in.sh` burns in the browser specs a branch changed** (#1672). It runs just those
   specs ten times at 2 cpus in the lane and fails on any test that failed in any repeat, so a spec that is red
   one run in ten is caught on the pull request and not an hour into a gate shard. Gate tooling only.
+- **A record run keeps the remote toolchain image and caches for its own length** (#1672 P1.8).
+  `record-local-gate.sh --shards` snapshots what each remote host has, sets `CI_DOCKER_KEEP_CACHE=1` for the
+  shards so the image is built and the npm trees installed once per host, and removes only what the snapshot
+  did not have when the shards are done and on every exit path, a failed shard and a signal included. A cleanup
+  that fails says `CLEANUP FAILED on <host>` and prints the command. `ci-docker.sh` gets `--cache-snapshot`
+  and `--cache-remove-new` for it. Gate tooling only.
 
 ### Changed
 
