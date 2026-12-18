@@ -26,6 +26,8 @@ type snapshotApplyEngine struct {
 	mu      sync.Mutex
 	missing map[backupengine.SnapshotID]bool
 	deleted []backupengine.SnapshotID
+
+	onDelete func()
 }
 
 func (e *snapshotApplyEngine) OpenRepository(context.Context, backupengine.RepositoryLocation) (backupengine.Repository, error) {
@@ -54,6 +56,9 @@ func (r snapshotApplyRepository) DeleteSnapshot(_ context.Context, id backupengi
 	}
 	r.e.missing[id] = true
 	r.e.deleted = append(r.e.deleted, id)
+	if r.e.onDelete != nil {
+		r.e.onDelete()
+	}
 	return nil
 }
 

@@ -60,9 +60,10 @@ type snapshotFixture struct {
 	lastReadSet string
 	lastReadRun string
 
-	applied        service.SnapshotRetentionPreview
-	lastApply      service.ApplyRetentionRequest
-	errOnApplyPlan error
+	applied         service.SnapshotRetentionPreview
+	lastApply       service.ApplyRetentionRequest
+	applyContextErr error
+	errOnApplyPlan  error
 }
 
 var (
@@ -230,16 +231,18 @@ func (f *asyncFakeBackend) SubmitSnapshotHoldRelease(_ context.Context, req serv
 	return fakeSubmission(service.ActionReleaseSnapshotHold, req.BackupSetID, req.IdempotencyKey), snapshotsOf(f).errOnSubmit
 }
 
-func (f *syncFakeBackend) ApplySnapshotRetentionPlan(_ context.Context, req service.ApplyRetentionRequest) (service.SnapshotRetentionPreview, error) {
+func (f *syncFakeBackend) ApplySnapshotRetentionPlan(ctx context.Context, req service.ApplyRetentionRequest) (service.SnapshotRetentionPreview, error) {
 	fx := snapshotsOf(f)
 	fx.lastApply = req
+	fx.applyContextErr = ctx.Err()
 
 	return fx.applied, fx.errOnApplyPlan
 }
 
-func (f *asyncFakeBackend) ApplySnapshotRetentionPlan(_ context.Context, req service.ApplyRetentionRequest) (service.SnapshotRetentionPreview, error) {
+func (f *asyncFakeBackend) ApplySnapshotRetentionPlan(ctx context.Context, req service.ApplyRetentionRequest) (service.SnapshotRetentionPreview, error) {
 	fx := snapshotsOf(f)
 	fx.lastApply = req
+	fx.applyContextErr = ctx.Err()
 
 	return fx.applied, fx.errOnApplyPlan
 }
