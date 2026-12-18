@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { open } from "./helpers";
-import { chooseLocalDirectory, engineChoice, kind, proveSshSource, rail } from "./1703-wizard-steps.spec";
+import { chooseLocalDirectory, engineChoice, kind, proveSshSource, rail } from "./1703-wizard-steps";
 
 const LOCAL_REASON = "a local_volume source can be walked in bounded memory, so a new set takes incremental snapshots of it";
 const SFTP_REASON = "a sftp source cannot be walked in bounded memory, so a new set copies its finished files with the artifact engine";

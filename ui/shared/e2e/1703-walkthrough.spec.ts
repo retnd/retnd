@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { open, preselectTheme } from "./helpers";
-import { engineChoice, kind, proveSshSource, rail } from "./1703-wizard-steps.spec";
+import { engineChoice, kind, proveSshSource, rail } from "./1703-wizard-steps";
 
 test.describe.configure({ timeout: 120_000 });
 test.use({ viewport: { width: 1280, height: 900 } });

@@ -75,6 +75,7 @@ export function SnapshotRetentionPage({ readOnly }: { readOnly: boolean }) {
   const [applyBusy, setApplyBusy] = useState(false);
   const [applyOutcome, setApplyOutcome] = useState<ApplyOutcome>(null);
   const [applied, setApplied] = useState<{ planId: string; deleted: number; operationId: string } | null>(null);
+  const [spent, setSpent] = useState<{ planId: string; why: "applied" | "refused" } | null>(null);
 
   const reloadBoth = () => {
     preview.reload();
@@ -99,12 +100,14 @@ export function SnapshotRetentionPage({ readOnly }: { readOnly: boolean }) {
   const disabledReason =
     planId === undefined
       ? null
-      : doomed.length === 0
-        ? "This plan deletes nothing"
-        : expired
-          ? "This plan has expired, preview again"
-          : null;
-  const applyDisabled = readOnly || gate.state === "shut" || planId === undefined || disabledReason !== null;
+      : spent !== null && spent.planId === planId
+        ? "This plan was " + spent.why + ", preview again"
+        : doomed.length === 0
+          ? "This plan deletes nothing"
+          : expired
+            ? "This plan has expired, preview again"
+            : null;
+  const applyDisabled = readOnly || applyBusy || gate.state === "shut" || planId === undefined || disabledReason !== null;
 
   const header = (
     <PageHeader
@@ -183,6 +186,7 @@ export function SnapshotRetentionPage({ readOnly }: { readOnly: boolean }) {
         if (!mountedRef.current) return;
         setApplyBusy(false);
         closeApply();
+        setSpent({ planId, why: "applied" });
         setApplied({
           planId: result.planId ?? planId,
           deleted: result.deleteCount ?? doomed.length,
@@ -194,6 +198,7 @@ export function SnapshotRetentionPage({ readOnly }: { readOnly: boolean }) {
         if (!mountedRef.current) return;
         setApplyBusy(false);
         const code = apiErrorOf(e)?.code;
+        if (code === "RETENTION_PLAN_STALE" || code === "RETENTION_APPLY_BUSY") setSpent({ planId, why: "refused" });
         setApplyOutcome(
           code === "RETENTION_PLAN_STALE"
             ? { kind: "stale" }

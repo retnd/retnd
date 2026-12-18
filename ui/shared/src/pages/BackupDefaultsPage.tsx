@@ -341,8 +341,7 @@ export function BackupDefaultsPage({ readOnly }: { readOnly: boolean }) {
                               ? "Overdue \u2014 " + (maintenance.dueReason || "no reason given")
                               : maintenance.due
                                 ? "Due now (" + (maintenance.dueMode || "maintenance") + ")"
-                                : // A DATE, not an age. `next_eligible_at` is in
-                                  maintenance.nextEligibleAt === null
+                                : maintenance.nextEligibleAt === null
                                   ? "Not scheduled"
                                   : "Eligible from " + stamp(maintenance.nextEligibleAt)}
                         </td>

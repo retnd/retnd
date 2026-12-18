@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { measureContrast, open, setTheme } from "./helpers";
-import { chooseLocalDirectory, engineChoice, proveSshSource, rail } from "./1703-wizard-steps.spec";
+import { chooseLocalDirectory, engineChoice, proveSshSource, rail } from "./1703-wizard-steps";
 
 const SET = "/sets/production/postgres-primary/snapshot-retention";
 
