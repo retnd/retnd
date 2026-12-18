@@ -7134,5 +7134,62 @@ class TestTheValidatorDirectoriesAreStaged(unittest.TestCase):
         self.assertFalse(installer.deployment_has_hooks(args))
 
 
+class TestACandidateGoesInThroughTheOfflinePath(unittest.TestCase):
+    CANDIDATE = "retnd:0.8.2-rc.2"
+
+    def archive(self, fx):
+        archive = fx.prefix / "candidate.tar"
+        archive.write_bytes(b"not really a tarball")
+        return archive
+
+    def fake_docker(self, holds_the_image):
+        calls = []
+
+        def fake_run(argv, **kwargs):
+            calls.append(list(argv))
+            if argv[:3] == ["docker", "image", "inspect"]:
+                if holds_the_image:
+                    return types.SimpleNamespace(returncode=0, stdout="sha256:" + "ab" * 32 + "\n", stderr="")
+                return types.SimpleNamespace(returncode=1, stdout="", stderr="Error: No such image")
+            return types.SimpleNamespace(returncode=0, stdout="Loaded image: retnd:0.8.2-rc.1\n", stderr="")
+
+        return fake_run, calls
+
+    def test_a_prerelease_from_an_archive_is_said_to_have_no_recorded_digest(self):
+        fx = Fixture(self)
+        pf = installer.Preflight(fx.args("--image", self.CANDIDATE, "--image-archive", str(self.archive(fx))))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            exc = refusal_from(pf.check_release)
+        self.assertIsNone(exc, "a candidate nothing records an identity for is installed, not refused")
+        printed = out.getvalue()
+        self.assertIn("!!", printed)
+        self.assertIn("no recorded digest", printed)
+        self.assertIn(self.CANDIDATE, printed)
+
+    def test_loading_an_archive_reports_the_identity_that_landed(self):
+        fx = Fixture(self)
+        args = fx.args("--image", self.CANDIDATE, "--image-archive", str(self.archive(fx)))
+        fake_run, calls = self.fake_docker(True)
+        out = io.StringIO()
+        with unittest.mock.patch.object(installer, "run", fake_run), contextlib.redirect_stdout(out):
+            image_id = installer.load_image_archive(args)
+        self.assertEqual(image_id, "sha256:" + "ab" * 32)
+        self.assertEqual(calls[0][:3], ["docker", "load", "-i"])
+        self.assertIn(image_id, out.getvalue())
+        self.assertIn(self.CANDIDATE, out.getvalue())
+
+    def test_an_archive_that_does_not_hold_the_named_image_is_refused(self):
+        fx = Fixture(self)
+        args = fx.args("--image", self.CANDIDATE, "--image-archive", str(self.archive(fx)))
+        fake_run, _ = self.fake_docker(False)
+        with unittest.mock.patch.object(installer, "run", fake_run), contextlib.redirect_stdout(io.StringIO()):
+            exc = refusal_from(installer.load_image_archive, args)
+        self.assertIsNotNone(exc, "compose up --no-build would fail later, naming the wrong thing")
+        self.assertEqual(exc.code, installer.EXIT_PREREQ_IMAGE)
+        self.assertIn(self.CANDIDATE, exc.message)
+        self.assertIn("docker save " + self.CANDIDATE, exc.remedy)
+
+
 if __name__ == "__main__":
     unittest.main()
