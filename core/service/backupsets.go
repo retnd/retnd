@@ -835,6 +835,9 @@ func (b *BackupService) CreateBackupSet(ctx context.Context, req CreateBackupSet
 	if err != nil {
 		return CreateBackupSetResult{}, err
 	}
+	if err := b.refuseMovedRepositoryLocations(ctx, cfg); err != nil {
+		return CreateBackupSetResult{}, err
+	}
 
 	// encoded was captured above, before cfg.Validate resolved Retention
 	// and Alerts in place, so this write carries the file's own
