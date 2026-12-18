@@ -23,6 +23,7 @@ scripts/ci-docker.sh --host ssh://user@host   # the same, on another machine's D
 scripts/release/record-local-gate.sh      # a full run, then provenance/local-gate.json
 scripts/release/record-local-gate.sh --preflight [--shards ...]   # only the checks a record run makes first
 scripts/release/record-local-gate.sh --status                     # which shards are signed and reusable for HEAD
+scripts/release/record-local-gate.sh --shards --open-pr [--issue N]   # and open the record PR (never merges it)
 ```
 
 The gate takes a while (the recorder prints the wall time). Start it and go

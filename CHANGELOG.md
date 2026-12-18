@@ -231,6 +231,10 @@ Worth reading before you upgrade:
   `<shard>.running.log` in the shards directory as it arrives, and `record-local-gate.sh --status` shows the
   last line and its age for a shard that is still going. The signed log hash is still over the complete,
   scrubbed output after the runner exits. Gate tooling only.
+- **`record-local-gate.sh --shards --open-pr [--issue N]` opens the record PR** (#1672 P2.4). After the
+  record is signed and accepted it commits the three provenance files on `gate-record/<head12>` in a separate
+  worktree, pushes only that branch and runs one `gh pr create`, with a body that has the gate tree, the shard
+  table and every retried test by name. `--issue N` adds `Closes #N`. It never merges. Gate tooling only.
 
 ### Changed
 

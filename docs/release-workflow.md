@@ -90,8 +90,7 @@ still valid for `HEAD` (read-only, it changes nothing).
 
 Not built yet, so not in these steps: a rehearsal through the recorder
 (`gate_shards.py run --rehearse` exists, but `record-local-gate.sh` refuses any
-option it doesn't know, #1672 P2.1) and the record PR automation `--open-pr`
-(P2.4).
+option it doesn't know, #1672 P2.1).
 
 ### Freeze to release PR
 
@@ -102,8 +101,18 @@ option it doesn't know, #1672 P2.1) and the record PR automation `--open-pr`
 | preflight | `bash scripts/release/record-local-gate.sh --preflight` (key, docker, platform, Node, hosts, load, disk, gh, lock; each refusal prints its fix) | 5 min |
 | Key, once | The owner, at the keyboard: `ssh-add -t 12h ~/.ssh/retnd-release-attest` | |
 | Three at once | (a) `bash scripts/release/record-local-gate.sh --shards`, (b) `RELEASE_E2E_HOST=<mars or nas, whichever passed the probe> bash scripts/release-e2e.sh`, (c) `gh workflow run release.yml --ref main -f publish=false -f confirm=""` | record 60 min, e2e about 30 min, dry run under 30 min |
-| Record PR | Commit `provenance/local-gate.json`, `provenance/local-gate.log` and `provenance/local-gate.json.sig` on a branch and open a pull request into `main` by hand. Review, then merge with a merge commit. | 15 min |
+| Record PR | Add `--open-pr --issue <N>` to (a) and the recorder opens it for you (below). By hand: commit `provenance/local-gate.json`, `provenance/local-gate.log` and `provenance/local-gate.json.sig` on a branch and open a pull request into `main`. Review, then merge with a merge commit. | 15 min |
 | release.sh | `bash scripts/release.sh <version> --issue <N> --dry-run`, then without `--dry-run`. It runs `precut.sh` and `PUBLISH=true verify-local-gate.sh` first, and reuses the green stamp from (b) instead of running the e2e again. | 10 min |
+
+`--open-pr` (#1672 P2.4, with `--shards` only) runs after the aggregate is written, signed and
+accepted by `verify-local-gate.sh --uncommitted`. It makes the branch `gate-record/<head12>` in a
+separate worktree, so your checkout and the three files in its `provenance/` are not touched,
+commits exactly those three files through the normal hook, pushes only that branch (never forced),
+and runs one `gh pr create` into `main`. The body has the gate tree, the head, the shard table
+(host, attempts, duration) and every retried test by name; `--issue N` adds `Closes #N`, and
+without it the PR closes nothing. It never merges: the review of that PR is the second look at the
+record. It is refused up front (exit 2) when the branch already exists here or on origin. The
+load at the start of each shard is not in the signed record, so it is not in the body.
 
 The record PR does not move the gate tree (its three files are left out of it),
 so the stamp from (b) and the dry run from (c) both still describe the tree
