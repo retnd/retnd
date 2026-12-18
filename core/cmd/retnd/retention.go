@@ -699,13 +699,21 @@ func printPlacementPlan(cfg *config.Config, r app.RetentionSetReport) {
 // resolve a set to UTC inside a deployment that had deliberately set
 // something else, which silently moves which civil day a restore point
 // belongs to.
+//
+// selection=additional is added only under additional (#1699), where the
+// same tiers keep different backups. Overlapping says nothing, so the line
+// the black-box suite pins for it stays byte for byte as it was.
 func retentionPolicySummary(r config.Retention) string {
 	tiers := r.EffectiveTiers()
 	parts := make([]string, 0, len(tiers))
 	for _, t := range tiers {
 		parts = append(parts, fmt.Sprintf("%s/%d", t.Name, t.Keep))
 	}
-	return fmt.Sprintf("tiers=[%s] timezone=%s", strings.Join(parts, " "), r.Timezone)
+	line := fmt.Sprintf("tiers=[%s] timezone=%s", strings.Join(parts, " "), r.Timezone)
+	if r.Selection == config.RetentionSelectionAdditional {
+		line += " selection=" + r.Selection
+	}
+	return line
 }
 
 // tierMediums names each destination a chain sends a tier to, in chain
