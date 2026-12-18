@@ -48,7 +48,7 @@ timer cannot make. Held by `TestNothingStartsAReencryptionOnItsOwn_1515` (V1.3).
 Kopia already encrypts its repository under a passphrase, and a second layer protects against
 nobody the first does not. `required` on such a set answers `satisfied_by: "repository"`. Held by
 the 1296 tests in `core/service/encryption_1296_test.go` and
-`TestReencryptByKeyLeavesAKopiaSetsCopiesAlone_1513`, with the control
+`TestReencryptByKeyLeavesARepositorySetsCopiesAlone_1513`, with the control
 `V a kopia set reaches the re-encrypt selector`.
 
 ### 4. Object-name confidentiality: rejected

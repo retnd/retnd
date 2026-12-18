@@ -530,6 +530,29 @@ func firstWritableAncestor(path string) (dir string, mode os.FileMode, err error
 		return "", 0, fmt.Errorf("resolving the directory containing %s: %w", path, err)
 	}
 
+	return firstWritableFrom(dir)
+}
+
+func CheckDirectoryCustody(dir string) error {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return fmt.Errorf("%w: resolving %s: %w", ErrCustody, dir, err)
+	}
+
+	found, mode, err := firstWritableFrom(abs)
+	if err != nil {
+		return fmt.Errorf("%w: checking the directories above %s: %w", ErrCustody, abs, err)
+	}
+
+	if found != "" {
+		return fmt.Errorf("%w: %s has permissions %04o, so an account other than its owner can replace what is in it; correct it (chmod go-w %s)",
+			ErrCustody, found, mode.Perm(), found)
+	}
+
+	return nil
+}
+
+func firstWritableFrom(dir string) (string, os.FileMode, error) {
 	for {
 		info, statErr := os.Stat(dir)
 		if statErr != nil {

@@ -96,7 +96,7 @@ CONTROLS = [
          (SERVICE_ENC_V, "\tif bs.Engine == model.EngineKopia {\n\t\tout.SatisfiedBy = SatisfiedByRepository\n\t}",
           "\tif bs.Engine == model.EngineKopia && false { " + PLANT.strip() + "\n\t\tout.SatisfiedBy = SatisfiedByRepository\n\t}")],
         "./service/",
-        ["TestReencryptByKeyLeavesAKopiaSetsCopiesAlone_1513", "TestSetPolicyOfARepositoryEncryptedSetSaysSatisfiedByTheRepository_1296"],
+        ["TestReencryptByKeyLeavesARepositorySetsCopiesAlone_1513", "TestSetPolicyOfARepositoryEncryptedSetSaysSatisfiedByTheRepository_1296"],
     ),
     Control(
         "V the copy path compresses",

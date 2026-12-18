@@ -344,6 +344,8 @@ type mediumRoute interface {
 // property backupSetRoute's own doc asks every addition here to preserve.
 type repositoryRoute interface {
 	CreateRepositoryDomain(ctx context.Context, req service.CreateRepositoryDomainRequest) (service.RepositoryHealth, error)
+	ExportRepositoryPassphrase(ctx context.Context, domain, destination string) (service.RepositoryPassphraseCustody, error)
+	ConfirmRepositoryPassphraseExport(ctx context.Context, domain string) (service.RepositoryPassphraseCustody, error)
 }
 
 // assuranceRoute is the assurance policy's half of the same seam (EPIC Q,

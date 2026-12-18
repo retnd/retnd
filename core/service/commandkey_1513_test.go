@@ -238,7 +238,7 @@ func TestProviderTestShowsStderrAndWithholdsAKey_1513(t *testing.T) {
 	}
 }
 
-func TestReencryptByKeyLeavesAKopiaSetsCopiesAlone_1513(t *testing.T) {
+func TestReencryptByKeyLeavesARepositorySetsCopiesAlone_1513(t *testing.T) {
 	f, old, _, oldKey, _ := reencryptFixture(t)
 	ctx := context.Background()
 	kopia, err := model.NewBackupSetID("production", "warehouse")

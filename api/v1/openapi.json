@@ -148,6 +148,10 @@
           "INCREMENTAL_ENGINE_DISABLED",
           "REPOSITORY_DOMAIN_EXISTS",
           "REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE",
+          "REPOSITORY_SECRETS_DIRECTORY_UNSAFE",
+          "REPOSITORY_PASSPHRASE_EXISTS",
+          "REPOSITORY_PASSPHRASE_NOT_GENERATED",
+          "REPOSITORY_PASSPHRASE_NOT_EXPORTED",
           "WORKFLOWS_NOT_CONFIGURED",
           "WORKFLOW_SCRIPT_REJECTED",
           "WORKFLOW_ENV_NOT_FOUND",
@@ -289,6 +293,10 @@
           "INCREMENTAL_ENGINE_DISABLED": "wire",
           "REPOSITORY_DOMAIN_EXISTS": "wire",
           "REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE": "wire",
+          "REPOSITORY_SECRETS_DIRECTORY_UNSAFE": "wire",
+          "REPOSITORY_PASSPHRASE_EXISTS": "wire",
+          "REPOSITORY_PASSPHRASE_NOT_GENERATED": "wire",
+          "REPOSITORY_PASSPHRASE_NOT_EXPORTED": "wire",
           "WORKFLOWS_NOT_CONFIGURED": "wire",
           "WORKFLOW_SCRIPT_REJECTED": "wire",
           "WORKFLOW_ENV_NOT_FOUND": "wire",
@@ -425,6 +433,10 @@
             "INCREMENTAL_ENGINE_DISABLED",
             "REPOSITORY_DOMAIN_EXISTS",
             "REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE",
+            "REPOSITORY_SECRETS_DIRECTORY_UNSAFE",
+            "REPOSITORY_PASSPHRASE_EXISTS",
+            "REPOSITORY_PASSPHRASE_NOT_GENERATED",
+            "REPOSITORY_PASSPHRASE_NOT_EXPORTED",
             "WORKFLOWS_NOT_CONFIGURED",
             "WORKFLOW_SCRIPT_REJECTED",
             "RECOVERY_COST_NOT_ACKNOWLEDGED",
@@ -5893,6 +5905,16 @@
             "type": "string",
             "description": "One sentence naming what is wrong, for a domain that is not healthy. Never a path, an endpoint or a credential: this string is rendered on a dashboard and copied into support conversations.",
             "x-go-omitempty": true
+          },
+          "passphrase_custody": {
+            "type": "string",
+            "enum": [
+              "reference",
+              "generated",
+              "exported",
+              "confirmed"
+            ],
+            "description": "Who holds this domain's passphrase (#1701). 'reference' is a passphrase the operator declared themselves, so its custody is theirs. 'generated' is one this deployment generated and nobody has exported, so the only copy of the key lives on the machine it protects; 'exported' is one written out and not yet confirmed as kept. Both of those read DEGRADED. 'confirmed' is an export the operator said they kept, and clears it."
           }
         },
         "required": [
@@ -5905,7 +5927,8 @@
           "credentials_valid",
           "clock_sane",
           "maintenance_overdue",
-          "clock_skew_seconds"
+          "clock_skew_seconds",
+          "passphrase_custody"
         ]
       },
       "ListRepositoriesResponse": {
@@ -5974,7 +5997,11 @@
           },
           "passphrase": {
             "$ref": "#/components/schemas/RepositoryPassphraseReference",
-            "description": "Where the passphrase that encrypts this repository comes from. REQUIRED, because a repository this product creates is always encrypted and a domain declared without one is a boundary no backup set can be stored in: config.Validate refuses the set that names it, which is a refusal an operator would meet later, somewhere else, about a different object."
+            "description": "Where the passphrase that encrypts this repository comes from: a file, an environment variable or a command, never the passphrase itself. Exactly one of this and generate_passphrase is required, because a repository this product creates is always encrypted and a domain declared without either is a boundary no backup set can be stored in."
+          },
+          "generate_passphrase": {
+            "type": "boolean",
+            "description": "Have this deployment generate the passphrase instead of naming one (#1701): 32 bytes from crypto/rand, written once as a mode-0600 file in a 0700 repository_passphrases directory beside config.yaml (never under the backup root), and declared as this domain's passphrase file. The passphrase is never in a response. isolation is still required. Refused with INVALID_REQUEST beside a passphrase reference, with REPOSITORY_SECRETS_DIRECTORY_UNSAFE when that directory or one above it can be written by another account, and with REPOSITORY_PASSPHRASE_EXISTS when a passphrase file for this id is already there, which is never written over. The domain reads DEGRADED with passphrase_custody 'generated' until POST /repositories/{domain}/passphrase/export and /confirm-export have both been done."
           },
           "location": {
             "type": "string",
@@ -5991,8 +6018,7 @@
         },
         "required": [
           "id",
-          "isolation",
-          "passphrase"
+          "isolation"
         ]
       },
       "RepositoryMaintenance": {
@@ -11246,6 +11272,62 @@
           "medium",
           "bytes_read",
           "bytes_written"
+        ]
+      },
+      "ExportRepositoryPassphraseRequest": {
+        "type": "object",
+        "description": "POST /repositories/{domain}/passphrase/export: where the engine writes the generated passphrase. The passphrase is written to that file and nowhere else, and never into the response.",
+        "additionalProperties": false,
+        "properties": {
+          "destination": {
+            "type": "string",
+            "description": "An absolute path on the engine's own filesystem. Created mode 0600 and never over a file or a link that is already there; refused with INVALID_REQUEST when it is relative, empty, or taken."
+          }
+        },
+        "required": [
+          "destination"
+        ]
+      },
+      "RepositoryPassphraseCustody": {
+        "type": "object",
+        "description": "Where a generated repository passphrase stands (#1701): generated, exported, or exported and confirmed as kept. It carries no passphrase and no path.",
+        "additionalProperties": false,
+        "properties": {
+          "domain": {
+            "type": "string",
+            "description": "The repository domain's id."
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "generated",
+              "exported",
+              "confirmed"
+            ],
+            "description": "generated: nobody has exported it. exported: written out at least once and not confirmed. confirmed: the operator said they kept an export. Only confirmed clears the domain's DEGRADED reading."
+          },
+          "generated_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When this deployment generated the passphrase."
+          },
+          "exported_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was last exported.",
+            "x-go-omitempty": true
+          },
+          "confirmed_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the operator confirmed they kept an export.",
+            "x-go-omitempty": true
+          }
+        },
+        "required": [
+          "domain",
+          "state",
+          "generated_at"
         ]
       }
     },
@@ -19334,7 +19416,7 @@
             }
           },
           "400": {
-            "description": "Refused: INVALID_REQUEST. An id nothing can name a domain with, an isolation outside the two words, a passphrase reference naming none or more than one of its three sources, or a location that is not this deployment's own storage location.",
+            "description": "Refused: INVALID_REQUEST. An id nothing can name a domain with, an isolation outside the two words, a passphrase reference naming none or more than one of its three sources, a reference and generate_passphrase together, or a location that is not this deployment's own storage location.",
             "content": {
               "application/json": {
                 "schema": {
@@ -19374,7 +19456,7 @@
             ]
           },
           "409": {
-            "description": "Refused: REPOSITORY_DOMAIN_EXISTS, REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE. This deployment already declares a domain of that id, and a second entry claiming it would be two boundaries with one name; or a maintenance record for that id already names an owner, so declaring it as maintained by THIS deployment would be a claim, and ADR 0017 moves maintenance ownership by transfer only -- re-send with maintenance_owner=another-instance to declare the boundary without claiming it. Refused: INCREMENTAL_ENGINE_DISABLED. EPIC K's production feature gate (#789): this DEPLOYMENT is configured not to run the incremental engine, so a repository domain declared here is one nothing could ever open. It is answered by enabling incremental_engine.enabled in the deployment's configuration (or RETND_INCREMENTAL_ENGINE=1 in the engine process's environment), never by changing the request. Artifact backup sets are unaffected by it.",
+            "description": "Refused: REPOSITORY_DOMAIN_EXISTS, REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE. This deployment already declares a domain of that id, and a second entry claiming it would be two boundaries with one name; or a maintenance record for that id already names an owner, so declaring it as maintained by THIS deployment would be a claim, and ADR 0017 moves maintenance ownership by transfer only -- re-send with maintenance_owner=another-instance to declare the boundary without claiming it. Refused: INCREMENTAL_ENGINE_DISABLED. EPIC K's production feature gate (#789): this DEPLOYMENT is configured not to run the incremental engine, so a repository domain declared here is one nothing could ever open. It is answered by enabling incremental_engine.enabled in the deployment's configuration (or RETND_INCREMENTAL_ENGINE=1 in the engine process's environment), never by changing the request. Artifact backup sets are unaffected by it. Refused: REPOSITORY_SECRETS_DIRECTORY_UNSAFE. generate_passphrase was asked for and the directory the passphrase would be written to, or one above it, can be written by another account, so nothing was generated. Refused: REPOSITORY_PASSPHRASE_EXISTS. A passphrase file for this id is already beside config.yaml, which is what a removed domain leaves behind, and it is never written over.",
             "content": {
               "application/json": {
                 "schema": {
@@ -19385,7 +19467,9 @@
             "x-error-codes": [
               "REPOSITORY_DOMAIN_EXISTS",
               "REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE",
-              "INCREMENTAL_ENGINE_DISABLED"
+              "INCREMENTAL_ENGINE_DISABLED",
+              "REPOSITORY_SECRETS_DIRECTORY_UNSAFE",
+              "REPOSITORY_PASSPHRASE_EXISTS"
             ]
           },
           "500": {
@@ -19513,6 +19597,296 @@
         "x-idempotency-key": "none",
         "x-optimistic-concurrency": null,
         "x-csrf-required": false,
+        "x-authenticated": true
+      }
+    },
+    "/repositories/{domain}/passphrase/export": {
+      "post": {
+        "operationId": "exportRepositoryPassphrase",
+        "summary": "Write a generated repository passphrase once, to a file the operator names on the engine's filesystem. The passphrase is never in the response. This is the moment the key leaves the store it protects, so it asks what a recovery bundle export asks: the destructive gate and, where the gate opens for local accounts, the password.",
+        "description": "The destructive gate is open on a local-account profile (issue #1163) and shut on a gateway profile until #92 ships a verified gate, where this route refuses with 403 DESTRUCTIVE_OPERATIONS_DISABLED and retnd-web has no setting that opens it. Where it is open the request also needs the account password (STEP_UP_REQUIRED, STEP_UP_FAILED). The terminal does the same work with no gate: 'retnd repository passphrase export <domain> --to <file>'. Afterwards the domain reads 'exported' and stays DEGRADED until POST /repositories/{domain}/passphrase/confirm-export.",
+        "tags": [
+          "repositories"
+        ],
+        "security": [
+          {
+            "session": [],
+            "csrf": [],
+            "csrfCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "domain",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The repository domain's id, as the configuration declares it and GET /repositories reports it."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportRepositoryPassphraseRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success. The domain's passphrase custody after this call. No passphrase and no path.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepositoryPassphraseCustody"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Refused: INVALID_REQUEST. The destination is empty, relative, or already taken.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "INVALID_REQUEST"
+            ]
+          },
+          "401": {
+            "description": "Refused: UNAUTHENTICATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "UNAUTHENTICATED"
+            ]
+          },
+          "403": {
+            "description": "Refused: CSRF_TOKEN_MISSING, CSRF_TOKEN_MISMATCH, DESTRUCTIVE_OPERATIONS_DISABLED, STEP_UP_REQUIRED, STEP_UP_FAILED, INSECURE_TRANSPORT_ACK_REQUIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "CSRF_TOKEN_MISSING",
+              "CSRF_TOKEN_MISMATCH",
+              "DESTRUCTIVE_OPERATIONS_DISABLED",
+              "STEP_UP_REQUIRED",
+              "STEP_UP_FAILED",
+              "INSECURE_TRANSPORT_ACK_REQUIRED"
+            ]
+          },
+          "404": {
+            "description": "Refused: REPOSITORY_DOMAIN_NOT_FOUND.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "REPOSITORY_DOMAIN_NOT_FOUND"
+            ]
+          },
+          "409": {
+            "description": "Refused: REPOSITORY_PASSPHRASE_NOT_GENERATED. This domain's passphrase is a reference the operator declared, so its custody is theirs and there is nothing here to export.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "REPOSITORY_PASSPHRASE_NOT_GENERATED"
+            ]
+          },
+          "429": {
+            "description": "Refused: RATE_LIMITED. Too many password checks in the last minute; Retry-After says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "RATE_LIMITED"
+            ]
+          },
+          "500": {
+            "description": "Refused: INTERNAL.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "INTERNAL"
+            ]
+          },
+          "503": {
+            "description": "Refused: STEP_UP_UNAVAILABLE, NOT_CONFIGURED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "STEP_UP_UNAVAILABLE",
+              "NOT_CONFIGURED"
+            ]
+          }
+        },
+        "x-destructive-gate": true,
+        "x-idempotency-key": "none",
+        "x-optimistic-concurrency": null,
+        "x-csrf-required": true,
+        "x-authenticated": true
+      }
+    },
+    "/repositories/{domain}/passphrase/confirm-export": {
+      "post": {
+        "operationId": "confirmRepositoryPassphraseExport",
+        "summary": "Say an exported repository passphrase is kept somewhere other than this machine. Clears the domain's DEGRADED reading. A statement, not an upload: this API never accepts a passphrase. Refused when nothing was exported.",
+        "description": "The terminal does the same with 'retnd repository passphrase confirm-export <domain>'.",
+        "tags": [
+          "repositories"
+        ],
+        "security": [
+          {
+            "session": [],
+            "csrf": [],
+            "csrfCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "domain",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The repository domain's id, as the configuration declares it and GET /repositories reports it."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success. The domain's passphrase custody after this call. No passphrase and no path.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepositoryPassphraseCustody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Refused: UNAUTHENTICATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "UNAUTHENTICATED"
+            ]
+          },
+          "403": {
+            "description": "Refused: CSRF_TOKEN_MISSING, CSRF_TOKEN_MISMATCH.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "CSRF_TOKEN_MISSING",
+              "CSRF_TOKEN_MISMATCH"
+            ]
+          },
+          "404": {
+            "description": "Refused: REPOSITORY_DOMAIN_NOT_FOUND.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "REPOSITORY_DOMAIN_NOT_FOUND"
+            ]
+          },
+          "409": {
+            "description": "Refused: REPOSITORY_PASSPHRASE_NOT_GENERATED, REPOSITORY_PASSPHRASE_NOT_EXPORTED. The passphrase is the operator's own reference, or this deployment generated it and nobody has exported it yet, so there is no export to confirm.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "REPOSITORY_PASSPHRASE_NOT_GENERATED",
+              "REPOSITORY_PASSPHRASE_NOT_EXPORTED"
+            ]
+          },
+          "500": {
+            "description": "Refused: INTERNAL.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "INTERNAL"
+            ]
+          },
+          "503": {
+            "description": "Refused: NOT_CONFIGURED. This deployment has no configuration yet and is serving the first-run setup flow instead of the application. Every operation outside that flow answers this until setup completes, so a client can send the operator to setup rather than interpret a bare 404.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "NOT_CONFIGURED"
+            ]
+          }
+        },
+        "x-destructive-gate": false,
+        "x-idempotency-key": "none",
+        "x-optimistic-concurrency": null,
+        "x-csrf-required": true,
         "x-authenticated": true
       }
     },
