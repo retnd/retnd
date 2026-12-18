@@ -470,6 +470,8 @@ type BackupServiceClient interface {
 
 	RunRepositoryMaintenance(ctx context.Context, req service.RunRepositoryMaintenanceRequest) (service.RepositoryMaintenanceRun, error)
 
+	TwinBackupSet(ctx context.Context, req service.TwinBackupSetRequest) (service.BackupSetTwin, error)
+
 	// CreateRepositoryDomain backs POST /api/v1/repositories (#862): the
 	// write this surface did not have. It persists a DECLARATION into
 	// config.yaml and creates no store -- the repository is realized by

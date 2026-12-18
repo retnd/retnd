@@ -158,6 +158,19 @@ Worth reading before you upgrade:
   states, and the custody answer for a generated repository passphrase. Words only: nothing about the default
   or any behaviour changes with this entry, and `docs/incremental-runbooks.md` runbook 1 step 2 now names
   `retnd repository create`, which has declared a domain since #862.
+- **An artifact set is moved by a twin** (#1704). `retnd backup-set twin <source/set> --repository-domain D [--name N]`
+  and `POST /backup-sets/{source}/{set}/twin` plan an incremental set beside an artifact one: the plan says what
+  carries over (the source, the schedule, a retention override, the workflow hooks and environment), what cannot
+  (`include`, `completion`, `validation` and `local_path`, which the incremental engine refuses) and what the first
+  run costs, and writes nothing. For an old set that is not read-only it also says that set keeps deleting from the
+  tree the twin reads and that the twin never deletes, and it says the workflow hooks run for both sets.
+  `--apply` creates the set, enabled, with a new `uuid` and the usual verification
+  defaults, and leaves the artifact set's configuration entry and journal rows as they were. A set whose source
+  cannot be walked in bounded memory (SFTP) is refused with `BACKUP_SET_TWIN_SOURCE_NOT_WALKABLE`, one sentence and
+  exit code 1 on both routes, with the advice runbook 1 gives. retnd still never converts a set, and a
+  configuration write that would change the engine of a set that exists is now refused too. The contract change is
+  additive (a new route and one new error code), and `docs/incremental-runbooks.md` runbook 1 is rewritten around the
+  verb. The set page's flow comes in a later stage.
 
 - **Retry can move a mismatching own copy aside when you say so** (#1639). A retry over a failed
   backup whose own copy doesn't match a source that is still on the host is refused with

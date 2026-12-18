@@ -139,6 +139,7 @@
           "SSH_KEY_CANDIDATE_NOT_FOUND",
           "BACKUP_SET_CONNECTION_NOT_PROVEN",
           "BACKUP_SET_SOURCE_NOT_WRITABLE",
+          "BACKUP_SET_TWIN_SOURCE_NOT_WALKABLE",
           "MEDIUM_CONNECTION_NOT_PROVEN",
           "SNAPSHOT_NOT_FOUND",
           "SNAPSHOT_HOLD_NOT_FOUND",
@@ -281,6 +282,7 @@
           "SSH_KEY_CANDIDATE_NOT_FOUND": "wire",
           "BACKUP_SET_CONNECTION_NOT_PROVEN": "wire",
           "BACKUP_SET_SOURCE_NOT_WRITABLE": "wire",
+          "BACKUP_SET_TWIN_SOURCE_NOT_WALKABLE": "wire",
           "MEDIUM_CONNECTION_NOT_PROVEN": "wire",
           "RESET_TOKEN_INVALID": "wire",
           "INVALID_EMAIL": "wire",
@@ -429,6 +431,7 @@
             "ARTIFACT_NOT_FAILED",
             "BACKUP_SET_CONNECTION_NOT_PROVEN",
             "BACKUP_SET_SOURCE_NOT_WRITABLE",
+            "BACKUP_SET_TWIN_SOURCE_NOT_WALKABLE",
             "MEDIUM_IS_DEFAULT",
             "MEDIUM_CONNECTION_NOT_PROVEN",
             "SNAPSHOT_NOT_HOLDABLE",
@@ -1719,6 +1722,107 @@
         ],
         "x-go-embeds": [
           "BackupSet"
+        ]
+      },
+      "TwinBackupSetRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "POST /backup-sets/{source}/{set}/twin.",
+        "properties": {
+          "repository_domain": {
+            "type": "string",
+            "description": "The declared repository domain the twin stores its snapshots in. Required, and it has no default: where a set's snapshots live is the decision ADR 0010 says must be stated."
+          },
+          "name": {
+            "type": "string",
+            "description": "The twin's name within the same source. Absent means the artifact set's name followed by -incremental."
+          },
+          "apply": {
+            "type": "boolean",
+            "description": "Create the twin. Absent or false answers the plan and writes nothing."
+          }
+        },
+        "required": [
+          "repository_domain"
+        ]
+      },
+      "BackupSetTwinItem": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "One line of a twin plan: a key of the artifact set, and what happens to it.",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "The configuration key or topic the line is about, such as source, schedule, retention, include or completion."
+          },
+          "detail": {
+            "type": "string",
+            "description": "What the twin does with it, or why it cannot."
+          }
+        },
+        "required": [
+          "key",
+          "detail"
+        ]
+      },
+      "BackupSetTwin": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "A twin plan, and with it the created set when the twin was applied.",
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "description": "The artifact set, as source/set."
+          },
+          "twin_id": {
+            "type": "string",
+            "description": "The set the twin is, or would be, as source/set."
+          },
+          "repository_domain": {
+            "type": "string",
+            "description": "The repository domain the twin stores its snapshots in."
+          },
+          "applied": {
+            "type": "boolean",
+            "description": "Whether the twin was created by this call."
+          },
+          "carries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BackupSetTwinItem"
+            },
+            "description": "What carries over from the artifact set."
+          },
+          "cannot_carry": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BackupSetTwinItem"
+            },
+            "description": "What cannot carry over, and why."
+          },
+          "first_run": {
+            "type": "string",
+            "description": "What the twin's first run will cost, in a sentence."
+          },
+          "artifacts_staying": {
+            "type": "integer",
+            "description": "How many artifacts the old set holds. They are not moved or counted by the twin, and stay until the old set is retired."
+          },
+          "created": {
+            "$ref": "#/components/schemas/BackupSet",
+            "x-go-omitempty": true,
+            "x-go-pointer": true
+          }
+        },
+        "required": [
+          "source_id",
+          "twin_id",
+          "repository_domain",
+          "applied",
+          "carries",
+          "cannot_carry",
+          "first_run",
+          "artifacts_staying"
         ]
       },
       "ListBackupSetsResponse": {
@@ -20938,6 +21042,163 @@
           },
           "500": {
             "description": "Refused: INTERNAL.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "INTERNAL"
+            ]
+          },
+          "503": {
+            "description": "Refused: NOT_CONFIGURED. This deployment has no configuration yet and is serving the first-run setup flow instead of the application. Every operation outside that flow answers this until setup completes, so a client can send the operator to setup rather than interpret a bare 404.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "NOT_CONFIGURED"
+            ]
+          }
+        },
+        "x-destructive-gate": false,
+        "x-idempotency-key": "none",
+        "x-optimistic-concurrency": null,
+        "x-csrf-required": true,
+        "x-authenticated": true
+      }
+    },
+    "/backup-sets/{source}/{set}/twin": {
+      "post": {
+        "operationId": "twinBackupSet",
+        "summary": "Plan, or with apply true create, an incremental twin of an artifact backup set. The artifact set is never converted and never touched: the twin is a new set with a new lineage, beside it.",
+        "description": "Without apply this answers what the twin would carry over from the artifact set (its source, its schedule, a retention override and its workflow hooks), what it cannot (the artifact engine's include, completion and validation keys, which the incremental engine refuses), and what the first run will cost, and writes nothing. With apply it creates the set, enabled, with a freshly minted uuid and the verification defaults a new incremental set gets, and the artifact set's configuration entry and journal rows are left byte for byte as they were. A set whose source this process cannot walk in bounded memory (an SFTP source) is refused with BACKUP_SET_TWIN_SOURCE_NOT_WALKABLE and the advice runbook 1 gives: mount the tree, or keep the artifact engine. It sits outside the destructive gate because it adds a set and removes nothing. Retiring the old set afterwards stays the existing disable and remove.",
+        "tags": [
+          "backup-sets"
+        ],
+        "security": [
+          {
+            "session": [],
+            "csrf": [],
+            "csrfCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "set",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TwinBackupSetRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success. The plan, and when apply was true the created set too (applied is true and created is present).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupSetTwin"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Refused: INVALID_REQUEST. The body is not the request object, the repository domain is missing or not declared, the name is already a set, or the set is already an incremental one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "INVALID_REQUEST"
+            ]
+          },
+          "401": {
+            "description": "Refused: UNAUTHENTICATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "UNAUTHENTICATED"
+            ]
+          },
+          "403": {
+            "description": "Refused: CSRF_TOKEN_MISSING, CSRF_TOKEN_MISMATCH.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "CSRF_TOKEN_MISSING",
+              "CSRF_TOKEN_MISMATCH"
+            ]
+          },
+          "404": {
+            "description": "Refused: BACKUP_SET_NOT_FOUND.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "BACKUP_SET_NOT_FOUND"
+            ]
+          },
+          "409": {
+            "description": "Refused: BACKUP_SET_TWIN_SOURCE_NOT_WALKABLE. The artifact set's source cannot be walked in bounded memory, so no twin can read it; mount the tree on this machine and point a new set at the mount, or keep the artifact engine. Refused: INCREMENTAL_ENGINE_DISABLED. EPIC K's production feature gate (#789): this deployment does not run the incremental engine. Refused: BACKUP_SET_CONNECTION_NOT_PROVEN. The source directory could not be listed from this machine, so nothing was written. Refused: BACKUP_SET_HISTORY_REPOINT_NOT_ACKNOWLEDGED. The twin's id already has artifacts on record from an earlier set; pick another name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "BACKUP_SET_TWIN_SOURCE_NOT_WALKABLE",
+              "INCREMENTAL_ENGINE_DISABLED",
+              "BACKUP_SET_CONNECTION_NOT_PROVEN",
+              "BACKUP_SET_HISTORY_REPOINT_NOT_ACKNOWLEDGED"
+            ]
+          },
+          "500": {
+            "description": "Refused: INTERNAL. The configuration could not be written.",
             "content": {
               "application/json": {
                 "schema": {
