@@ -621,6 +621,13 @@
           "configured": {
             "type": "boolean",
             "description": "False on an instance listening with no configuration at all: it is serving the first-run setup flow, not the application, and every operation outside that flow refuses with 503 NOT_CONFIGURED. A different question from ready above, and both answers matter separately: an unconfigured instance is never ready, but a not-ready instance is not necessarily unconfigured. GET /system/first-run asks this and nothing else, for a client that does not already fetch this response."
+          },
+          "adopted_paths": {
+            "type": "array",
+            "description": "Deprecated, and always an empty array. It reported a location served from a pre-rename path while the rename's compatibility window was open. That window is closed (#1547): nothing is adopted any more, and a deployment still mounted at a pre-rename path is refused at startup instead. It stays on v1 because removing a field is a /api/v2 change, and it comes out there.",
+            "items": {
+              "$ref": "#/components/schemas/AdoptedPath"
+            }
           }
         },
         "required": [
@@ -632,7 +639,32 @@
           "config_revision",
           "deployment_id",
           "ready",
-          "configured"
+          "configured",
+          "adopted_paths"
+        ]
+      },
+      "AdoptedPath": {
+        "type": "object",
+        "description": "The entry shape of VersionResponse.adopted_paths, which is deprecated and always empty (#1547). Kept so that field's items still name a schema.",
+        "additionalProperties": false,
+        "properties": {
+          "what": {
+            "type": "string",
+            "description": "Which location this was: \"configuration\" or \"state database\"."
+          },
+          "serving": {
+            "type": "string",
+            "description": "The pre-rename path that was in use."
+          },
+          "renamed": {
+            "type": "string",
+            "description": "The path this release resolves."
+          }
+        },
+        "required": [
+          "what",
+          "serving",
+          "renamed"
         ]
       },
       "CapabilitiesResponse": {

@@ -3,6 +3,7 @@ package webhost
 import (
 	"net/http"
 
+	"github.com/retnd/retnd/core/apicontract"
 	"github.com/retnd/retnd/core/service"
 )
 
@@ -105,6 +106,8 @@ type versionResponse struct {
 	// nothing else. It is repeated here so a client that already fetches
 	// version does not need a second round trip.
 	Configured bool `json:"configured"`
+
+	AdoptedPaths []apicontract.AdoptedPath `json:"adopted_paths"`
 }
 
 // systemVersion is GET /api/v1/system/version. It is the first call every
@@ -144,6 +147,7 @@ func (h *handlers) systemVersion(w http.ResponseWriter, r *http.Request) {
 		DeploymentID:   deploymentID,
 		Ready:          isReady(h.backend),
 		Configured:     h.configured(),
+		AdoptedPaths:   []apicontract.AdoptedPath{},
 	})
 }
 

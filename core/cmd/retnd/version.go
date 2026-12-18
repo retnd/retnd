@@ -94,5 +94,8 @@ func askEngineVersion() (apicontract.VersionResponse, error) {
 	if err != nil {
 		return apicontract.VersionResponse{}, fmt.Errorf("asking the engine for its version: %w", err)
 	}
+	if answer.AdoptedPaths == nil {
+		answer.AdoptedPaths = []apicontract.AdoptedPath{}
+	}
 	return answer, nil
 }
