@@ -88,6 +88,22 @@ Worth reading before you upgrade:
 - **The fast tier shares the gate library's lock and stall watchdog** (#1561). `scripts/ci-fast.sh` no longer carries its own lock loop and watchdog: its queue is `gate_lock_acquire ci-fast` and its steps run under the library's stall watchdog, with the library's `==> ci-local: FAILED (STALLED: ...)` verdict. A link whose holder directory is gone is now reclaimed by the library's lock for every name. `RETND_GATE_STALL_MIN`, `RETND_GATE_STEP_CAP_MIN` (30 in the fast tier) and `GATE_STALL_GRACE` are the knobs; `CI_FAST_STALL_MIN`, `CI_FAST_CAP_MIN` and `CI_FAST_KILL_GRACE` still work as aliases for one more release.
 - **merge-gate skips the fast-tier queue, and the reference names its knobs** (#1562). `scripts/merge-gate.sh` runs exactly one fast tier, so it now sets `CI_FAST_LOCK=0` instead of queuing on `ci-fast.lock` behind commits. `docs/reference/local-gate.md` describes the queue and has a row for each `CI_FAST_*` knob, and `scripts/tests/local-gate-reference.test.sh` now reads `CI_FAST_*` names too, so the next one cannot go unnamed.
 
+### Changed
+
+- **A `command` key source runs once per operation, and its stderr stays on `provider test`** (#1513).
+  A cycle, an `encrypt-existing` or `reencrypt` run, a dry run, a scrub or verify and an alert
+  pass each run an external key's command once per reference, failures included, instead of about
+  ten times per re-encrypted copy. Listing the keys (`retnd encryption key list`,
+  `GET /encryption/keys`) runs no command any more: an external key reads what the last backup
+  cycle, dry run or alert pass found when it resolved the key, with a new `checked_at`, or the new
+  `resolvability` value `not_checked` (reason "not resolved yet: no backup cycle or alert pass has
+  used this key") until something has. It does not need alerting, which is off by default. The browser shows `not_checked` as unreachable until the keys card learns the word. A
+  command's stderr no longer reaches alerts, health, the activity feed, logs or the engine's
+  refusals; `retnd encryption provider test` still shows it, with any key printed there withheld.
+  The contract change is additive. ADR 0036 records the encryption cut list's seven dispositions,
+  and [`docs/encrypted-copies.md`](docs/encrypted-copies.md#an-external-key-from-a-secrets-manager-worked-through)
+  works a Vault and a KMS resolver through.
+
 ## [0.8.1] - 2026-11-22
 
 Worth reading before you upgrade:

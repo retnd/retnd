@@ -1,0 +1,354 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>External key rotation and the rotation backlog: the keys card, drawn before it is built (issue #1516)</title>
+<style>
+:root,.th-light{
+  --space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-5:20px;--space-6:24px;--space-8:32px;
+  --radius-sm:4px;--radius-md:6px;--radius-lg:8px;--radius-xl:10px;--radius-pill:999px;
+  --bg:#f2f2f0;--surface:#fff;--surface-2:#fafaf9;--surface-3:#f0f0ed;
+  --border:#e0dfdc;--border-strong:#c8c7c3;--edge-3:#888a87;
+  --text:#191a19;--text-2:#5b5d5b;--text-3:#696b68;
+  --accent:oklch(0.52 0.09 255);--accent-quiet:oklch(0.95 0.02 255);
+  --ok:oklch(0.52 0.10 155);--ok-quiet:oklch(0.955 0.025 155);
+  --warn:oklch(0.56 0.11 70);--warn-quiet:oklch(0.96 0.035 75);
+  --danger:oklch(0.52 0.15 25);--danger-quiet:oklch(0.955 0.03 25);
+  --shadow:0 1px 2px rgba(20,20,18,.05),0 1px 1px rgba(20,20,18,.04);
+  --term-bg:#14150f;--term-text:#d7d9d2;--term-time:#868b80;--term-info:#9aa39b;--term-accent:oklch(0.70 0.09 255);
+  --term-ok:oklch(0.72 0.11 155);--term-warn:oklch(0.78 0.12 75);--term-danger:oklch(0.72 0.16 25);
+  --font-mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+.th-dark{
+  --bg:#121312;--surface:#1b1d1b;--surface-2:#202220;--surface-3:#262826;
+  --border:#313331;--border-strong:#454745;--edge-3:#767976;
+  --text:#eceeeb;--text-2:#a3a6a2;--text-3:#959892;
+  --accent:oklch(0.70 0.09 255);--accent-quiet:oklch(0.30 0.045 255);
+  --ok:oklch(0.72 0.11 155);--ok-quiet:oklch(0.28 0.05 155);
+  --warn:oklch(0.78 0.12 75);--warn-quiet:oklch(0.30 0.055 70);
+  --danger:oklch(0.68 0.15 25);--danger-quiet:oklch(0.30 0.07 25);
+  --shadow:0 1px 2px rgba(0,0,0,.4);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;padding:var(--space-6)}
+.wrap{max-width:1240px;margin:0 auto;display:flex;flex-direction:column;gap:var(--space-6)}
+h1{font-size:18px;font-weight:640;margin:0 0 var(--space-1);letter-spacing:-.01em}
+h2{font-size:15px;margin:0 0 var(--space-1)}
+.sub{color:var(--text-2);margin:0;max-width:96ch}
+code{font-family:var(--font-mono);font-size:12px}
+.sec{border-top:1px solid var(--border);padding-top:var(--space-5)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-4);margin-top:var(--space-3)}
+.frame{background:var(--bg);color:var(--text);border:1px solid var(--border-strong);border-radius:var(--radius-xl);padding:var(--space-3);container-type:inline-size;min-width:0}
+.frame>.tag{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-2);margin-bottom:var(--space-2)}
+.frame.narrow{max-width:360px}
+.reason{display:grid;grid-template-columns:1fr;gap:var(--space-2);background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:var(--space-4);margin-top:var(--space-3);color:var(--text)}
+.reason p,.reason li{margin:0;color:var(--text-2);max-width:110ch}
+.reason strong{color:var(--text)}
+.reason ol,.reason ul{margin:0;padding-left:1.4em}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-xl);box-shadow:var(--shadow);overflow:hidden;margin-bottom:var(--space-3)}
+.card h3{margin:0;padding:var(--space-2) var(--space-3);font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--text-2);border-bottom:1px solid var(--border);background:var(--surface-2);display:flex;gap:var(--space-2);align-items:center}
+.card h3 .grow{flex:1}
+.card .body{padding:var(--space-3);display:flex;flex-direction:column;gap:var(--space-2)}
+.row{display:flex;flex-wrap:wrap;gap:var(--space-2);align-items:center}
+.grow{flex:1}
+.muted{color:var(--text-2);font-size:12.5px}
+.mono{font-family:var(--font-mono);font-size:12px}
+.eyebrow{font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text-2)}
+.chip{display:inline-flex;align-items:center;gap:6px;min-height:24px;padding:2px 9px;border-radius:var(--radius-md);font-size:12px;font-weight:600;color:var(--text);background:var(--surface);border:1.5px solid var(--edge-3);white-space:nowrap}
+.chip .g{font-weight:800;font-size:13px;min-width:14px;text-align:center}
+.chip .age{font-weight:500;color:var(--text-2)}
+.s-plain{border-style:dashed;border-color:var(--edge-3);background:var(--surface-2)}
+.s-enc{border-style:solid;border-color:var(--edge-3);background:var(--surface-2)}
+.s-recov{border-style:solid;border-color:var(--ok);background:var(--ok-quiet)}.s-recov .g{color:var(--ok)}
+.s-unver{border-style:dotted;border-color:var(--edge-3);background:var(--surface)}
+.s-nokey{border-style:double;border-width:4px;border-color:var(--danger);background:var(--danger-quiet)}.s-nokey .g{color:var(--danger)}
+.s-fail{border-style:solid;border-color:var(--danger);background:var(--danger-quiet)}.s-fail .g{color:var(--danger)}
+.s-degraded{border-style:solid;border-color:var(--warn);background:var(--warn-quiet)}.s-degraded .g{color:var(--text)}
+.s-key-ok{border-style:solid;border-color:var(--ok);background:var(--ok-quiet)}.s-key-ok .g{color:var(--ok)}
+.s-key-off{border-style:solid;border-color:var(--edge-3);background:var(--surface-2)}
+.s-key-retired{border-style:dashed;border-color:var(--edge-3);background:var(--surface)}
+.s-cost{border-style:dotted;border-color:var(--warn);background:var(--warn-quiet)}.s-cost .g{color:var(--text)}
+.s-live{border-style:solid;border-left-width:6px;border-color:var(--accent);background:var(--accent-quiet)}.s-live .g{color:var(--accent)}
+.chips{display:flex;flex-wrap:wrap;gap:var(--space-2)}
+.chipcol{display:flex;flex-direction:column;gap:2px}
+.chipcol .lab{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-2)}
+table.t{width:100%;border-collapse:collapse;font-size:12.5px}
+table.t th{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-2);text-align:left;padding:6px 8px;border-bottom:1px solid var(--border)}
+table.t td{padding:8px;border-bottom:1px solid var(--border);vertical-align:top}
+.btn{min-height:30px;padding:3px 12px;border:1px solid var(--edge-3);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font:inherit;font-size:12.5px;cursor:pointer}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--surface)}
+.btn.danger{border-color:var(--danger);color:var(--danger)}
+.notice .btn:not(.primary):not([disabled]){border-color:var(--text-2)}
+.btn[disabled],.btn.primary[disabled]{background:var(--surface-3);color:var(--text-3);border-color:var(--border);cursor:not-allowed}
+.seg{display:inline-flex;border:1px solid var(--edge-3);border-radius:var(--radius-md);overflow:hidden}
+.seg span{padding:4px 12px;font-size:12.5px;border-right:1px solid var(--edge-3);background:var(--surface);color:var(--text)}
+.seg span:last-child{border-right:0}
+.seg .on{background:var(--accent);color:var(--surface);font-weight:600}
+.seg.off span{color:var(--text-2);background:var(--surface-3)}
+.knob{display:flex;flex-wrap:wrap;gap:var(--space-2);align-items:baseline;padding:6px 8px;background:var(--surface-2);border-radius:var(--radius-md);border:1px dashed var(--edge-3)}
+.knob b{font-family:var(--font-mono);font-size:12px}
+.lock{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--text)}
+.notice{border:1px solid var(--warn);background:var(--warn-quiet);border-radius:var(--radius-md);padding:var(--space-3);color:var(--text)}
+.notice.blocking{border-width:2px}
+.notice.refused{border:2px solid var(--danger);background:var(--danger-quiet)}
+.notice.info{border-color:var(--accent);background:var(--accent-quiet)}
+.notice .muted{color:var(--text)}
+.bar{height:10px;border-radius:var(--radius-pill);background:var(--surface-2);border:1px solid var(--edge-3);overflow:hidden}
+.bar>i{display:block;height:100%;background:var(--accent)}
+.stages{display:flex;flex-direction:column;gap:4px;margin:0;padding:0;list-style:none;font-size:12.5px}
+.stages li{display:flex;gap:8px;align-items:baseline}
+.stages .g{width:16px;text-align:center;font-weight:800}
+.stages .on .g{color:var(--accent)}.stages .ok .g{color:var(--ok)}
+.term{background:var(--term-bg);color:var(--term-text);font-family:var(--font-mono);font-size:11.5px;line-height:1.7;padding:var(--space-3);border-radius:var(--radius-md);overflow:hidden}
+.term .t{color:var(--term-info)}.term .w{color:var(--term-warn)}.term .e{color:var(--term-danger)}.term .o{color:var(--term-ok)}.term .a{color:var(--term-accent)}
+.echo{display:flex;flex-direction:column;gap:4px}
+.echo code{display:block;font-size:11.5px;color:var(--text-2);background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius-md);padding:5px 8px;overflow-x:auto;white-space:pre}
+.kv{display:grid;grid-template-columns:max-content 1fr;gap:2px var(--space-3);font-size:12.5px;margin:0}
+.kv dt{color:var(--text-2)}.kv dd{margin:0;color:var(--text)}
+.input{font:inherit;font-size:12.5px;background:var(--surface);color:var(--text);border:1px solid var(--edge-3);border-radius:var(--radius-sm);padding:4px 8px;min-width:0}
+.input.mono{font-family:var(--font-mono);font-size:12px}
+.toggle{display:inline-flex;align-items:center;gap:8px;font-size:12.5px}
+.toggle i{display:inline-block;width:34px;height:18px;border-radius:var(--radius-pill);border:1px solid var(--edge-3);background:var(--surface-2);position:relative}
+.toggle i::after{content:"";position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:var(--text-2)}
+.toggle.on i{background:var(--accent);border-color:var(--accent)}
+.toggle.on i::after{left:18px;background:var(--surface)}
+.radio{display:flex;gap:8px;align-items:flex-start;padding:8px;border:1px solid var(--edge-3);border-radius:var(--radius-md)}
+.radio.on{border-color:var(--accent);border-width:2px;background:var(--accent-quiet)}
+.radio input{margin-top:3px}
+.tipid{font-family:var(--font-mono);font-size:11px;border:1px solid var(--border-strong);border-radius:var(--radius-sm);padding:0 4px;color:var(--text);background:var(--surface-3)}
+.nopop{font-size:11px;border:1px dashed var(--border-strong);border-radius:var(--radius-sm);padding:0 4px;color:var(--text)}
+.dash{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-2)}
+.health{display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border-radius:var(--radius-md);border:1px solid var(--edge-3)}
+.health .g{font-weight:800;width:16px;text-align:center;flex:none}
+.health.degraded{border:2px solid var(--warn);background:var(--warn-quiet)}
+.health.refusing{border:2px solid var(--danger);background:var(--danger-quiet)}.health.refusing .g{color:var(--danger)}
+.strip{display:flex;gap:var(--space-2);flex-wrap:wrap}
+.strip .op{flex:1 1 220px;border:1px solid var(--border);border-radius:var(--radius-md);padding:8px;background:var(--surface);display:flex;flex-direction:column;gap:4px;min-width:0}
+@container (max-width:420px){.dash{grid-template-columns:1fr}.hide-narrow{display:none}.chips{flex-direction:column;align-items:flex-start}.strip{flex-direction:column}}
+@media (max-width:900px){.grid{grid-template-columns:1fr}}
+
+.s-super{border-style:solid;border-color:var(--warn);background:var(--warn-quiet)}.s-super .g{color:var(--text)}
+.s-key-retired{color:var(--text-2)}
+.klist{display:flex;flex-direction:column}
+.khead,.krow{display:grid;grid-template-columns:minmax(0,.55fr) minmax(0,.75fr) minmax(0,.85fr) minmax(0,2fr) minmax(0,1.2fr) minmax(0,1.3fr);gap:var(--space-2);font-size:12.5px;align-items:center;padding:8px var(--space-3);border-bottom:1px solid var(--border)}
+.khead{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-2);background:var(--surface-2)}
+.krow>span{min-width:0;overflow-wrap:anywhere}
+.krow>span:nth-child(4){display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.krow .row .btn{padding:3px 8px}
+.krow .why{grid-column:1/-1;font-size:12px;color:var(--text-2)}
+.krow .why.bad{color:var(--text);background:var(--danger-quiet);border:1px solid var(--danger);border-radius:var(--radius-md);padding:6px 8px}
+@container (max-width:560px){
+ .khead{display:none}
+ .krow{grid-template-columns:1fr 1fr}
+}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.dlg{border:1px solid var(--edge);border-radius:var(--radius-xl);background:var(--surface);box-shadow:var(--shadow-lg);overflow:hidden;margin-bottom:var(--space-3)}
+.dlg h4{margin:0;padding:var(--space-3);font-size:14px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:var(--space-2)}
+.dlg .x{margin-left:auto;font-size:16px;color:var(--text-2)}
+.dlg .body{padding:var(--space-3);display:flex;flex-direction:column;gap:var(--space-2)}
+.dlg .foot{padding:var(--space-3);border-top:1px solid var(--border);display:flex;gap:var(--space-2);justify-content:flex-end;flex-wrap:wrap}
+.chk{display:flex;gap:8px;align-items:flex-start;font-size:12.5px}
+.chk b.box{display:inline-flex;width:16px;height:16px;border:1.5px solid var(--edge-3);border-radius:var(--radius-sm);background:var(--surface);align-items:center;justify-content:center;font-size:12px;line-height:1;flex:none;margin-top:2px}
+.chk.on b.box{background:var(--accent);border-color:var(--accent);color:var(--surface)}
+.bytes{font-family:var(--font-mono);font-size:12px;color:var(--text);display:flex;flex-direction:column;gap:2px;background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius-md);padding:6px 8px}
+.bytes .sub2{color:var(--text-2)}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-4);margin-top:var(--space-3)}
+@media (max-width:900px){.two,.grid{grid-template-columns:1fr}}
+.pairs td,.pairs th{padding:6px 8px;border-bottom:1px solid var(--border);text-align:left;font-size:12.5px}
+.pairs th{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-2)}
+.pairs td:nth-child(n+4){font-variant-numeric:tabular-nums}
+.link{color:var(--accent);text-decoration:underline}
+
+</style>
+
+<div class="wrap">
+<header>
+<h1>External key rotation and the rotation backlog: the keys card, drawn before it is built (issue #1516)</h1>
+<p class="sub">Design note for V2.1, dated 2026-12-18, drawn against <code>Backup Manager.dc.html</code> and the tokens in <code>ui/shared/src/design-system/tokens.css</code> at <code>cba4854b</code>. It lands before any <code>.tsx</code> change. It is a record of the decision, so it is not kept in step with later UI work. Every picture below is shown in light, dark and narrow (360 px). The reasoning that led here is in <code>docs/design/EPIC-V-detailed-designs.md</code>, V2.1.</p>
+</header>
+
+<section class="sec" id="states">
+<h2>1. The keys card: three words for three states, and a Holder column</h2>
+<div class="grid" data-surface="keys"></div>
+<div class="reason">
+<p><strong>Decision.</strong> Active, Superseded and Retired are three words, three edges and three sets of actions. Today a superseded key is drawn as "Retired" next to a Retire button, which says it is retired while offering to retire it (F-8). The table is renamed <em>Keys</em>, not <em>Managed keys</em>, and gains <em>Holder</em> (Managed or External) fed by V1.2's <code>provider</code>.</p>
+<p><strong>Not colour alone.</strong> The state is the word and the glyph first, then the edge style: Active is a solid ok edge, Superseded a solid warn edge on a warn-quiet fill, Retired a dashed neutral edge with secondary ink. The label ink is always <code>--text</code> (<code>--text-2</code> on Retired), never <code>--warn</code> or <code>--ok</code>, because <code>--warn</code> text on <code>--warn-quiet</code> is 4.22:1 in the light theme.</p>
+<p><strong>The backlog is a count on the key row.</strong> "9 copies still under it" links to the Backups list filtered to that key, and carries <em>Re-encrypt…</em>. No per-copy chip: it would sit on every copy written before any routine rotation, for ever.</p>
+<p><strong>Supersede is offered from durable state</strong>: an active external key that no provider yields (V1.2's <code>last_key_id</code> on the provider and on each set override, compared in the browser with ids it already has). A closed tab or a crash re-offers it. Nothing resolves on the read, so a <code>command</code> reference never runs because the card opened.</p>
+<p><strong>The words a key can carry besides its state</strong>: ", does not resolve" with the reason banner (as today), and ", not checked yet" for an external key the alert pass has not resolved since start (<code>resolvability: not_checked</code>), so the card says what it knows and nothing else.</p>
+</div>
+</section>
+
+<section class="sec" id="kept">
+<h2>2. The provider area: Kept for reading</h2>
+<div class="grid" data-surface="kept"></div>
+<div class="reason">
+<p><strong>Decision.</strong> When <code>previous_external_keys</code> is not empty the key-holder area lists each entry as a readout: its description (a path, a variable name, an executable without arguments), the last key id it yielded or "not resolved yet", and <strong>Forget</strong>. Forget is disabled, with its tooltip, while that key's row shows copies. The server's refusal stays the authority, so a stale card cannot forget a reference that still opens copies.</p>
+<p>The list is deployment-wide, so the per-set encryption card is unchanged.</p>
+</div>
+</section>
+
+<section class="sec" id="replace">
+<h2>3. Replacing an external reference: keep it, then supersede</h2>
+<div class="grid" data-surface="replace"></div>
+<div class="reason">
+<p><strong>Decision.</strong> The external dialog gains <em>Keep the current reference for reading copies already written</em>. It is ticked by default when the current provider is external and its key has copies, and hidden when the current provider is managed. A default of off would strand copies silently, which is what happens today. Saving sends <code>keep_previous</code>, and the replaced reference moves into the list in the same configuration write.</p>
+<p>When the saved policy leaves an active external key that no provider yields, the card opens <em>Supersede</em> at once (the <code>SuiteChangeFlow</code> pattern), and the same prompt stays on that key's row until done. Two explicit steps, because one route doing a config move and a journal write together leaves a crash state its own re-run cannot recognise.</p>
+<p>The supersede dialog says what it does and that it cannot be undone, shows the equivalent command, and shows a refusal in place and whole.</p>
+</div>
+</section>
+
+<section class="sec" id="retire">
+<h2>4. Retire shows the count first, and re-encrypt starts from the key row</h2>
+<div class="grid" data-surface="retire"></div>
+<div class="reason">
+<p><strong>Retire.</strong> When the row's count is above zero the body leads with "12 active copies still record x3f4…, so retiring it now is refused." and a <em>Re-encrypt these copies…</em> button. The confirm stays enabled, because the server decides. The echo shows both <code>key retire</code> and the dry run. The words are the ones V1.3's refusal now ends with on both routes, so what the dialog says and what the server says cannot differ.</p>
+<p><strong>Re-encrypt by key.</strong> <code>ReencryptDialog</code> takes a suite or a key. The byte lines come from the dry run (<code>media</code>, <code>sizes_unknown</code>) and sit under its table: bytes read from each medium as stored, an upper bound on bytes written, the verification read, and the count of copies with no recorded size. They update with the chosen destination. Bytes only, never money: the product has no price table. The run arms only after a dry run scoped to this key.</p>
+</div>
+</section>
+
+<section class="sec" id="forget">
+<h2>5. Forget, and the copy for the three status words</h2>
+<div class="grid" data-surface="forget"></div>
+<div class="reason">
+<p><strong>Status copy</strong> is a readout beside the badge and visually hidden text for screen readers, not a pop-up (the rule for registry facts in the 994 note).</p>
+<ul>
+<li><strong>Active:</strong> New copies are written under this key.</li>
+<li><strong>Superseded:</strong> Nothing new is written under this key. Copies already under it stay readable.</li>
+<li><strong>Retired:</strong> Out of service. No active copy records it.</li>
+</ul>
+<p><strong>Tooltips.</strong> Four registry entries (<code>encryption.key.supersede</code>, <code>encryption.key.reencrypt</code>, <code>encryption.previous.keep</code>, <code>encryption.previous.forget</code>) and one three-part field-help entry for the keep checkbox, each stated from what the code does. <code>encryption.key.retire</code> gains "An external key is superseded first." The Holder column, the Kept for reading readout and the byte lines are refused a pop-up: they are facts drawn as text, and the byte line's meaning is in the line.</p>
+</div>
+</section>
+
+<section class="sec" id="parity">
+<h2>6. Parity: every action has its command in the echo</h2>
+<table class="t">
+<tr><th>Browser action</th><th>CLI</th><th>Route</th></tr>
+<tr><td>Save a new external reference, keeping the old</td><td><code>encryption policy patch --external-… NEW --keep-previous</code></td><td><code>PATCH /encryption/policy</code></td></tr>
+<tr><td>Supersede</td><td><code>encryption key supersede &lt;id&gt;</code></td><td><code>POST /encryption/keys/{id}/supersede</code></td></tr>
+<tr><td>Re-encrypt these copies (dry run, then run)</td><td><code>encryption reencrypt --key &lt;id&gt; [--to M] [--dry-run]</code></td><td><code>GET</code> and <code>POST /encryption/reencrypt</code></td></tr>
+<tr><td>Retire</td><td><code>encryption key retire &lt;id&gt;</code></td><td><code>POST /encryption/keys/{id}/retire</code></td></tr>
+<tr><td>Forget</td><td><code>encryption policy patch --forget-previous N</code></td><td><code>PATCH /encryption/policy</code></td></tr>
+<tr><td>Read the backlog</td><td><code>encryption key list</code> (a count per key and a footer naming the dry run)</td><td><code>GET /encryption/keys</code></td></tr>
+</table>
+</section>
+
+<section class="sec" id="alts">
+<h2>7. What was rejected</h2>
+<div class="reason">
+<ul>
+<li><strong>Keeping "Retired" for a superseded key</strong> (the 994 decision). It contradicts the Retire button and the API.</li>
+<li><strong>A per-copy "under a superseded key" chip.</strong> After any routine rotation it would sit on every old copy. The key filter link on the row already shows exactly those copies.</li>
+<li><strong>Superseding automatically after saving a reference.</strong> Two durable writes to two stores, so it stays two visible steps.</li>
+<li><strong>A "Rotate external key" wizard.</strong> More surface than the two dialogs and one prompt.</li>
+<li><strong>A health field or a metric for the backlog.</strong> A backlog is normal after every rotation, so nothing could alert on it.</li>
+</ul>
+<p><strong>Drawn as absent:</strong> a deployment with only a managed key shows Holder "Managed" on its rows, no Kept for reading readout and no Supersede, and nothing else on the card changes.</p>
+</div>
+</section>
+
+<section class="sec" id="contrast">
+<h2>8. Measured contrast</h2>
+<p class="sub">Computed in this page from the token values above (each colour painted to a canvas and read back as sRGB, then WCAG relative luminance), so the table and the pictures cannot disagree. Bold means under the bar.</p>
+<table class="pairs" id="contrast-table">
+<tr><th>Pair</th><th>Used for</th><th>Needs</th><th>Light</th><th>Dark</th></tr>
+<tr><td><code>--text</code> on <code>--warn-quiet</code></td><td>Superseded badge label</td><td>4.5</td><td data-pair="text/warn-quiet"></td><td data-pair="text/warn-quiet"></td></tr>
+<tr><td><code>--text-2</code> on <code>--warn-quiet</code></td><td>secondary ink inside the badge</td><td>4.5</td><td data-pair="text-2/warn-quiet"></td><td data-pair="text-2/warn-quiet"></td></tr>
+<tr><td><code>--warn</code> on <code>--surface</code></td><td>Superseded badge edge</td><td>3</td><td data-pair="warn/surface"></td><td data-pair="warn/surface"></td></tr>
+<tr><td><code>--warn</code> on <code>--surface-2</code></td><td>the same edge on a quiet row</td><td>3</td><td data-pair="warn/surface-2"></td><td data-pair="warn/surface-2"></td></tr>
+<tr><td><code>--text</code> on <code>--ok-quiet</code></td><td>Active badge label</td><td>4.5</td><td data-pair="text/ok-quiet"></td><td data-pair="text/ok-quiet"></td></tr>
+<tr><td><code>--ok</code> on <code>--surface</code></td><td>Active badge edge</td><td>3</td><td data-pair="ok/surface"></td><td data-pair="ok/surface"></td></tr>
+<tr><td><code>--text-2</code> on <code>--surface</code></td><td>Retired badge label, Holder column, readouts</td><td>4.5</td><td data-pair="text-2/surface"></td><td data-pair="text-2/surface"></td></tr>
+<tr><td><code>--text-2</code> on <code>--surface-2</code></td><td>column heads, "why" lines</td><td>4.5</td><td data-pair="text-2/surface-2"></td><td data-pair="text-2/surface-2"></td></tr>
+<tr><td><code>--edge-3</code> on <code>--surface</code></td><td>Retired badge dashed edge, checkbox edge</td><td>3</td><td data-pair="edge-3/surface"></td><td data-pair="edge-3/surface"></td></tr>
+<tr><td><code>--text</code> on <code>--danger-quiet</code></td><td>does-not-resolve banner</td><td>4.5</td><td data-pair="text/danger-quiet"></td><td data-pair="text/danger-quiet"></td></tr>
+<tr><td><code>--danger</code> on <code>--surface</code></td><td>Retire button label, banner edge</td><td>4.5</td><td data-pair="danger/surface"></td><td data-pair="danger/surface"></td></tr>
+<tr><td><code>--accent</code> on <code>--surface</code></td><td>row links</td><td>4.5</td><td data-pair="accent/surface"></td><td data-pair="accent/surface"></td></tr>
+<tr><td><code>--surface</code> on <code>--accent</code></td><td>primary button label, ticked checkbox mark</td><td>4.5</td><td data-pair="surface/accent"></td><td data-pair="surface/accent"></td></tr>
+<tr><td><code>--text</code> on <code>--surface-2</code></td><td>byte lines</td><td>4.5</td><td data-pair="text/surface-2"></td><td data-pair="text/surface-2"></td></tr>
+<tr><td><code>--text-3</code> on <code>--surface-3</code></td><td>disabled Forget label</td><td>4.5</td><td data-pair="text-3/surface-3"></td><td data-pair="text-3/surface-3"></td></tr>
+</table>
+</section>
+</div>
+
+<script>
+
+const G={ok:"✓",super:"◐",retired:"○",key:"⚿",warn:"!",fail:"✕"};
+const chip=(cls,g,label,extra)=>'<span class="chip '+cls+'"><span class="g" aria-hidden="true">'+g+'</span>'+label+(extra?' <span class="age">'+extra+'</span>':'')+'</span>';
+const echo=(...c)=>'<div class="echo"><span class="eyebrow">Equivalent command</span>'+c.map(x=>'<code>'+x+'</code>').join('')+'</div>';
+const active=(x)=>chip('s-key-ok',G.ok,'Active',x);
+const superseded=(x)=>chip('s-super',G.super,'Superseded',x);
+const retired=(x)=>chip('s-key-retired',G.retired,'Retired',x);
+const krow=(id,holder,created,status,copies,actions,why,bad)=>'<div class="krow"><span class="mono">'+id+'</span><span>'+holder+'</span><span class="muted">'+created+'</span><span>'+status+'</span><span>'+copies+'</span><span class="row">'+actions+'</span>'+(why?'<span class="why'+(bad?' bad':'')+'">'+why+'</span>':'')+'</div>';
+const khead='<div class="khead"><span>Key</span><span>Holder</span><span>Created</span><span>Status</span><span>Copies</span><span>Actions</span></div>';
+const link=t=>'<a class="link" href="#">'+t+'</a>';
+const S={
+keys(){return '<div class="card"><h3>Keys</h3><div class="klist">'+khead+
+ krow('k9c1…','Managed','2026-12-01',active()+'<span class="sr">New copies are written under this key.</span>',link('7 copies'),'','')+
+ krow('x7a3…','External','2026-11-02',active()+' <span class="muted">a provider yields it</span>',link('31 copies'),'','')+
+ krow('x3f4…','External','2026-06-14',active()+' <span class="muted">no longer written by any provider</span>',link('12 copies'),'<button class="btn primary">Supersede</button>','Nothing resolves to read this: the card compares the key id each provider last yielded with this row.')+
+ krow('k1a2…','Managed','2026-09-03',superseded()+'<span class="sr">Nothing new is written under this key. Copies already under it stay readable.</span>',link('9 copies still under it'),'<button class="btn">Re-encrypt…</button><button class="btn danger">Retire</button>','')+
+ krow('x0b8…','External','2026-03-20',superseded(),'0 copies','<button class="btn danger">Retire</button>','')+
+ krow('k0e5…','Managed','2026-02-11',retired()+'<span class="muted">2026-10-30</span><span class="sr">Out of service. No active copy records it.</span>','0 copies','','')+
+ krow('x2d9…','External','2026-12-17',active()+' <span class="muted">not checked yet</span>',link('0 copies'),'','')+
+ krow('k7b6…','Managed','2026-05-05',superseded()+' <span class="muted">does not resolve</span>',link('3 copies still under it'),'<button class="btn">Re-encrypt…</button><button class="btn danger">Retire</button>','The key file is missing from this host. 3 copies cannot be re-encrypted until it is restored or imported from a bundle.',true)+
+ '</div></div>'},
+kept(){return '<div class="card"><h3>Retained-copy encryption <span class="grow"></span>'+chip('s-key-ok',G.key,'External key')+'</h3><div class="body">'+
+ '<dl class="kv"><dt>Key holder</dt><dd>External: <span class="mono">/etc/retnd/keys/age-2026.txt</span></dd><dt>Yields</dt><dd class="mono">x7a3…</dd></dl>'+
+ '<div class="eyebrow">Kept for reading</div>'+
+ '<div class="knob"><span class="mono">/etc/retnd/keys/age-2025.txt</span><span class="muted">last yielded x3f4…</span><span class="grow"></span><button class="btn" disabled>Forget</button></div>'+
+ '<div class="muted">Forget is off while x3f4… has 12 copies: they would stop opening.</div>'+
+ '<div class="knob"><span class="mono">env RETND_OLD_KEY</span><span class="muted">not resolved yet</span><span class="grow"></span><button class="btn">Forget</button></div>'+
+ echo('retnd encryption policy')+
+ '</div></div>'},
+replace(){return '<div class="dlg"><h4>Use another external key reference<span class="x" aria-hidden="true">✕</span></h4><div class="body">'+
+ '<div class="seg"><span class="on">File</span><span>Environment variable</span><span>Command</span></div>'+
+ '<label class="row"><span class="muted" style="min-width:120px">Path</span><input class="input mono grow" value="/etc/retnd/keys/age-2026.txt"></label>'+
+ '<label class="chk on"><b class="box" aria-hidden="true">✓</b><span><b>Keep the current reference for reading copies already written</b><div class="muted">/etc/retnd/keys/age-2025.txt moves into Kept for reading. New copies go under the 2026 key. The 12 copies under the 2025 key stay readable until you re-encrypt them and retire their key.</div></span></label>'+
+ echo('retnd encryption policy patch --external-file /etc/retnd/keys/age-2026.txt --keep-previous')+
+ '</div><div class="foot"><button class="btn">Cancel</button><button class="btn primary">Save</button></div></div>'+
+ '<div class="dlg"><h4>Supersede x3f4…?<span class="x" aria-hidden="true">✕</span></h4><div class="body">'+
+ '<div>Nothing new is written under x3f4… from now on. Copies already under it stay readable through the reference kept for reading. This cannot be undone.</div>'+
+ echo('retnd encryption key supersede x3f4…')+
+ '</div><div class="foot"><button class="btn">Not now</button><button class="btn primary">Supersede</button></div></div>'},
+retire(){return '<div class="dlg"><h4>Retire k1a2…<span class="x" aria-hidden="true">✕</span></h4><div class="body">'+
+ '<div class="notice refused" role="status"><b>'+G.warn+' 9 active copies still record k1a2…, so retiring it now is refused.</b><div class="muted">Move them under the active key first. The dry run says per copy whether it can move and what it would read and write.</div><div class="row" style="margin-top:8px"><button class="btn">Re-encrypt these copies…</button></div></div>'+
+ echo('retnd encryption key retire k1a2…','retnd encryption reencrypt --key k1a2… --dry-run')+
+ '</div><div class="foot"><button class="btn">Cancel</button><button class="btn danger">Retire</button></div></div>'+
+ '<div class="dlg"><h4>Re-encrypt the copies under k1a2…<span class="x" aria-hidden="true">✕</span></h4><div class="body">'+
+ '<div class="row"><span class="muted" style="min-width:90px">Destination</span><span class="seg"><span class="on">offsite-b2</span><span>warm</span></span></div>'+
+ '<table class="t"><tr><th>Copy</th><th>From</th><th>Verdict</th></tr><tr><td class="mono">postgres-20261101.dump</td><td>warm</td><td>would re-encrypt</td></tr><tr><td class="mono">billing-20261102.sql</td><td>warm</td><td>would re-encrypt</td></tr><tr><td class="mono">media-20261103.tar</td><td>local and warm</td><td>refused: has a local copy, ask for --from-local</td></tr></table>'+
+ '<div class="bytes"><span>would read 41.2 GB from warm (the copies as stored)</span><span>would write at most 41.3 GB to offsite-b2, and read it back once to verify it</span><span class="sub2">a run that resumes after an interruption reads it once more before retiring the old copy</span><span class="sub2">2 copies have no recorded size and are not in these totals</span></div>'+
+ echo('retnd encryption reencrypt --key k1a2… --to offsite-b2 --dry-run','retnd encryption reencrypt --key k1a2… --to offsite-b2')+
+ '</div><div class="foot"><button class="btn">Cancel</button><button class="btn primary">Re-encrypt 8 copies</button></div></div>'},
+forget(){return '<div class="dlg"><h4>Forget this reference?<span class="x" aria-hidden="true">✕</span></h4><div class="body">'+
+ '<div>Remove <span class="mono">env RETND_OLD_KEY</span> from the references kept for reading? Copies under its key would stop opening.</div>'+
+ echo('retnd encryption policy patch --forget-previous 1')+
+ '</div><div class="foot"><button class="btn">Cancel</button><button class="btn danger">Forget</button></div></div>'+
+ '<div class="card"><h3>Status words</h3><div class="body">'+
+ '<div class="row">'+active()+'<span class="muted">New copies are written under this key.</span></div>'+
+ '<div class="row">'+superseded()+'<span class="muted">Nothing new is written under this key. Copies already under it stay readable.</span></div>'+
+ '<div class="row">'+retired()+'<span class="muted">Out of service. No active copy records it.</span></div>'+
+ '</div></div>'}
+};
+document.querySelectorAll('[data-surface]').forEach(g=>{
+ const fn=S[g.dataset.surface];
+ const mk=(theme,narrow)=>'<div class="frame th-'+theme+(narrow?' narrow':'')+'"><div class="tag">'+theme+(narrow?', narrow':'')+'</div>'+fn()+'</div>';
+ g.innerHTML=mk('light',false)+mk('dark',false)+mk('light',true)+mk('dark',true);
+});
+(function(){
+ const probe=document.createElement('span');document.body.appendChild(probe);
+ const cv=document.createElement('canvas');cv.width=cv.height=1;const cx=cv.getContext('2d',{willReadFrequently:true});
+ const rgb=(theme,token)=>{probe.className='th-'+theme;probe.style.color='var(--'+token+')';cx.fillStyle=getComputedStyle(probe).color;cx.fillRect(0,0,1,1);return Array.from(cx.getImageData(0,0,1,1).data.slice(0,3))};
+ const lum=([r,g,b])=>{const f=v=>{v/=255;return v<=0.04045?v/12.92:Math.pow((v+0.055)/1.055,2.4)};return 0.2126*f(r)+0.7152*f(g)+0.0722*f(b)};
+ const ratio=(a,b)=>{const la=lum(a),lb=lum(b);return (Math.max(la,lb)+0.05)/(Math.min(la,lb)+0.05)};
+ document.querySelectorAll('#contrast-table tr').forEach(tr=>{
+  const tds=tr.querySelectorAll('td[data-pair]');if(tds.length!==2)return;
+  const need=parseFloat(tds[0].previousElementSibling.textContent);
+  const [fg,bg]=tds[0].dataset.pair.split('/');
+  ['light','dark'].forEach((t,i)=>{const v=ratio(rgb(t,fg),rgb(t,bg));tds[i].textContent=v.toFixed(2);if(v<need)tds[i].style.fontWeight='700'});
+ });
+ probe.remove();
+})();
+
+</script>

@@ -5106,6 +5106,7 @@
         "schema EncryptionKeyStatus.bundle_confirmed type=boolean required=true",
         "schema EncryptionKeyStatus.bundle_confirmed_at type=string/date-time required=false",
         "schema EncryptionKeyStatus.bundle_exported_at type=string/date-time required=false",
+        "schema EncryptionKeyStatus.checked_at type=string/date-time required=false",
         "schema EncryptionKeyStatus.copies_recording type=integer required=true",
         "schema EncryptionKeyStatus.created_at type=string/date-time required=true",
         "schema EncryptionKeyStatus.id type=string required=true",
