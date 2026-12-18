@@ -475,49 +475,11 @@ var gfsWeekdaysByName = map[string]time.Weekday{
 // The returned slice is sorted by artifact name, so its order never
 // depends on the order records was passed in.
 func GFSDecide(now time.Time, cfg config.Retention, set model.BackupSetID, records []state.Record) ([]GFSVerdict, error) {
-	if set.IsZero() {
-		return nil, fmt.Errorf("retention: GFSDecide needs a non-zero backup set id")
-	}
-
-	loc, err := time.LoadLocation(cfg.Timezone)
+	in, err := gfsPrepare(now, cfg, set, records)
 	if err != nil {
-		return nil, fmt.Errorf("retention: timezone %q: %w", cfg.Timezone, err)
+		return nil, err
 	}
-
-	weekStartDay, ok := gfsWeekdaysByName[strings.ToLower(cfg.WeekStartsOn)]
-	if !ok {
-		return nil, fmt.Errorf("retention: week_starts_on %q is not a day of the week", cfg.WeekStartsOn)
-	}
-
-	switch cfg.Selection {
-	case "", config.RetentionSelectionOverlapping, config.RetentionSelectionAdditional:
-	default:
-		// config.Validate refuses it too. An unknown selection is never
-		// read as either of the known ones, since both decide deletes.
-		return nil, fmt.Errorf("retention: selection %q is not one of: %s", cfg.Selection, strings.Join(config.RetentionSelections(), ", "))
-	}
-
-	var eligible []gfsDated
-	verdicts := make(map[model.ArtifactID]*GFSVerdict)
-
-	for _, rec := range records {
-		if rec.Artifact.Set != set {
-			return nil, fmt.Errorf("retention: record %s does not belong to backup set %s (FR-7 isolation)", rec.Artifact, set)
-		}
-		if !gfsIsManagedComplete(rec.State) {
-			continue
-		}
-		discovered, producer, hasProducer := gfsPlacementsFor(rec, loc)
-		d := gfsDated{artifact: rec.Artifact, discovered: discovered}
-		if hasProducer {
-			p := producer
-			d.producer = &p
-		}
-		eligible = append(eligible, d)
-		verdicts[rec.Artifact] = &GFSVerdict{Artifact: rec.Artifact}
-	}
-
-	today := gfsCivilDateIn(now, loc)
+	weekStartDay, eligible, verdicts, today := in.weekStartDay, in.eligible, in.verdicts, in.today
 
 	if cfg.Selection == config.RetentionSelectionAdditional {
 		return gfsDecideAdditional(cfg.EffectiveTiers(), today, weekStartDay, eligible, verdicts)
@@ -602,6 +564,62 @@ func GFSDecide(now time.Time, cfg config.Retention, set model.BackupSetID, recor
 	}
 
 	return gfsFinish(verdicts), nil
+}
+
+// gfsInputs is what both resolvers start from: the calendar, today, and
+// the valid backups of one set with an empty verdict each.
+type gfsInputs struct {
+	weekStartDay time.Weekday
+	today        gfsCivilDate
+	eligible     []gfsDated
+	verdicts     map[model.ArtifactID]*GFSVerdict
+}
+
+// gfsPrepare is GFSDecide's checks and eligibility filter, shared with
+// GFSSlots so the slots a preview shows are counted over exactly the
+// backups the verdicts were decided over.
+func gfsPrepare(now time.Time, cfg config.Retention, set model.BackupSetID, records []state.Record) (gfsInputs, error) {
+	if set.IsZero() {
+		return gfsInputs{}, fmt.Errorf("retention: GFSDecide needs a non-zero backup set id")
+	}
+
+	loc, err := time.LoadLocation(cfg.Timezone)
+	if err != nil {
+		return gfsInputs{}, fmt.Errorf("retention: timezone %q: %w", cfg.Timezone, err)
+	}
+
+	weekStartDay, ok := gfsWeekdaysByName[strings.ToLower(cfg.WeekStartsOn)]
+	if !ok {
+		return gfsInputs{}, fmt.Errorf("retention: week_starts_on %q is not a day of the week", cfg.WeekStartsOn)
+	}
+
+	switch cfg.Selection {
+	case "", config.RetentionSelectionOverlapping, config.RetentionSelectionAdditional:
+	default:
+		// config.Validate refuses it too. An unknown selection is never
+		// read as either of the known ones, since both decide deletes.
+		return gfsInputs{}, fmt.Errorf("retention: selection %q is not one of: %s", cfg.Selection, strings.Join(config.RetentionSelections(), ", "))
+	}
+
+	in := gfsInputs{weekStartDay: weekStartDay, verdicts: make(map[model.ArtifactID]*GFSVerdict)}
+	for _, rec := range records {
+		if rec.Artifact.Set != set {
+			return gfsInputs{}, fmt.Errorf("retention: record %s does not belong to backup set %s (FR-7 isolation)", rec.Artifact, set)
+		}
+		if !gfsIsManagedComplete(rec.State) {
+			continue
+		}
+		discovered, producer, hasProducer := gfsPlacementsFor(rec, loc)
+		d := gfsDated{artifact: rec.Artifact, discovered: discovered}
+		if hasProducer {
+			p := producer
+			d.producer = &p
+		}
+		in.eligible = append(in.eligible, d)
+		in.verdicts[rec.Artifact] = &GFSVerdict{Artifact: rec.Artifact}
+	}
+	in.today = gfsCivilDateIn(now, loc)
+	return in, nil
 }
 
 // gfsFinish turns the per-artifact verdicts both resolvers build into

@@ -7,6 +7,7 @@ import (
 
 	"github.com/retnd/retnd/core/internal/config"
 	"github.com/retnd/retnd/core/internal/model"
+	"github.com/retnd/retnd/core/internal/state"
 )
 
 // This file is retention.selection: additional (#1699, D13 in
@@ -68,6 +69,18 @@ type gfsAdditionalPass struct {
 	// dates is the civil date each artifact was placed on, for the
 	// successor walk.
 	dates map[model.ArtifactID]gfsCivilDate
+
+	// held is each tier's slots in the order they were filled, newest
+	// bucket first, with the bucket each one stands for. GFSSlots reports
+	// it; nothing decides from it.
+	held [][]gfsAdditionalHeld
+}
+
+// gfsAdditionalHeld is one filled slot: the backup and its bucket.
+type gfsAdditionalHeld struct {
+	artifact model.ArtifactID
+	bucket   gfsCivilDate
+	date     gfsCivilDate
 }
 
 // gfsDecideAdditional fills verdicts under selection: additional. eligible
@@ -143,6 +156,7 @@ func gfsCountSlots(chain []config.RetentionTier, tiers []gfsBoundTier, today gfs
 		lastSlot: make([]*model.ArtifactID, len(tiers)),
 		ties:     make([]map[model.ArtifactID]model.ArtifactID, len(tiers)),
 		dates:    map[model.ArtifactID]gfsCivilDate{},
+		held:     make([][]gfsAdditionalHeld, len(tiers)),
 	}
 
 	type placed struct {
@@ -192,6 +206,7 @@ func gfsCountSlots(chain []config.RetentionTier, tiers []gfsBoundTier, today gfs
 			rep := reps[k]
 			if _, held := p.tierOf[rep.artifact]; !held {
 				p.tierOf[rep.artifact] = ti
+				p.held[ti] = append(p.held[ti], gfsAdditionalHeld{artifact: rep.artifact, bucket: k, date: p.dates[rep.artifact]})
 				used++
 				if used == keep {
 					a := rep.artifact
@@ -240,4 +255,76 @@ func (p gfsAdditionalPass) successor(chain []config.RetentionTier, tiers []gfsBo
 		return *p.lastSlot[coarsest], true
 	}
 	return model.ArtifactID{}, false
+}
+
+// GFSTierSlots is one tier's slots under selection: additional, for a
+// preview to show which backup each tier holds as its fallback (#1699).
+//
+// It describes the discovery placement's count, the one DisplacedBy is
+// taken from. A backup the producer's own timestamp alone keeps is kept
+// all the same (the producer pass only adds keeps), and shows in the
+// verdicts rather than here.
+type GFSTierSlots struct {
+	Tier        GFSTier
+	Granularity string
+	// Keep is the tier's configured count, and len(Slots) always equals it
+	// for an enabled tier: the filled slots first, newest bucket first,
+	// then one empty slot per backup the set does not have yet.
+	Keep  int
+	Slots []GFSSlot
+}
+
+// GFSSlot is one slot of a tier.
+type GFSSlot struct {
+	// Number counts from 1, the newest bucket.
+	Number int
+	// Artifact is the backup holding the slot, nil for an empty one.
+	Artifact *model.ArtifactID
+	// Bucket is the first calendar day of the bucket the slot stands for
+	// (the day itself, the week's first day by week_starts_on, the first
+	// of the month), as YYYY-MM-DD in the policy's timezone. Empty for an
+	// empty slot.
+	Bucket string
+	// Date is the calendar day the backup was placed on, YYYY-MM-DD.
+	// Empty for an empty slot.
+	Date string
+}
+
+// GFSSlots reports each tier's slots under selection: additional, over the
+// same eligible backups and the same calendar GFSDecide decides with. It
+// returns nil for the overlapping union, which has windows rather than
+// slots.
+func GFSSlots(now time.Time, cfg config.Retention, set model.BackupSetID, records []state.Record) ([]GFSTierSlots, error) {
+	if cfg.Selection != config.RetentionSelectionAdditional {
+		return nil, nil
+	}
+	in, err := gfsPrepare(now, cfg, set, records)
+	if err != nil {
+		return nil, err
+	}
+	chain := cfg.EffectiveTiers()
+	tiers, err := gfsResolveChain(chain, in.today, in.weekStartDay)
+	if err != nil {
+		return nil, err
+	}
+	pass := gfsCountSlots(chain, tiers, in.today, in.eligible, gfsDiscoveryPlacement)
+
+	out := make([]GFSTierSlots, 0, len(tiers))
+	for ti, tb := range tiers {
+		ts := GFSTierSlots{Tier: tb.tier, Granularity: chain[ti].Granularity, Keep: chain[ti].Keep}
+		for i, h := range pass.held[ti] {
+			a := h.artifact
+			ts.Slots = append(ts.Slots, GFSSlot{Number: i + 1, Artifact: &a, Bucket: h.bucket.ymd(), Date: h.date.ymd()})
+		}
+		for n := len(ts.Slots) + 1; n <= chain[ti].Keep; n++ {
+			ts.Slots = append(ts.Slots, GFSSlot{Number: n})
+		}
+		out = append(out, ts)
+	}
+	return out, nil
+}
+
+// ymd renders a civil date the way the wire and the CLI spell one.
+func (c gfsCivilDate) ymd() string {
+	return fmt.Sprintf("%04d-%02d-%02d", c.Year, int(c.Month), c.Day)
 }

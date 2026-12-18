@@ -233,6 +233,12 @@ type PruneVerdict struct {
 	// BuildHealthReport). Matching on a sentence would make an operator's
 	// wording change into an alerting change.
 	HoldReason string
+
+	// DisplacedBy is set on a PruneDelete under selection: additional, and
+	// only there: the backup that took this one's slot, which is what
+	// justifies the delete (GFSVerdict.DisplacedBy). A preview shows it so
+	// an operator can see which fallback replaces the one going.
+	DisplacedBy *model.ArtifactID
 }
 
 // LocationStatus is how well an ArtifactLocator could answer "where is
@@ -626,6 +632,9 @@ func pruneEvaluate(bs config.BackupSet, rec state.Record, keepVerdict GFSVerdict
 		Path:     safePath,
 		Medium:   localBranchMedium(loc),
 		Reason:   pruneDeleteReason(keepVerdict),
+		// Copied from the decided verdict, so the preview names the same
+		// backup PruneApply re-checks.
+		DisplacedBy: keepVerdict.DisplacedBy,
 	}
 }
 
@@ -722,9 +731,10 @@ func pruneEvaluateOnMedium(rec state.Record, keepVerdict GFSVerdict, lkg LastKno
 	}
 
 	return PruneVerdict{
-		Artifact: rec.Artifact,
-		Action:   PruneDelete,
-		Medium:   medium,
+		Artifact:    rec.Artifact,
+		Action:      PruneDelete,
+		Medium:      medium,
+		DisplacedBy: keepVerdict.DisplacedBy,
 		Reason: fmt.Sprintf("%s; its durable copy is an object on %q, which is where the deletion would happen, "+
 			"after re-checking immediately beforehand that the object there is still the one this journal recorded",
 			pruneDeleteReason(keepVerdict), medium),
