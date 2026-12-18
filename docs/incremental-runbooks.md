@@ -240,6 +240,29 @@ what they were: the twin writes nothing to either, and a test hashes both
 before and after. It is a new lineage, so history does not migrate, and
 the first run stores a full copy.
 
+#### The same in the web interface
+
+An artifact set's page has a **Twin as incremental** button (an incremental
+set does not, because it has nothing to twin). It opens a page that asks for
+the repository domain, with no default and nothing preselected, and an optional
+name, and shows the command that does the same from a terminal under the
+fields. **Show plan** prints exactly what `retnd backup-set twin` prints, as
+lists: what carries over, what cannot, the `delete_from_source` line in its own
+warning box (it names `backup-set read-only <id> on`), the workflow line that
+says the hooks run twice a cycle, and the first run's cost. It writes nothing,
+and it says so. A source that cannot be walked (SFTP) is refused there with the
+sentence from step 0, word for word, and the page offers no create.
+
+**Create twin** asks for confirmation. When the old set is not read-only the
+confirmation is drawn in the destructive style, repeats the warning, and stays
+off until you tick that you understand the old set keeps deleting from its
+source while both run; a read-only old set gets a plain confirmation. The
+create sends `--apply`'s request and the page then shows the new set (a link,
+its `uuid`), says the old set was not touched, and puts both sets' last runs
+side by side (engine, state, last run, newest known good) with **Read both
+again**, so "run both until you believe it" is something you can look at. Retiring
+the old set is still step 7: the existing disable and remove on its own page.
+
 Things that will refuse you, on purpose:
 
 | Refusal | Why |
@@ -335,7 +358,8 @@ replacing anything already at the destination.
 
 ### Step 7 — run both sets until you believe it, then retire the old one
 
-Keep the artifact set running for at least one full retention window, so
+The twin page's side-by-side card (step 4, in the web interface) reads both
+sets' last runs while you wait. Keep the artifact set running for at least one full retention window, so
 there is a period where both mechanisms hold the same data. That holds
 only if the old set is read-only (step 4): one that deletes from its source
 takes each file away before the twin's pass sees it. When you are

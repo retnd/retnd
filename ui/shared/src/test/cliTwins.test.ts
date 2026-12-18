@@ -387,7 +387,12 @@ cases("pages/backupSetCommands", [
     "backupSetCreateCommand",
     "hostile values",
     { name: HOSTILE, remoteType: "local", remotePath: HOSTILE, localPath: HOSTILE, repositoryDomain: HOSTILE }
-  ]
+  ],
+  ["backupSetTwinCommand", "the plan", { setId: SET, repositoryDomain: "primary-nas" }],
+  ["backupSetTwinCommand", "the plan with a name", { setId: SET, repositoryDomain: "primary-nas", name: "var-backups-kopia" }],
+  ["backupSetTwinCommand", "the create", { setId: SET, repositoryDomain: "primary-nas", apply: true }],
+  ["backupSetTwinCommand", "the create with a name", { setId: SET, repositoryDomain: "primary-nas", name: "var-backups-kopia", apply: true }],
+  ["backupSetTwinCommand", "hostile values", { setId: HOSTILE_SET, repositoryDomain: HOSTILE, name: HOSTILE, apply: true }]
 ]);
 
 cases("pages/storageDestinationCommands", [

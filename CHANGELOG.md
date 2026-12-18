@@ -182,7 +182,13 @@ Worth reading before you upgrade:
   exit code 1 on both routes, with the advice runbook 1 gives. retnd still never converts a set, and a
   configuration write that would change the engine of a set that exists is now refused too. The contract change is
   additive (a new route and one new error code), and `docs/incremental-runbooks.md` runbook 1 is rewritten around the
-  verb. The set page's flow comes in a later stage.
+  verb.
+  The browser has the same flow now (#1704): an artifact set's page gains Twin as incremental, which asks for the
+  repository domain and an optional name, shows the plan (what carries over, what cannot, the line that says the old
+  set keeps deleting from its source and names `backup-set read-only <id> on`, the hooks running twice, and what the
+  first run costs), confirms before it creates (drawn as a destructive action when the old set is not read-only),
+  shows the SFTP refusal sentence as the engine words it, and ends on a link to the twin with both sets' last runs
+  side by side. Every step shows its `retnd backup-set twin` line.
 
 - **Retry can move a mismatching own copy aside when you say so** (#1639). A retry over a failed
   backup whose own copy doesn't match a source that is still on the host is refused with
