@@ -139,9 +139,10 @@ Apache-2.0 (47)
   go google.golang.org/grpc@v1.85.0-dev.0.20260825072537-93e31b48545e
   go gopkg.in/ini.v1@v1.67.3
 
-Apache-2.0 AND MIT (5)
+Apache-2.0 AND MIT (6)
   go github.com/klauspost/compress@v1.20.4
   go github.com/modelcontextprotocol/go-sdk@v1.8.0
+  go github.com/modelcontextprotocol/go-sdk@v1.9.1
   go go.yaml.in/yaml/v3@v3.0.5
   go gopkg.in/yaml.v3@v3.0.1
   go sigs.k8s.io/yaml@v1.6.0

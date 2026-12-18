@@ -891,7 +891,17 @@
       "licenseFile": "LICENSE",
       "licenseSha256": "af679003d933f045393a6a029f43da113f9ae364eac651d9ae268392985580f5",
       "linkedInto": [
-        "retnd",
+        "retnd"
+      ]
+    },
+    {
+      "name": "github.com/modelcontextprotocol/go-sdk",
+      "version": "v1.9.1",
+      "ecosystem": "go",
+      "licenseId": "Apache-2.0 AND MIT",
+      "licenseFile": "LICENSE",
+      "licenseSha256": "af679003d933f045393a6a029f43da113f9ae364eac651d9ae268392985580f5",
+      "linkedInto": [
         "retnd-web"
       ]
     },
