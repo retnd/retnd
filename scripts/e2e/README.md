@@ -17,9 +17,9 @@ starts the pinned Playwright image with this tree mounted read-only, installs
 `ui/shared` inside it, and runs under a hard cap, a ten-minute stall check
 and, for the specs, a per-test timeout. A red spec fails the gate; a machine
 that cannot run the lane ends the run INCOMPLETE; `CI_LOCAL_SKIP_UI_BROWSER=1`
-leaves it out loud. Heavy steps stay off the maintainer's Mac, so the shard
-runs on MARS (`run-gate-shard.sh` sends it there when no host is named), and a
-Mac ledgers both steps unless `RETND_UI_BROWSER_ALLOW_LOCAL=1` asks for them,
+leaves it out loud. Heavy steps stay off the maintainer's Mac, so the shards
+run on MARS (`run-gate-shard.sh` sends them there when no host is named), and a
+Mac ledgers the shard's step unless `RETND_UI_BROWSER_ALLOW_LOCAL=1` asks for them,
 which then go through the Playwright lock:
 
     bash scripts/release/run-gate-shard.sh ui-browser-1 --host mars
