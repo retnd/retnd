@@ -281,7 +281,7 @@ func TestIssue662_SomeDocumentedVerbResolvesAnEmptyRecordOverAGoodFile(t *testin
 			}
 
 			// 5. Everything the FAILED state still offers.
-			if err := fx.svc.RetryFailedIngestion(ctx, fx.artifact, "issue #662"); err != nil {
+			if err := fx.svc.RetryFailedIngestion(ctx, fx.artifact, "issue #662", RetryOptions{}); err != nil {
 				note("retry: refused: %v", err)
 			} else {
 				note("retry: FAILED -> %s", stateOf662(t, fx.journal, fx.artifact))
@@ -588,7 +588,7 @@ func TestIssue662_RetryRefusesToRecordAByteCountItCouldNotMeasure(t *testing.T) 
 		}
 	}
 
-	retryErr := fx.svc.RetryFailedIngestion(ctx, fx.artifact, "issue #662")
+	retryErr := fx.svc.RetryFailedIngestion(ctx, fx.artifact, "issue #662", RetryOptions{})
 	restore()
 	fx.tr.afterRemoteHash = nil
 
@@ -686,7 +686,7 @@ func TestIssue662_MismatchedFinalNameContentIsNotReinstated(t *testing.T) {
 	// round the pipeline into the collision guard again, forever, so a copy
 	// that does not match the remote is refused by name instead and the row
 	// stays FAILED.
-	err := fx.svc.RetryFailedIngestion(ctx, fx.artifact, "issue #662: mismatched content probe")
+	err := fx.svc.RetryFailedIngestion(ctx, fx.artifact, "issue #662: mismatched content probe", RetryOptions{})
 	if r, ok := AsRetryRefusal(err); !ok || r.Code != RefusalRetryOwnCopyMismatch {
 		t.Fatalf("RetryFailedIngestion = %v, want a %s refusal", err, RefusalRetryOwnCopyMismatch)
 	}
@@ -787,7 +787,7 @@ func TestIssue662_StrayFileAtFinalNameIsNotTrustedAsTheArtifactsOwnCopy(t *testi
 	fx := newStrayFileFixture(t)
 	ctx := context.Background()
 
-	err := fx.svc.RetryFailedIngestion(ctx, fx.artifact, "issue #662: stray-file probe")
+	err := fx.svc.RetryFailedIngestion(ctx, fx.artifact, "issue #662: stray-file probe", RetryOptions{})
 	if err != nil {
 		t.Fatalf("RetryFailedIngestion: %v (an unrecorded file at the final name must fall through to the ordinary retry, which succeeds)", err)
 	}

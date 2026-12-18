@@ -172,6 +172,24 @@ Worth reading before you upgrade:
   additive (a new route and one new error code), and `docs/incremental-runbooks.md` runbook 1 is rewritten around the
   verb. The set page's flow comes in a later stage.
 
+- **Retry can move a mismatching own copy aside when you say so** (#1639). A retry over a failed
+  backup whose own copy doesn't match a source that is still on the host is refused with
+  `RETRY_OWN_COPY_MISMATCH` (#1611), and the way out was moving the file by hand. `retnd retry
+  --move-copy-aside`, `move_copy_aside` on `POST .../retry` and the Recovery card's "Move the copy
+  aside and retry…" dialog do it for you: the copy and its sidecar move into `.aside/` in the set's
+  own directory, each with a UTC timestamp added to its name, an `own_copy_moved_aside` warn event
+  names where they went, and the ordinary retry fetches the backup again on the next cycle, checked
+  against the size recorded at discovery, so a source object that changed size since then still
+  fails. It only
+  counts where the answer would otherwise be `RETRY_OWN_COPY_MISMATCH`: a copy whose source is gone
+  is never moved, a retry that couldn't compare moves nothing, and a rename that fails leaves
+  everything where it was. Agents can't send it. Retention and the capacity guard don't track the
+  moved files and nothing sweeps them: `retnd backups aside list` and `GET
+  /backup-sets/{source}/{set}/aside` show them, and `retnd backups aside remove ... --acknowledge`
+  or `DELETE .../aside/{name}` (behind the destructive gate) delete one. The contract change is
+  additive (an optional request field, the retry's 409 body with an optional `overridable_with`,
+  two new routes, one new code). No migration.
+
 ### Changed
 
 - **The fast tier shares the gate library's lock and stall watchdog** (#1561). `scripts/ci-fast.sh` no longer carries its own lock loop and watchdog: its queue is `gate_lock_acquire ci-fast` and its steps run under the library's stall watchdog, with the library's `==> ci-local: FAILED (STALLED: ...)` verdict. A link whose holder directory is gone is now reclaimed by the library's lock for every name. `RETND_GATE_STALL_MIN`, `RETND_GATE_STEP_CAP_MIN` (30 in the fast tier) and `GATE_STALL_GRACE` are the knobs; `CI_FAST_STALL_MIN`, `CI_FAST_CAP_MIN` and `CI_FAST_KILL_GRACE` still work as aliases for one more release.

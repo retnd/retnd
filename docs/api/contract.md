@@ -878,6 +878,21 @@ the own copy at its final name, the source still there, and the copy not matchin
 writes nothing, because the ordinary retry it used to fall through to can only meet the collision guard
 on the copy again. The message names the way out (move the file aside, it is kept, then retry).
 
+Issue #1639 makes that move something the operator can ask the engine for. The retry body takes
+`move_copy_aside`, and the `RETRY_OWN_COPY_MISMATCH` refusal now carries `error.overridable_with:
+move_copy_aside`, the same shape the retirement preview's refusal uses. The retry route's 409 is `RetryRefusedResponse`
+now, which is `ErrorResponse` with that one optional field; every other refusal leaves it out. With the acknowledgement, and only where the answer would
+otherwise be `RETRY_OWN_COPY_MISMATCH`, the engine renames the copy and its sidecar into `.aside/`
+inside the set's own local directory, with a UTC timestamp added to each name, writes an
+`own_copy_moved_aside` warn event naming where it went, and takes the ordinary retry. A source that is
+gone (`RETRY_OWN_COPY_UNVERIFIED`) and a retry that couldn't compare the copy with the source move
+nothing, and a rename that fails puts back whatever it had moved and returns the error. An agent's
+approved request carrying the acknowledgement is refused with `AGENT_RETIRE_ACK_REFUSED` (403), and the
+proposer refuses it before a person is asked. `GET /backup-sets/{source}/{set}/aside` lists what is
+aside (an agent may read it), and `DELETE /backup-sets/{source}/{set}/aside/{name}` removes one file
+behind the destructive gate, with `ASIDE_FILE_NOT_FOUND` (404) for a name that isn't there. No agent tool
+reaches the removal, and nothing sweeps the directory on its own.
+
 `ListArtifactsResponse` gained `next_cursor`, required and nullable, and `GET /backups` gained `state`,
 `limit` and `before` (`GET /quarantine` gained `setId`, `limit` and `before`). Without `limit` the answer
 and its order are what they were, and `next_cursor` is null. I made it always present because the MCP

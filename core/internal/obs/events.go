@@ -167,6 +167,8 @@ const (
 	// again (issue #1528).
 	EventArtifactUnretired = "artifact_unretired"
 
+	EventOwnCopyMovedAside = "own_copy_moved_aside"
+
 	// EventRetention records one FR-18/FR-19 GFS retention verdict for a
 	// single artifact.
 	EventRetention = "retention"
@@ -711,6 +713,17 @@ func (l *Logger) ArtifactRetired(ctx context.Context, artifact, actorKind, actor
 func (l *Logger) ArtifactUnretired(ctx context.Context, artifact string) {
 	l.emitMarked(ctx, LevelWarn, mark{result: ResultWarn}, EventArtifactUnretired, "retired backup's source object is back; re-entering the pipeline",
 		slog.String("artifact", artifact),
+	)
+}
+
+func (l *Logger) OwnCopyMovedAside(ctx context.Context, artifact, asidePath string, bytes int64, recordedHash, found, note string) {
+	l.emitMarked(ctx, LevelWarn, mark{result: ResultWarn}, EventOwnCopyMovedAside, "own copy moved aside before a retry",
+		slog.String("artifact", artifact),
+		slog.String("aside_path", asidePath),
+		slog.Int64("bytes", bytes),
+		slog.String("recorded_hash", recordedHash),
+		slog.String("found", found),
+		slog.String("note", note),
 	)
 }
 

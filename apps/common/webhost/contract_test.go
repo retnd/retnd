@@ -344,6 +344,9 @@ var contractBindings = map[string]contractBinding{
 	// client draws the refusal from are exactly the ones that would
 	// drift if the contract and this struct stopped agreeing.
 	"getWorkflowScriptRejected": {nil, workflowScriptRejectedResponse{}, ""},
+	"getRetryRefused":           {nil, overridableErrorResponse{}, ""},
+	"listAsideFiles":            {nil, listAsideFilesResponse{}, "/api/v1/backup-sets/src/set-1/aside"},
+	"removeAsideFile":           {nil, nil, "/api/v1/backup-sets/src/set-1/aside/backup.dump.20261218T093000Z"},
 }
 
 // nonRoutedBindings are the two entries above that describe a body shape
@@ -356,6 +359,7 @@ var nonRoutedBindings = map[string]string{
 	"getRetentionErrorEnvelope": "ErrorResponse",
 	"getConfigRevisionStale":    "ConfigRevisionStaleResponse",
 	"getWorkflowScriptRejected": "WorkflowScriptRejectedResponse",
+	"getRetryRefused":           "RetryRefusedResponse",
 }
 
 // contractEndpoints indexes the generated endpoint table by operation id.
@@ -1581,6 +1585,18 @@ func TestContract_APathBuiltFromTheContractReachesTheResourceItNames(t *testing.
 				}
 				if fx.lastEnvSet.Secret.File != "/etc/retnd/pg.pass" {
 					t.Errorf("the secret reference reached the backend as %+v, want the file the request named", fx.lastEnvSet.Secret)
+				}
+			},
+		},
+		{
+			operation: "removeAsideFile",
+			identity:  "production/postgres/backup.dump.20261218T093000Z",
+			csrf:      true,
+			arrange:   func(*backupSetFakeBackend) {},
+			reached: func(t *testing.T, b *backupSetFakeBackend, rec *httptest.ResponseRecorder) {
+				if b.lastAsideSet != setID || b.lastAsideRemoved != "backup.dump.20261218T093000Z" {
+					t.Errorf("the removal reached the backend for set %q name %q, want %q and the aside name (response %d %q)",
+						b.lastAsideSet, b.lastAsideRemoved, setID, rec.Code, rec.Body.String())
 				}
 			},
 		},
