@@ -62,4 +62,6 @@
 // Retirement and the refusal to retire a key that still guards an ACTIVE
 // placement are #992's: KeyRecord carries the Retired timestamp and the
 // status vocabulary for it, and nothing here moves a key to retired.
+//
+// A command reference runs once per operation inside WithResolutionSession, and no command's stderr leaves WithExternalKey (ADR 0036 D2, D3).
 package keycustody

@@ -15,6 +15,11 @@
 #     recorded or published, so a shard added, dropped or renamed here is a
 #     change to a gate file and shows in the gate_tree.
 #
+# ui-browser-1 to ui-browser-<n> are slices of the spec files in ui/shared/e2e,
+# numbered from 1 with no gap. How many there are is how many ways
+# scripts/bdtools/e2e/ui_slices.py splits the files, and ui-browser-selftest
+# is the assurance UI self-test on its own (#1672).
+#
 # A serial run (no flag) is every shard's steps in ci-local.sh's own order,
 # which interleaves them; it is not this order.
 static
@@ -24,7 +29,11 @@ core-docker
 apps
 js
 e2e
-ui-browser
+ui-browser-1
+ui-browser-2
+ui-browser-3
+ui-browser-4
+ui-browser-selftest
 two-machine
 selftest-gate
 selftest-compat

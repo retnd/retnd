@@ -6,6 +6,7 @@ import (
 
 	"github.com/retnd/retnd/core/internal/artifactstore"
 	"github.com/retnd/retnd/core/internal/config"
+	"github.com/retnd/retnd/core/internal/keycustody"
 	"github.com/retnd/retnd/core/internal/model"
 	"github.com/retnd/retnd/core/internal/placement"
 	"github.com/retnd/retnd/core/internal/retention"
@@ -93,6 +94,8 @@ func (s *Service) EncryptExisting(ctx context.Context, plans []placement.Plan) (
 // in order, nil where a run would encrypt that copy and the engine's named
 // refusal where it would not. It writes nothing and reads no object.
 func (s *Service) CheckEncryptExisting(ctx context.Context, plans []placement.Plan) ([]error, error) {
+	ctx, end := keycustody.WithResolutionSession(ctx)
+	defer end()
 	engine, err := s.moveEngine()
 	if err != nil {
 		return nil, err

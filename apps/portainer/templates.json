@@ -122,6 +122,12 @@
           "default": "info"
         },
         {
+          "name": "RETND_INCREMENTAL_ENGINE",
+          "label": "Incremental engine switch",
+          "description": "Leave empty to use config.yaml, where the incremental engine is on by default. Set 0 to turn it off, or 1 to turn it on, whatever config.yaml says.",
+          "default": ""
+        },
+        {
           "name": "PUBLIC_BASE_URL",
           "label": "Externally reachable base URL",
           "description": "Used for the one-time enrollment link the engine prints on first start. localhost is only right when you open the link on the Docker host itself.",

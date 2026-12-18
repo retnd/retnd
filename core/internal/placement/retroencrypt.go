@@ -319,6 +319,8 @@ func (e *Engine) checkReencryptSource(ctx context.Context, p Plan, src state.Pla
 // cycle; refusals do not spend it. Moves run one at a time, so memory is the
 // encrypting pass's fixed buffers and nothing more.
 func (e *Engine) EncryptExisting(ctx context.Context, plans []Plan) (CycleReport, error) {
+	ctx, end := keycustody.WithResolutionSession(ctx)
+	defer end()
 	var report CycleReport
 	if e.Journal == nil {
 		return report, fmt.Errorf("placement: the move engine needs a journal")

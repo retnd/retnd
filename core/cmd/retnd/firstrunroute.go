@@ -243,7 +243,7 @@ func createFirstConfigOnEngine(ctx context.Context, route *firstRunEngineRoute, 
 	if err := resolveKeyAndTrust(ctx, route, keyFile, keyPassphrase, trustHostKey, &req); err != nil {
 		return fail(err)
 	}
-	if code := proveSourceConnection(ctx, route, noVerify, connectionTestFor(req), cliecho.Binary+" backup-set test-connection "+req.SourceName+"/"+req.Name); code != 0 {
+	if code := proveCreateSource(ctx, route, noVerify, req); code != 0 {
 		return code
 	}
 	created, restartRequired, err := route.CompleteFirstRun(ctx, req)
@@ -251,6 +251,9 @@ func createFirstConfigOnEngine(ctx context.Context, route *firstRunEngineRoute, 
 		return firstRunDidNotAnswer(ctx, route, address, req, err)
 	}
 	fmt.Printf("the engine at %s wrote this deployment's first configuration\n", address)
+	if req.Engine == "" {
+		fmt.Printf("engine: %s, chosen by the engine at %s\n", created.Engine, address)
+	}
 	printBackupSet(created)
 	if restartRequired {
 		fmt.Println("  the engine wrote the configuration and could not start serving it in place; restart it to finish the first run")

@@ -178,6 +178,8 @@ type RepositoryMaintenanceState struct {
 	// a repository nothing has ever maintained, which reads as every
 	// timestamp zero and must not be rendered as the epoch.
 	Recorded bool
+
+	Disabled bool
 }
 
 // ErrRepositoryDomainNotDeclared is what a maintenance read reports for a
@@ -186,47 +188,34 @@ var ErrRepositoryDomainNotDeclared = errors.New("app: this configuration declare
 
 // RepositoryMaintenance reports one declared domain's maintenance state.
 func (s *Service) RepositoryMaintenance(ctx context.Context, domain string) (RepositoryMaintenanceState, error) {
-	if s.Config == nil {
-		return RepositoryMaintenanceState{}, ErrRepositoryDomainNotDeclared
-	}
-
-	id, err := model.NewRepositoryDomainID(domain)
+	declared, err := s.declaredDomain(domain)
 	if err != nil {
-		return RepositoryMaintenanceState{}, fmt.Errorf("%w: %q", ErrRepositoryDomainNotDeclared, domain)
+		return RepositoryMaintenanceState{}, err
 	}
 
-	found := false
-	for i := range s.Config.RepositoryDomains {
-		if s.Config.RepositoryDomains[i].Domain.ID == id {
-			found = true
-			break
-		}
-	}
-	if !found {
-		return RepositoryMaintenanceState{}, fmt.Errorf("%w: %q", ErrRepositoryDomainNotDeclared, domain)
-	}
-
-	return s.maintenanceState(ctx, id), nil
+	return s.maintenanceState(ctx, declared), nil
 }
 
-// maintenanceState reads one domain's record and weighs it.
-func (s *Service) maintenanceState(ctx context.Context, domain model.RepositoryDomainID) RepositoryMaintenanceState {
-	record := s.maintenanceRecord(ctx, domain)
-	if record == nil {
-		return RepositoryMaintenanceState{
-			Metrics:  repomaintenance.Metrics{Domain: domain},
-			Decision: repomaintenance.Decision{Due: true, Reason: "no maintenance has ever been recorded for this repository"},
-			Overdue:  false,
-		}
+func (s *Service) maintenanceState(ctx context.Context, declared config.RepositoryDomainConfig) RepositoryMaintenanceState {
+	domain := declared.Domain.ID
+	state := RepositoryMaintenanceState{
+		Metrics:  repomaintenance.Metrics{Domain: domain},
+		Decision: repomaintenance.Decision{Due: true, Reason: "no maintenance has ever been recorded for this repository"},
+		Disabled: !s.Config.RepositoryMaintenanceEnabled(declared),
 	}
 
-	now := s.now()
-	state := RepositoryMaintenanceState{
-		Metrics:  repomaintenance.Measure(*record),
-		Decision: repomaintenance.Due(*record, repomaintenance.Intervals{}, now),
-		Recorded: true,
+	if record := s.maintenanceRecord(ctx, domain); record != nil {
+		now := s.now()
+		state.Metrics = repomaintenance.Measure(*record)
+		state.Decision = repomaintenance.Due(*record, repomaintenance.Intervals{}, now)
+		state.Recorded = true
+		state.Overdue = maintenanceOverdue(*record, now)
 	}
-	state.Overdue = maintenanceOverdue(*record, now)
+
+	maintainedElsewhere := state.Recorded && state.Metrics.Owner != s.MaintenanceOwner
+	if state.Disabled && state.Decision.Due && !maintainedElsewhere {
+		state.Overdue = true
+	}
 
 	return state
 }
@@ -293,11 +282,17 @@ func (s *Service) repositoryHealthOf(
 
 	s.attachCatalogFacts(ctx, &out, sets)
 
-	maintenance := s.maintenanceState(ctx, declared.Domain.ID)
+	maintenance := s.maintenanceState(ctx, declared)
 	out.MaintenanceOverdue = maintenance.Overdue
 	out.LastMaintenanceAt = newestOf(maintenance.Metrics.LastFull, maintenance.Metrics.LastQuick)
 	if maintenance.Recorded {
 		out.LastMaintenanceResult = maintenanceResultWord(maintenance)
+	}
+	switch {
+	case maintenance.Disabled && maintenance.Recorded && maintenance.Metrics.Owner != s.MaintenanceOwner:
+		out.Detail = appendDetail(out.Detail, fmt.Sprintf("maintenance is turned off here (repository_maintenance.enabled) because %s maintains this repository, so reclaiming the storage freed by deleted snapshots is up to it. No restore point is affected.", maintenance.Metrics.Owner))
+	case maintenance.Disabled:
+		out.Detail = appendDetail(out.Detail, "maintenance is turned off for this repository (repository_maintenance.enabled), so storage freed by deleted snapshots is never reclaimed. No restore point is affected.")
 	}
 
 	s.probeRepository(ctx, &out, declared, sets)
@@ -399,6 +394,8 @@ func (s *Service) probeRepository(
 	repo, err := s.Repositories.OpenRepository(ctx, loc)
 	if err != nil {
 		switch {
+		case errors.Is(err, backupengine.ErrPassphraseUnavailable):
+			out.Detail = appendDetail(out.Detail, "this repository domain's passphrase could not be read from the source it declares, so its credentials are invalid and nothing here can be opened or written. A missing or unreadable passphrase is not an empty repository, and nothing is created here until the passphrase it names is back")
 		case errors.Is(err, backupengine.ErrPassphrase):
 			// The storage answered; the secret did not fit. Reachable and
 			// readable are both true of a repository whose format blob

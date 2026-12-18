@@ -700,6 +700,8 @@ type Report struct {
 	// and its zero value reads "this deployment encrypts nothing". See
 	// KeyCustodyHealth's own doc (keycustody.go).
 	KeyCustody KeyCustodyHealth
+
+	RepositoryMaintenance []RepositoryMaintenanceHealth
 }
 
 // NewReport bundles an already-computed ProcessHealth and set of
