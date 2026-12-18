@@ -78,7 +78,7 @@ export function RepositoryHealthPage() {
       <>
         {header}
         <EmptyState title="No repository domain yet">
-          {nothingThereYetCopy(fleet.error)}
+          {nothingThereYetCopy()}
         </EmptyState>
       </>
     );
