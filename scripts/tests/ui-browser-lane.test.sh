@@ -252,6 +252,9 @@ lane_run -- run bash scripts/assurance/ui-selftest.sh --slice 2
 is "T5 run mode hands --slice to its command untouched" 0 "$status" "$out"
 has "T5 as an argument" "$calls" "[--slice] [2]"
 hasnt "T5 and sets no slice" "$calls" "[LANE_SLICE="
+dockerfile="$(cat "$repo_root/scripts/e2e/capture.Dockerfile")"
+has "C1 the capture image installs ImageMagick, which the harness quantises every PNG with" "$dockerfile" "imagemagick"
+has "C2 and gives the harness the magick command it looks for" "$dockerfile" "/usr/local/bin/magick"
 
 echo "==> the soak's result lines (#1672 P2.3)"
 lane_run -- specs "$config" --slice 2
