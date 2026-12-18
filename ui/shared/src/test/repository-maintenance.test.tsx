@@ -53,8 +53,8 @@ describe("repository maintenance", () => {
     await screen.findByRole("heading", { name: "vault-isolated" });
 
     const elsewhere = within(cardFor("vault-isolated"));
-    expect(elsewhere.getByText("nas-02")).toBeTruthy();
-    expect(elsewhere.getByText(/Only nas-02 compacts and reclaims this domain/)).toBeTruthy();
+    expect(elsewhere.getByText("7c2e9d01a4f3485b9d6e12f0a8b35c47")).toBeTruthy();
+    expect(elsewhere.getByText(/Only 7c2e9d01a4f3485b9d6e12f0a8b35c47 compacts and reclaims this domain/)).toBeTruthy();
   });
 
   it("says outright when nobody has claimed a domain", async () => {
@@ -120,7 +120,7 @@ describe("repository maintenance", () => {
 
     expect(screen.getByText("no repository domain offsite-b2 is declared")).toBeTruthy();
     // The other two are still readable, which is the point.
-    expect(within(cardFor("primary-nas")).getByText("nas-01")).toBeTruthy();
+    expect(within(cardFor("primary-nas")).getByText("9c0f4a7e51d24b88a3e6f1027bd95c34")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "vault-isolated" })).toBeTruthy();
   });
 });

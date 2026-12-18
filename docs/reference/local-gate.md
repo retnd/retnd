@@ -156,6 +156,7 @@ image with `docker build -q`.
 | `CI_DOCKER_CPUS` | `6` | CPU quota of the gate container. Clamped to the daemon's CPU count, because Docker refuses more (#1373). The container also gets `--pids-limit 4096`. A daemon that cannot limit swap gets one `ci-docker: WARNING` line and the run carries on |
 | `RETND_PW_LOCK` | `/Users/rom/workspace/xdg-pw-lock.sh` | the Playwright lock the browser gate runs through on a Mac. When nothing executable is there the gate runs without it and prints `browser gate running without the Playwright lock` |
 | `RETND_GATE_KEY` | `~/.ssh/retnd-release-attest` | the private key the recorder signs the record with |
+| `RETND_GATE_KEY_WAIT_MIN` | `30` | minutes `record-local-gate.sh --shards` waits for the signing key (a passed shard that cannot be signed, or a shard about to start with the key gone) before the shard ends INCOMPLETE. It prints "key not available, run ssh-add, waiting" and retries every `RETND_GATE_KEY_POLL_S` seconds (`15`). Fractions are fine |
 | `RETND_GATE_SHARD_RUNNER` | `scripts/release/run-gate-shard.sh` of the recorded tree | the script `record-local-gate.sh --shards` runs once per shard: `<runner> <shard> [--host H]`, its output is the shard's log, its last verdict must be `==> ci-local: ok (shard <name>)`. Shards come from `scripts/release/gate-shards.txt`; each passing one is signed on the Mac and the aggregate is schema `retnd.local-gate/2` (#1455) |
 | `RETND_TRUST_REF` | `origin/main` | the reference whose `provenance/allowed_signers` the verifier compares the commit's copy with. The recorder's preflight reads the release key from the same place |
 | `CI_DOCKER_SHARE_HOST` | `auto` | `1` runs the `scripts/ci-docker.sh` container with `--network host` and the daemon host's `/tmp` mounted at `/tmp`; `0` runs it on the default bridge with a private `/tmp`. `auto` picks `0` when `docker info` says Docker Desktop and `1` for any other daemon (below) |
@@ -442,6 +443,17 @@ signed shards, it names that tree's head and prints `git diff --stat` from
 there, which is what moved the gate tree. This is the way to ask: `git
 rev-parse HEAD^{tree}` is not the gate tree. A `--shards` run prints the same
 table before it starts.
+
+While a shard runs, its output lands in `<shards dir>/<shard>.running.log` as it
+arrives (#1672 P0.7), and `--status` shows that shard as `running, last output
+<n>s ago: <its last line>`. The file is the raw output, so it is readable by its
+owner only, and `--status` scrubs the line it shows the way the log is scrubbed
+and withholds one that looks like a secret. The file is removed when the shard
+ends. One left by a recorder that was killed shows as `interrupted` instead of
+`running`. The signed
+`log_sha256` is still over the scrubbed bytes of the complete output, taken after
+the runner exits, and a running log is never an input to a later run: a leftover
+from a killed run is overwritten by the next attempt.
 
 **The JS workspaces** (`ui/shared`, `apps/common/tests`,
 `apps/ugos/frontend/upk-proof`) are installed with `npm ci` in the record's

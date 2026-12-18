@@ -1,26 +1,4 @@
-/**
- * Every repository domain this deployment has, what is stored in each, and
- * who maintains it (EPIC K, issue #788).
- *
- * # Why this is a deployment screen and not a per-set panel
- *
- * A repository domain is one encrypted store, and the sets inside one
- * share its key, its credential, its maintenance and its blast radius with
- * each other. That is a property of a boundary several sets sit inside, so
- * it cannot be configured — or even honestly described — from inside any
- * one of them: a panel on a set's page could only ever say "this set is in
- * primary-nas", never "and so are these two others, and one key opens all
- * three".
- *
- * # The topology is the argument
- *
- * The table answers "what is the state of each store". The topology below
- * it answers the question the table cannot: which sets are CO-TENANTS.
- * `may_share` is what decides whether a domain can take another set at
- * all, and an isolated domain is drawn as one rather than described as
- * one, because "a second set pointed here is refused" is a fact an
- * operator has to be able to see before they try it.
- */
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useApi } from "@shared/api/ApiContext";
 import { useAsync } from "@shared/hooks/useAsync";
@@ -30,16 +8,15 @@ import { StatusBadge } from "@shared/components/StatusBadge";
 import { EmptyState, ErrorState } from "@shared/components/EmptyState";
 import { Note, WireField } from "@shared/components/Definitions";
 import { InfoTooltip } from "@shared/tooltips/InfoTooltip";
-import { isNothingThereYet } from "@shared/api/failure";
+import { isEngineOff, isNothingThereYet } from "@shared/api/failure";
+import { EngineOffNotice } from "@shared/components/EngineOffNotice";
+import { PassphraseDialog } from "@shared/pages/PassphraseDialog";
 import { relativeAge } from "@shared/utilities/format";
 import { backupSetPath } from "@shared/utilities/routes";
 import { clockSkew, failingProbes, loadRepositoryFleet } from "@shared/pages/repositoryFleet";
 import type { DomainRecord } from "@shared/pages/repositoryFleet";
-import type { RepositoryState } from "@shared/types/snapshot";
+import type { PassphraseCustodyState, RepositoryState } from "@shared/types/snapshot";
 
-/** One severity scale per dashboard: the same three words a backup set's
- *  health uses, drawn the same three ways, so an operator never has to
- *  work out which "degraded" is the worse one. */
 const STATE_PRESENTATION: Record<
   RepositoryState,
   { tone: "ok" | "warn" | "danger"; icon: "status-active" | "warning" | "failure"; label: string }
@@ -54,6 +31,7 @@ export function RepositoryDomainsPage({ readOnly }: { readOnly: boolean }) {
   const api = useApi();
   const fleet = useAsync(() => loadRepositoryFleet(api), [api]);
   const domains = fleet.data?.domains ?? [];
+  const [dialog, setDialog] = useState<{ domain: string; mode: "export" | "confirm" } | null>(null);
 
   return (
     <>
@@ -102,13 +80,13 @@ export function RepositoryDomainsPage({ readOnly }: { readOnly: boolean }) {
         </span>
       </Banner>
 
-      {isNothingThereYet(fleet.error) ? (
+      {isEngineOff(fleet.error) ? (
+        <EngineOffNotice reason={fleet.error?.message ?? ""} />
+      ) : isNothingThereYet(fleet.error) ? (
         <section className="card">
           <div className="card__body">
             <EmptyState title="No repository domains yet">
-              {fleet.error?.code === "INCREMENTAL_ENGINE_DISABLED"
-                ? "Incremental backup is not turned on for this deployment, so there are no repository domains to declare. Nothing is needed here until you turn it on."
-                : "Repository domains are declared by the backup sets that write to them. Add the first incremental backup set and the domain it names appears here."}
+              Repository domains are declared by the backup sets that write to them. Add the first incremental backup set and the domain it names appears here.
             </EmptyState>
           </div>
         </section>
@@ -156,12 +134,13 @@ export function RepositoryDomainsPage({ readOnly }: { readOnly: boolean }) {
                       <th>Last snapshot</th>
                       <th>Maintenance</th>
                       <th>Clock</th>
+                      <th>Passphrase</th>
                       <th>State</th>
                     </tr>
                   </thead>
                   <tbody>
                     {domains.map((record) => (
-                      <DomainRow key={record.health.domain} record={record} />
+                      <DomainRow key={record.health.domain} record={record} readOnly={readOnly} onDialog={setDialog} />
                     ))}
                   </tbody>
                 </table>
@@ -262,11 +241,80 @@ export function RepositoryDomainsPage({ readOnly }: { readOnly: boolean }) {
           </section>
         </>
       )}
+      {dialog === null ? null : (
+        <PassphraseDialog
+          key={dialog.domain + dialog.mode}
+          domain={dialog.domain}
+          mode={dialog.mode}
+          onClose={() => setDialog(null)}
+          onChanged={fleet.reload}
+        />
+      )}
     </>
   );
 }
 
-function DomainRow({ record }: { record: DomainRecord }) {
+const CUSTODY_WORDS: Record<PassphraseCustodyState, { word: string; tone: "ok" | "warn" | "neutral"; icon: "success" | "warning" | "status-idle" }> = {
+  reference: { word: "Yours to keep", tone: "neutral", icon: "status-idle" },
+  generated: { word: "Only on this machine", tone: "warn", icon: "warning" },
+  exported: { word: "Exported, not confirmed", tone: "warn", icon: "warning" },
+  confirmed: { word: "Confirmed kept", tone: "ok", icon: "success" }
+};
+
+function CustodyCell({
+  domain,
+  custody,
+  readOnly,
+  onDialog
+}: {
+  domain: string;
+  custody: PassphraseCustodyState;
+  readOnly: boolean;
+  onDialog(next: { domain: string; mode: "export" | "confirm" }): void;
+}) {
+  const words = CUSTODY_WORDS[custody];
+  return (
+    <div data-testid="custody" data-state={custody} style={{ display: "flex", flexDirection: "column", gap: 6, alignItems: "flex-start" }}>
+      <StatusBadge tone={words.tone} icon={words.icon}>{words.word}</StatusBadge>
+      {custody === "generated" || custody === "exported" ? (
+        <span style={{ fontSize: "var(--text-xs)", color: "var(--text-2)" }}>Degraded until the passphrase is exported and the export confirmed.</span>
+      ) : null}
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+        {custody === "generated" ? (
+          <InfoTooltip id="repositories.passphrase.export">
+            <button className="btn btn--sm" disabled={readOnly} onClick={() => onDialog({ domain, mode: "export" })}>
+              {"Export\u2026"}
+            </button>
+          </InfoTooltip>
+        ) : null}
+        {custody === "exported" ? (
+          <>
+            <InfoTooltip id="repositories.passphrase.confirm">
+              <button className="btn btn--sm" disabled={readOnly} onClick={() => onDialog({ domain, mode: "confirm" })}>
+                {"Confirm kept\u2026"}
+              </button>
+            </InfoTooltip>
+            <InfoTooltip id="repositories.passphrase.export">
+              <button className="btn btn--sm" disabled={readOnly} onClick={() => onDialog({ domain, mode: "export" })}>
+                {"Export again\u2026"}
+              </button>
+            </InfoTooltip>
+          </>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function DomainRow({
+  record,
+  readOnly,
+  onDialog
+}: {
+  record: DomainRecord;
+  readOnly: boolean;
+  onDialog(next: { domain: string; mode: "export" | "confirm" }): void;
+}) {
   const navigate = useNavigate();
   const { health, maintenance, maintenanceError } = record;
   const state = STATE_PRESENTATION[health.state];
@@ -332,6 +380,9 @@ function DomainRow({ record }: { record: DomainRecord }) {
         {clockSkew(health.clockSkewSeconds)}
       </td>
       <td>
+        <CustodyCell domain={health.domain} custody={health.passphraseCustody} readOnly={readOnly} onDialog={onDialog} />
+      </td>
+      <td>
         <StatusBadge tone={state.tone} icon={state.icon}>
           {state.label}
         </StatusBadge>
@@ -340,8 +391,6 @@ function DomainRow({ record }: { record: DomainRecord }) {
   );
 }
 
-/** Shared or isolated, as a badge, because it is the one property of a
- *  domain that decides what may be done to it next. */
 function IsolationBadge({ mayShare }: { mayShare: boolean }) {
   return mayShare ? (
     <InfoTooltip id="repositories.may-share">

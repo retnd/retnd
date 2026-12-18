@@ -39,45 +39,13 @@
  */
 import type { BackupSetPatch } from "@shared/api/contracts";
 import type { IncrementalSettings } from "@shared/types/backup";
-import type { BackupEngine, SourceConsistency, VerificationLevel } from "@shared/types/snapshot";
+import type { SourceConsistency, VerificationLevel } from "@shared/types/snapshot";
 
 /** One day, in the seconds the wire carries. Both cadences are read and
  *  written in days because that is the unit the mock-up states them in
  *  and the unit an operator picks them in ("read every file every 7
  *  days"); ServiceBehaviourCard does the same thing with minutes. */
 export const DAY_SECONDS = 86_400;
-
-/**
- * The answers a NEW backup set starts from.
- *
- * There is no deployment-wide default for any of these on this contract:
- * GET /settings declares retention, capacity and service behaviour, and
- * nothing else, so what a new set starts with is what the wizard opens
- * with. Two screens state that — the wizard, which asks, and the
- * deployment's Backup defaults page, which reports what asking will
- * start from — so it is one constant rather than one constant and one
- * page repeating it from memory.
- *
- * `engine` is "artifact" deliberately and not by oversight:
- * BackupSetSpec.engine defaults to artifact server-side, and a UI that
- * pre-selected the other one would make its default and the contract's
- * disagree on the single choice a set can never change.
- */
-export const NEW_SET_DEFAULTS: {
-  engine: BackupEngine;
-  sourceConsistency: SourceConsistency;
-  verificationLevel: VerificationLevel;
-  samplePercent: string;
-  fullEveryDays: string;
-  drillEveryDays: string;
-} = {
-  engine: "artifact",
-  sourceConsistency: "live_best_effort",
-  verificationLevel: "content_sample",
-  samplePercent: "5",
-  fullEveryDays: "7",
-  drillEveryDays: "30"
-};
 
 /** The five editable fields, as an edit form holds them. `""` means the
  *  set inherits the deployment's answer for that field, which is a

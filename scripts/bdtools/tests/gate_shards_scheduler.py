@@ -16,12 +16,17 @@ It runs as part of scripts/tests/run-gate-shard.test.sh, which is a gate step.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import pty
+import select
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -60,6 +65,11 @@ echo "==> toolchain: go go1.27.0 linux/amd64"
 echo "$shard $host end" >>"$d/calls"
 case "$mode" in
   ok) echo "==> ci-local: ok (shard $shard)"; exit 0 ;;
+  lockkey) cp "$d/locked-key" "$d/key-in-use"; echo "==> ci-local: ok (shard $shard)"; exit 0 ;;
+  hold)
+    echo "a line from a sleeping shard"
+    while [ ! -e "$d/release-$shard" ]; do sleep 0.05; done
+    echo "==> ci-local: ok (shard $shard)"; exit 0 ;;
   fail)
     echo "--- FAIL: TestTheSourceCapsConnections (0.4s)"
     echo "==> ci-local: FAILED (shard $shard)"; exit 1 ;;
@@ -132,6 +142,22 @@ class Fixture:
                       'load=0.50; if [ -f "$f" ]; then load="$(sed -n "$((n + 1))p" "$f")"; '
                       '[ -n "$load" ] || load="$(tail -n 1 "$f")"; fi\n'
                       'echo " 10:00:00 up 3 days,  2 users,  load average: $load, 1.00, 1.00"\n',
+            "ssh-keygen": 'ns=""; prev=""; signing=0\n'
+                          'for a in "$@"; do\n'
+                          '  [ "$prev" = -n ] && ns="$a"\n'
+                          '  [ "$prev" = -Y ] && [ "$a" = sign ] && signing=1\n'
+                          '  prev="$a"\n'
+                          'done\n'
+                          'if [ "$signing" = 1 ] && [ -f "$STUB_DIR/keyfail-$ns" ]; then\n'
+                          '  left="$(cat "$STUB_DIR/keyfail-$ns")"\n'
+                          '  if [ "$left" -gt 0 ]; then\n'
+                          '    echo $((left - 1)) >"$STUB_DIR/keyfail-$ns"\n'
+                          '    echo "keyfail $ns" >>"$STUB_DIR/calls"\n'
+                          '    echo "Couldn'"'"'t sign message: agent refused operation" >&2\n'
+                          '    exit 255\n'
+                          '  fi\n'
+                          'fi\n'
+                          'exec "$REAL_SSH_KEYGEN" "$@"\n',
             "df": 'h="${GATE_PROBE_HOST:-mac}"; free=99999999\n'
                   '[ -f "$STUB_DIR/free-$h" ] && free="$(cat "$STUB_DIR/free-$h")"\n'
                   'echo "Filesystem 1024-blocks Used Available Capacity Mounted on"\n'
@@ -146,15 +172,33 @@ class Fixture:
     def touch(self, name: str, text: str = "") -> None:
         (self.stub / name).write_text(text)
 
-    def run(self, manifest: Path, *extra: str, env: dict[str, str] | None = None, command: str = "run",
-            key: bool = True) -> tuple[str, int]:
+    def command(self, manifest: Path, extra: tuple[str, ...], env: dict[str, str] | None, command: str,
+                key: bool) -> tuple[list[str], dict[str, str]]:
         argv = [sys.executable, str(GATE_SHARDS), command, "--manifest", str(manifest), "--manifest-sha", "m1",
                 "--dir", str(self.shards), "--gate-tree", "tree1", "--head", "h1", "--worktree", str(self.worktree),
                 "--signers", str(self.signers), "--runner", str(self.runner),
                 *(["--key", str(self.key)] if key else []), *extra]
-        full = dict(os.environ, STUB_DIR=str(self.stub), **(env or {}))
+        full = dict(os.environ, STUB_DIR=str(self.stub), REAL_SSH_KEYGEN=shutil.which("ssh-keygen") or "",
+                    **(env or {}))
         full["PATH"] = f"{self.stand_ins()}:{full.get('PATH', '')}"
+        return argv, full
+
+    def run(self, manifest: Path, *extra: str, env: dict[str, str] | None = None, command: str = "run",
+            key: bool = True, terminal: bool = False) -> tuple[str, int]:
+        argv, full = self.command(manifest, extra, env, command, key)
+        if terminal:
+            return under_a_terminal(argv, full, 60)
         return testkit.run(argv, env=full, timeout=300)
+
+    def start(self, manifest: Path, *extra: str) -> subprocess.Popen[str]:
+        argv, full = self.command(manifest, extra, None, "run", True)
+        return subprocess.Popen(argv, env=full, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+
+    def locked_key(self) -> Path:
+        locked = self.stub / "locked-key"
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "a passphrase nobody types", "-C", "t",
+                        "-f", str(locked)], check=True)
+        return locked
 
     def attempts(self, shard: str) -> list[dict[str, object]]:
         p = self.shards / f"{shard}.attempts.json"
@@ -166,6 +210,30 @@ class Fixture:
         data = json.loads((self.shards / f"{shard}.json").read_text())
         assert isinstance(data, dict)
         return data
+
+
+def under_a_terminal(argv: list[str], env: dict[str, str], timeout: float) -> tuple[str, int]:
+    env = {k: v for k, v in env.items() if k not in ("SSH_AUTH_SOCK", "DISPLAY", "SSH_ASKPASS", "SSH_ASKPASS_REQUIRE")}
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.execvpe(argv[0], argv, env)
+    out = b""
+    status = None
+    deadline = time.time() + timeout
+    while status is None and time.time() < deadline:
+        if select.select([fd], [], [], 0.2)[0]:
+            try:
+                out += os.read(fd, 65536)
+            except OSError:
+                pass
+        done, raw = os.waitpid(pid, os.WNOHANG)
+        if done:
+            status = os.waitstatus_to_exitcode(raw)
+    if status is None:
+        os.killpg(pid, signal.SIGKILL)
+        os.waitpid(pid, 0)
+    os.close(fd)
+    return out.decode("utf-8", errors="replace"), -1 if status is None else status
 
 
 def overlap(calls: list[str], host: str | None = None, only: set[str] | None = None) -> int:
@@ -667,6 +735,132 @@ def rehearsal_cases(s: testkit.Suite, root: Path) -> None:
             "H8 odd dir", f"rc={rc}\n{out}")
 
 
+KEY_WAIT = {"RETND_GATE_KEY_WAIT_MIN": "0.02", "RETND_GATE_KEY_POLL_S": "0.05"}
+
+
+def key_cases(s: testkit.Suite, root: Path) -> None:
+    f = Fixture(root, "key-returns")
+    m = f.manifest(["static"])
+    f.touch("keyfail-retnd-local-gate", "2\n")
+    out, rc = f.run(m, env=KEY_WAIT)
+    starts = [c for c in f.calls() if c.endswith(" start")]
+    s.check(rc == 0 and starts == ["static auto start"] and f.calls().count("keyfail retnd-local-gate") == 2
+            and (f.shards / "static.json.sig").is_file() and "key not available" in out and "ssh-add" in out,
+            "K1 a shard that passed and cannot be signed waits for the key, says to run ssh-add, signs when it "
+            "is back, and the runner is called once",
+            "K1 wait for the key", f"rc={rc} calls={f.calls()}\n{out}")
+
+    g = Fixture(root, "key-gone")
+    m = g.manifest(["static"])
+    g.touch("keyfail-retnd-local-gate", "100000\n")
+    out, rc = g.run(m, env=KEY_WAIT)
+    s.check(rc == 3 and not (g.shards / "static.json").exists() and not (g.shards / "static.log").exists()
+            and (g.shards / "static.attempt-1.log").is_file(),
+            "K2 a key that never comes back ends the shard INCOMPLETE (exit 3), nothing reusable, and its log "
+            "stays as an attempt log",
+            "K2 key never returns", f"rc={rc} files={sorted(p.name for p in g.shards.iterdir())}\n{out}")
+    g.touch("keyfail-retnd-local-gate", "0\n")
+    before = len([c for c in g.calls() if c.endswith(" start")])
+    out, rc = g.run(m, env=KEY_WAIT)
+    after = len([c for c in g.calls() if c.endswith(" start")])
+    s.check(rc == 0 and after == before + 1 and (g.shards / "static.json.sig").is_file(),
+            "K3 the next run with the key back runs that shard again and signs it",
+            "K3 rerun after INCOMPLETE", f"rc={rc} calls={g.calls()}\n{out}")
+
+    h = Fixture(root, "key-before-start")
+    m = h.manifest(["static"])
+    h.touch("keyfail-retnd-preflight", "3\n")
+    out, rc = h.run(m, env=KEY_WAIT)
+    s.check(rc == 0 and h.calls() == ["keyfail retnd-preflight"] * 3 + ["static auto start", "static auto end"],
+            "K4 the scheduler tests the key before it starts a shard and starts nothing while the key is gone",
+            "K4 key checked before a start", f"rc={rc} calls={h.calls()}\n{out}")
+
+    i = Fixture(root, "key-never-before-start")
+    m = i.manifest(["static"])
+    i.touch("keyfail-retnd-preflight", "100000\n")
+    out, rc = i.run(m, env=KEY_WAIT)
+    s.check(rc == 3 and not [c for c in i.calls() if c.endswith(" start")],
+            "K5 with no key the shard is never started and ends INCOMPLETE",
+            "K5 no key, no start", f"rc={rc} calls={i.calls()}\n{out}")
+
+    j = Fixture(root, "key-rehearsal")
+    m = j.manifest(["static"])
+    j.touch("keyfail-retnd-preflight", "100000\n")
+    j.touch("keyfail-retnd-local-gate", "100000\n")
+    out, rc = j.run(m, "--rehearse", key=False, env=KEY_WAIT)
+    s.check(rc == 0 and not any(c.startswith("keyfail") for c in j.calls()),
+            "K6 a rehearsal never asks for the key", "K6 rehearsal needs no key", f"rc={rc} calls={j.calls()}\n{out}")
+
+    k = Fixture(root, "key-locked-before-start")
+    m = k.manifest(["static"])
+    k.key = k.locked_key()
+    out, rc = k.run(m, env=KEY_WAIT, terminal=True)
+    s.check(rc == 3 and not [c for c in k.calls() if c.endswith(" start")] and "key not available" in out
+            and "Enter passphrase" not in out,
+            "K7 run from a terminal with the agent's key gone, the check before a start never stops at a passphrase "
+            "prompt: it waits, then ends INCOMPLETE",
+            "K7 no passphrase prompt before a start", f"rc={rc} calls={k.calls()}\n{out}")
+
+    p = Fixture(root, "key-locked-after-pass")
+    m = p.manifest(["static"])
+    p.mode("static", "lockkey")
+    p.locked_key()
+    shutil.copy(p.key, p.stub / "key-in-use")
+    p.key = p.stub / "key-in-use"
+    out, rc = p.run(m, env=KEY_WAIT, terminal=True)
+    s.check(rc == 3 and "key not available" in out and "Enter passphrase" not in out
+            and (p.shards / "static.attempt-1.log").is_file() and not (p.shards / "static.json").exists(),
+            "K8 run from a terminal, a shard that passed and cannot be signed never stops at a passphrase prompt: "
+            "it waits, then ends INCOMPLETE with its attempt log",
+            "K8 no passphrase prompt after a pass",
+            f"rc={rc} files={sorted(x.name for x in p.shards.iterdir())}\n{out}")
+def live_log_cases(s: testkit.Suite, root: Path) -> None:
+    f = Fixture(root, "live")
+    m = f.manifest(["static"])
+    f.mode("static", "hold")
+    running = f.shards / "static.running.log"
+    proc = f.start(m)
+    seen = ""
+    for _ in range(200):
+        seen = running.read_text() if running.is_file() else ""
+        if "a line from a sleeping shard" in seen:
+            break
+        time.sleep(0.05)
+    s.check("a line from a sleeping shard" in seen,
+            "L1 while a shard runs its output is in <shard>.running.log, line by line, before the runner exits",
+            "L1 live log", f"running log: {seen!r} files={sorted(p.name for p in f.shards.iterdir())}")
+    mode = running.stat().st_mode & 0o777 if running.is_file() else 0
+    s.check(mode == 0o600, "L5 the running log, which is not scrubbed yet, is readable by its owner only",
+            "L5 running log mode", f"mode {oct(mode)}")
+    f.touch("release-static")
+    out, _ = proc.communicate(timeout=120)
+    log = f.shards / "static.log"
+    sha = hashlib.sha256(log.read_bytes()).hexdigest() if log.is_file() else ""
+    s.check(proc.returncode == 0 and not running.exists() and "a line from a sleeping shard" in log.read_text()
+            and f.record("static").get("log_sha256") == sha,
+            "L2 when the shard ends the running log is gone and the signed log_sha256 is over the final log",
+            "L2 running log removed", f"rc={proc.returncode} files={sorted(p.name for p in f.shards.iterdir())}\n{out}")
+
+    g = Fixture(root, "live-failed")
+    m = g.manifest(["static"])
+    g.mode("static", "fail")
+    out, rc = g.run(m)
+    s.check(rc == 1 and not (g.shards / "static.running.log").exists()
+            and (g.shards / "static.attempt-1.log").is_file(),
+            "L3 a failed shard leaves no running log, only its attempt log",
+            "L3 failed shard", f"rc={rc} files={sorted(p.name for p in g.shards.iterdir())}\n{out}")
+
+    h = Fixture(root, "live-stale")
+    m = h.manifest(["static"])
+    (h.shards / "static.running.log").write_text("a line from a run that was killed\n")
+    (h.shards / "static.running.log").chmod(0o644)
+    out, rc = h.run(m)
+    s.check(rc == 0 and not (h.shards / "static.running.log").exists()
+            and "killed" not in (h.shards / "static.log").read_text(),
+            "L4 a running log left by a killed run is replaced, never read into the next shard's log",
+            "L4 stale running log", f"rc={rc} files={sorted(p.name for p in h.shards.iterdir())}\n{out}")
+
+
 def main() -> int:
     s = testkit.Suite("gate-shards scheduler")
     if shutil.which("ssh-keygen") is None:
@@ -683,6 +877,8 @@ def main() -> int:
         probe_cases(s, root)
         retry_cases(s, root)
         rehearsal_cases(s, root)
+        key_cases(s, root)
+        live_log_cases(s, root)
     finally:
         shutil.rmtree(root, ignore_errors=True)
     return s.finish()

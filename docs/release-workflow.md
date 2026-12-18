@@ -138,7 +138,7 @@ against these numbers.
 |---|---|---|
 | `precut.sh` is red | the hosted run would refuse this tree | fix on `main` through a PR (red test first), then `bash scripts/release/precut.sh` again |
 | `--preflight` refuses | setup, not the product | do what the refusal prints, then `bash scripts/release/record-local-gate.sh --preflight` |
-| The key dropped mid-run | a passed shard or the aggregate waits for it | `ssh-add -t 12h ~/.ssh/retnd-release-attest`; the recorder signs in the same process |
+| The key dropped mid-run | a passed shard waits for it, up to `RETND_GATE_KEY_WAIT_MIN` (30) minutes, and nothing new starts; the aggregate asks for the passphrase at the terminal instead | `ssh-add -t 12h ~/.ssh/retnd-release-attest`; a waiting shard signs in the same process. At the aggregate's passphrase prompt type the passphrase, or stop and rerun: the signed shards are reused |
 | A shard ends INCOMPLETE because a host went away | nothing about the tree | `bash scripts/release/record-local-gate.sh --shards` again: signed shards are reused, and a host that fails its probe is drained for the rest of that run. `--host <h>` sends every shard still to run to one host |
 | A test fails once, then passes on the `--retry-once` retry | a flake, visible in `attempts.json` | nothing; name it in the record PR and fix it on `main` after the release |
 | The same test fails twice, or a guard, lint or golden is red | a real failure | no retry loop: reproduce it alone, red test, fix on `main`, then re-record everything (`--status` shows every shard stale) |
