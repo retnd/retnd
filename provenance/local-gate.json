@@ -1,35 +1,679 @@
 {
-  "schema": "retnd.local-gate/1",
-  "gate_tree": "53ee936bb511c50574d065083c2d5404ca2c9aba",
-  "head": "764a628c36862bad906f2c7f3775c0a851404a98",
+  "schema": "retnd.local-gate/2",
+  "gate_tree": "ed2e75f97d4725cda31d6782fec2f1db07bb0ccf",
+  "head": "afc6e63bbc6e1ead2601ca1ac7d08713be5ad17a",
   "result": "ok",
   "ledger": [],
-  "ledger_source": "log",
-  "started_at": "2026-11-18T04:59:14Z",
-  "duration_s": 6577,
+  "ledger_source": "shard logs",
+  "started_at": "2026-12-17T19:02:01Z",
+  "duration_s": 15241,
   "tools": {
-    "go": "go1.27.2",
-    "node": "v26.13.1",
+    "go": "go1.27.0",
+    "node": "v22.23.2",
     "golangci_lint": "2.15.0",
-    "docker": "29.9.3"
+    "docker": "29.10.2"
   },
-  "log_sha256": "89c4efbb30629a56456a5650a6183dc595be54649d06b922899e617869c8930b",
-  "web_ui_lane": {
-    "pin": "9a697fb1be7ba09957bf8868a21f85bf1cf71587",
-    "passed": 258,
-    "failed": 0,
-    "skipped": 93,
-    "listed_failures": 0,
-    "known_red_entries": 2,
-    "known_red_cap": 2,
-    "judged": "ok",
-    "problems": []
-  },
+  "log_sha256": "e7edf96fcf2c4a713b58a0a6adb9ac997f02bf98c46b8a0b9deaaf36ec11661b",
+  "manifest_sha256": "1660209981c191dfea514ca4aece14cd4c2e3d4fb8405a0e707785350705dcc8",
+  "shards": [
+    {
+      "name": "static",
+      "host": "mac",
+      "command": "run-gate-shard.sh static",
+      "started_at": "2026-12-17T21:35:15Z",
+      "duration_s": 1052,
+      "tools": {
+        "go": "go1.27.0",
+        "node": "v22.23.2",
+        "golangci_lint": "2.15.0",
+        "docker": "29.10.2"
+      },
+      "gate_tree": "ed2e75f97d4725cda31d6782fec2f1db07bb0ccf",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-17T21:35:15Z",
+          "host": "mac",
+          "gate_tree": "ed2e75f97d4725cda31d6782fec2f1db07bb0ccf",
+          "exit": 1,
+          "duration_s": 301,
+          "log_sha256": "19cbca89bd00cbcd0ee4f61606d266d9301f7db51a63b6b27cb52628aaa83534",
+          "failed_tests": []
+        },
+        {
+          "attempt": 2,
+          "started_at": "2026-12-17T22:49:14Z",
+          "host": "mac",
+          "gate_tree": "ed2e75f97d4725cda31d6782fec2f1db07bb0ccf",
+          "exit": 0,
+          "duration_s": 751,
+          "log_sha256": "3e3c92385f810100df9e3efcee9db5e1c6e0512e138f62f82a7bb65cdadc6905",
+          "failed_tests": []
+        }
+      ],
+      "log_sha256": "3e3c92385f810100df9e3efcee9db5e1c6e0512e138f62f82a7bb65cdadc6905",
+      "log_offset": 3910,
+      "log_length": 206779,
+      "record": "{\n  \"schema\": \"retnd.local-gate.shard/1\",\n  \"shard\": \"static\",\n  \"gate_tree\": \"ed2e75f97d4725cda31d6782fec2f1db07bb0ccf\",\n  \"head\": \"afc6e63bbc6e1ead2601ca1ac7d08713be5ad17a\",\n  \"manifest_sha256\": \"1660209981c191dfea514ca4aece14cd4c2e3d4fb8405a0e707785350705dcc8\",\n  \"result\": \"ok\",\n  \"ledger\": [],\n  \"host\": \"mac\",\n  \"command\": \"run-gate-shard.sh static\",\n  \"runner_sha256\": \"246bbf64d6510b0d9bc5dcc247649a3fd1193f1993d0b28b3913f7be0b97b68b\",\n  \"started_at\": \"2026-12-17T21:35:15Z\",\n  \"duration_s\": 1052,\n  \"tools\": {\n    \"go\": \"go1.27.0\",\n    \"node\": \"v22.23.2\",\n    \"golangci_lint\": \"2.15.0\",\n    \"docker\": \"29.10.2\"\n  },\n  \"web_ui_lane\": null,\n  \"attempts\": [\n    {\n      \"attempt\": 1,\n      \"started_at\": \"2026-12-17T21:35:15Z\",\n      \"host\": \"mac\",\n      \"gate_tree\": \"ed2e75f97d4725cda31d6782fec2f1db07bb0ccf\",\n      \"exit\": 1,\n      \"duration_s\": 301,\n      \"log_sha256\": \"19cbca89bd00cbcd0ee4f61606d266d9301f7db51a63b6b27cb52628aaa83534\",\n      \"failed_tests\": []\n    },\n    {\n      \"attempt\": 2,\n      \"started_at\": \"2026-12-17T22:49:14Z\",\n      \"host\": \"mac\",\n      \"gate_tree\": \"ed2e75f97d4725cda31d6782fec2f1db07bb0ccf\",\n      \"exit\": 0,\n      \"duration_s\": 751,\n      \"log_sha256\": \"3e3c92385f810100df9e3efcee9db5e1c6e0512e138f62f82a7bb65cdadc6905\",\n      \"failed_tests\": []\n    }\n  ],\n  \"log_sha256\": \"3e3c92385f810100df9e3efcee9db5e1c6e0512e138f62f82a7bb65cdadc6905\"\n}\n",
+      "signature": "-----BEGIN SSH SIGNATURE-----\nU1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgtiSYeoZsQQ59IIgoLvHxrWUoJI\n9FtJYQxFx3/DrBOzMAAAAQcmV0bmQtbG9jYWwtZ2F0ZQAAAAAAAAAGc2hhNTEyAAAAUwAA\nAAtzc2gtZWQyNTUxOQAAAEAgZWsp+4U7V7P7RuM+Rbn1SNitM2VzzHJ7R4XVEA3HuAUsoN\nOxSvJHqGa8xS9UWe0CvVC0OXB+h4WJ0wzdRaEK\n-----END SSH SIGNATURE-----\n"
+    },
+    {
+      "name": "core-kopia",
+      "host": "mac",
+      "command": "run-gate-shard.sh core-kopia",
+      "started_at": "2026-12-17T21:35:15Z",
+      "duration_s": 1067,
+      "tools": {
+        "go": "go1.27.0",
+        "node": "v22.23.2",
+        "golangci_lint": "2.15.0",
+        "docker": "29.10.2"
+      },
+      "gate_tree": "ed2e75f97d4725cda31d6782fec2f1db07bb0ccf",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-17T21:35:15Z",
+          "host": "mac",
+          "gate_tree": "ed2e75f97d4725cda31d6782fec2f1db07bb0ccf",
+          "exit": 0,
+          "duration_s": 1067,
+          "log_sha256": "a075d7c4ffe5b7704ce50a604401a5b942a9253040806c21e86fb8e98d1964da",
+          "failed_tests": []
+        }
+      ],
+      "log_sha256": "a075d7c4ffe5b7704ce50a604401a5b942a9253040806c21e86fb8e98d1964da",
+      "log_offset": 210740,
+      "log_length": 2132,
+      "record": "{\n  \"schema\": \"retnd.local-gate.shard/1\",\n  \"shard\": \"core-kopia\",\n  \"gate_tree\": \"ed2e75f97d4725cda31d6782fec2f1db07bb0ccf\",\n  \"head\": \"afc6e63bbc6e1ead2601ca1ac7d08713be5ad17a\",\n  \"manifest_sha256\": \"1660209981c191dfea514ca4aece14cd4c2e3d4fb8405a0e707785350705dcc8\",\n  \"result\": \"ok\",\n  \"ledger\": [],\n  \"host\": \"mac\",\n  \"command\": \"run-gate-shard.sh core-kopia\",\n  \"runner_sha256\": \"246bbf64d6510b0d9bc5dcc247649a3fd1193f1993d0b28b3913f7be0b97b68b\",\n  \"started_at\": \"2026-12-17T21:35:15Z\",\n  \"duration_s\": 1067,\n  \"tools\": {\n    \"go\": \"go1.27.0\",\n    \"node\": \"v22.23.2\",\n    \"golangci_lint\": \"2.15.0\",\n    \"docker\": \"29.10.2\"\n  },\n  \"web_ui_lane\": null,\n  \"attempts\": [\n    {\n      \"attempt\": 1,\n      \"started_at\": \"2026-12-17T21:35:15Z\",\n      \"host\": \"mac\",\n      \"gate_tree\": \"ed2e75f97d4725cda31d6782fec2f1db07bb0ccf\",\n      \"exit\": 0,\n      \"duration_s\": 1067,\n      \"log_sha256\": \"a075d7c4ffe5b7704ce50a604401a5b942a9253040806c21e86fb8e98d1964da\",\n      \"failed_tests\": []\n    }\n  ],\n  \"log_sha256\": \"a075d7c4ffe5b7704ce50a604401a5b942a9253040806c21e86fb8e98d1964da\"\n}\n",
+      "signature": "-----BEGIN SSH SIGNATURE-----\nU1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgtiSYeoZsQQ59IIgoLvHxrWUoJI\n9FtJYQxFx3/DrBOzMAAAAQcmV0bmQtbG9jYWwtZ2F0ZQAAAAAAAAAGc2hhNTEyAAAAUwAA\nAAtzc2gtZWQyNTUxOQAAAEC8OZZkmKsgTvFu0M+UGFaLeDBJ/rq5cIMwbrlG5zTwFnpbFD\niaTCUvMSPGiN5Af9i/D0UUDtqAUfXcX+Y1zxEI\n-----END SSH SIGNATURE-----\n"
+    },
+    {
+      "name": "core-rest",
+      "host": "mac",
+      "command": "run-gate-shard.sh core-rest",
+      "started_at": "2026-12-17T21:35:15Z",
+      "duration_s": 1132,
+      "tools": {
+        "go": "go1.27.0",
+        "node": "v22.23.2",
+        "golangci_lint": "2.15.0",
+        "docker": "29.10.2"
+      },
+      "gate_tree": "ed2e75f97d4725cda31d6782fec2f1db07bb0ccf",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-17T21:35:15Z",
+          "host": "mac",
+          "gate_tree": "ed2e75f97d4725cda31d6782fec2f1db07bb0ccf",
+          "exit": 0,
+          "duration_s": 1132,
+          "log_sha256": "5a1fcf27fb535e76ad60d2a7622143da84aaf4777dae6fc76de3071c16decb98",
+          "failed_tests": []
+        }
+      ],
+      "log_sha256": "5a1fcf27fb535e76ad60d2a7622143da84aaf4777dae6fc76de3071c16decb98",
+      "log_offset": 212922,
+      "log_length": 9654,
+      "record": "{\n  \"schema\": \"retnd.local-gate.shard/1\",\n  \"shard\": \"core-rest\",\n  \"gate_tree\": \"ed2e75f97d4725cda31d6782fec2f1db07bb0ccf\",\n  \"head\": \"afc6e63bbc6e1ead2601ca1ac7d08713be5ad17a\",\n  \"manifest_sha256\": \"1660209981c191dfea514ca4aece14cd4c2e3d4fb8405a0e707785350705dcc8\",\n  \"result\": \"ok\",\n  \"ledger\": [],\n  \"host\": \"mac\",\n  \"command\": \"run-gate-shard.sh core-rest\",\n  \"runner_sha256\": \"246bbf64d6510b0d9bc5dcc247649a3fd1193f1993d0b28b3913f7be0b97b68b\",\n  \"started_at\": \"2026-12-17T21:35:15Z\",\n  \"duration_s\": 1132,\n  \"tools\": {\n    \"go\": \"go1.27.0\",\n    \"node\": \"v22.23.2\",\n    \"golangci_lint\": \"2.15.0\",\n    \"docker\": \"29.10.2\"\n  },\n  \"web_ui_lane\": null,\n  \"attempts\": [\n    {\n      \"attempt\": 1,\n      \"started_at\": \"2026-12-17T21:35:15Z\",\n      \"host\": \"mac\",\n      \"gate_tree\": \"ed2e75f97d4725cda31d6782fec2f1db07bb0ccf\",\n      \"exit\": 0,\n      \"duration_s\": 1132,\n      \"log_sha256\": \"5a1fcf27fb535e76ad60d2a7622143da84aaf4777dae6fc76de3071c16decb98\",\n      \"failed_tests\": []\n    }\n  ],\n  \"log_sha256\": \"5a1fcf27fb535e76ad60d2a7622143da84aaf4777dae6fc76de3071c16decb98\"\n}\n",
+      "signature": "-----BEGIN SSH SIGNATURE-----\nU1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgtiSYeoZsQQ59IIgoLvHxrWUoJI\n9FtJYQxFx3/DrBOzMAAAAQcmV0bmQtbG9jYWwtZ2F0ZQAAAAAAAAAGc2hhNTEyAAAAUwAA\nAAtzc2gtZWQyNTUxOQAAAEA6Xz9vrqoYqR334i3LeM4vJpcq5yrubGYed1GHl3Z1PTJB8b\n0fjjqBJ9d1xBpu0Ai+61bxspvhFY9glmWE5aQH\n-----END SSH SIGNATURE-----\n"
+    },
+    {
+      "name": "core-docker",
+      "host": "mac",
+      "command": "run-gate-shard.sh core-docker",
+      "started_at": "2026-12-17T19:02:01Z",
+      "duration_s": 362,
+      "tools": {
+        "go": "go1.27.0",
+        "node": "v22.23.2",
+        "golangci_lint": "2.15.0",
+        "docker": "29.10.2"
+      },
+      "gate_tree": "ed2e75f97d4725cda31d6782fec2f1db07bb0ccf",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-17T19:02:01Z",
+          "host": "mac",
+          "gate_tree": "ed2e75f97d4725cda31d6782fec2f1db07bb0ccf",
+          "exit": 1,
+          "duration_s": 226,
+          "log_sha256": "10c648a2445d8ed1d626f4290201b63165d3e8d7a8444af08889258e94cfc13c",
+          "failed_tests": [
+            "TestADeliberatelyDetachedChildIsUnconfirmed",
+            "TestAForcedCommandAccountCannotRunAHookAtAll",
+            "TestAForcedCommandAccountIsRefusedExec",
+            "TestAForegroundHookIsTerminatedWithConfirmedCertainty",
+            "TestAGroupIsReapedAfterItsLeaderHasGone",
+            "TestAHookRunsWithSeparateStreamsAndOneSequence",
+            "TestAHookSeesTheResolvedEnvironmentAndNothingTheAccountExported",
+            "TestAHostKeyPolicyViolationRefusesBeforeTheHookRuns",
+            "TestAKeyFileTheDeploymentNoLongerOwnsIsRefused",
+            "TestAMissingBashIsRefusedRatherThanSubstituted",
+            "TestASyntaxErrorIsCaughtOnTheTargetBeforeTheHookRuns",
+            "TestAnExecCapableAccountPassesPreflight",
+            "TestAnSFTPOnlyAccountIsRefusedExecAndStillBacksUp",
+            "TestAnSFTPRunsLoginCostDoesNotGrowWithTheObjectCount",
+            "TestAnSFTPSourceStreamsThroughTheAdapter",
+            "TestBASHENVContaminationIsDetectedByThePreflight",
+            "TestCancellingAForegroundHookIsAlsoConfirmed",
+            "TestClassify_Docker",
+            "TestConnectTimeoutLeavesARealHandshakeRoom",
+            "TestCrash_RemoteDeletionInFlight_SFTP",
+            "TestCreateBackupSet_EndToEndAgainstARealSFTPFixture",
+            "TestHostKeyVerificationStaysRealThroughARelay",
+            "TestHostileEnvironmentValuesArriveByteForByteAndAreNeverInterpreted",
+            "TestLeavingThePortOutDoesNotFindTheSourceAnyway",
+            "TestNoEnvironmentValueReachesTheRemoteProcessList",
+            "TestNothingIsLeftOnTheRemoteHost",
+            "TestPhase1Gate",
+            "TestReadOnlyBackupSet_RealSFTPFixture",
+            "TestSFTPAdapterCancelsAMidFlightTransfer",
+            "TestSFTPConnectionsAreReleasedAndBounded",
+            "TestSFTPContractSuite",
+            "TestSFTPDiscovery1193_SkipsTheRecoveredFolderAtDepthOneOnly",
+            "TestSFTPHashCapability",
+            "TestSFTPHostKeyVerification",
+            "TestSFTPKeyResolvers",
+            "TestSFTPKeyResolvers_Passphrase",
+            "TestSFTPMultipleSources",
+            "TestSFTPOperationFailsFastWhenTheFixtureContainerDies",
+            "TestSFTPRemoteObjectReplacement_RefusesDelete",
+            "TestSFTPTransferCancellation_ThroughLifecycle",
+            "TestShellStartupFilesDoNotChangeAHook",
+            "TestSlowLinkStillVerifiesHostKeys",
+            "TestSourceUpload1191_AgainstARealServer",
+            "TestSourceWritability_EndToEndAgainstARealSFTPFixture",
+            "TestSourceWriteProbe_AgainstARealServer",
+            "TestTheAuditLineDescribesTheStepAndNoCredential",
+            "TestThePinIsKeyedToThePortAndAPinWithoutItIsRefused",
+            "TestTheSFTPSourcePathRunsOnANonDefaultPortAgainstTheFixture",
+            "TestTheSourceCapsConnectionsAndTheManagerStaysUnderIt",
+            "TestTheSourceDropsAConnectionWhoseCloseAForwarderSwallowed",
+            "TestTransportLossIsNotReportedAsAnExitCode",
+            "TestTwoStepsWhoseTokensSharePrefixDoNotKillEachOther"
+          ]
+        },
+        {
+          "attempt": 2,
+          "started_at": "2026-12-17T20:05:44Z",
+          "host": "mac",
+          "gate_tree": "ed2e75f97d4725cda31d6782fec2f1db07bb0ccf",
+          "exit": 0,
+          "duration_s": 136,
+          "log_sha256": "c469a1c9979cf3bb8e9e99f8ef3d2555da14de9d517d59d4a037d6dafcc4ec3d",
+          "failed_tests": []
+        }
+      ],
+      "log_sha256": "c469a1c9979cf3bb8e9e99f8ef3d2555da14de9d517d59d4a037d6dafcc4ec3d",
+      "log_offset": 222628,
+      "log_length": 103059,
+      "record": "{\n  \"schema\": \"retnd.local-gate.shard/1\",\n  \"shard\": \"core-docker\",\n  \"gate_tree\": \"ed2e75f97d4725cda31d6782fec2f1db07bb0ccf\",\n  \"head\": \"afc6e63bbc6e1ead2601ca1ac7d08713be5ad17a\",\n  \"manifest_sha256\": \"1660209981c191dfea514ca4aece14cd4c2e3d4fb8405a0e707785350705dcc8\",\n  \"result\": \"ok\",\n  \"ledger\": [],\n  \"host\": \"mac\",\n  \"command\": \"run-gate-shard.sh core-docker\",\n  \"runner_sha256\": \"246bbf64d6510b0d9bc5dcc247649a3fd1193f1993d0b28b3913f7be0b97b68b\",\n  \"started_at\": \"2026-12-17T19:02:01Z\",\n  \"duration_s\": 362,\n  \"tools\": {\n    \"go\": \"go1.27.0\",\n    \"node\": \"v22.23.2\",\n    \"golangci_lint\": \"2.15.0\",\n    \"docker\": \"29.10.2\"\n  },\n  \"web_ui_lane\": null,\n  \"attempts\": [\n    {\n      \"attempt\": 1,\n      \"started_at\": \"2026-12-17T19:02:01Z\",\n      \"host\": \"mac\",\n      \"gate_tree\": \"ed2e75f97d4725cda31d6782fec2f1db07bb0ccf\",\n      \"exit\": 1,\n      \"duration_s\": 226,\n      \"log_sha256\": \"10c648a2445d8ed1d626f4290201b63165d3e8d7a8444af08889258e94cfc13c\",\n      \"failed_tests\": [\n        \"TestADeliberatelyDetachedChildIsUnconfirmed\",\n        \"TestAForcedCommandAccountCannotRunAHookAtAll\",\n        \"TestAForcedCommandAccountIsRefusedExec\",\n        \"TestAForegroundHookIsTerminatedWithConfirmedCertainty\",\n        \"TestAGroupIsReapedAfterItsLeaderHasGone\",\n        \"TestAHookRunsWithSeparateStreamsAndOneSequence\",\n        \"TestAHookSeesTheResolvedEnvironmentAndNothingTheAccountExported\",\n        \"TestAHostKeyPolicyViolationRefusesBeforeTheHookRuns\",\n        \"TestAKeyFileTheDeploymentNoLongerOwnsIsRefused\",\n        \"TestAMissingBashIsRefusedRatherThanSubstituted\",\n        \"TestASyntaxErrorIsCaughtOnTheTargetBeforeTheHookRuns\",\n        \"TestAnExecCapableAccountPassesPreflight\",\n        \"TestAnSFTPOnlyAccountIsRefusedExecAndStillBacksUp\",\n        \"TestAnSFTPRunsLoginCostDoesNotGrowWithTheObjectCount\",\n        \"TestAnSFTPSourceStreamsThroughTheAdapter\",\n        \"TestBASHENVContaminationIsDetectedByThePreflight\",\n        \"TestCancellingAForegroundHookIsAlsoConfirmed\",\n        \"TestClassify_Docker\",\n        \"TestConnectTimeoutLeavesARealHandshakeRoom\",\n        \"TestCrash_RemoteDeletionInFlight_SFTP\",\n        \"TestCreateBackupSet_EndToEndAgainstARealSFTPFixture\",\n        \"TestHostKeyVerificationStaysRealThroughARelay\",\n        \"TestHostileEnvironmentValuesArriveByteForByteAndAreNeverInterpreted\",\n        \"TestLeavingThePortOutDoesNotFindTheSourceAnyway\",\n        \"TestNoEnvironmentValueReachesTheRemoteProcessList\",\n        \"TestNothingIsLeftOnTheRemoteHost\",\n        \"TestPhase1Gate\",\n        \"TestReadOnlyBackupSet_RealSFTPFixture\",\n        \"TestSFTPAdapterCancelsAMidFlightTransfer\",\n        \"TestSFTPConnectionsAreReleasedAndBounded\",\n        \"TestSFTPContractSuite\",\n        \"TestSFTPDiscovery1193_SkipsTheRecoveredFolderAtDepthOneOnly\",\n        \"TestSFTPHashCapability\",\n        \"TestSFTPHostKeyVerification\",\n        \"TestSFTPKeyResolvers\",\n        \"TestSFTPKeyResolvers_Passphrase\",\n        \"TestSFTPMultipleSources\",\n        \"TestSFTPOperationFailsFastWhenTheFixtureContainerDies\",\n        \"TestSFTPRemoteObjectReplacement_RefusesDelete\",\n        \"TestSFTPTransferCancellation_ThroughLifecycle\",\n        \"TestShellStartupFilesDoNotChangeAHook\",\n        \"TestSlowLinkStillVerifiesHostKeys\",\n        \"TestSourceUpload1191_AgainstARealServer\",\n        \"TestSourceWritability_EndToEndAgainstARealSFTPFixture\",\n        \"TestSourceWriteProbe_AgainstARealServer\",\n        \"TestTheAuditLineDescribesTheStepAndNoCredential\",\n        \"TestThePinIsKeyedToThePortAndAPinWithoutItIsRefused\",\n        \"TestTheSFTPSourcePathRunsOnANonDefaultPortAgainstTheFixture\",\n        \"TestTheSourceCapsConnectionsAndTheManagerStaysUnderIt\",\n        \"TestTheSourceDropsAConnectionWhoseCloseAForwarderSwallowed\",\n        \"TestTransportLossIsNotReportedAsAnExitCode\",\n        \"TestTwoStepsWhoseTokensSharePrefixDoNotKillEachOther\"\n      ]\n    },\n    {\n      \"attempt\": 2,\n      \"started_at\": \"2026-12-17T20:05:44Z\",\n      \"host\": \"mac\",\n      \"gate_tree\": \"ed2e75f97d4725cda31d6782fec2f1db07bb0ccf\",\n      \"exit\": 0,\n      \"duration_s\": 136,\n      \"log_sha256\": \"c469a1c9979cf3bb8e9e99f8ef3d2555da14de9d517d59d4a037d6dafcc4ec3d\",\n      \"failed_tests\": []\n    }\n  ],\n  \"log_sha256\": \"c469a1c9979cf3bb8e9e99f8ef3d2555da14de9d517d59d4a037d6dafcc4ec3d\"\n}\n",
+      "signature": "-----BEGIN SSH SIGNATURE-----\nU1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgtiSYeoZsQQ59IIgoLvHxrWUoJI\n9FtJYQxFx3/DrBOzMAAAAQcmV0bmQtbG9jYWwtZ2F0ZQAAAAAAAAAGc2hhNTEyAAAAUwAA\nAAtzc2gtZWQyNTUxOQAAAEBtuwBK9HVfMOiBLoYZzMKmo8SScPYb4LfZnlu6tNV04cu5FZ\nAQIXapELw6PvW1v79bTZx8Q7jwmSV/ToNTF9EO\n-----END SSH SIGNATURE-----\n"
+    },
+    {
+      "name": "apps",
+      "host": "mac",
+      "command": "run-gate-shard.sh apps",
+      "started_at": "2026-12-17T21:40:17Z",
+      "duration_s": 1609,
+      "tools": {
+        "go": "go1.27.0",
+        "node": "v22.23.2",
+        "golangci_lint": "2.15.0",
+        "docker": "29.10.2"
+      },
+      "gate_tree": "ed2e75f97d4725cda31d6782fec2f1db07bb0ccf",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-17T21:40:17Z",
+          "host": "mac",
+          "gate_tree": "ed2e75f97d4725cda31d6782fec2f1db07bb0ccf",
+          "exit": 0,
+          "duration_s": 1609,
+          "log_sha256": "49773148438aae9728e67447519f3714d8d0d3cf483892b1e757094e1bec0f4a",
+          "failed_tests": []
+        }
+      ],
+      "log_sha256": "49773148438aae9728e67447519f3714d8d0d3cf483892b1e757094e1bec0f4a",
+      "log_offset": 325732,
+      "log_length": 5380,
+      "record": "{\n  \"schema\": \"retnd.local-gate.shard/1\",\n  \"shard\": \"apps\",\n  \"gate_tree\": \"ed2e75f97d4725cda31d6782fec2f1db07bb0ccf\",\n  \"head\": \"afc6e63bbc6e1ead2601ca1ac7d08713be5ad17a\",\n  \"manifest_sha256\": \"1660209981c191dfea514ca4aece14cd4c2e3d4fb8405a0e707785350705dcc8\",\n  \"result\": \"ok\",\n  \"ledger\": [],\n  \"host\": \"mac\",\n  \"command\": \"run-gate-shard.sh apps\",\n  \"runner_sha256\": \"246bbf64d6510b0d9bc5dcc247649a3fd1193f1993d0b28b3913f7be0b97b68b\",\n  \"started_at\": \"2026-12-17T21:40:17Z\",\n  \"duration_s\": 1609,\n  \"tools\": {\n    \"go\": \"go1.27.0\",\n    \"node\": \"v22.23.2\",\n    \"golangci_lint\": \"2.15.0\",\n    \"docker\": \"29.10.2\"\n  },\n  \"web_ui_lane\": null,\n  \"attempts\": [\n    {\n      \"attempt\": 1,\n      \"started_at\": \"2026-12-17T21:40:17Z\",\n      \"host\": \"mac\",\n      \"gate_tree\": \"ed2e75f97d4725cda31d6782fec2f1db07bb0ccf\",\n      \"exit\": 0,\n      \"duration_s\": 1609,\n      \"log_sha256\": \"49773148438aae9728e67447519f3714d8d0d3cf483892b1e757094e1bec0f4a\",\n      \"failed_tests\": []\n    }\n  ],\n  \"log_sha256\": \"49773148438aae9728e67447519f3714d8d0d3cf483892b1e757094e1bec0f4a\"\n}\n",
+      "signature": "-----BEGIN SSH SIGNATURE-----\nU1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgtiSYeoZsQQ59IIgoLvHxrWUoJI\n9FtJYQxFx3/DrBOzMAAAAQcmV0bmQtbG9jYWwtZ2F0ZQAAAAAAAAAGc2hhNTEyAAAAUwAA\nAAtzc2gtZWQyNTUxOQAAAECgRWZOP1liCGmWztLJjWbFmhuvj9Xb361sZJ55NgciHdTwEU\nwtdN4yh2939qA5wIQnUrGRNretlBE0Fu44MdkB\n-----END SSH SIGNATURE-----\n"
+    },
+    {
+      "name": "js",
+      "host": "mac",
+      "command": "run-gate-shard.sh js",
+      "started_at": "2026-12-17T21:53:03Z",
+      "duration_s": 120,
+      "tools": {
+        "go": "go1.27.0",
+        "node": "v22.23.2",
+        "golangci_lint": "2.15.0",
+        "docker": "29.10.2"
+      },
+      "gate_tree": "ed2e75f97d4725cda31d6782fec2f1db07bb0ccf",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-17T21:53:03Z",
+          "host": "mac",
+          "gate_tree": "ed2e75f97d4725cda31d6782fec2f1db07bb0ccf",
+          "exit": 0,
+          "duration_s": 120,
+          "log_sha256": "ad3afb1c83530d50eb92f6e5220a20ccb7b017387682027bc07b0978036e048a",
+          "failed_tests": []
+        }
+      ],
+      "log_sha256": "ad3afb1c83530d50eb92f6e5220a20ccb7b017387682027bc07b0978036e048a",
+      "log_offset": 331155,
+      "log_length": 1756238,
+      "record": "{\n  \"schema\": \"retnd.local-gate.shard/1\",\n  \"shard\": \"js\",\n  \"gate_tree\": \"ed2e75f97d4725cda31d6782fec2f1db07bb0ccf\",\n  \"head\": \"afc6e63bbc6e1ead2601ca1ac7d08713be5ad17a\",\n  \"manifest_sha256\": \"1660209981c191dfea514ca4aece14cd4c2e3d4fb8405a0e707785350705dcc8\",\n  \"result\": \"ok\",\n  \"ledger\": [],\n  \"host\": \"mac\",\n  \"command\": \"run-gate-shard.sh js\",\n  \"runner_sha256\": \"246bbf64d6510b0d9bc5dcc247649a3fd1193f1993d0b28b3913f7be0b97b68b\",\n  \"started_at\": \"2026-12-17T21:53:03Z\",\n  \"duration_s\": 120,\n  \"tools\": {\n    \"go\": \"go1.27.0\",\n    \"node\": \"v22.23.2\",\n    \"golangci_lint\": \"2.15.0\",\n    \"docker\": \"29.10.2\"\n  },\n  \"web_ui_lane\": null,\n  \"attempts\": [\n    {\n      \"attempt\": 1,\n      \"started_at\": \"2026-12-17T21:53:03Z\",\n      \"host\": \"mac\",\n      \"gate_tree\": \"ed2e75f97d4725cda31d6782fec2f1db07bb0ccf\",\n      \"exit\": 0,\n      \"duration_s\": 120,\n      \"log_sha256\": \"ad3afb1c83530d50eb92f6e5220a20ccb7b017387682027bc07b0978036e048a\",\n      \"failed_tests\": []\n    }\n  ],\n  \"log_sha256\": \"ad3afb1c83530d50eb92f6e5220a20ccb7b017387682027bc07b0978036e048a\"\n}\n",
+      "signature": "-----BEGIN SSH SIGNATURE-----\nU1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgtiSYeoZsQQ59IIgoLvHxrWUoJI\n9FtJYQxFx3/DrBOzMAAAAQcmV0bmQtbG9jYWwtZ2F0ZQAAAAAAAAAGc2hhNTEyAAAAUwAA\nAAtzc2gtZWQyNTUxOQAAAECp28+lzYhOUtVZCrnxLgHrAWDAWAUcjGz0+HOtolj39ZM+9O\nqfW4u7KaVUmLWDTelQIb9/WRpPesoT6j1TkHcA\n-----END SSH SIGNATURE-----\n"
+    },
+    {
+      "name": "e2e",
+      "host": "mac",
+      "command": "run-gate-shard.sh e2e",
+      "started_at": "2026-12-17T21:20:39Z",
+      "duration_s": 857,
+      "tools": {
+        "go": "go1.27.0",
+        "node": "v22.23.2",
+        "golangci_lint": "2.15.0",
+        "docker": "29.10.2"
+      },
+      "gate_tree": "ed2e75f97d4725cda31d6782fec2f1db07bb0ccf",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-17T21:20:39Z",
+          "host": "mac",
+          "gate_tree": "ed2e75f97d4725cda31d6782fec2f1db07bb0ccf",
+          "exit": 0,
+          "duration_s": 857,
+          "log_sha256": "9064831c0f459c308f55c3358d0212a22ae7039885083fe30b1d91704210f760",
+          "failed_tests": []
+        }
+      ],
+      "log_sha256": "9064831c0f459c308f55c3358d0212a22ae7039885083fe30b1d91704210f760",
+      "log_offset": 2087437,
+      "log_length": 121085,
+      "record": "{\n  \"schema\": \"retnd.local-gate.shard/1\",\n  \"shard\": \"e2e\",\n  \"gate_tree\": \"ed2e75f97d4725cda31d6782fec2f1db07bb0ccf\",\n  \"head\": \"afc6e63bbc6e1ead2601ca1ac7d08713be5ad17a\",\n  \"manifest_sha256\": \"1660209981c191dfea514ca4aece14cd4c2e3d4fb8405a0e707785350705dcc8\",\n  \"result\": \"ok\",\n  \"ledger\": [],\n  \"host\": \"mac\",\n  \"command\": \"run-gate-shard.sh e2e\",\n  \"runner_sha256\": \"246bbf64d6510b0d9bc5dcc247649a3fd1193f1993d0b28b3913f7be0b97b68b\",\n  \"started_at\": \"2026-12-17T21:20:39Z\",\n  \"duration_s\": 857,\n  \"tools\": {\n    \"go\": \"go1.27.0\",\n    \"node\": \"v22.23.2\",\n    \"golangci_lint\": \"2.15.0\",\n    \"docker\": \"29.10.2\"\n  },\n  \"web_ui_lane\": null,\n  \"attempts\": [\n    {\n      \"attempt\": 1,\n      \"started_at\": \"2026-12-17T21:20:39Z\",\n      \"host\": \"mac\",\n      \"gate_tree\": \"ed2e75f97d4725cda31d6782fec2f1db07bb0ccf\",\n      \"exit\": 0,\n      \"duration_s\": 857,\n      \"log_sha256\": \"9064831c0f459c308f55c3358d0212a22ae7039885083fe30b1d91704210f760\",\n      \"failed_tests\": []\n    }\n  ],\n  \"log_sha256\": \"9064831c0f459c308f55c3358d0212a22ae7039885083fe30b1d91704210f760\"\n}\n",
+      "signature": "-----BEGIN SSH SIGNATURE-----\nU1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgtiSYeoZsQQ59IIgoLvHxrWUoJI\n9FtJYQxFx3/DrBOzMAAAAQcmV0bmQtbG9jYWwtZ2F0ZQAAAAAAAAAGc2hhNTEyAAAAUwAA\nAAtzc2gtZWQyNTUxOQAAAEB6R9lDssEWhG1NfKsLUna7C79qvt9C7hREjY4KTCy91ZxsG9\nx06I/telP3WkoQ6nuIUbSnvGUsQba1DDSKWX8J\n-----END SSH SIGNATURE-----\n"
+    },
+    {
+      "name": "ui-browser",
+      "host": "mac",
+      "command": "run-gate-shard.sh ui-browser",
+      "started_at": "2026-12-17T20:08:48Z",
+      "duration_s": 4132,
+      "tools": {
+        "go": "go1.27.0",
+        "node": "v22.23.2",
+        "golangci_lint": "2.15.0",
+        "docker": "29.10.2"
+      },
+      "gate_tree": "ed2e75f97d4725cda31d6782fec2f1db07bb0ccf",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-17T20:08:48Z",
+          "host": "mac",
+          "gate_tree": "ed2e75f97d4725cda31d6782fec2f1db07bb0ccf",
+          "exit": 0,
+          "duration_s": 4132,
+          "log_sha256": "d40c6ab5b026df69c08e3ea9c918c208749e69a7a09a6c69235e2d1feb15ad02",
+          "failed_tests": []
+        }
+      ],
+      "log_sha256": "d40c6ab5b026df69c08e3ea9c918c208749e69a7a09a6c69235e2d1feb15ad02",
+      "log_offset": 2208573,
+      "log_length": 364399,
+      "record": "{\n  \"schema\": \"retnd.local-gate.shard/1\",\n  \"shard\": \"ui-browser\",\n  \"gate_tree\": \"ed2e75f97d4725cda31d6782fec2f1db07bb0ccf\",\n  \"head\": \"afc6e63bbc6e1ead2601ca1ac7d08713be5ad17a\",\n  \"manifest_sha256\": \"1660209981c191dfea514ca4aece14cd4c2e3d4fb8405a0e707785350705dcc8\",\n  \"result\": \"ok\",\n  \"ledger\": [],\n  \"host\": \"mac\",\n  \"command\": \"run-gate-shard.sh ui-browser\",\n  \"runner_sha256\": \"246bbf64d6510b0d9bc5dcc247649a3fd1193f1993d0b28b3913f7be0b97b68b\",\n  \"started_at\": \"2026-12-17T20:08:48Z\",\n  \"duration_s\": 4132,\n  \"tools\": {\n    \"go\": \"go1.27.0\",\n    \"node\": \"v22.23.2\",\n    \"golangci_lint\": \"2.15.0\",\n    \"docker\": \"29.10.2\"\n  },\n  \"web_ui_lane\": null,\n  \"attempts\": [\n    {\n      \"attempt\": 1,\n      \"started_at\": \"2026-12-17T20:08:48Z\",\n      \"host\": \"mac\",\n      \"gate_tree\": \"ed2e75f97d4725cda31d6782fec2f1db07bb0ccf\",\n      \"exit\": 0,\n      \"duration_s\": 4132,\n      \"log_sha256\": \"d40c6ab5b026df69c08e3ea9c918c208749e69a7a09a6c69235e2d1feb15ad02\",\n      \"failed_tests\": []\n    }\n  ],\n  \"log_sha256\": \"d40c6ab5b026df69c08e3ea9c918c208749e69a7a09a6c69235e2d1feb15ad02\"\n}\n",
+      "signature": "-----BEGIN SSH SIGNATURE-----\nU1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgtiSYeoZsQQ59IIgoLvHxrWUoJI\n9FtJYQxFx3/DrBOzMAAAAQcmV0bmQtbG9jYWwtZ2F0ZQAAAAAAAAAGc2hhNTEyAAAAUwAA\nAAtzc2gtZWQyNTUxOQAAAEBB/dkC+XKmR2WT8aLpK71SLX7OMdVf/BUN5Y6r5B2euVr/r/\nvuF9NewdS2UkhPqt4PffoC/sDvv7EVI7pnWMID\n-----END SSH SIGNATURE-----\n"
+    },
+    {
+      "name": "two-machine",
+      "host": "mac",
+      "command": "run-gate-shard.sh two-machine",
+      "started_at": "2026-12-17T21:54:08Z",
+      "duration_s": 567,
+      "tools": {
+        "go": "go1.27.0",
+        "node": "v22.23.2",
+        "golangci_lint": "2.15.0",
+        "docker": "29.10.2"
+      },
+      "gate_tree": "ed2e75f97d4725cda31d6782fec2f1db07bb0ccf",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-17T21:54:08Z",
+          "host": "mac",
+          "gate_tree": "ed2e75f97d4725cda31d6782fec2f1db07bb0ccf",
+          "exit": 0,
+          "duration_s": 567,
+          "log_sha256": "c0e034025fd7d2ddcc582bbb4d9c04d32a52e7c01f4c0f5ed04c1f1351e8c220",
+          "failed_tests": []
+        }
+      ],
+      "log_sha256": "c0e034025fd7d2ddcc582bbb4d9c04d32a52e7c01f4c0f5ed04c1f1351e8c220",
+      "log_offset": 2573024,
+      "log_length": 160141,
+      "record": "{\n  \"schema\": \"retnd.local-gate.shard/1\",\n  \"shard\": \"two-machine\",\n  \"gate_tree\": \"ed2e75f97d4725cda31d6782fec2f1db07bb0ccf\",\n  \"head\": \"afc6e63bbc6e1ead2601ca1ac7d08713be5ad17a\",\n  \"manifest_sha256\": \"1660209981c191dfea514ca4aece14cd4c2e3d4fb8405a0e707785350705dcc8\",\n  \"result\": \"ok\",\n  \"ledger\": [],\n  \"host\": \"mac\",\n  \"command\": \"run-gate-shard.sh two-machine\",\n  \"runner_sha256\": \"246bbf64d6510b0d9bc5dcc247649a3fd1193f1993d0b28b3913f7be0b97b68b\",\n  \"started_at\": \"2026-12-17T21:54:08Z\",\n  \"duration_s\": 567,\n  \"tools\": {\n    \"go\": \"go1.27.0\",\n    \"node\": \"v22.23.2\",\n    \"golangci_lint\": \"2.15.0\",\n    \"docker\": \"29.10.2\"\n  },\n  \"web_ui_lane\": null,\n  \"attempts\": [\n    {\n      \"attempt\": 1,\n      \"started_at\": \"2026-12-17T21:54:08Z\",\n      \"host\": \"mac\",\n      \"gate_tree\": \"ed2e75f97d4725cda31d6782fec2f1db07bb0ccf\",\n      \"exit\": 0,\n      \"duration_s\": 567,\n      \"log_sha256\": \"c0e034025fd7d2ddcc582bbb4d9c04d32a52e7c01f4c0f5ed04c1f1351e8c220\",\n      \"failed_tests\": []\n    }\n  ],\n  \"log_sha256\": \"c0e034025fd7d2ddcc582bbb4d9c04d32a52e7c01f4c0f5ed04c1f1351e8c220\"\n}\n",
+      "signature": "-----BEGIN SSH SIGNATURE-----\nU1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgtiSYeoZsQQ59IIgoLvHxrWUoJI\n9FtJYQxFx3/DrBOzMAAAAQcmV0bmQtbG9jYWwtZ2F0ZQAAAAAAAAAGc2hhNTEyAAAAUwAA\nAAtzc2gtZWQyNTUxOQAAAECAcoCLH7HKVVHddpcAbhji9L9mCzQE4bJB94JXBySqynrerL\n1VtfH4tOwj7DLulMsXiSy6LK1+d1J+UfbJmSIJ\n-----END SSH SIGNATURE-----\n"
+    },
+    {
+      "name": "selftest-gate",
+      "host": "mac",
+      "command": "run-gate-shard.sh selftest-gate",
+      "started_at": "2026-12-17T21:55:03Z",
+      "duration_s": 1577,
+      "tools": {
+        "go": "go1.27.0",
+        "node": "v22.23.2",
+        "golangci_lint": "2.15.0",
+        "docker": "29.10.2"
+      },
+      "gate_tree": "ed2e75f97d4725cda31d6782fec2f1db07bb0ccf",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-17T21:55:03Z",
+          "host": "mac",
+          "gate_tree": "ed2e75f97d4725cda31d6782fec2f1db07bb0ccf",
+          "exit": 1,
+          "duration_s": 586,
+          "log_sha256": "125b2c32208aba5edfae6a78efbcb0629d06a1238fa453c6c935c16faef283a9",
+          "failed_tests": []
+        },
+        {
+          "attempt": 2,
+          "started_at": "2026-12-17T22:49:14Z",
+          "host": "mac",
+          "gate_tree": "ed2e75f97d4725cda31d6782fec2f1db07bb0ccf",
+          "exit": 0,
+          "duration_s": 991,
+          "log_sha256": "ccb5534dde07882611c66a6ebe2e9e1271a9721e4050c99fdbc651c00f46ce62",
+          "failed_tests": []
+        }
+      ],
+      "log_sha256": "ccb5534dde07882611c66a6ebe2e9e1271a9721e4050c99fdbc651c00f46ce62",
+      "log_offset": 2733219,
+      "log_length": 51433,
+      "record": "{\n  \"schema\": \"retnd.local-gate.shard/1\",\n  \"shard\": \"selftest-gate\",\n  \"gate_tree\": \"ed2e75f97d4725cda31d6782fec2f1db07bb0ccf\",\n  \"head\": \"afc6e63bbc6e1ead2601ca1ac7d08713be5ad17a\",\n  \"manifest_sha256\": \"1660209981c191dfea514ca4aece14cd4c2e3d4fb8405a0e707785350705dcc8\",\n  \"result\": \"ok\",\n  \"ledger\": [],\n  \"host\": \"mac\",\n  \"command\": \"run-gate-shard.sh selftest-gate\",\n  \"runner_sha256\": \"246bbf64d6510b0d9bc5dcc247649a3fd1193f1993d0b28b3913f7be0b97b68b\",\n  \"started_at\": \"2026-12-17T21:55:03Z\",\n  \"duration_s\": 1577,\n  \"tools\": {\n    \"go\": \"go1.27.0\",\n    \"node\": \"v22.23.2\",\n    \"golangci_lint\": \"2.15.0\",\n    \"docker\": \"29.10.2\"\n  },\n  \"web_ui_lane\": null,\n  \"attempts\": [\n    {\n      \"attempt\": 1,\n      \"started_at\": \"2026-12-17T21:55:03Z\",\n      \"host\": \"mac\",\n      \"gate_tree\": \"ed2e75f97d4725cda31d6782fec2f1db07bb0ccf\",\n      \"exit\": 1,\n      \"duration_s\": 586,\n      \"log_sha256\": \"125b2c32208aba5edfae6a78efbcb0629d06a1238fa453c6c935c16faef283a9\",\n      \"failed_tests\": []\n    },\n    {\n      \"attempt\": 2,\n      \"started_at\": \"2026-12-17T22:49:14Z\",\n      \"host\": \"mac\",\n      \"gate_tree\": \"ed2e75f97d4725cda31d6782fec2f1db07bb0ccf\",\n      \"exit\": 0,\n      \"duration_s\": 991,\n      \"log_sha256\": \"ccb5534dde07882611c66a6ebe2e9e1271a9721e4050c99fdbc651c00f46ce62\",\n      \"failed_tests\": []\n    }\n  ],\n  \"log_sha256\": \"ccb5534dde07882611c66a6ebe2e9e1271a9721e4050c99fdbc651c00f46ce62\"\n}\n",
+      "signature": "-----BEGIN SSH SIGNATURE-----\nU1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgtiSYeoZsQQ59IIgoLvHxrWUoJI\n9FtJYQxFx3/DrBOzMAAAAQcmV0bmQtbG9jYWwtZ2F0ZQAAAAAAAAAGc2hhNTEyAAAAUwAA\nAAtzc2gtZWQyNTUxOQAAAEA2rXZS9SLoA2tgKEci/tcaiCkA4u+4FEww/XjCVwcOumcRiv\nUgsX1++N2yqz2jZJFm3BwLXtXq3bveXXliM/QD\n-----END SSH SIGNATURE-----\n"
+    },
+    {
+      "name": "selftest-compat",
+      "host": "mac",
+      "command": "run-gate-shard.sh selftest-compat",
+      "started_at": "2026-12-17T22:03:36Z",
+      "duration_s": 526,
+      "tools": {
+        "go": "go1.27.0",
+        "node": "v22.23.2",
+        "golangci_lint": "2.15.0",
+        "docker": "29.10.2"
+      },
+      "gate_tree": "ed2e75f97d4725cda31d6782fec2f1db07bb0ccf",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-17T22:03:36Z",
+          "host": "mac",
+          "gate_tree": "ed2e75f97d4725cda31d6782fec2f1db07bb0ccf",
+          "exit": 0,
+          "duration_s": 526,
+          "log_sha256": "b0a9adcd6ba46c092c4b18e4ce0b11cfd8ea69a2b1283b783f5ddf887ca4ebaf",
+          "failed_tests": []
+        }
+      ],
+      "log_sha256": "b0a9adcd6ba46c092c4b18e4ce0b11cfd8ea69a2b1283b783f5ddf887ca4ebaf",
+      "log_offset": 2784708,
+      "log_length": 5516,
+      "record": "{\n  \"schema\": \"retnd.local-gate.shard/1\",\n  \"shard\": \"selftest-compat\",\n  \"gate_tree\": \"ed2e75f97d4725cda31d6782fec2f1db07bb0ccf\",\n  \"head\": \"afc6e63bbc6e1ead2601ca1ac7d08713be5ad17a\",\n  \"manifest_sha256\": \"1660209981c191dfea514ca4aece14cd4c2e3d4fb8405a0e707785350705dcc8\",\n  \"result\": \"ok\",\n  \"ledger\": [],\n  \"host\": \"mac\",\n  \"command\": \"run-gate-shard.sh selftest-compat\",\n  \"runner_sha256\": \"246bbf64d6510b0d9bc5dcc247649a3fd1193f1993d0b28b3913f7be0b97b68b\",\n  \"started_at\": \"2026-12-17T22:03:36Z\",\n  \"duration_s\": 526,\n  \"tools\": {\n    \"go\": \"go1.27.0\",\n    \"node\": \"v22.23.2\",\n    \"golangci_lint\": \"2.15.0\",\n    \"docker\": \"29.10.2\"\n  },\n  \"web_ui_lane\": null,\n  \"attempts\": [\n    {\n      \"attempt\": 1,\n      \"started_at\": \"2026-12-17T22:03:36Z\",\n      \"host\": \"mac\",\n      \"gate_tree\": \"ed2e75f97d4725cda31d6782fec2f1db07bb0ccf\",\n      \"exit\": 0,\n      \"duration_s\": 526,\n      \"log_sha256\": \"b0a9adcd6ba46c092c4b18e4ce0b11cfd8ea69a2b1283b783f5ddf887ca4ebaf\",\n      \"failed_tests\": []\n    }\n  ],\n  \"log_sha256\": \"b0a9adcd6ba46c092c4b18e4ce0b11cfd8ea69a2b1283b783f5ddf887ca4ebaf\"\n}\n",
+      "signature": "-----BEGIN SSH SIGNATURE-----\nU1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgtiSYeoZsQQ59IIgoLvHxrWUoJI\n9FtJYQxFx3/DrBOzMAAAAQcmV0bmQtbG9jYWwtZ2F0ZQAAAAAAAAAGc2hhNTEyAAAAUwAA\nAAtzc2gtZWQyNTUxOQAAAEDHBrb84DMEqJHJ9nQcPjH10CLSndzYTfZijWm213ZzOQVLSG\nHE7Kt3WqmHcel5mxW1wb2dVCAajSw7mdNDbT8C\n-----END SSH SIGNATURE-----\n"
+    },
+    {
+      "name": "selftest-conformance",
+      "host": "mac",
+      "command": "run-gate-shard.sh selftest-conformance",
+      "started_at": "2026-12-17T22:04:50Z",
+      "duration_s": 292,
+      "tools": {
+        "go": "go1.27.0",
+        "node": "v22.23.2",
+        "golangci_lint": "2.15.0",
+        "docker": "29.10.2"
+      },
+      "gate_tree": "ed2e75f97d4725cda31d6782fec2f1db07bb0ccf",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-17T22:04:50Z",
+          "host": "mac",
+          "gate_tree": "ed2e75f97d4725cda31d6782fec2f1db07bb0ccf",
+          "exit": 0,
+          "duration_s": 292,
+          "log_sha256": "4944e4e787914b075a771259d4b6d487875ffa056fed4f4ec29a0d9c3efa3ac2",
+          "failed_tests": []
+        }
+      ],
+      "log_sha256": "4944e4e787914b075a771259d4b6d487875ffa056fed4f4ec29a0d9c3efa3ac2",
+      "log_offset": 2790285,
+      "log_length": 9139,
+      "record": "{\n  \"schema\": \"retnd.local-gate.shard/1\",\n  \"shard\": \"selftest-conformance\",\n  \"gate_tree\": \"ed2e75f97d4725cda31d6782fec2f1db07bb0ccf\",\n  \"head\": \"afc6e63bbc6e1ead2601ca1ac7d08713be5ad17a\",\n  \"manifest_sha256\": \"1660209981c191dfea514ca4aece14cd4c2e3d4fb8405a0e707785350705dcc8\",\n  \"result\": \"ok\",\n  \"ledger\": [],\n  \"host\": \"mac\",\n  \"command\": \"run-gate-shard.sh selftest-conformance\",\n  \"runner_sha256\": \"246bbf64d6510b0d9bc5dcc247649a3fd1193f1993d0b28b3913f7be0b97b68b\",\n  \"started_at\": \"2026-12-17T22:04:50Z\",\n  \"duration_s\": 292,\n  \"tools\": {\n    \"go\": \"go1.27.0\",\n    \"node\": \"v22.23.2\",\n    \"golangci_lint\": \"2.15.0\",\n    \"docker\": \"29.10.2\"\n  },\n  \"web_ui_lane\": null,\n  \"attempts\": [\n    {\n      \"attempt\": 1,\n      \"started_at\": \"2026-12-17T22:04:50Z\",\n      \"host\": \"mac\",\n      \"gate_tree\": \"ed2e75f97d4725cda31d6782fec2f1db07bb0ccf\",\n      \"exit\": 0,\n      \"duration_s\": 292,\n      \"log_sha256\": \"4944e4e787914b075a771259d4b6d487875ffa056fed4f4ec29a0d9c3efa3ac2\",\n      \"failed_tests\": []\n    }\n  ],\n  \"log_sha256\": \"4944e4e787914b075a771259d4b6d487875ffa056fed4f4ec29a0d9c3efa3ac2\"\n}\n",
+      "signature": "-----BEGIN SSH SIGNATURE-----\nU1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgtiSYeoZsQQ59IIgoLvHxrWUoJI\n9FtJYQxFx3/DrBOzMAAAAQcmV0bmQtbG9jYWwtZ2F0ZQAAAAAAAAAGc2hhNTEyAAAAUwAA\nAAtzc2gtZWQyNTUxOQAAAEAnVBAEVakRNBdZp21ixax0qRvaNKar9ZqSlZ8idD7o4ISttd\nIvnmso4cL/LRosq+xtmOiVu6xKMvXrYgwMPrwL\n-----END SSH SIGNATURE-----\n"
+    },
+    {
+      "name": "selftest-recovery",
+      "host": "mac",
+      "command": "run-gate-shard.sh selftest-recovery",
+      "started_at": "2026-12-17T22:07:07Z",
+      "duration_s": 962,
+      "tools": {
+        "go": "go1.27.0",
+        "node": "v22.23.2",
+        "golangci_lint": "2.15.0",
+        "docker": "29.10.2"
+      },
+      "gate_tree": "ed2e75f97d4725cda31d6782fec2f1db07bb0ccf",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-17T22:07:07Z",
+          "host": "mac",
+          "gate_tree": "ed2e75f97d4725cda31d6782fec2f1db07bb0ccf",
+          "exit": 0,
+          "duration_s": 962,
+          "log_sha256": "b76a3cd053195edb765564d655caf0a2cd3663c0807010105b6377f7ee9b8952",
+          "failed_tests": []
+        }
+      ],
+      "log_sha256": "b76a3cd053195edb765564d655caf0a2cd3663c0807010105b6377f7ee9b8952",
+      "log_offset": 2799482,
+      "log_length": 43585,
+      "record": "{\n  \"schema\": \"retnd.local-gate.shard/1\",\n  \"shard\": \"selftest-recovery\",\n  \"gate_tree\": \"ed2e75f97d4725cda31d6782fec2f1db07bb0ccf\",\n  \"head\": \"afc6e63bbc6e1ead2601ca1ac7d08713be5ad17a\",\n  \"manifest_sha256\": \"1660209981c191dfea514ca4aece14cd4c2e3d4fb8405a0e707785350705dcc8\",\n  \"result\": \"ok\",\n  \"ledger\": [],\n  \"host\": \"mac\",\n  \"command\": \"run-gate-shard.sh selftest-recovery\",\n  \"runner_sha256\": \"246bbf64d6510b0d9bc5dcc247649a3fd1193f1993d0b28b3913f7be0b97b68b\",\n  \"started_at\": \"2026-12-17T22:07:07Z\",\n  \"duration_s\": 962,\n  \"tools\": {\n    \"go\": \"go1.27.0\",\n    \"node\": \"v22.23.2\",\n    \"golangci_lint\": \"2.15.0\",\n    \"docker\": \"29.10.2\"\n  },\n  \"web_ui_lane\": null,\n  \"attempts\": [\n    {\n      \"attempt\": 1,\n      \"started_at\": \"2026-12-17T22:07:07Z\",\n      \"host\": \"mac\",\n      \"gate_tree\": \"ed2e75f97d4725cda31d6782fec2f1db07bb0ccf\",\n      \"exit\": 0,\n      \"duration_s\": 962,\n      \"log_sha256\": \"b76a3cd053195edb765564d655caf0a2cd3663c0807010105b6377f7ee9b8952\",\n      \"failed_tests\": []\n    }\n  ],\n  \"log_sha256\": \"b76a3cd053195edb765564d655caf0a2cd3663c0807010105b6377f7ee9b8952\"\n}\n",
+      "signature": "-----BEGIN SSH SIGNATURE-----\nU1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgtiSYeoZsQQ59IIgoLvHxrWUoJI\n9FtJYQxFx3/DrBOzMAAAAQcmV0bmQtbG9jYWwtZ2F0ZQAAAAAAAAAGc2hhNTEyAAAAUwAA\nAAtzc2gtZWQyNTUxOQAAAECNLlPUjimKhP+Kb8FSj51Ood8iPDDWsVuICXxUfeoFt2j2fO\n04Go6Ql3RS433U3bV4nPjgkQg/P6vk0Zqo22EF\n-----END SSH SIGNATURE-----\n"
+    },
+    {
+      "name": "selftest-assurance",
+      "host": "mac",
+      "command": "run-gate-shard.sh selftest-assurance",
+      "started_at": "2026-12-17T22:09:42Z",
+      "duration_s": 466,
+      "tools": {
+        "go": "go1.27.0",
+        "node": "v22.23.2",
+        "golangci_lint": "2.15.0",
+        "docker": "29.10.2"
+      },
+      "gate_tree": "ed2e75f97d4725cda31d6782fec2f1db07bb0ccf",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-17T22:09:42Z",
+          "host": "mac",
+          "gate_tree": "ed2e75f97d4725cda31d6782fec2f1db07bb0ccf",
+          "exit": 0,
+          "duration_s": 466,
+          "log_sha256": "7fa26fea11c033254f065a4af18df297c56e6049f97e60ffbbe0847924cbaae1",
+          "failed_tests": []
+        }
+      ],
+      "log_sha256": "7fa26fea11c033254f065a4af18df297c56e6049f97e60ffbbe0847924cbaae1",
+      "log_offset": 2843126,
+      "log_length": 27048,
+      "record": "{\n  \"schema\": \"retnd.local-gate.shard/1\",\n  \"shard\": \"selftest-assurance\",\n  \"gate_tree\": \"ed2e75f97d4725cda31d6782fec2f1db07bb0ccf\",\n  \"head\": \"afc6e63bbc6e1ead2601ca1ac7d08713be5ad17a\",\n  \"manifest_sha256\": \"1660209981c191dfea514ca4aece14cd4c2e3d4fb8405a0e707785350705dcc8\",\n  \"result\": \"ok\",\n  \"ledger\": [],\n  \"host\": \"mac\",\n  \"command\": \"run-gate-shard.sh selftest-assurance\",\n  \"runner_sha256\": \"246bbf64d6510b0d9bc5dcc247649a3fd1193f1993d0b28b3913f7be0b97b68b\",\n  \"started_at\": \"2026-12-17T22:09:42Z\",\n  \"duration_s\": 466,\n  \"tools\": {\n    \"go\": \"go1.27.0\",\n    \"node\": \"v22.23.2\",\n    \"golangci_lint\": \"2.15.0\",\n    \"docker\": \"29.10.2\"\n  },\n  \"web_ui_lane\": null,\n  \"attempts\": [\n    {\n      \"attempt\": 1,\n      \"started_at\": \"2026-12-17T22:09:42Z\",\n      \"host\": \"mac\",\n      \"gate_tree\": \"ed2e75f97d4725cda31d6782fec2f1db07bb0ccf\",\n      \"exit\": 0,\n      \"duration_s\": 466,\n      \"log_sha256\": \"7fa26fea11c033254f065a4af18df297c56e6049f97e60ffbbe0847924cbaae1\",\n      \"failed_tests\": []\n    }\n  ],\n  \"log_sha256\": \"7fa26fea11c033254f065a4af18df297c56e6049f97e60ffbbe0847924cbaae1\"\n}\n",
+      "signature": "-----BEGIN SSH SIGNATURE-----\nU1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgtiSYeoZsQQ59IIgoLvHxrWUoJI\n9FtJYQxFx3/DrBOzMAAAAQcmV0bmQtbG9jYWwtZ2F0ZQAAAAAAAAAGc2hhNTEyAAAAUwAA\nAAtzc2gtZWQyNTUxOQAAAECKy1UwCEEEBqYH8GlFRMEOcbeSM7p8EYXmK8peHjy0AM1lph\n3261fwKU1dTlgp5j9Fm5k+mrB2wjfs7sY/TwUM\n-----END SSH SIGNATURE-----\n"
+    },
+    {
+      "name": "selftest-encryption",
+      "host": "mac",
+      "command": "run-gate-shard.sh selftest-encryption",
+      "started_at": "2026-12-17T22:12:22Z",
+      "duration_s": 3756,
+      "tools": {
+        "go": "go1.27.0",
+        "node": "v22.23.2",
+        "golangci_lint": "2.15.0",
+        "docker": "29.10.2"
+      },
+      "gate_tree": "ed2e75f97d4725cda31d6782fec2f1db07bb0ccf",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-17T22:12:22Z",
+          "host": "mac",
+          "gate_tree": "ed2e75f97d4725cda31d6782fec2f1db07bb0ccf",
+          "exit": 1,
+          "duration_s": 2149,
+          "log_sha256": "9940ab367011a1381f01b56c7a89bf14df9fa781723863f3fe634dbff5290efb",
+          "failed_tests": []
+        },
+        {
+          "attempt": 2,
+          "started_at": "2026-12-17T22:49:14Z",
+          "host": "mac",
+          "gate_tree": "ed2e75f97d4725cda31d6782fec2f1db07bb0ccf",
+          "exit": 0,
+          "duration_s": 1607,
+          "log_sha256": "c32b90ca94bc210e65a0238fb4e1090ad1b6848b04ecd6b0bcf404b022a95fd4",
+          "failed_tests": []
+        }
+      ],
+      "log_sha256": "c32b90ca94bc210e65a0238fb4e1090ad1b6848b04ecd6b0bcf404b022a95fd4",
+      "log_offset": 2870234,
+      "log_length": 62373,
+      "record": "{\n  \"schema\": \"retnd.local-gate.shard/1\",\n  \"shard\": \"selftest-encryption\",\n  \"gate_tree\": \"ed2e75f97d4725cda31d6782fec2f1db07bb0ccf\",\n  \"head\": \"afc6e63bbc6e1ead2601ca1ac7d08713be5ad17a\",\n  \"manifest_sha256\": \"1660209981c191dfea514ca4aece14cd4c2e3d4fb8405a0e707785350705dcc8\",\n  \"result\": \"ok\",\n  \"ledger\": [],\n  \"host\": \"mac\",\n  \"command\": \"run-gate-shard.sh selftest-encryption\",\n  \"runner_sha256\": \"246bbf64d6510b0d9bc5dcc247649a3fd1193f1993d0b28b3913f7be0b97b68b\",\n  \"started_at\": \"2026-12-17T22:12:22Z\",\n  \"duration_s\": 3756,\n  \"tools\": {\n    \"go\": \"go1.27.0\",\n    \"node\": \"v22.23.2\",\n    \"golangci_lint\": \"2.15.0\",\n    \"docker\": \"29.10.2\"\n  },\n  \"web_ui_lane\": null,\n  \"attempts\": [\n    {\n      \"attempt\": 1,\n      \"started_at\": \"2026-12-17T22:12:22Z\",\n      \"host\": \"mac\",\n      \"gate_tree\": \"ed2e75f97d4725cda31d6782fec2f1db07bb0ccf\",\n      \"exit\": 1,\n      \"duration_s\": 2149,\n      \"log_sha256\": \"9940ab367011a1381f01b56c7a89bf14df9fa781723863f3fe634dbff5290efb\",\n      \"failed_tests\": []\n    },\n    {\n      \"attempt\": 2,\n      \"started_at\": \"2026-12-17T22:49:14Z\",\n      \"host\": \"mac\",\n      \"gate_tree\": \"ed2e75f97d4725cda31d6782fec2f1db07bb0ccf\",\n      \"exit\": 0,\n      \"duration_s\": 1607,\n      \"log_sha256\": \"c32b90ca94bc210e65a0238fb4e1090ad1b6848b04ecd6b0bcf404b022a95fd4\",\n      \"failed_tests\": []\n    }\n  ],\n  \"log_sha256\": \"c32b90ca94bc210e65a0238fb4e1090ad1b6848b04ecd6b0bcf404b022a95fd4\"\n}\n",
+      "signature": "-----BEGIN SSH SIGNATURE-----\nU1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgtiSYeoZsQQ59IIgoLvHxrWUoJI\n9FtJYQxFx3/DrBOzMAAAAQcmV0bmQtbG9jYWwtZ2F0ZQAAAAAAAAAGc2hhNTEyAAAAUwAA\nAAtzc2gtZWQyNTUxOQAAAEDTo4OamJdPxP5vWO+cxYTLz9eevnK8YZ7LdeB8s39Q8zt3Oz\nZ6/vnWBkZMIjkWsVtD32hCAm7a200F21ScEeQF\n-----END SSH SIGNATURE-----\n"
+    },
+    {
+      "name": "selftest-agents",
+      "host": "mac",
+      "command": "run-gate-shard.sh selftest-agents",
+      "started_at": "2026-12-17T22:17:29Z",
+      "duration_s": 826,
+      "tools": {
+        "go": "go1.27.0",
+        "node": "v22.23.2",
+        "golangci_lint": "2.15.0",
+        "docker": "29.10.2"
+      },
+      "gate_tree": "ed2e75f97d4725cda31d6782fec2f1db07bb0ccf",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-17T22:17:29Z",
+          "host": "mac",
+          "gate_tree": "ed2e75f97d4725cda31d6782fec2f1db07bb0ccf",
+          "exit": 0,
+          "duration_s": 826,
+          "log_sha256": "34b1dd00c9da88f718935b8205d6d260c077b7137481b51c171ecc69c5ab2830",
+          "failed_tests": []
+        }
+      ],
+      "log_sha256": "34b1dd00c9da88f718935b8205d6d260c077b7137481b51c171ecc69c5ab2830",
+      "log_offset": 2932663,
+      "log_length": 36166,
+      "record": "{\n  \"schema\": \"retnd.local-gate.shard/1\",\n  \"shard\": \"selftest-agents\",\n  \"gate_tree\": \"ed2e75f97d4725cda31d6782fec2f1db07bb0ccf\",\n  \"head\": \"afc6e63bbc6e1ead2601ca1ac7d08713be5ad17a\",\n  \"manifest_sha256\": \"1660209981c191dfea514ca4aece14cd4c2e3d4fb8405a0e707785350705dcc8\",\n  \"result\": \"ok\",\n  \"ledger\": [],\n  \"host\": \"mac\",\n  \"command\": \"run-gate-shard.sh selftest-agents\",\n  \"runner_sha256\": \"246bbf64d6510b0d9bc5dcc247649a3fd1193f1993d0b28b3913f7be0b97b68b\",\n  \"started_at\": \"2026-12-17T22:17:29Z\",\n  \"duration_s\": 826,\n  \"tools\": {\n    \"go\": \"go1.27.0\",\n    \"node\": \"v22.23.2\",\n    \"golangci_lint\": \"2.15.0\",\n    \"docker\": \"29.10.2\"\n  },\n  \"web_ui_lane\": null,\n  \"attempts\": [\n    {\n      \"attempt\": 1,\n      \"started_at\": \"2026-12-17T22:17:29Z\",\n      \"host\": \"mac\",\n      \"gate_tree\": \"ed2e75f97d4725cda31d6782fec2f1db07bb0ccf\",\n      \"exit\": 0,\n      \"duration_s\": 826,\n      \"log_sha256\": \"34b1dd00c9da88f718935b8205d6d260c077b7137481b51c171ecc69c5ab2830\",\n      \"failed_tests\": []\n    }\n  ],\n  \"log_sha256\": \"34b1dd00c9da88f718935b8205d6d260c077b7137481b51c171ecc69c5ab2830\"\n}\n",
+      "signature": "-----BEGIN SSH SIGNATURE-----\nU1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgtiSYeoZsQQ59IIgoLvHxrWUoJI\n9FtJYQxFx3/DrBOzMAAAAQcmV0bmQtbG9jYWwtZ2F0ZQAAAAAAAAAGc2hhNTEyAAAAUwAA\nAAtzc2gtZWQyNTUxOQAAAEDm6ocFmvTB3fcY+8NBikc1N+kiF/237CSePkvlhGYLZbklMG\nEhXinkq/fTb2icWayUosuvSe2zRtyZyrMfHUgH\n-----END SSH SIGNATURE-----\n"
+    },
+    {
+      "name": "structure",
+      "host": "mac",
+      "command": "run-gate-shard.sh structure",
+      "started_at": "2026-12-17T22:23:09Z",
+      "duration_s": 797,
+      "tools": {
+        "go": "go1.27.0",
+        "node": "v22.23.2",
+        "golangci_lint": "2.15.0",
+        "docker": "29.10.2"
+      },
+      "gate_tree": "ed2e75f97d4725cda31d6782fec2f1db07bb0ccf",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-17T22:23:09Z",
+          "host": "mac",
+          "gate_tree": "ed2e75f97d4725cda31d6782fec2f1db07bb0ccf",
+          "exit": 0,
+          "duration_s": 797,
+          "log_sha256": "36f093e0b7fca25f9a04e10ea541bc9a85a039f907c4bf588b8258af7d92bddc",
+          "failed_tests": []
+        }
+      ],
+      "log_sha256": "36f093e0b7fca25f9a04e10ea541bc9a85a039f907c4bf588b8258af7d92bddc",
+      "log_offset": 2968879,
+      "log_length": 1798419,
+      "record": "{\n  \"schema\": \"retnd.local-gate.shard/1\",\n  \"shard\": \"structure\",\n  \"gate_tree\": \"ed2e75f97d4725cda31d6782fec2f1db07bb0ccf\",\n  \"head\": \"afc6e63bbc6e1ead2601ca1ac7d08713be5ad17a\",\n  \"manifest_sha256\": \"1660209981c191dfea514ca4aece14cd4c2e3d4fb8405a0e707785350705dcc8\",\n  \"result\": \"ok\",\n  \"ledger\": [],\n  \"host\": \"mac\",\n  \"command\": \"run-gate-shard.sh structure\",\n  \"runner_sha256\": \"246bbf64d6510b0d9bc5dcc247649a3fd1193f1993d0b28b3913f7be0b97b68b\",\n  \"started_at\": \"2026-12-17T22:23:09Z\",\n  \"duration_s\": 797,\n  \"tools\": {\n    \"go\": \"go1.27.0\",\n    \"node\": \"v22.23.2\",\n    \"golangci_lint\": \"2.15.0\",\n    \"docker\": \"29.10.2\"\n  },\n  \"web_ui_lane\": null,\n  \"attempts\": [\n    {\n      \"attempt\": 1,\n      \"started_at\": \"2026-12-17T22:23:09Z\",\n      \"host\": \"mac\",\n      \"gate_tree\": \"ed2e75f97d4725cda31d6782fec2f1db07bb0ccf\",\n      \"exit\": 0,\n      \"duration_s\": 797,\n      \"log_sha256\": \"36f093e0b7fca25f9a04e10ea541bc9a85a039f907c4bf588b8258af7d92bddc\",\n      \"failed_tests\": []\n    }\n  ],\n  \"log_sha256\": \"36f093e0b7fca25f9a04e10ea541bc9a85a039f907c4bf588b8258af7d92bddc\"\n}\n",
+      "signature": "-----BEGIN SSH SIGNATURE-----\nU1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgtiSYeoZsQQ59IIgoLvHxrWUoJI\n9FtJYQxFx3/DrBOzMAAAAQcmV0bmQtbG9jYWwtZ2F0ZQAAAAAAAAAGc2hhNTEyAAAAUwAA\nAAtzc2gtZWQyNTUxOQAAAEA6i6mv0GOzDlwDLxSPFlvGaU7wJW3LgFr9auqxoqygXfPCxm\nwMb0vlAv+5u6l2aXuQqk89YvknZF6G+DFJCF8I\n-----END SSH SIGNATURE-----\n"
+    },
+    {
+      "name": "gh-rows",
+      "host": "mac",
+      "command": "run-gate-shard.sh gh-rows",
+      "started_at": "2026-12-17T22:31:15Z",
+      "duration_s": 15,
+      "tools": {
+        "go": "go1.27.0",
+        "node": "v22.23.2",
+        "golangci_lint": "2.15.0",
+        "docker": "29.10.2"
+      },
+      "gate_tree": "ed2e75f97d4725cda31d6782fec2f1db07bb0ccf",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-17T22:31:15Z",
+          "host": "mac",
+          "gate_tree": "ed2e75f97d4725cda31d6782fec2f1db07bb0ccf",
+          "exit": 0,
+          "duration_s": 15,
+          "log_sha256": "a76d3509c09217895a5489a183287eb9d7e546af3bd00a9e7b55ad4019e19b62",
+          "failed_tests": []
+        }
+      ],
+      "log_sha256": "a76d3509c09217895a5489a183287eb9d7e546af3bd00a9e7b55ad4019e19b62",
+      "log_offset": 4767346,
+      "log_length": 1027,
+      "record": "{\n  \"schema\": \"retnd.local-gate.shard/1\",\n  \"shard\": \"gh-rows\",\n  \"gate_tree\": \"ed2e75f97d4725cda31d6782fec2f1db07bb0ccf\",\n  \"head\": \"afc6e63bbc6e1ead2601ca1ac7d08713be5ad17a\",\n  \"manifest_sha256\": \"1660209981c191dfea514ca4aece14cd4c2e3d4fb8405a0e707785350705dcc8\",\n  \"result\": \"ok\",\n  \"ledger\": [],\n  \"host\": \"mac\",\n  \"command\": \"run-gate-shard.sh gh-rows\",\n  \"runner_sha256\": \"246bbf64d6510b0d9bc5dcc247649a3fd1193f1993d0b28b3913f7be0b97b68b\",\n  \"started_at\": \"2026-12-17T22:31:15Z\",\n  \"duration_s\": 15,\n  \"tools\": {\n    \"go\": \"go1.27.0\",\n    \"node\": \"v22.23.2\",\n    \"golangci_lint\": \"2.15.0\",\n    \"docker\": \"29.10.2\"\n  },\n  \"web_ui_lane\": null,\n  \"attempts\": [\n    {\n      \"attempt\": 1,\n      \"started_at\": \"2026-12-17T22:31:15Z\",\n      \"host\": \"mac\",\n      \"gate_tree\": \"ed2e75f97d4725cda31d6782fec2f1db07bb0ccf\",\n      \"exit\": 0,\n      \"duration_s\": 15,\n      \"log_sha256\": \"a76d3509c09217895a5489a183287eb9d7e546af3bd00a9e7b55ad4019e19b62\",\n      \"failed_tests\": []\n    }\n  ],\n  \"log_sha256\": \"a76d3509c09217895a5489a183287eb9d7e546af3bd00a9e7b55ad4019e19b62\"\n}\n",
+      "signature": "-----BEGIN SSH SIGNATURE-----\nU1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgtiSYeoZsQQ59IIgoLvHxrWUoJI\n9FtJYQxFx3/DrBOzMAAAAQcmV0bmQtbG9jYWwtZ2F0ZQAAAAAAAAAGc2hhNTEyAAAAUwAA\nAAtzc2gtZWQyNTUxOQAAAEBY9uLZG6WvhgI993nHje5hZDiQRJvaveZEyFw9cyqoIoSeBo\nB2qgUEgQ+V/CjJOm3MD61NcALM8LlDaa62KYoI\n-----END SSH SIGNATURE-----\n"
+    }
+  ],
+  "web_ui_lane": null,
   "env": {
     "CI": "1",
     "CI_LOCAL": "1",
     "GOPATH": "/Users/rom/workspace/golang",
     "VITEST_MAX_WORKERS": "3"
   },
-  "note": "Written by scripts/release/record-local-gate.sh. gate_tree is scripts/release/gate-tree.sh over the recorded commit: its tree with this file and local-gate.log left out. require-release-gate in .github/workflows/release.yml recomputes it on the commit it publishes and refuses a mismatch."
+  "note": "Written by scripts/release/record-local-gate.sh --shards. Each shard's record was signed on the owner's machine and travels here with its signature. gate_tree is scripts/release/gate-tree.sh over the recorded commit: its tree with this file and local-gate.log left out."
 }
