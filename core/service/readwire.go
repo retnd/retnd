@@ -185,6 +185,7 @@ func RepositoryHealthWire(r RepositoryHealth) apicontract.RepositoryHealth {
 		LastVerificationStatus: r.LastVerificationStatus,
 		MaintenanceOverdue:     r.MaintenanceOverdue,
 		MayShare:               r.MayShare,
+		PassphraseCustody:      r.PassphraseCustody,
 		Reachable:              r.Reachable,
 		Readable:               r.Readable,
 		State:                  r.State,

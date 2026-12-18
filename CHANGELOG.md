@@ -10,6 +10,21 @@ Worth reading before you upgrade:
 
 ### Added
 
+- **A repository domain a fresh install can get without hand-editing secrets** (#1701).
+  `retnd repository create <domain> --isolation shared|isolated --generate-passphrase` and
+  `generate_passphrase` on `POST /repositories` draw 32 random bytes and keep them as a 0600 file
+  in a 0700 `repository_passphrases` directory beside `config.yaml`, declared as the domain's
+  `passphrase.file`. The isolation answer is still required, a directory another account can write
+  is refused (`REPOSITORY_SECRETS_DIRECTORY_UNSAFE`), and a passphrase file already there is never
+  written over (`REPOSITORY_PASSPHRASE_EXISTS`). The domain reads `DEGRADED` until
+  `retnd repository passphrase export <domain> --to <file>` (`POST /repositories/{domain}/passphrase/export`,
+  behind the key-export gate) and `retnd repository passphrase confirm-export <domain>` have both
+  happened, and `repository health` and `GET /repositories` say where it stands in the new
+  `passphrase_custody` field. A deleted or unreadable passphrase file now reads as invalid
+  credentials rather than as storage that can't be reached. The contract change is additive: one
+  optional request field, one response field, two routes and four error codes. An existing
+  deployment sees `passphrase_custody: reference` on every domain it already declares and nothing
+  else changes, and there's no migration.
 - **Snapshot retention can be applied** (#1699). `retnd snapshot retention apply <set>
   --acknowledge` and `POST /backup-sets/{source}/{set}/snapshot-retention/apply` delete the
   snapshots a confirmed plan names and no others, under the artifact apply's rules: the preview

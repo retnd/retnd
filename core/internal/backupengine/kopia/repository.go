@@ -179,7 +179,7 @@ func (a *Adapter) CreateRepository(ctx context.Context, loc backupengine.Reposit
 
 	passphrase, err := secretref.Resolve(ctx, loc.Passphrase)
 	if err != nil {
-		return fmt.Errorf("kopia: resolving the repository passphrase: %w", err)
+		return fmt.Errorf("kopia: resolving the repository passphrase: %w: %w", backupengine.ErrPassphraseUnavailable, err)
 	}
 
 	// NewRepositoryOptions is left at its defaults on purpose. Content
@@ -212,7 +212,7 @@ func (a *Adapter) OpenRepository(ctx context.Context, loc backupengine.Repositor
 
 	passphrase, err := secretref.Resolve(ctx, loc.Passphrase)
 	if err != nil {
-		return nil, fmt.Errorf("kopia: resolving the repository passphrase: %w", err)
+		return nil, fmt.Errorf("kopia: resolving the repository passphrase: %w: %w", backupengine.ErrPassphraseUnavailable, err)
 	}
 
 	st, release, err := a.openStorage(ctx, loc, false)
