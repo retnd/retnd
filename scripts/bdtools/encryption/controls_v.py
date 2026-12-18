@@ -1,6 +1,3 @@
-# EPIC V, rows V-01 to V-09 (#1513). Exec'd by selftest.py, which defines
-# Control and PLANT.
-
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:

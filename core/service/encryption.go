@@ -739,6 +739,8 @@ func (b *BackupService) TestEncryptionProvider(ctx context.Context, req apicontr
 // backup, whether it is encrypted, under which key and format, and whether
 // that key resolves. A plaintext copy says Encrypted false and nothing else.
 func (b *BackupService) EncryptionCopies(ctx context.Context, artifactID string) (apicontract.ListEncryptionCopiesResponse, error) {
+	ctx, end := keycustody.WithResolutionSession(ctx)
+	defer end()
 	a, err := b.GetArtifact(ctx, artifactID)
 	if err != nil {
 		return apicontract.ListEncryptionCopiesResponse{}, err

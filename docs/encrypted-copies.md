@@ -407,7 +407,8 @@ What happens when it fails:
 - **It runs past 15 seconds.** It is killed with everything it started, and that is the same
   "does not resolve", even if it printed a key before it hung.
 - **How often it runs.** Once per reference per operation: a cycle, an `encrypt-existing` or
-  `reencrypt` run, a dry run, a scrub or verify, an alert pass. A thousand-copy re-encryption runs
+  `reencrypt` run, a dry run, a scrub or verify, an alert pass, a read of one backup's copies
+  (`GET /encryption/copies`). A thousand-copy re-encryption runs
   it once, and a failure is not retried for the next copy in the same run. Listing the keys
   (`retnd encryption key list`, `GET /encryption/keys`) runs it never: an external key reads the
   last alert pass's answer, or `not_checked` until one has looked. A secret rotated in Vault in

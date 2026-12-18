@@ -123,6 +123,35 @@ func TestACommandKeySourceRunsOncePerOperation_1513(t *testing.T) {
 	}
 }
 
+func TestReadingOneBackupsCopiesRunsEachCommandOnce_1513(t *testing.T) {
+	f, rec, first, second := commandKeyFixture1513(t, 0)
+	ctx := context.Background()
+	a := seedComplete(t, f, "read.dump", "warm")
+	if err := f.b.journal.RecordPlacementEncryption(ctx, a, "warm", state.PlacementEncryption{
+		FormatID: rec.SuiteID, FormatVersion: 1, KeyID: rec.ID,
+		StoredHash: strings.Repeat("e", 64), StoredHashAlg: "sha256", StoredSize: int64(len(f.data)) + 200,
+	}); err != nil {
+		t.Fatalf("seeding the encrypted copy: %v", err)
+	}
+
+	for op := 1; op <= 2; op++ {
+		beforeFirst, beforeSecond := first.runs(t), second.runs(t)
+		got, err := f.b.EncryptionCopies(ctx, a.String())
+		if err != nil {
+			t.Fatalf("EncryptionCopies %d: %v", op, err)
+		}
+		if len(got.Copies) != 1 || !got.Copies[0].Encrypted || got.Copies[0].KeyResolvable == nil || !*got.Copies[0].KeyResolvable {
+			t.Fatalf("read %d answered %+v, want the one encrypted copy with a key that resolves", op, got.Copies)
+		}
+		if n := second.runs(t) - beforeSecond; n != 1 {
+			t.Errorf("read %d of one backup's copies ran the set's command %d times, want 1", op, n)
+		}
+		if n := first.runs(t) - beforeFirst; n > 1 {
+			t.Errorf("read %d of one backup's copies ran the deployment's command %d times, want at most 1", op, n)
+		}
+	}
+}
+
 func TestTheKeyListRunsNoCommand_1513(t *testing.T) {
 	f, rec, first, second := commandKeyFixture1513(t, 1)
 	ctx := context.Background()

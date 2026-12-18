@@ -329,6 +329,7 @@ func TestNoResolutionSessionOutlivesItsOperation_1513(t *testing.T) {
 		"placement.Engine.RunCycle",
 		"placement.Engine.EncryptExisting",
 		"service.BackupService.PlanReencrypt",
+		"service.BackupService.EncryptionCopies",
 		"app.Service.Scrub",
 		"app.Service.evaluateAlerts",
 	} {

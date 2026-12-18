@@ -95,8 +95,10 @@ the failure. So each operation resolves each distinct `command` reference once.
   function that ends it. The function that owns the operation opens it and defers the end:
   `placement.Engine.RunCycle`, `placement.Engine.EncryptExisting`, the dry runs
   (`app.Service.CheckEncryptExisting` and `service.BackupService.PlanReencrypt`), a scrub or a
-  decrypt-verify (`app.Service.Scrub`) and an alert pass (`app.Service.evaluateAlerts`, which the
-  tick and the in-cycle pass both go through). V1.2 adds the supersede. A session opened inside
+  decrypt-verify (`app.Service.Scrub`), an alert pass (`app.Service.evaluateAlerts`, which the
+  tick and the in-cycle pass both go through) and a read of one backup's copies
+  (`service.BackupService.EncryptionCopies`, which probed the key once for the backup and again
+  for each copy). V1.2 adds the supersede. A session opened inside
   one that is still open reuses it, so the outermost operation owns it.
 - Entries are keyed by the hash of the whole reference (`refKey`), arguments included, so two
   references running one executable with different arguments are two entries and a reload that
