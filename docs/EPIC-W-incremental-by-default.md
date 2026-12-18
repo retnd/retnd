@@ -11,9 +11,9 @@
 **Shape:** TWO phases, ten sub-issues, per `docs/epic-checklist.md` section 1. Section 9 lists what I left out to stay inside that.
 **Measured on:** `origin/main` at `3adfc00b` (the merge of the 0.8.1 release back into `main`), read on 2026-12-17.
 
-**Reserved numbers.** The epic letter is **`W`**: every `docs/EPIC-*.md`, every `epic-*` label and every issue title finds `A` to `V` and nothing for `W`. One ADR, **`0037`**: `docs/adr/` ends at `0035`, and `0036` is EPIC V's (claimed in its merged specification, no file yet). At most one migration, **`0024`**, owned by W1.4 and only if the export confirmation needs a durable row: `core/migrations/` ends at `0023_retired_artifacts.sql`. Compat fixtures **`16` and `17`** (valid) and **`71` and `72`** (invalid): the fixtures on `main` run `01` to `14` and `50` to `69`, and `15` and `70` are EPIC V's.
+**Reserved numbers.** The epic letter is **`W`**: every `docs/EPIC-*.md`, every `epic-*` label and every issue title finds `A` to `V` and nothing for `W`. One ADR, **`0037`**: `docs/adr/` ends at `0035`, and `0036` is EPIC V's (claimed in its merged specification, no file yet). At most one migration, **`0024`**, owned by W1.4 and only if the export confirmation needs a durable row: `core/migrations/` ends at `0023_retired_artifacts.sql`. Compat fixtures **`18` and `19`** (valid) and **`73` and `74`** (invalid): W1.3 takes `18` and `73`, W2.3 takes `19` and `74`. The retention selection work (#1709, #1710) already used `16` and `17` (valid) and `71` and `72` (invalid), so the fixtures on `main` run `01` to `14`, `16` and `17`, and `50` to `69`, `71` and `72`, and `15` and `70` are EPIC V's.
 
-This document was written before any implementation exists, which is the order `docs/epic-checklist.md` section 1 asks for. The conformance matrix, `docs/conformance/epic-w-matrix.md`, lands with W1.1 (#1698), every row `BLOCKED` and naming the sub-issue it waits on.
+This document was written before any implementation exists, which is the order `docs/epic-checklist.md` section 1 asks for. The conformance matrix, `docs/conformance/epic-w-matrix.md`, lands with W1.1 (#1698), every row `BLOCKED` and naming the sub-issue it waits on, except the FR-110 rows, which land `PASS` citing the merged #1709 to #1712 tests and #1711's, because that work is already on `main`.
 
 ---
 
@@ -229,9 +229,9 @@ Dependency order: this specification, then #1698, then {#1699, #1700, #1701}, th
 
 ## Phase 1, the engine is complete and then it is the default (`W:phase-1`)
 
-- **W1.1 #1698, ADR 0037, the conformance matrix and the upgrade contract** (FR-108). The ADR supersedes ADR 0018's default and nothing else in it, records the thirteen decisions, and carries the table of what a deployment sees on first start in each of four states. The matrix lands with every row `BLOCKED`, and the `W` pair joins `core/tests/compat/matrix_test.go`. It also settles how a generated passphrase is stored, after reading `keycustody` and `secretref`, and fixes runbook 1 step 2. Satisfies checklist sections 1, 9 and 12.
-- **W1.2 #1699, snapshot retention can be applied** (FR-110). **Bug-like, red test first:** ten runs under a three-daily policy are still ten after every verb this binary ships. Then the apply with a plan id and a staleness refusal, CLI and API together, an event with a `Result`, the action listed as denied in `core/agenttools`, and crash cells for the delete path. Satisfies sections 3, 4, 6, 7 and 12.
-- **W1.3 #1700, repository maintenance runs** (FR-111). **Bug-like, red test first:** a daemon on a fake clock for 25 hours records no window. Then `Runner.RunDue` from the daemon for owned domains, `repository maintenance run`, the setting with its global and per-domain halves, events, per-repository metrics, fixtures `16` and `71`. Satisfies sections 2, 3, 4, 6, 9 and 12.
+- **W1.1 #1698, ADR 0037, the conformance matrix and the upgrade contract** (FR-108). The ADR supersedes ADR 0018's default and nothing else in it, records the thirteen decisions, and carries the table of what a deployment sees on first start in each of four states. The matrix lands with every row `BLOCKED` except FR-110's, which are `PASS`, and the `W` pair joins `core/tests/compat/matrix_test.go`. It also settles how a generated passphrase is stored, after reading `keycustody` and `secretref`, fixes runbook 1 step 2, and sets the next free FR in `docs/epic-checklist.md` to FR-116 with letters `A` to `W`. Satisfies checklist sections 1, 9 and 12.
+- **W1.2 #1699, snapshot retention can be applied** (FR-110). **Bug-like, red test first:** ten runs under a three-daily policy are still ten after every verb this binary ships. Then the apply with a plan id and a staleness refusal, CLI and API together, an event with a `Result`, the action listed as denied in `core/agenttools`, and crash cells for the delete path. Satisfies sections 3, 4, 6, 7 and 12. **Status:** merged to `main` on 2026-12-18 as #1709 (the selection engine), #1710 (service, API and CLI), #1712 (the web forms) and #1711 (the apply, which closes #1699). Nothing of W1.2 is left to build, and the matrix carries its FR-110 rows as `PASS`.
+- **W1.3 #1700, repository maintenance runs** (FR-111). **Bug-like, red test first:** a daemon on a fake clock for 25 hours records no window. Then `Runner.RunDue` from the daemon for owned domains, `repository maintenance run`, the setting with its global and per-domain halves, events, per-repository metrics, fixtures `18` and `73`. Satisfies sections 2, 3, 4, 6, 9 and 12.
 - **W1.4 #1701, a repository domain a fresh install can get** (FR-112). `--generate-passphrase`, the export and its confirmation, `DEGRADED` until confirmed, a planted canary in the credential-absence corpus. Satisfies sections 3, 6, 7, 9, 11 and 12.
 - **W1.5 #1702, the flip** (FR-108, FR-109). **Partly bug-like, red test first:** the CLI and the wizard's request shape store different sets from the same answers. Then the resolver, the reworded refusal, the compose passthrough, the defaults route, and the guard that an absent `engine:` stays `artifact`. Last in the phase on purpose. Satisfies sections 2, 3, 6, 8, 9 and 12.
 
@@ -241,7 +241,7 @@ Dependency order: this specification, then #1698, then {#1699, #1700, #1701}, th
 - [ ] FR-108 through FR-115 collide with nothing.
 - [ ] `docs/adr/` has no `0037`, and `core/migrations/` ends at `0023`.
 - [ ] The design review is done and its decisions are in section 4.
-- [ ] The matrix is merged with every row `BLOCKED` (#1698).
+- [ ] The matrix is merged (#1698), every row `BLOCKED` and naming the issue it waits on, except FR-110, whose rows are `PASS` on the merged #1709 to #1712 tests and #1711's.
 
 ### Phase 1 exit gate
 
@@ -256,7 +256,7 @@ Dependency order: this specification, then #1698, then {#1699, #1700, #1701}, th
 
 - **W2.1 #1703, design note and web UI** (FR-108 to FR-112). **UI/UX.** The design note first, then the wizard's engine step on the defaults route, the retention apply, the maintenance action and schedule, the generated passphrase and its export, and the reworded gate notice. Playwright specs named with the issue number, red before the UI lands, run only through the Playwright lock, with GIFs in both themes and measured WCAG AA ratios. Satisfies sections 3, 4, 5, 10 and 12.
 - **W2.2 #1704, the twin** (FR-114). `backup-set twin`, a plan by default, a refusal for a source that cannot be walked, the set-page flow with both sets side by side, and runbook 1 rewritten around it. **UI/UX** for the flow. Satisfies sections 3, 4, 5, 6, 9 and 12.
-- **W2.3 #1705, a repository domain on a declared S3 medium** (FR-113). `repository_domains[].medium`, fixed once a snapshot exists, with the MinIO rig proving the run, the reconcile after a cut network and the restore. Fixtures `17` and `72`. Satisfies sections 2, 3, 6, 7, 9, 11 and 12.
+- **W2.3 #1705, a repository domain on a declared S3 medium** (FR-113). `repository_domains[].medium`, fixed once a snapshot exists, with the MinIO rig proving the run, the reconcile after a cut network and the restore. Fixtures `19` and `74`. Satisfies sections 2, 3, 6, 7, 9, 11 and 12.
 - **W2.4 #1706, scale and cost baselines** (FR-115). **Benchmark, owner-gated.** A harness with a correctness-only smoke mode in the gate, and the recorded run on MERCURY through `bench-queue.sh`, started by the owner. Satisfies sections 9 and 12.
 - **W2.5 #1707, end to end, documentation, providers and the release gate** (FR-108 to FR-115). The `retnd-tests` suite, red against `main` first, the upgrade and rollback test, the cross-epic pins, the documentation sweep, the provider acceptance documents, the `gate_step` and the closing check. Satisfies sections 1, 8, 9, 10, 11 and 12.
 
@@ -304,8 +304,8 @@ Where each one runs: Go tests for the first ten, the frontend lane for the last,
 
 | Section | Owner | What owning it means here |
 |---|---|---|
-| 1 The shape of the epic | this file, #1698, #1707 | Two phases, ten sub-issues, letter `W`, FR-108 to FR-115, the review in section 3, gates as checkable claims, a matrix with every row `BLOCKED` at entry and none at exit |
-| 2 Settings | #1700, #1702, #1705 | `repository_maintenance.enabled` with a per-domain override. The gate keeps its one deployment-wide flag and gets no per-set half, for the reason ADR 0018 gives. `repository_domains[].medium` is a property of a domain. Fixtures `16`, `17`, `71`, `72`, and a one-way door sentence per new key |
+| 1 The shape of the epic | this file, #1698, #1707 | Two phases, ten sub-issues, letter `W`, FR-108 to FR-115, the review in section 3, gates as checkable claims, a matrix whose rows are `BLOCKED` at entry (FR-110's are `PASS`, W1.2 having merged first) and none at exit |
+| 2 Settings | #1700, #1702, #1705 | `repository_maintenance.enabled` with a per-domain override. The gate keeps its one deployment-wide flag and gets no per-set half, for the reason ADR 0018 gives. `repository_domains[].medium` is a property of a domain. Fixtures `18`, `19`, `73`, `74` (`16`, `17`, `71`, `72` are the retention selection's, already on `main`), and a one-way door sentence per new key |
 | 3 CLI and web parity | #1699 to #1702, #1703, #1704 | A `cliecho` entry per route, the verbs in the dispatch table and the reference page, matching refusals, and the browser direction checked by hand and recorded |
 | 4 Progress and the feed | #1699, #1700, #1704 | Events with a `Result` for retention apply, maintenance and the twin. All low volume, so paging is unaffected |
 | 5 Web UI design and tooltips | #1703, #1704 | The design note before the UI, a registry entry per explained control, both themes, measured contrast |
@@ -384,7 +384,7 @@ Converting an artifact set in place. Changing what an absent `engine:` means. Re
 The functional definition of done is the two exit gates in section 6, which the matrix tracks line by line. The rules that keep that honest:
 
 - A line is ticked only when something that can be run proves it, and the matrix row says what and whether the proof is gated or by hand.
-- No row is green because nobody looked. Every row lands `BLOCKED` and flips in the pull request that lands its proof.
+- No row is green because nobody looked. Every row lands `BLOCKED` and flips in the pull request that lands its proof. The one exception is FR-110, whose proof merged before the matrix existed, so its rows land `PASS` and cite those tests.
 - A box on #1697 is ticked only after that sub-issue's pull request is merged to `main`.
 - Nothing in the epic is done while an open issue carries its label. Closing #1697 needs every sub-issue closed and a matrix without a `BLOCKED` row.
 - What this epic cannot prove from here is stated instead of rounded up: no eleven-provider fleet, no real off-site bucket unless the owner supplies one, and no benchmark on NAS-class disks.
