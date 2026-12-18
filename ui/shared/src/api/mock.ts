@@ -109,6 +109,7 @@ export const SCENARIOS = [
   "default",
   "twin-local",
   "twin-local-read-only",
+  "twin-local-read-only-unstated",
   // Issue #1189: a deployment with a workflow root and NO deployment-wide
   // stages, so a set with no block of its own runs nothing at all and its
   // Workflow card is the one-sentence quiet state.
@@ -4492,7 +4493,7 @@ export function createMockApi(
   if (scenario.startsWith("assurance-set-") || scenario.startsWith("source-") || scenario === "backups-many-artifact-sets") {
     for (const s of SETS) { s.engine = "artifact"; s.incremental = null; }
   }
-  if (scenario === "twin-local" || scenario === "twin-local-read-only") {
+  if (scenario === "twin-local" || scenario === "twin-local-read-only" || scenario === "twin-local-read-only-unstated") {
     const artifactSet = SETS.find((s) => s.id === "production/auth-config");
     if (artifactSet) {
       artifactSet.host = "";
@@ -4502,7 +4503,7 @@ export function createMockApi(
       artifactSet.haltReason = undefined;
       artifactSet.state = "healthy";
       artifactSet.stateNote = "Last backup passed its checks.";
-      artifactSet.readOnly = scenario === "twin-local-read-only";
+      artifactSet.readOnly = scenario !== "twin-local";
     }
   }
   // What a finished scrub or recovery test writes onto a copy, which the
@@ -5575,7 +5576,9 @@ export function createMockApi(
           original.source + "/" + name + " is already a backup set; pick another name with name (--name)",
           "cid_mocktwin"
         );
-      const plan = mockTwinPlan(original, req.repositoryDomain, name, artifacts.filter((a) => a.setId === original.id).length);
+      const planned = mockTwinPlan(original, req.repositoryDomain, name, artifacts.filter((a) => a.setId === original.id).length);
+      const unstated = (item: TwinItem) => scenario !== "twin-local-read-only-unstated" || (item.key !== "read_only" && item.key !== "delete_from_source");
+      const plan = { ...planned, carries: planned.carries.filter(unstated), cannotCarry: planned.cannotCarry.filter(unstated) };
       if (!req.apply) return delay(plan);
       SETS.push({
         ...original,
