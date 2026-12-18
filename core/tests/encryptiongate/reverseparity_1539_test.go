@@ -126,7 +126,6 @@ func TestEveryEncryptionVerbHasABrowserTwinOrSaysWhyNot_1539(t *testing.T) {
 		"decrypt":          noRoute["decrypt"],
 		"key import":       noRoute["key import"],
 		"encrypt-existing": "API and CLI only in 0.8.0 (#1291); encryptionCommands.test.ts lists startEncryptExisting as API_AND_CLI_ONLY",
-		"key supersede":    "API and CLI only until the keys card draws it (#1516); encryptionCommands.test.ts lists supersedeEncryptionKey as API_AND_CLI_ONLY",
 	}
 	for _, g := range reverseGaps(commands, read("core/cliecho/routes.go"), read("ui/shared/src/encryption/encryptionCommands.ts"), noRoute, noControl) {
 		t.Error(g)
