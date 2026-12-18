@@ -87,6 +87,14 @@ type Store struct {
 	// suite ids. Nothing in it is material or is ever logged.
 	suitesMu   sync.Mutex
 	lastSuites map[string]string
+
+	checks  map[string]externalCheck
+	refKeys map[string]string
+}
+
+type externalCheck struct {
+	at     time.Time
+	reason string
 }
 
 // refKey identifies a reference by every field that decides what it
@@ -126,6 +134,48 @@ func (s *Store) forgetExternalSuite(ref secretref.Ref) {
 	s.suitesMu.Lock()
 	defer s.suitesMu.Unlock()
 	delete(s.lastSuites, refKey(ref))
+}
+
+func (s *Store) noteExternalCheck(keyID string, err error) {
+	if keyID == "" {
+		return
+	}
+	c := externalCheck{at: time.Now()}
+	if err != nil {
+		c.reason = err.Error()
+	}
+	s.suitesMu.Lock()
+	defer s.suitesMu.Unlock()
+	if s.checks == nil {
+		s.checks = map[string]externalCheck{}
+	}
+	s.checks[keyID] = c
+}
+
+func (s *Store) noteExternalResolved(ref secretref.Ref, keyID string) {
+	if k := refKey(ref); k != "" {
+		s.suitesMu.Lock()
+		if s.refKeys == nil {
+			s.refKeys = map[string]string{}
+		}
+		s.refKeys[k] = keyID
+		s.suitesMu.Unlock()
+	}
+	s.noteExternalCheck(keyID, nil)
+}
+
+func (s *Store) noteExternalRefFailed(ref secretref.Ref, err error) {
+	s.suitesMu.Lock()
+	keyID := s.refKeys[refKey(ref)]
+	s.suitesMu.Unlock()
+	s.noteExternalCheck(keyID, err)
+}
+
+func (s *Store) LastExternalCheck(keyID string) (reason string, at time.Time, checked bool) {
+	s.suitesMu.Lock()
+	defer s.suitesMu.Unlock()
+	c, ok := s.checks[keyID]
+	return c.reason, c.at, ok
 }
 
 // LastExternalKeySuite is the suite of the key ref yielded the last time it

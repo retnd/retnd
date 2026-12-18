@@ -62,9 +62,11 @@ func (s *Store) externalRecipient(ctx context.Context, ref secretref.Ref) (recip
 	})
 	if err != nil {
 		s.forgetExternalSuite(ref)
+		s.noteExternalRefFailed(ref, err)
 		return recipient, suiteID, err
 	}
 	s.noteExternalSuite(ref, suiteID)
+	s.noteExternalResolved(ref, externalKeyID(recipient))
 	return recipient, suiteID, nil
 }
 
@@ -162,6 +164,7 @@ func (s *Store) withExternalRecord(ctx context.Context, rec KeyRecord, fn func(k
 		})
 		switch {
 		case matched:
+			s.noteExternalCheck(rec.ID, nil)
 			return err
 		case errors.Is(err, errExternalNoMatch):
 			tried = append(tried, ref.String()+": yields a different key")
@@ -169,10 +172,12 @@ func (s *Store) withExternalRecord(ctx context.Context, rec KeyRecord, fn func(k
 			tried = append(tried, ref.String()+": "+err.Error())
 		}
 	}
-	if len(tried) == 0 {
-		return fmt.Errorf("%w: %s (no external reference is declared)", ErrExternalKeyUnresolvable, rec.ID)
+	failure := fmt.Errorf("%w: %s (no external reference is declared)", ErrExternalKeyUnresolvable, rec.ID)
+	if len(tried) > 0 {
+		failure = fmt.Errorf("%w: %s (%s)", ErrExternalKeyUnresolvable, rec.ID, strings.Join(tried, "; "))
 	}
-	return fmt.Errorf("%w: %s (%s)", ErrExternalKeyUnresolvable, rec.ID, strings.Join(tried, "; "))
+	s.noteExternalCheck(rec.ID, failure)
+	return failure
 }
 
 // UnreadableExternalKeys lists the external keys, not retired, that no
