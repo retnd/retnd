@@ -318,6 +318,7 @@ import argparse
 import json
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 lib, manifest, manifest_sha, runner, worktree, signers, head, gate_tree, root = sys.argv[1:]
@@ -349,6 +350,13 @@ for name in names:
         state = f"not signed (last attempt exit {attempts[-1].get('exit')})" if attempts else "not run"
     else:
         state = f"stale: {why}"
+    live = d / f"{name}.running.log"
+    if why is not None and live.is_file():
+        with live.open("rb") as fh:
+            fh.seek(0, 2)
+            fh.seek(max(0, fh.tell() - 4096))
+            lines = [ln for ln in fh.read().decode("utf-8", errors="replace").splitlines() if ln.strip()]
+        state = f"running, last output {int(time.time() - live.stat().st_mtime)}s ago: {(lines[-1] if lines else '')[:80]}"
     where = str(attempts[-1].get("host", "?")) if attempts else "-"
     took = f"{sum(int(a.get('duration_s', 0)) for a in attempts)}s" if attempts else "-"
     print(f"    {name:<22} {state:<58} {where:<6} {len(attempts):>8} {took:>7}")

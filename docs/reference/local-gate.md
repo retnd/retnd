@@ -442,6 +442,13 @@ there, which is what moved the gate tree. This is the way to ask: `git
 rev-parse HEAD^{tree}` is not the gate tree. A `--shards` run prints the same
 table before it starts.
 
+While a shard runs, its output lands in `<shards dir>/<shard>.running.log` as it
+arrives (#1672 P0.7), and `--status` shows that shard as `running, last output
+<n>s ago: <its last line>`. The file is removed when the shard ends. The signed
+`log_sha256` is still over the scrubbed bytes of the complete output, taken after
+the runner exits, and a running log is never an input to a later run: a leftover
+from a killed run is overwritten by the next attempt.
+
 **The JS workspaces** (`ui/shared`, `apps/common/tests`,
 `apps/ugos/frontend/upk-proof`) are installed with `npm ci` in the record's
 worktree by the serial path, and by `--shards` when any shard runs on the Mac.

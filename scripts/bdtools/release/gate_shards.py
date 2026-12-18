@@ -528,9 +528,14 @@ def run_attempt(
     started = now()
     t0 = time.time()
     env = dict(os.environ, CI="1")
-    proc = subprocess.run(cmd, cwd=args.worktree, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    live = d / f"{shard}.running.log"
+    try:
+        with live.open("wb") as sink:
+            proc = subprocess.run(cmd, cwd=args.worktree, env=env, stdout=sink, stderr=subprocess.STDOUT)
+        raw = live.read_bytes()
+    finally:
+        live.unlink(missing_ok=True)
     duration = int(time.time() - t0)
-    raw = proc.stdout
     attempt: dict[str, Any] = {"attempt": number, "started_at": started, "host": host or "auto",
                "gate_tree": args.gate_tree, "exit": proc.returncode,
                "duration_s": duration, "log_sha256": "", "failed_tests": failed_tests(raw)}

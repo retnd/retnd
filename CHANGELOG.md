@@ -156,6 +156,10 @@ Worth reading before you upgrade:
 - **`scripts/e2e/ui-burn-in.sh` burns in the browser specs a branch changed** (#1672). It runs just those
   specs ten times at 2 cpus in the lane and fails on any test that failed in any repeat, so a spec that is red
   one run in ten is caught on the pull request and not an hour into a gate shard. Gate tooling only.
+- **A shard's log can be read while it runs** (#1672 P0.7). The recorder writes each shard's output to
+  `<shard>.running.log` in the shards directory as it arrives, and `record-local-gate.sh --status` shows the
+  last line and its age for a shard that is still going. The signed log hash is still over the complete,
+  scrubbed output after the runner exits. Gate tooling only.
 
 ### Changed
 
