@@ -51,6 +51,7 @@ import { relativeAge, stamp } from "@shared/utilities/format";
 import { NEW_SET_DEFAULTS } from "@shared/pages/incrementalConfigFields";
 import { loadRepositoryFleet } from "@shared/pages/repositoryFleet";
 import type { AppSettings } from "@shared/api/contracts";
+import { selectionNote } from "@shared/pages/retentionChain";
 
 export function BackupDefaultsPage({ readOnly }: { readOnly: boolean }) {
   const api = useApi();
@@ -58,6 +59,9 @@ export function BackupDefaultsPage({ readOnly }: { readOnly: boolean }) {
   const settings = useAsync<AppSettings>(() => api.getSettings(), [api]);
   const fleet = useAsync(() => loadRepositoryFleet(api), [api]);
   const sets = useCausl(setsNode).data ?? [];
+  const retentionNote = settings.data
+    ? selectionNote(settings.data.retention.selection, settings.data.retention.tiers)
+    : null;
 
   const incrementalSets = sets.filter((set) => set.engine === "kopia");
 
@@ -242,6 +246,8 @@ export function BackupDefaultsPage({ readOnly }: { readOnly: boolean }) {
                     value={settings.data.retention.timezone + " \u00b7 week starts " + settings.data.retention.weekStartsOn}
                     mono
                   />
+                  {retentionNote ? <Row label="Counting" value={retentionNote.label} /> : null}
+                  {retentionNote?.summary ? <Row label="Restore points" value={retentionNote.summary} /> : null}
                 </Rows>
               </div>
               <Note>

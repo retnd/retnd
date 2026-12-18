@@ -19,9 +19,9 @@
   ],
   "what_is_in_here": "One entry per CONFIGURATION field: something that changes what this deployment is, and that persists. Purely operational CLI flags are deliberately excluded, because they select an action rather than configure anything: --dry-run, --json, --limit, --follow, --scope, --severity, --source/--backup-set filters, --note, --content, --days, --medium, --acknowledge, --acknowledge-repoint, --acknowledge-host-key-change, --acknowledge-medium-disclosure, --release, --run, --inherit, --candidate, --stdin, --policy-file and --tier/--tier-medium as a preview override. Where such a flag is the only way to write a persistent field (--no-verify writing connection_unverified, --policy-file and --tier writing a retention chain) it is listed on that field instead.",
   "summary": {
-    "total": 136,
+    "total": 137,
     "ui_already": 59,
-    "ui_to_add": 28,
+    "ui_to_add": 29,
     "file_only": 49,
     "by_scope": {
       "auth_smtp": 9,
@@ -29,7 +29,7 @@
       "capacity": 5,
       "deployment": 42,
       "medium": 13,
-      "retention": 13,
+      "retention": 14,
       "source": 2,
       "state": 1
     },
@@ -37,10 +37,11 @@
       "backup_set": 19,
       "capacity": 2,
       "deployment": 6,
+      "retention": 1,
       "source": 1
     },
-    "yaml_fields": 109,
-    "cli_reachable": 80,
+    "yaml_fields": 110,
+    "cli_reachable": 81,
     "env_reachable": 14
   },
   "known_asymmetries": [
@@ -1630,6 +1631,28 @@
         "configurable": true,
         "location": "Settings > Retention policy (tier rows)",
         "recommendation": "already"
+      }
+    },
+    {
+      "field": "retention.selection",
+      "yaml_path": "retention.selection",
+      "cli_flags": [
+        "retention --selection (preview)",
+        "settings patch --selection",
+        "settings patch --policy-file",
+        "backup-set retention --selection",
+        "backup-set retention --policy-file"
+      ],
+      "env": [],
+      "type": "string enum: overlapping | additional",
+      "default": "overlapping (absent; never written back)",
+      "required": false,
+      "scope": "retention",
+      "description": "How the tiers chain counts (#1699). overlapping is the union of look-back windows, where one backup can be the daily, the weekly and the monthly at once. additional makes each tier keep its own backups, fine to coarse, so 7 daily, 5 weekly, 12 monthly is up to 24 distinct restore points and nothing is released because time passed. additional needs an explicit tiers list, no window_unit, tiers fine to coarse. A per-set retention block does not inherit the deployment's selection.",
+      "ui": {
+        "configurable": false,
+        "location": "not in the UI yet: Settings > Retention policy gains it with #1699's form stage",
+        "recommendation": "add: one control above the tier list, and a slots view in the retention previews (#1699, the form stage)"
       }
     },
     {

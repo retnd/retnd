@@ -448,6 +448,7 @@ var refusalRows = join(
 		"POST /backup-sets", "DELETE /backup-sets/{source}/{set}", "POST /storage-mediums", "DELETE /storage-mediums/{id}"),
 	no(whyDestructive,
 		"POST /catalog/rebuild", "POST /backup-sets/{source}/{set}/retention/apply",
+		"POST /backup-sets/{source}/{set}/snapshot-retention/apply",
 		"POST /quarantine/{source}/{set}/{name}/reinstate"),
 	no(whyConfigure,
 		"PATCH /backup-sets/{source}/{set}", "POST /backup-sets/{source}/{set}/read-only",

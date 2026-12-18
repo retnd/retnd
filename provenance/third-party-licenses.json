@@ -129,7 +129,7 @@
     },
     {
       "name": "github.com/aws/aws-sdk-go-v2",
-      "version": "v1.48.0",
+      "version": "v1.50.0",
       "ecosystem": "go",
       "licenseId": "Apache-2.0",
       "licenseFile": "LICENSE.txt",
@@ -141,7 +141,7 @@
     },
     {
       "name": "github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream",
-      "version": "v1.7.27",
+      "version": "v1.7.31",
       "ecosystem": "go",
       "licenseId": "Apache-2.0",
       "licenseFile": "LICENSE.txt",
@@ -165,7 +165,7 @@
     },
     {
       "name": "github.com/aws/aws-sdk-go-v2/credentials",
-      "version": "v1.21.1",
+      "version": "v1.21.3",
       "ecosystem": "go",
       "licenseId": "Apache-2.0",
       "licenseFile": "LICENSE.txt",
@@ -201,7 +201,7 @@
     },
     {
       "name": "github.com/aws/aws-sdk-go-v2/internal/configsources",
-      "version": "v1.5.12",
+      "version": "v1.5.17",
       "ecosystem": "go",
       "licenseId": "Apache-2.0",
       "licenseFile": "LICENSE.txt",
@@ -213,7 +213,7 @@
     },
     {
       "name": "github.com/aws/aws-sdk-go-v2/internal/endpoints/v2",
-      "version": "v2.8.12",
+      "version": "v2.8.17",
       "ecosystem": "go",
       "licenseId": "Apache-2.0",
       "licenseFile": "LICENSE.txt",
@@ -225,7 +225,7 @@
     },
     {
       "name": "github.com/aws/aws-sdk-go-v2/internal/v4a",
-      "version": "v1.5.12",
+      "version": "v1.5.17",
       "ecosystem": "go",
       "licenseId": "Apache-2.0",
       "licenseFile": "LICENSE.txt",
@@ -237,7 +237,7 @@
     },
     {
       "name": "github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding",
-      "version": "v1.13.25",
+      "version": "v1.13.29",
       "ecosystem": "go",
       "licenseId": "Apache-2.0",
       "licenseFile": "LICENSE.txt",
@@ -249,7 +249,7 @@
     },
     {
       "name": "github.com/aws/aws-sdk-go-v2/service/internal/checksum",
-      "version": "v1.11.13",
+      "version": "v1.11.18",
       "ecosystem": "go",
       "licenseId": "Apache-2.0",
       "licenseFile": "LICENSE.txt",
@@ -261,7 +261,7 @@
     },
     {
       "name": "github.com/aws/aws-sdk-go-v2/service/internal/presigned-url",
-      "version": "v1.14.12",
+      "version": "v1.14.17",
       "ecosystem": "go",
       "licenseId": "Apache-2.0",
       "licenseFile": "LICENSE.txt",
@@ -273,7 +273,7 @@
     },
     {
       "name": "github.com/aws/aws-sdk-go-v2/service/internal/s3shared",
-      "version": "v1.20.12",
+      "version": "v1.20.17",
       "ecosystem": "go",
       "licenseId": "Apache-2.0",
       "licenseFile": "LICENSE.txt",
@@ -285,7 +285,7 @@
     },
     {
       "name": "github.com/aws/aws-sdk-go-v2/service/s3",
-      "version": "v1.114.10",
+      "version": "v1.119.0",
       "ecosystem": "go",
       "licenseId": "Apache-2.0",
       "licenseFile": "LICENSE.txt",
@@ -297,7 +297,7 @@
     },
     {
       "name": "github.com/aws/aws-sdk-go-v2/service/signin",
-      "version": "v1.13.1",
+      "version": "v1.14.0",
       "ecosystem": "go",
       "licenseId": "Apache-2.0",
       "licenseFile": "LICENSE.txt",
@@ -333,7 +333,7 @@
     },
     {
       "name": "github.com/aws/aws-sdk-go-v2/service/sts",
-      "version": "v1.52.0",
+      "version": "v1.57.0",
       "ecosystem": "go",
       "licenseId": "Apache-2.0",
       "licenseFile": "LICENSE.txt",
@@ -345,7 +345,7 @@
     },
     {
       "name": "github.com/aws/smithy-go",
-      "version": "v1.28.9",
+      "version": "v1.30.1",
       "ecosystem": "go",
       "licenseId": "Apache-2.0",
       "licenseFile": "LICENSE",
@@ -681,7 +681,7 @@
     },
     {
       "name": "github.com/klauspost/compress",
-      "version": "v1.20.4",
+      "version": "v1.20.5",
       "ecosystem": "go",
       "licenseId": "Apache-2.0 AND MIT",
       "licenseFile": "LICENSE",
@@ -891,7 +891,17 @@
       "licenseFile": "LICENSE",
       "licenseSha256": "af679003d933f045393a6a029f43da113f9ae364eac651d9ae268392985580f5",
       "linkedInto": [
-        "retnd",
+        "retnd"
+      ]
+    },
+    {
+      "name": "github.com/modelcontextprotocol/go-sdk",
+      "version": "v1.9.1",
+      "ecosystem": "go",
+      "licenseId": "Apache-2.0 AND MIT",
+      "licenseFile": "LICENSE",
+      "licenseSha256": "af679003d933f045393a6a029f43da113f9ae364eac651d9ae268392985580f5",
+      "linkedInto": [
         "retnd-web"
       ]
     },
@@ -1347,7 +1357,17 @@
       "licenseFile": "LICENSE",
       "licenseSha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
       "linkedInto": [
-        "retnd",
+        "retnd"
+      ]
+    },
+    {
+      "name": "golang.org/x/crypto",
+      "version": "v0.60.0",
+      "ecosystem": "go",
+      "licenseId": "BSD-3-Clause",
+      "licenseFile": "LICENSE",
+      "licenseSha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
+      "linkedInto": [
         "retnd-web"
       ]
     },
@@ -1371,7 +1391,17 @@
       "licenseFile": "LICENSE",
       "licenseSha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
       "linkedInto": [
-        "retnd",
+        "retnd"
+      ]
+    },
+    {
+      "name": "golang.org/x/net",
+      "version": "v0.63.0",
+      "ecosystem": "go",
+      "licenseId": "BSD-3-Clause",
+      "licenseFile": "LICENSE",
+      "licenseSha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
+      "linkedInto": [
         "retnd-web"
       ]
     },
@@ -1407,7 +1437,17 @@
       "licenseFile": "LICENSE",
       "licenseSha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
       "linkedInto": [
-        "retnd",
+        "retnd"
+      ]
+    },
+    {
+      "name": "golang.org/x/sys",
+      "version": "v0.51.0",
+      "ecosystem": "go",
+      "licenseId": "BSD-3-Clause",
+      "licenseFile": "LICENSE",
+      "licenseSha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
+      "linkedInto": [
         "retnd-web"
       ]
     },
@@ -1545,7 +1585,7 @@
     },
     {
       "name": "modernc.org/sqlite",
-      "version": "v1.62.0",
+      "version": "v1.63.0",
       "ecosystem": "go",
       "licenseId": "BSD-3-Clause",
       "licenseFile": "LICENSE",

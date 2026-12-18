@@ -8,6 +8,7 @@
 #     bash scripts/ci-docker.sh --exec go test ./core/...
 #     bash scripts/ci-docker.sh --exec python3 -m unittest discover scripts/install
 #     bash scripts/ci-docker.sh --host ssh://user@host [--fast]    # on another machine's daemon
+#     bash scripts/ci-docker.sh --host user@host --keep-on-failure .e2e-gate --deps bash -c '...'
 #
 # --exec is the general form and the gate is one use of it. Nothing here
 # should need the host's go, node, npm, python or linker: a toolchain that
@@ -81,6 +82,17 @@ die() { printf 'ci-docker: %s\n' "$*" >&2; exit 2; }
 #   CI_DOCKER_CPUS          CPU quota of the gate container (default 6, clamped to the
 #                           daemon's CPU count)
 #
+# KEEPING A RED RUN'S FILES (#1451). `--keep-on-failure <path>`, right after
+# --host: when the command exits non-zero, the reports and summaries (*.json
+# two levels down), the rig's validate-*.txt and every test-results directory
+# holding a failure (trace.zip, test-failed-*.png or error-context.md) under
+# <path> in the scratch copy come back into
+# <git common dir>/ci-docker-kept/<scratch name>/ before the copy is removed.
+# Two red release e2e runs of 0.8.1 left nothing to look at without it.
+# `--keep-max-mb N` caps the copy (default 1024): what would go over is named
+# and left out. A failed copy is a loud warning, never a changed exit status.
+# Flags rather than variables, like everything else the remote run is asked.
+#
 # Only ssh, docker and writes into the scratch directory happen on the host.
 remote=""
 port=""
@@ -91,6 +103,27 @@ if [ "${1:-}" = "--host" ]; then
 else
   remote="${CI_DOCKER_HOST:-}"
 fi
+
+keep_path=""
+keep_max_mb=1024
+while :; do
+  case "${1:-}" in
+    --keep-on-failure)
+      [ "$#" -ge 2 ] || die "--keep-on-failure needs a path relative to the repository"
+      keep_path="$2"; shift 2
+      case "$keep_path" in
+        ""|/*|*[!A-Za-z0-9._/-]*|..|../*|*/..|*/../*) die "--keep-on-failure wants a path inside the repository, relative to it [$keep_path]" ;;
+      esac
+      ;;
+    --keep-max-mb)
+      [ "$#" -ge 2 ] || die "--keep-max-mb needs a number of MiB"
+      keep_max_mb="$2"; shift 2
+      case "$keep_max_mb" in ""|*[!0-9]*) die "--keep-max-mb wants a whole number of MiB [$keep_max_mb]" ;; esac
+      ;;
+    *) break ;;
+  esac
+done
+[ -z "$keep_path" ] || [ -n "$remote" ] || die "--keep-on-failure is for a remote (--host) run: a local run's files are already on this disk"
 
 target=""
 if [ -n "$remote" ]; then
@@ -240,6 +273,37 @@ scratch_base=""
 scratch_name=""
 vols_before=""
 
+# The files a red run leaves under $keep_path in the scratch copy, packed on
+# the remote and unpacked here (#1451). The list is built there: the *.json
+# reports and summaries, validate-*.txt, then each test-results directory
+# with a failure in it, in that order, so the small files survive the cap.
+keep_failed_run() {
+  local dest="$git_common/ci-docker-kept/$scratch_name"
+  local pack='cd '"'$run_repo/$keep_path'"' 2>/dev/null || exit 0
+t=0
+{ find . -maxdepth 2 -type f \( -name "*.json" -o -name "validate-*.txt" \)
+  find . -type f -path "*/test-results/*" \( -name "test-failed-*.png" -o -name trace.zip -o -name error-context.md \) | sed "s#/[^/]*\$##" | sort -u
+} | while IFS= read -r p; do
+  k=$(du -sk "$p" | cut -f1); t=$((t + k))
+  if [ "$t" -le '"$((keep_max_mb * 1024))"' ]; then printf "%s\n" "$p"
+  else t=$((t - k)); echo "ci-docker: over the '"$keep_max_mb"' MiB cap for kept files, left out: '"$keep_path"'/${p#./}" >&2; fi
+done | tar -cf - -T -'
+  mkdir -p "$dest"
+  if "${rsh[@]}" "$target" "$pack" >"$dest.tar" && { [ ! -s "$dest.tar" ] || tar -xf "$dest.tar" -C "$dest"; }; then
+    rm -f "$dest.tar"
+    if [ -n "$(ls -A "$dest")" ]; then
+      say "kept the failed run's artifacts in $dest"
+    else
+      rmdir "$dest"
+      say "the failed run left nothing under $keep_path to keep"
+    fi
+  else
+    rm -f "$dest.tar"
+    printf 'ci-docker: WARNING could not keep the failed run'"'"'s artifacts from %s:%s/%s\n' "$target" "$run_repo" "$keep_path" >&2
+    rmdir "$dest" 2>/dev/null || say "what did arrive is in $dest"
+  fi
+}
+
 cleanup() {
   local st=$?
   trap - EXIT INT TERM
@@ -256,6 +320,11 @@ cleanup() {
       mv -f "$git_common/$rec_name.$$" "$git_common/$rec_name"
     else
       rm -f "$git_common/$rec_name.$$"
+    fi
+    # A red run's artifacts, before the copy goes (#1451). Only once the copy
+    # was there to run in: before that, nothing under it is the run's.
+    if [ "$st" != 0 ] && [ -n "$keep_path" ] && [ "$mount_ok" = 1 ]; then
+      keep_failed_run
     fi
     # From inside a container: the gate's containers write into the copy
     # (mount points, build output) and the host account may not own that.

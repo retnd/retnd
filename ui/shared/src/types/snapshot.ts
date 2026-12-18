@@ -28,6 +28,8 @@
  * carries no achieved level. A single field would have to choose which of
  * the two to lose.
  */
+import type { RetentionSelection } from "@shared/api/contracts";
+import type { RetentionTierSlots } from "@shared/types/backup";
 
 /** Which engine a backup set runs. `kopia` is the contract's word for the
  *  incremental engine and appears nowhere an operator reads: the
@@ -170,11 +172,14 @@ export interface SnapshotRetentionVerdict {
   holds: SnapshotHold[];
   reason: string;
   holdReason: string | null;
+  displacedBy?: string;
 }
 
 export interface SnapshotRetentionPreview {
   generatedAt: string;
   verdicts: SnapshotRetentionVerdict[];
+  selection?: RetentionSelection;
+  slots?: RetentionTierSlots[];
 }
 
 /** The three words a repository domain's health is reported in — the same

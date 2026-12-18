@@ -77,6 +77,45 @@ type retentionVerdictResponse struct {
 	// projected from one service-side list in toRetentionPlanResponse,
 	// so they cannot come to disagree.
 	TierSelections []retentionTierSelectionResponse `json:"tier_selections,omitempty"`
+
+	// DisplacedBy names, on a DELETE under selection: additional, the
+	// backup that took this one's slot (#1699). Absent otherwise.
+	DisplacedBy string `json:"displaced_by,omitempty"`
+}
+
+// retentionTierSlotsBody is one tier's slots under selection: additional
+// (the contract's RetentionTierSlots), shared by the artifact plan and the
+// snapshot preview so a slot is spelled one way on both.
+type retentionTierSlotsBody struct {
+	Tier        string              `json:"tier"`
+	Granularity string              `json:"granularity"`
+	Keep        int                 `json:"keep"`
+	Slots       []retentionSlotBody `json:"slots"`
+}
+
+// retentionSlotBody is one slot; an empty slot carries only its number.
+type retentionSlotBody struct {
+	Slot   int    `json:"slot"`
+	Backup string `json:"backup,omitempty"`
+	RunID  string `json:"run_id,omitempty"`
+	Bucket string `json:"bucket,omitempty"`
+	Date   string `json:"date,omitempty"`
+}
+
+// toRetentionSlotsBody is nil (so absent) under the overlapping union.
+func toRetentionSlotsBody(in []service.RetentionTierSlots) []retentionTierSlotsBody {
+	if in == nil {
+		return nil
+	}
+	out := make([]retentionTierSlotsBody, 0, len(in))
+	for _, ts := range in {
+		t := retentionTierSlotsBody{Tier: ts.Tier, Granularity: ts.Granularity, Keep: ts.Keep, Slots: make([]retentionSlotBody, 0, len(ts.Slots))}
+		for _, s := range ts.Slots {
+			t.Slots = append(t.Slots, retentionSlotBody{Slot: s.Slot, Backup: s.Backup, RunID: s.RunID, Bucket: s.Bucket, Date: s.Date})
+		}
+		out = append(out, t)
+	}
+	return out
 }
 
 // retentionTierSelectionResponse is one (tier, placement) pair. See the
@@ -156,6 +195,10 @@ type retentionPlanResponse struct {
 	// source.
 	Retention           retentionSettingsBody `json:"retention"`
 	RetentionIsOverride bool                  `json:"retention_is_override"`
+
+	// Slots is each tier's slots under selection: additional, absent under
+	// the overlapping union (#1699).
+	Slots []retentionTierSlotsBody `json:"slots,omitempty"`
 }
 
 func toRetentionPlanResponse(p service.RetentionPlan) retentionPlanResponse {
@@ -178,6 +221,7 @@ func toRetentionPlanResponse(p service.RetentionPlan) retentionPlanResponse {
 			Reason:         v.Reason,
 			Tiers:          tiers,
 			TierSelections: selections,
+			DisplacedBy:    v.DisplacedBy,
 		}
 	}
 
@@ -207,6 +251,7 @@ func toRetentionPlanResponse(p service.RetentionPlan) retentionPlanResponse {
 
 		Retention:           toRetentionSettingsBody(p.Retention),
 		RetentionIsOverride: p.RetentionIsOverride,
+		Slots:               toRetentionSlotsBody(p.Slots),
 	}
 }
 

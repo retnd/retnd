@@ -1236,6 +1236,71 @@
           "selected_by"
         ]
       },
+      "RetentionTierSlots": {
+        "type": "object",
+        "description": "One tier's slots under selection additional (#1699). keep slots in all: the filled ones first, newest bucket first, then one empty slot for each backup the set does not have yet. The slots are the discovery placement's count; a backup only the producer's own timestamp keeps is kept all the same and shows in the verdicts.",
+        "additionalProperties": false,
+        "properties": {
+          "tier": {
+            "type": "string",
+            "description": "The tier name upper-cased, as RetentionTierSelection.tier spells it."
+          },
+          "granularity": {
+            "type": "string",
+            "description": "The tier's bucket: day, week, month, quarter, half_year, year or days."
+          },
+          "keep": {
+            "type": "integer",
+            "description": "The tier's configured count."
+          },
+          "slots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RetentionSlot"
+            }
+          }
+        },
+        "required": [
+          "tier",
+          "granularity",
+          "keep",
+          "slots"
+        ]
+      },
+      "RetentionSlot": {
+        "type": "object",
+        "description": "One slot of a tier. An empty slot carries only its number.",
+        "additionalProperties": false,
+        "properties": {
+          "slot": {
+            "type": "integer",
+            "description": "Counts from 1, the newest bucket."
+          },
+          "backup": {
+            "type": "string",
+            "description": "The backup holding the slot: an artifact name, or a snapshot id on the snapshot route. Absent for an empty slot.",
+            "x-go-omitempty": true
+          },
+          "run_id": {
+            "type": "string",
+            "description": "On the snapshot route, the run that took the snapshot holding the slot.",
+            "x-go-omitempty": true
+          },
+          "bucket": {
+            "type": "string",
+            "description": "The first calendar day of the bucket the slot stands for (the day, the week's first day by week_starts_on, the first of the month), YYYY-MM-DD in the policy's timezone. Absent for an empty slot.",
+            "x-go-omitempty": true
+          },
+          "date": {
+            "type": "string",
+            "description": "The calendar day the backup was placed on, YYYY-MM-DD in the policy's timezone. Absent for an empty slot.",
+            "x-go-omitempty": true
+          }
+        },
+        "required": [
+          "slot"
+        ]
+      },
       "RetentionVerdict": {
         "type": "object",
         "description": "What the plan decided for one artifact, and why.",
@@ -1269,6 +1334,11 @@
             "items": {
               "$ref": "#/components/schemas/RetentionTierSelection"
             },
+            "x-go-omitempty": true
+          },
+          "displaced_by": {
+            "type": "string",
+            "description": "On a DELETE under selection additional only: the backup that took this one's slot, by name. The delete is justified by that backup still being good, and the apply checks it again immediately before removing anything. Absent under overlapping.",
             "x-go-omitempty": true
           }
         },
@@ -1370,6 +1440,14 @@
           "retention_is_override": {
             "type": "boolean",
             "description": "Whether this plan was computed under the backup set's own retention policy rather than the deployment's. 'Why is this artifact being deleted' has a different answer, and a different fix, depending on which one was in force."
+          },
+          "slots": {
+            "type": "array",
+            "description": "Each tier's slots under selection additional, in chain order: which backup every tier holds as its own fallback, and how many slots are still empty. Absent under overlapping, which has windows rather than slots.",
+            "items": {
+              "$ref": "#/components/schemas/RetentionTierSlots"
+            },
+            "x-go-omitempty": true
           }
         },
         "required": [
@@ -1888,6 +1966,15 @@
           "protect_last_known_good": {
             "type": "boolean",
             "description": "Turning this off widens what a later retention apply may delete. The apply itself stays behind the destructive gate."
+          },
+          "selection": {
+            "type": "string",
+            "description": "The selection the chain is counted under, resolved: overlapping or additional, never absent on a policy this server reports.",
+            "enum": [
+              "overlapping",
+              "additional"
+            ],
+            "x-go-omitempty": true
           }
         },
         "required": [
@@ -1991,6 +2078,27 @@
             "items": {
               "$ref": "#/components/schemas/RetentionTier"
             }
+          },
+          "selections": {
+            "type": "array",
+            "description": "Every value selection accepts, in a fixed order.",
+            "items": {
+              "type": "string"
+            },
+            "x-go-omitempty": true
+          },
+          "recommended_selection": {
+            "type": "string",
+            "description": "The selection a new backup set or a new install is offered: additional. An offer, not a default: an omitted retention block still means default_tiers under overlapping.",
+            "x-go-omitempty": true
+          },
+          "recommended_tiers": {
+            "type": "array",
+            "description": "The chain recommended_selection counts: 7 daily, 5 weekly, 12 monthly, up to 24 distinct restore points. A form writes it out explicitly when an operator picks it.",
+            "items": {
+              "$ref": "#/components/schemas/RetentionTier"
+            },
+            "x-go-omitempty": true
           }
         },
         "required": [
@@ -2100,6 +2208,15 @@
           },
           "protect_last_known_good": {
             "type": "boolean",
+            "x-go-pointer": true
+          },
+          "selection": {
+            "type": "string",
+            "description": "Switch how the deployment's chain is counted, leaving the chain itself alone. Absent leaves it; overlapping on a file that never named one writes nothing, since absence already means overlapping. additional is refused on the legacy daily_days, weekly_months and monthly_months spelling and on a tier with window_unit. Switching is not monotone, so preview it first.",
+            "enum": [
+              "overlapping",
+              "additional"
+            ],
             "x-go-pointer": true
           }
         },
@@ -3654,6 +3771,15 @@
           "acknowledge_medium_disclosure": {
             "type": "boolean",
             "description": "The operator's acknowledgment of the storage-medium disclosure (SettingsSchema.storage.medium_disclosure), on this write for the reason UpdateSettingsRequest carries it: an override is a whole chain and can send a tier's artifacts to a non-local medium exactly as the deployment's policy can. Required on, and only on, a write that maps a tier to a medium the chain currently deciding for this set does not already map it to; without it that write is refused with MEDIUM_DISCLOSURE_REQUIRED. It is a consent and not part of the policy: never written to the file, and never present on the override half of a response.",
+            "x-go-omitempty": true
+          },
+          "selection": {
+            "type": "string",
+            "description": "This set's own selection, as written: absent means overlapping, and a set's chain never inherits the deployment's selection, because its keep numbers were written against the meaning it had. additional needs a tiers list without window_unit. See RetentionSettings.selection.",
+            "enum": [
+              "overlapping",
+              "additional"
+            ],
             "x-go-omitempty": true
           }
         },
@@ -5584,6 +5710,11 @@
             "type": "string",
             "description": "Set on a REFUSE, and only when the refusal is about the whole backup SET rather than this snapshot: the restore point this set advertises could not be confirmed, or the catalog stopped being able to record what the pass was doing. A separate field rather than something a client matches out of reason, so a wording change is not an alerting change.",
             "x-go-omitempty": true
+          },
+          "displaced_by": {
+            "type": "string",
+            "description": "On a DELETE under selection additional only: the run whose snapshot took this one's slot. The delete is refused when that run is no longer a verified SUCCESS immediately before it. Absent under overlapping.",
+            "x-go-omitempty": true
           }
         },
         "required": [
@@ -5608,6 +5739,59 @@
             "items": {
               "$ref": "#/components/schemas/SnapshotRetentionVerdict"
             }
+          },
+          "selection": {
+            "type": "string",
+            "description": "The selection this set's policy is counted under, resolved: overlapping or additional.",
+            "enum": [
+              "overlapping",
+              "additional"
+            ],
+            "x-go-omitempty": true
+          },
+          "slots": {
+            "type": "array",
+            "description": "Each tier's slots under selection additional, counted over the verified snapshots only. Absent under overlapping.",
+            "items": {
+              "$ref": "#/components/schemas/RetentionTierSlots"
+            },
+            "x-go-omitempty": true
+          },
+          "plan_id": {
+            "type": "string",
+            "description": "The plan this preview issued, which POST /backup-sets/{source}/{set}/snapshot-retention/apply applies by id. Single-use, held in memory and refused once it expires or anything it was computed against moves.",
+            "x-go-omitempty": true
+          },
+          "inventory_revision": {
+            "type": "string",
+            "description": "Optimistic concurrency, half one: a fingerprint of the snapshots and holds this plan was computed against.",
+            "x-go-omitempty": true
+          },
+          "config_revision": {
+            "type": "string",
+            "description": "Optimistic concurrency, half two: the configuration this plan was computed against. Either moving makes the plan stale and the apply is refused.",
+            "x-go-omitempty": true
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the plan stops being applyable whether or not anything moved.",
+            "x-go-omitempty": true
+          },
+          "keep_count": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many verdicts are KEEP. Always present, zero included."
+          },
+          "delete_count": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many verdicts are DELETE: the snapshots the plan would delete, or on an apply the ones it did. Always present, zero included."
+          },
+          "operation_id": {
+            "type": "string",
+            "description": "Set on apply, absent on preview: the durable operation the apply was recorded under.",
+            "x-go-omitempty": true
           }
         },
         "required": [
@@ -18861,6 +19045,169 @@
         "x-idempotency-key": "none",
         "x-optimistic-concurrency": null,
         "x-csrf-required": false,
+        "x-authenticated": true
+      }
+    },
+    "/backup-sets/{source}/{set}/snapshot-retention/apply": {
+      "post": {
+        "operationId": "applySnapshotRetention",
+        "summary": "Apply a snapshot retention plan the operator already approved, by id. It deletes the manifests the plan's DELETE verdicts name and no others.",
+        "description": "The destructive gate is open on a local-account profile (issue #1163) and shut on a gateway profile until #92 ships a verified gate, where this route refuses with 403 DESTRUCTIVE_OPERATIONS_DISABLED and retnd-web has no setting that opens it. Where it is open the request still carries the plan_id the preview issued; when the session cookie cannot be Secure on this connection and the peer is not loopback it also needs X-Retnd-Insecure-Transport-Ack: acknowledged, refused with 403 INSECURE_TRANSPORT_ACK_REQUIRED otherwise. The terminal does the same work with no gate: `retnd snapshot retention apply <source/backup-set> --acknowledge` previews and applies in one invocation. The apply decides again immediately before it deletes and refuses, with RETENTION_PLAN_STALE and nothing deleted, when the snapshots, a hold, the selection, the configuration or the clock moved since the preview, or when the snapshot that took a deleted snapshot's slot is no longer a verified one in the repository. Bearer tokens are refused on this route whatever their scope.",
+        "tags": [
+          "backup-sets"
+        ],
+        "security": [
+          {
+            "session": [],
+            "csrf": [],
+            "csrfCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "set",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/InsecureTransportAck"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyRetentionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SnapshotRetentionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Refused: INVALID_REQUEST, BACKUP_SET_NOT_INCREMENTAL.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "INVALID_REQUEST",
+              "BACKUP_SET_NOT_INCREMENTAL"
+            ]
+          },
+          "401": {
+            "description": "Refused: UNAUTHENTICATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "UNAUTHENTICATED"
+            ]
+          },
+          "403": {
+            "description": "Refused: CSRF_TOKEN_MISSING, CSRF_TOKEN_MISMATCH, DESTRUCTIVE_OPERATIONS_DISABLED, INSECURE_TRANSPORT_ACK_REQUIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "CSRF_TOKEN_MISSING",
+              "CSRF_TOKEN_MISMATCH",
+              "DESTRUCTIVE_OPERATIONS_DISABLED",
+              "INSECURE_TRANSPORT_ACK_REQUIRED"
+            ]
+          },
+          "404": {
+            "description": "Refused: BACKUP_SET_NOT_FOUND, RETENTION_PLAN_NOT_FOUND.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "BACKUP_SET_NOT_FOUND",
+              "RETENTION_PLAN_NOT_FOUND"
+            ]
+          },
+          "409": {
+            "description": "Refused: RETENTION_PLAN_STALE, RETENTION_APPLY_BUSY, INCREMENTAL_ENGINE_DISABLED. EPIC K's production feature gate (#789): this DEPLOYMENT is configured not to run the incremental engine, so nothing here may open a repository. It is distinct from BACKUP_SET_NOT_INCREMENTAL, which is about the SET being the wrong kind: this one is answered by enabling incremental_engine.enabled in the deployment's configuration (or RETND_INCREMENTAL_ENGINE=1 in the engine process's environment), never by changing the request. Artifact backup sets are unaffected by it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "RETENTION_PLAN_STALE",
+              "RETENTION_APPLY_BUSY",
+              "INCREMENTAL_ENGINE_DISABLED"
+            ]
+          },
+          "500": {
+            "description": "Refused: INTERNAL.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "INTERNAL"
+            ]
+          },
+          "503": {
+            "description": "Refused: NOT_CONFIGURED. This deployment has no configuration yet and is serving the first-run setup flow instead of the application. Every operation outside that flow answers this until setup completes, so a client can send the operator to setup rather than interpret a bare 404.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "NOT_CONFIGURED"
+            ]
+          }
+        },
+        "x-destructive-gate": true,
+        "x-idempotency-key": "none",
+        "x-optimistic-concurrency": "inventory_revision+config_revision",
+        "x-csrf-required": true,
         "x-authenticated": true
       }
     },

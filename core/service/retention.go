@@ -16,6 +16,7 @@ import (
 	"github.com/retnd/retnd/core/internal/config"
 	"github.com/retnd/retnd/core/internal/model"
 	"github.com/retnd/retnd/core/internal/retention"
+	"github.com/retnd/retnd/core/internal/snapshotretention"
 	"github.com/retnd/retnd/core/internal/state"
 )
 
@@ -158,6 +159,56 @@ type RetentionArtifactVerdict struct {
 	// artifact, each paired with which of FR-18's two placements selected
 	// it there; empty for a DELETE or REFUSE verdict.
 	Tiers []RetentionTierSelection
+
+	// DisplacedBy is set on a DELETE under selection: additional only: the
+	// name of the backup that took this one's slot, which the apply checks
+	// again immediately before deleting (#1699).
+	DisplacedBy string
+}
+
+// RetentionTierSlots is one tier's slots under selection: additional
+// (internal/retention.GFSTierSlots): Keep slots in all, the filled ones
+// first, newest bucket first.
+type RetentionTierSlots struct {
+	Tier        string
+	Granularity string
+	Keep        int
+	Slots       []RetentionSlot
+}
+
+// RetentionSlot is one slot. An empty slot carries only Slot.
+type RetentionSlot struct {
+	Slot int
+	// Backup is the artifact name, or the snapshot id on the snapshot
+	// preview, and RunID is that snapshot's run.
+	Backup string
+	RunID  string
+	// Bucket is the bucket's first calendar day and Date the day the
+	// backup was placed on, both YYYY-MM-DD in the policy's timezone.
+	Bucket string
+	Date   string
+}
+
+// toRetentionTierSlots projects the engine's slots. runOf names a slot
+// holder's run on the snapshot preview, and is nil for artifacts.
+func toRetentionTierSlots(in []retention.GFSTierSlots, runOf map[string]string) []RetentionTierSlots {
+	if in == nil {
+		return nil
+	}
+	out := make([]RetentionTierSlots, 0, len(in))
+	for _, ts := range in {
+		t := RetentionTierSlots{Tier: string(ts.Tier), Granularity: ts.Granularity, Keep: ts.Keep, Slots: make([]RetentionSlot, 0, len(ts.Slots))}
+		for _, s := range ts.Slots {
+			slot := RetentionSlot{Slot: s.Number, Bucket: s.Bucket, Date: s.Date}
+			if s.Artifact != nil {
+				slot.Backup = s.Artifact.Name
+				slot.RunID = runOf[s.Artifact.Name]
+			}
+			t.Slots = append(t.Slots, slot)
+		}
+		out = append(out, t)
+	}
+	return out
 }
 
 // RetentionTierSelection is one tier's claim on an artifact within a
@@ -293,6 +344,12 @@ type RetentionPlan struct {
 	// verdict without the reader having to resolve it themselves.
 	Retention           RetentionSettings
 	RetentionIsOverride bool
+
+	// Slots is each tier's slots under selection: additional, in chain
+	// order, and nil under the overlapping union (#1699). It is on the plan
+	// for Retention's reason: it describes the same decision, so it has to
+	// come from the same pass.
+	Slots []RetentionTierSlots
 }
 
 // ApplyRetentionRequest is what a caller submits to ApplyRetentionPlan.
@@ -347,6 +404,9 @@ type retentionPlanRecord struct {
 
 	createdAt time.Time
 	expiresAt time.Time
+
+	snapshot bool
+	verdicts []snapshotretention.Verdict
 }
 
 // PreviewRetention computes backup set source/set's current FR-18/FR-19/
@@ -414,7 +474,7 @@ func (b *BackupService) newRetentionPlan(set model.BackupSetID, configRevision s
 	expiresAt := created.Add(retentionPlanTTL)
 
 	b.retentionMu.Lock()
-	b.evictRetentionPlansLocked(created)
+	b.evictRetentionPlansLocked(created, false)
 	b.retentionPlans[planID] = retentionPlanRecord{
 		planID:            planID,
 		set:               set,
@@ -436,17 +496,26 @@ func (b *BackupService) newRetentionPlan(set model.BackupSetID, configRevision s
 // held, from the one place a record is ever added — see maxRetentionPlans'
 // own doc for why a sweeper hanging off the existing critical section is
 // the whole fix rather than a background goroutine.
-func (b *BackupService) evictRetentionPlansLocked(nowT time.Time) {
+func (b *BackupService) evictRetentionPlansLocked(nowT time.Time, snapshot bool) {
 	for id, rec := range b.retentionPlans {
 		if nowT.After(rec.expiresAt) {
 			delete(b.retentionPlans, id)
 		}
 	}
 
-	for len(b.retentionPlans) >= maxRetentionPlans {
+	sameKind := 0
+	for _, rec := range b.retentionPlans {
+		if rec.snapshot == snapshot {
+			sameKind++
+		}
+	}
+	for sameKind >= maxRetentionPlans {
 		oldestID := ""
 		var oldestAt time.Time
 		for id, rec := range b.retentionPlans {
+			if rec.snapshot != snapshot {
+				continue
+			}
 			if oldestID == "" || rec.createdAt.Before(oldestAt) {
 				oldestID, oldestAt = id, rec.createdAt
 			}
@@ -455,6 +524,7 @@ func (b *BackupService) evictRetentionPlansLocked(nowT time.Time) {
 			return
 		}
 		delete(b.retentionPlans, oldestID)
+		sameKind--
 	}
 }
 
@@ -542,7 +612,7 @@ func (b *BackupService) ApplyRetentionPlan(ctx context.Context, req ApplyRetenti
 	}
 	defer b.runOnce.Unlock()
 
-	stored, err := b.claimRetentionPlan(req.PlanID, want)
+	stored, err := b.claimRetentionPlan(req.PlanID, want, false)
 	if err != nil {
 		return RetentionPlan{}, err
 	}
@@ -639,12 +709,12 @@ func (b *BackupService) ApplyRetentionPlan(ctx context.Context, req ApplyRetenti
 // refuses with ErrInvalidRequest and leaves the plan claimable, since the
 // caller submitted the wrong plan for this backup set rather than a plan
 // that is in any way wrong. See ApplyRetentionRequest.Source's own doc.
-func (b *BackupService) claimRetentionPlan(planID string, want model.BackupSetID) (retentionPlanRecord, error) {
+func (b *BackupService) claimRetentionPlan(planID string, want model.BackupSetID, snapshot bool) (retentionPlanRecord, error) {
 	b.retentionMu.Lock()
 	defer b.retentionMu.Unlock()
 
 	stored, ok := b.retentionPlans[planID]
-	if !ok {
+	if !ok || stored.snapshot != snapshot {
 		return retentionPlanRecord{}, fmt.Errorf("%w: %s", ErrRetentionPlanNotFound, planID)
 	}
 	if stored.set != want {
@@ -764,6 +834,9 @@ func summarizeRetentionPlan(set model.BackupSetID, planID, inventoryRevision, co
 			Reason:   v.Reason,
 			Tiers:    tiers,
 		}
+		if v.Action == retention.PruneDelete && v.DisplacedBy != nil {
+			verdicts[i].DisplacedBy = v.DisplacedBy.Name
+		}
 	}
 
 	// FR-27's moves, rendered the same way every other name on this
@@ -807,6 +880,7 @@ func summarizeRetentionPlan(set model.BackupSetID, planID, inventoryRevision, co
 		// did not decide them.
 		Retention:           toRetentionSettings(plan.Retention),
 		RetentionIsOverride: plan.RetentionIsOverride,
+		Slots:               toRetentionTierSlots(plan.Slots, nil),
 	}
 }
 

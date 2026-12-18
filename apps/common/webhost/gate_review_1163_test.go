@@ -60,6 +60,7 @@ func TestTransportAudit1163_TheGatedRoutesRecordTheTransportRefusalToo(t *testin
 	for _, tc := range []struct{ name, path, body, op string }{
 		{"run_cycle", "/api/v1/operations", bodyRunCycle, "run_cycle"},
 		{"retention apply", "/api/v1/backup-sets/production/uploads-tree/retention/apply", `{"plan_id":"p"}`, "retention_apply"},
+		{"snapshot retention apply", "/api/v1/backup-sets/production/uploads-tree/snapshot-retention/apply", `{"plan_id":"p"}`, "snapshot_retention_apply"},
 	} {
 		r := newRig(t, NewProfileGate(profile.Generic))
 		w := r.call(t, tc.path, tc.body, withPeer("192.168.0.50:1"))

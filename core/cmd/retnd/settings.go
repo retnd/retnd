@@ -155,6 +155,11 @@ func cmdSettings(args []string) int {
 	pollInterval := fs.Duration("poll-interval", 0,
 		"patch only; ignored otherwise: the deployment-wide poll interval, how often each source is checked for new backup files (issue #1151). "+
 			"A backup set may override it with `backup-set patch --poll-interval`. Never below a minute, and 0 is refused here: it only means inherit on a set")
+	selection := fs.String("selection", "",
+		"patch only; ignored otherwise: retention.selection, how the chain is counted (#1699). overlapping is the union of look-back windows, "+
+			"and what a file naming none means; additional makes each tier keep its own backups, so 7 daily, 5 weekly, 12 monthly is up to 24 "+
+			"distinct restore points. It leaves the chain alone, and may be given beside --policy-file. additional needs a tiers chain without "+
+			"window_unit, and switching changes which backups are kept, so preview it first with retention --selection")
 	acknowledge := fs.Bool("acknowledge-medium-disclosure", false,
 		"patch only; ignored otherwise: acknowledge the storage-medium disclosure, which a chain needs the first time it sends one of its tiers to a non-local medium; without it that write is refused, and the refusal is the disclosure")
 
@@ -299,6 +304,20 @@ func cmdSettings(args []string) int {
 	if chain != nil {
 		req.Retention = chain
 	}
+	// --selection rides beside the rest of the retention section, the
+	// policy file included: it says how a chain is counted, and switching
+	// it on a deployment is a one-flag change that should not need the
+	// chain retyped (#1699).
+	if contains(visitedSettingsPatchFlags(fs), "selection") {
+		if req.Retention == nil {
+			req.Retention = &service.RetentionUpdate{}
+		}
+		if req.Retention.Selection != nil && *req.Retention.Selection != *selection {
+			return usageError("settings patch: --selection %s contradicts the policy file's selection: %s; say it once", *selection, *req.Retention.Selection)
+		}
+		v := *selection
+		req.Retention.Selection = &v
+	}
 	if len(tierMediums.pairs) > 0 {
 		// Built AFTER the route is open, unlike --policy-file above,
 		// because it is not a file: this reads the chain currently in
@@ -416,7 +435,7 @@ func chainWithTierMediums(ctx context.Context, route settingsRoute, pairs []tier
 // two lists cannot drift apart on which flags are patch-only.
 var settingsPatchFlagNames = []string{
 	"timezone", "week-starts-on", "protect-last-known-good", "policy-file",
-	"tier-medium",
+	"tier-medium", "selection",
 	"acknowledge-medium-disclosure",
 	"cap-bytes", "warning-free-bytes", "critical-free-bytes", "safety-margin-bytes",
 	"poll-interval",
@@ -502,6 +521,12 @@ func readDeploymentChain(policyFile string) (*service.RetentionUpdate, int) {
 	}
 	if o.ProtectLastKnownGood != nil {
 		u.ProtectLastKnownGood = o.ProtectLastKnownGood
+	}
+	// A file that says how its chain counts is applied that way. Dropping
+	// it would write an additional 7/5/12 as an overlapping one, a policy
+	// with the same numbers and different deletes (#1699).
+	if o.Selection != "" {
+		u.Selection = &o.Selection
 	}
 	return u, exitOK
 }
@@ -594,6 +619,7 @@ func printSettings(s service.Settings) {
 	fmt.Printf("  timezone: %s\n", s.Retention.Timezone)
 	fmt.Printf("  week_starts_on: %s\n", s.Retention.WeekStartsOn)
 	fmt.Printf("  protect_last_known_good: %v\n", s.Retention.ProtectLastKnownGood)
+	printSelectionLine("  ", s.Retention.Selection)
 	fmt.Println("  tiers:")
 	for _, t := range s.Retention.Tiers {
 		fmt.Printf("    - name=%s granularity=%s keep=%d", t.Name, t.Granularity, t.Keep)

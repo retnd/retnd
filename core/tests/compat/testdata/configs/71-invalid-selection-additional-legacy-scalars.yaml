@@ -1,0 +1,28 @@
+# additional beside the legacy scalars (#1699). weekly_months is a window
+# in months, not a number of weekly backups, so this is refused with a
+# sentence that shows the tiers spelling rather than read either way.
+poll_interval: 15m
+
+state:
+  database: /var/lib/retnd/state.db
+
+sources:
+  - id: production
+    backup_sets:
+      - id: postgres-primary
+        remote:
+          type: local
+        remote_path: /srv/exports/postgres
+        local_path: /backups/production/postgres
+        completion:
+          strategy: stable
+          stable_for: 10m
+        stale_after: 30h
+
+retention:
+  timezone: UTC
+  week_starts_on: monday
+  selection: additional
+  daily_days: 7
+  weekly_months: 3
+  monthly_months: 12

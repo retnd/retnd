@@ -144,6 +144,10 @@ func TestGateRefusalAudit1165_AGatedOperationWritesExactlyOneEntryNamingWhatWasA
 			name: "apply retention", path: "/api/v1/backup-sets/alpha/nightly/retention/apply", wantOperation: "retention_apply", wantSet: "alpha/nightly",
 			body: `{"plan_id":"p1"}`,
 		},
+		{
+			name: "apply snapshot retention", path: "/api/v1/backup-sets/alpha/nightly/snapshot-retention/apply", wantOperation: "snapshot_retention_apply", wantSet: "alpha/nightly",
+			body: `{"plan_id":"p1"}`,
+		},
 	} {
 		recorder := &recordingBackend{}
 		rec := postJSON(t, refusalRouter(NotYetImplementedGate{}, recorder), tc.path, tc.body)

@@ -1,0 +1,29 @@
+# additional with a window_unit, and with a coarse tier before a fine one
+# (#1699). Under additional keep is a count of backups, not a look-back,
+# and the tiers have to run fine to coarse; both are refused.
+poll_interval: 15m
+
+state:
+  database: /var/lib/retnd/state.db
+
+sources:
+  - id: production
+    backup_sets:
+      - id: postgres-primary
+        remote:
+          type: local
+        remote_path: /srv/exports/postgres
+        local_path: /backups/production/postgres
+        completion:
+          strategy: stable
+          stable_for: 10m
+        stale_after: 30h
+
+retention:
+  timezone: UTC
+  week_starts_on: monday
+  selection: additional
+  tiers:
+    - {name: monthly, granularity: month, keep: 12}
+    - {name: daily, granularity: day, keep: 7}
+    - {name: weekly, granularity: week, keep: 3, window_unit: month}

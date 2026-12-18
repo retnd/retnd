@@ -11,6 +11,7 @@ import (
 	"github.com/retnd/retnd/core/internal/backupengine"
 	"github.com/retnd/retnd/core/internal/config"
 	"github.com/retnd/retnd/core/internal/model"
+	"github.com/retnd/retnd/core/internal/retention"
 	"github.com/retnd/retnd/core/internal/snapshotretention"
 	"github.com/retnd/retnd/core/internal/state"
 )
@@ -353,32 +354,63 @@ func (s *Service) ReleaseSnapshotHold(ctx context.Context, sourceName, setName, 
 }
 
 // SnapshotRetentionPreview is what snapshot retention would decide about
-// every one of this set's snapshots right now, oldest first.
+// every one of this set's snapshots at the instant at, oldest first.
 //
-// It calls Decide and never Apply, and the difference is the whole
-// resource: this is a preview an operator reads, and the deletion pass is
-// the engine's own, run on its own schedule. A read that could delete
-// would be a GET that deletes.
-func (s *Service) SnapshotRetentionPreview(ctx context.Context, sourceName, setName string) ([]snapshotretention.Verdict, error) {
-	bs, _, err := s.snapshotSurface(sourceName, setName)
+// It calls Preview and never Apply, and the difference is the whole
+// resource: this is a preview an operator reads, and a delete only comes
+// from SnapshotRetentionApply, against a plan somebody confirmed. A read
+// that could delete would be a GET that deletes.
+func (s *Service) SnapshotRetentionPreview(ctx context.Context, sourceName, setName string, at time.Time) (SnapshotRetentionPreview, error) {
+	bs, pruner, closeRepo, err := s.snapshotPruner(ctx, sourceName, setName)
 	if err != nil {
-		return nil, err
+		return SnapshotRetentionPreview{}, err
 	}
+	defer closeRepo()
 
-	catalog, ok := s.Journal.(snapshotretention.Catalog)
-	if !ok {
-		return nil, ErrNoSnapshotCatalog
+	verdicts, slots, err := pruner.Preview(ctx, at, bs)
+	if err != nil {
+		return SnapshotRetentionPreview{}, err
 	}
+	return SnapshotRetentionPreview{Verdicts: verdicts, Slots: slots, Selection: bs.Retention.Selection}, nil
+}
 
-	repo, closeRepo, err := s.openSetRepository(ctx, bs)
+func (s *Service) SnapshotRetentionApply(ctx context.Context, sourceName, setName string, at time.Time, confirmed []snapshotretention.Verdict) ([]snapshotretention.Verdict, error) {
+	bs, pruner, closeRepo, err := s.snapshotPruner(ctx, sourceName, setName)
 	if err != nil {
 		return nil, err
 	}
 	defer closeRepo()
 
-	pruner := snapshotretention.Pruner{Catalog: catalog, Repository: repo}
+	return pruner.Apply(ctx, at, bs, confirmed)
+}
 
-	return pruner.Decide(ctx, s.now(), bs)
+func (s *Service) snapshotPruner(ctx context.Context, sourceName, setName string) (config.BackupSet, snapshotretention.Pruner, func(), error) {
+	bs, _, err := s.snapshotSurface(sourceName, setName)
+	if err != nil {
+		return config.BackupSet{}, snapshotretention.Pruner{}, nil, err
+	}
+
+	catalog, ok := s.Journal.(snapshotretention.Catalog)
+	if !ok {
+		return config.BackupSet{}, snapshotretention.Pruner{}, nil, ErrNoSnapshotCatalog
+	}
+
+	repo, closeRepo, err := s.openSetRepository(ctx, bs)
+	if err != nil {
+		return config.BackupSet{}, snapshotretention.Pruner{}, nil, err
+	}
+
+	return bs, snapshotretention.Pruner{Catalog: catalog, Repository: repo}, closeRepo, nil
+}
+
+// SnapshotRetentionPreview is the verdicts plus, under selection:
+// additional, each tier's slots, from one pass over the set's history
+// (#1699). Selection is the set's resolved policy's, empty meaning
+// overlapping.
+type SnapshotRetentionPreview struct {
+	Verdicts  []snapshotretention.Verdict
+	Slots     []retention.GFSTierSlots
+	Selection string
 }
 
 // VerifySnapshotRequest is one on-demand verification.

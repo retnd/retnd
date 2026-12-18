@@ -4,6 +4,44 @@
 
 Worth reading before you upgrade:
 
+- A config that sets the new `retention.selection` key is refused by 0.8.1 and older as an
+  unknown key, so take the key out before rolling back. A config that doesn't set it is
+  untouched.
+
+### Added
+
+- **Snapshot retention can be applied** (#1699). `retnd snapshot retention apply <set>
+  --acknowledge` and `POST /backup-sets/{source}/{set}/snapshot-retention/apply` delete the
+  snapshots a confirmed plan names and no others, under the artifact apply's rules: the preview
+  issues a `plan_id`, a changed set, hold, selection, configuration or clock refuses the apply
+  with nothing deleted, the run that took a deleted snapshot's slot is read again from the journal
+  and the repository right before the delete, the intent is journalled first so a crash between
+  the steps settles on the next confirmed pass, every delete is a `DELETED` transition and a line
+  in the operation's result, and every attempt (stale refusals included) writes one
+  `snapshot_retention_apply` event with an outcome of applied, partial or refused. Agents may
+  preview and never apply. The contract change is additive (optional plan fields on `SnapshotRetentionResponse`, one new route).
+- **`retention.selection: additional`: tiers that count distinct fallbacks** (#1699). Each tier
+  keeps its own backups, fine to coarse: a tier keeps the newest valid backup of each day, week
+  or month that a finer tier doesn't already hold, so 7 daily, 5 weekly, 12 monthly is at most
+  24 distinct restore points, one tier each. Nothing is deleted because time passed, only when a
+  newer valid backup takes a slot, so a set whose source stops keeps all of them. For snapshots
+  only a verified run holds a slot, and a delete is refused when the backup that took its slot
+  is no longer good. It's off unless you set it: an absent `selection` (`overlapping`) decides
+  exactly as before, the 7/3/12 default doesn't change, and no existing set or stored policy is
+  translated. `--selection` is on `settings patch`, `backup-set retention` and `retnd
+  retention` (a what-if that counts what switching would release, for sets that inherit the
+  deployment's policy only: a set with its own retention block and a snapshot set get no
+  what-if), the previews print each
+  tier's slots and what displaced a released backup, and the API adds `selection`, `slots`
+  and `displaced_by` (all optional, so the contract change is additive). The web form for it
+  comes in a later stage; until then saving a set's retention card or the retention settings
+  keeps the selection that is already there. See
+  [`docs/incremental-engine.md`](docs/incremental-engine.md#snapshot-retention-holds-and-the-restore-point).
+
+## [0.8.1] - 2026-11-22
+
+Worth reading before you upgrade:
+
 - **This release applies migration 0023 on its first start, and 0.8.0 won't open the journal
   after that** (#1528, #1536). 0023 rebuilds the `artifacts` table so it admits the new `RETIRED`
   state (what `retnd retire` and the engine's own retirement of a FAILED backup move a row to) and
@@ -15,6 +53,10 @@ Worth reading before you upgrade:
   [Rolling back a release that carried a
   migration](docs/install.md#rolling-back-a-release-that-carried-a-migration) for the steps and
   for what a rollback costs, and decide within hours rather than days.
+- One cosmetic known issue (#1652): on the Backups page the Actions button in the retained backups
+  table sits about 3.5px closer to the right edge of the card than the row checkbox does to the
+  left edge, once the table is scrolled to its far right. Nothing is cut off and nothing stops
+  working. It's fixed in 0.8.2.
 
 ### Added
 
@@ -220,6 +262,28 @@ Worth reading before you upgrade:
   `artifact_retirements`. 0.8.0 refuses a `state.db` this build has opened, like every release with a
   migration, so keep the upgrade archive if you might roll back (the steps are in [Rolling back a
   release that carried a migration](docs/install.md#rolling-back-a-release-that-carried-a-migration)).
+
+- **Follow-ups from the retire reviews** (#1616). The unconfigured-set report now has a Retired
+  column, so its columns add up to the artifact total again, and the CLI prints how many are
+  retired when there are any. `superseded_by` goes through the redactor on insert, like
+  `failure_reason` and `note`. A retirement's journal write and removal, the way back out of
+  RETIRED and the cycle's sweep of a RETIRED row's `.partial` now take turns on one lock, so the
+  sweep can't remove the file of a row that has just come back. The retire dialog no longer says
+  Retire stays off "until it answers": it says Retire is off, gives the host's reason, and has an
+  Ask again button that puts the same question to the host. No migration, and nothing to do on
+  upgrade.
+
+- **The encryption self-test shard now runs the controls that need retnd-tests** (#1548). Three
+  self-test controls build a retnd from a planted copy and run a case of retnd-tests against it,
+  and no shard set the variables they need, so they were skipped by name everywhere. The shard
+  now fetches retnd-tests at the sha `tests-repo.pin` names (anonymous https, one shallow fetch
+  cached per sha) and the controls run. This is the gate, not the product: the shipped binaries
+  are the same.
+
+- **A tooltip no longer stays up over the dialog its button opened** (#1646). Hovering a button
+  and clicking it, or tabbing to it and pressing Enter, could leave its tooltip on screen over
+  the dialog that opened. A tooltip now closes when a modal dialog opens that doesn't contain its
+  host, and the controls a dialog covers don't open one on hover, focus or touch while it's up.
 
 ### Changed
 

@@ -851,7 +851,7 @@ jobs:
       # require-release-gate read carries the log's hash, and a hash that
       # points at nothing a reader can download is not much of a record,
       # so the log is attached beside the tarballs as local-gate.log. It is
-      # not in SHA256SUMS, which covers the four tarballs; the record in
+      # not in SHA256SUMS, which covers the two tarballs; the record in
       # the published commit is what pins it. An overridden release may
       # have no log, and then nothing is attached and the notes say so.
       - name: Create or refresh the release and attach the tarballs

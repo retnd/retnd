@@ -91,6 +91,11 @@ type RetentionSetReport struct {
 	// actually needs. Carrying the policy rather than a rendered sentence
 	// keeps the rendering with the caller that has to fit it on a line.
 	Retention config.Retention
+
+	// Slots is each tier's slots under selection: additional, counted at
+	// the same instant over the same records as the verdicts, and nil
+	// under the overlapping union (#1699).
+	Slots []retention.GFSTierSlots
 }
 
 // RetentionPreview computes set's current KEEP/DELETE classification: the
@@ -141,7 +146,12 @@ func (s *Service) RetentionPreview(ctx context.Context, set model.BackupSetID) (
 	if !ok {
 		return RetentionSetReport{}, &NotFoundError{Kind: "backup set", Name: set.String()}
 	}
-	verdicts, lkg, err := retention.DecideKeep(s.now(), bs.Retention, set, records)
+	now := s.now()
+	verdicts, lkg, err := retention.DecideKeep(now, bs.Retention, set, records)
+	if err != nil {
+		return RetentionSetReport{}, fmt.Errorf("app: retention: %s: %w", set, err)
+	}
+	slots, err := retention.GFSSlots(now, bs.Retention, set, records)
 	if err != nil {
 		return RetentionSetReport{}, fmt.Errorf("app: retention: %s: %w", set, err)
 	}
@@ -174,6 +184,7 @@ func (s *Service) RetentionPreview(ctx context.Context, set model.BackupSetID) (
 		Locations:           locations,
 		RetentionIsOverride: bs.RetentionIsOverride(),
 		Retention:           bs.Retention,
+		Slots:               slots,
 	}, nil
 }
 

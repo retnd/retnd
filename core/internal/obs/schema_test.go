@@ -359,9 +359,8 @@ func TestEveryEventConstantIsPinnedByName(t *testing.T) {
 			return true
 		})
 	}
-	// 56 since #1528 added EventArtifactRetired and EventArtifactUnretired.
-	if len(declared) != 56 {
-		t.Errorf("events.go and assurance_events.go declare %d Event* constants, docs/observability.md says 56; update both together", len(declared))
+	if len(declared) != 57 {
+		t.Errorf("events.go and assurance_events.go declare %d Event* constants, docs/observability.md says 57; update both together", len(declared))
 	}
 	for name, v := range declared {
 		want, ok := pinned[name]

@@ -41,6 +41,7 @@ type retentionFlags struct {
 	tiers         *retentionTierFlag
 	tierMediums   *retentionTierMediumFlag
 	protect       *bool
+	selection     *string
 }
 
 // retentionTierFlag collects a repeatable -tier flag into an ordered chain.
@@ -192,6 +193,9 @@ func registerRetentionFlags(fs *flag.FlagSet) *retentionFlags {
 		// when fs.Visit confirms the flag was set on the command line, so
 		// an operator who never mentions this flag gets no override
 		// either way, exactly like the other five.
+		selection: fs.String("selection", "", "override retention.selection for this preview: overlapping, or additional, where each tier keeps its own backups (#1699). "+
+			"additional needs a tiers chain, so pass -tier with it on a deployment that uses the three legacy scalars; the preview then says how many backups "+
+			"kept today would become delete candidates (unset leaves the loaded config's value)"),
 		protect: fs.Bool("protect-last-known-good", true, "override retention.protect_last_known_good; pass =false to explicitly disable FR-19 protection, which LastKnownGoodDecide treats as a materially more dangerous configuration (unset leaves the loaded config's value)"),
 	}
 }
@@ -214,6 +218,7 @@ type retentionOverrides struct {
 	tiers                []config.RetentionTier
 	tierMediums          []tierMediumOverride
 	protectLastKnownGood *bool
+	selection            string
 }
 
 // resolveRetentionFlags reads rf's parsed flag values into a
@@ -230,6 +235,7 @@ func resolveRetentionFlags(rf *retentionFlags) retentionOverrides {
 		monthlyMonths: *rf.monthlyMonths,
 		tiers:         rf.tiers.tiers,
 		tierMediums:   rf.tierMediums.pairs,
+		selection:     *rf.selection,
 	}
 	rf.fs.Visit(func(f *flag.Flag) {
 		if f.Name == "protect-last-known-good" {
@@ -285,6 +291,8 @@ func applyRetentionOverrides(r *config.Retention, o retentionOverrides) error {
 		return fmt.Errorf("-tier cannot be combined with -daily-days, -weekly-months or -monthly-months: those three are sugar for the default chain, so pass one spelling or the other")
 	case len(o.tiers) == 0 && len(r.Tiers) > 0 && scalars:
 		return fmt.Errorf("-daily-days, -weekly-months and -monthly-months are sugar for the default chain and cannot override a config file that already defines retention.tiers; pass -tier to replace the chain instead")
+	case o.selection == config.RetentionSelectionAdditional && scalars:
+		return fmt.Errorf("-selection additional counts backups in a tiers chain, and -daily-days, -weekly-months and -monthly-months are look-back windows; pass the chain with -tier instead (for example -tier daily:day:7 -tier weekly:week:5 -tier monthly:month:12)")
 	}
 	if err := tierMediumsNameAGivenTier(o); err != nil {
 		return err
@@ -363,6 +371,9 @@ func applyRetentionOverrides(r *config.Retention, o retentionOverrides) error {
 	if o.protectLastKnownGood != nil {
 		next.ProtectLastKnownGood = o.protectLastKnownGood
 	}
+	if o.selection != "" {
+		next.Selection = o.selection
+	}
 	if err := config.ValidateRetention(&next); err != nil {
 		return err
 	}
@@ -386,7 +397,8 @@ func overridden(o retentionOverrides) bool {
 		o.monthlyMonths != 0 ||
 		len(o.tiers) > 0 ||
 		len(o.tierMediums) > 0 ||
-		o.protectLastKnownGood != nil
+		o.protectLastKnownGood != nil ||
+		o.selection != ""
 }
 
 // tierMediumsNameAGivenTier refuses a -tier-medium that is attached to

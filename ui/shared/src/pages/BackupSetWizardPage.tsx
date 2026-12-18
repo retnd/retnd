@@ -43,6 +43,7 @@ import { setsNode } from "@shared/state/appNodes";
 import { fetchResource } from "@shared/state/resource";
 import { resetWizardAnswers, wizardCanSaveNode, wizardHostKeyChangedNode } from "@shared/state/wizardNodes";
 import { InfoTooltip } from "@shared/tooltips/InfoTooltip";
+import { selectionNote } from "@shared/pages/retentionChain";
 import type { TooltipId } from "@shared/tooltips/tooltips";
 // Promoted out of this file by #788 so EPIC K's flows draw the same rail,
 // the same step body and the same radio/checkbox shapes rather than
@@ -269,6 +270,7 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
   // on the Settings page, and a second editor for it here is the
   // decorative per-set chain #299 removed from this wizard.
   const retention = useAsync(() => api.getSettings().then((s) => s.retention), [api]);
+  const inheritedNote = retention.data ? selectionNote(retention.data.selection, retention.data.tiers) : null;
 
   // The domain this set will actually be created in: whichever existing
   // one was picked, or the name being typed for a new one. Empty means
@@ -1799,6 +1801,8 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
                       .map((tier) => tier.name + " " + tier.keep)
                       .join(" \u00b7 ")}
                   />
+                  {inheritedNote ? <Row label="Counting" value={inheritedNote.label} /> : null}
+                  {inheritedNote?.summary ? <Row label="Restore points" value={inheritedNote.summary} /> : null}
                   <Row
                     label="Newest known-good"
                     value={

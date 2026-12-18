@@ -184,8 +184,14 @@ func policyLine(r config.Retention) string {
 	if r.ProtectLastKnownGood != nil {
 		protect = fmt.Sprintf("%v", *r.ProtectLastKnownGood)
 	}
-	return fmt.Sprintf("tz=%s week_starts=%s protect_lkg=%s chain=[%s]",
+	line := fmt.Sprintf("tz=%s week_starts=%s protect_lkg=%s chain=[%s]",
 		r.Timezone, r.WeekStartsOn, protect, strings.Join(parts, " "))
+	// Only when the policy names one (#1699), so every policy that does
+	// not keeps the exact line it had before the field existed.
+	if r.Selection != "" {
+		line += " selection=" + r.Selection
+	}
+	return line
 }
 
 // oneLine folds a multi-line error into one line. Validate reports every

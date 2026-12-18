@@ -215,3 +215,30 @@ func TestRun_SettingsPatchPolicyFileRefusesTheLegacyScalars(t *testing.T) {
 		}
 	}
 }
+
+// TestRun_SettingsPatchPolicyFileCarriesSelection: the deployment chain's
+// policy file is parsed by the same function as the per-set one, so it
+// carries selection on the same terms (#1699), where the stopgap used to
+// refuse it.
+func TestRun_SettingsPatchPolicyFileCarriesSelection(t *testing.T) {
+	configPath := writeOffsiteTestConfig(t)
+	policyPath := filepath.Join(filepath.Dir(configPath), "selection.yaml")
+	body := "selection: additional\ntiers:\n  - name: fallbackdaily\n    granularity: day\n    keep: 7\n"
+	if err := os.WriteFile(policyPath, []byte(body), 0o644); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+	captureStdout(t, func() {
+		args := []string{"settings", "--config", configPath, "patch",
+			"--policy-file", policyPath, "--acknowledge-medium-disclosure"}
+		if got := run(args); got != 0 {
+			t.Fatalf("run(%v) = %d, want 0", args, got)
+		}
+	})
+	out, err := os.ReadFile(configPath)
+	if err != nil {
+		t.Fatalf("ReadFile: %v", err)
+	}
+	if !strings.Contains(string(out), "fallbackdaily") || !strings.Contains(string(out), "selection: additional") {
+		t.Fatalf("the policy file's chain and selection did not both reach the config:\n%s", out)
+	}
+}
