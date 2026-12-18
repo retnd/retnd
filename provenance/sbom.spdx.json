@@ -1278,9 +1278,9 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-Package-go-github.com-klauspost-compress-v1.20.4",
+      "SPDXID": "SPDXRef-Package-go-github.com-klauspost-compress-v1.20.5",
       "name": "github.com/klauspost/compress",
-      "versionInfo": "v1.20.4",
+      "versionInfo": "v1.20.5",
       "downloadLocation": "NOASSERTION",
       "filesAnalyzed": false,
       "licenseConcluded": "Apache-2.0 AND MIT",
@@ -1290,7 +1290,7 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:golang/github.com/klauspost/compress@v1.20.4"
+          "referenceLocator": "pkg:golang/github.com/klauspost/compress@v1.20.5"
         }
       ],
       "checksums": [
@@ -3550,7 +3550,7 @@
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
-      "relatedSpdxElement": "SPDXRef-Package-go-github.com-klauspost-compress-v1.20.4"
+      "relatedSpdxElement": "SPDXRef-Package-go-github.com-klauspost-compress-v1.20.5"
     },
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
