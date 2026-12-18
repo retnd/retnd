@@ -713,7 +713,8 @@ def live_log_cases(s: testkit.Suite, root: Path) -> None:
     m = g.manifest(["static"])
     g.mode("static", "fail")
     out, rc = g.run(m)
-    s.check(rc == 1 and not (g.shards / "static.running.log").exists() and (g.shards / "static.attempt-1.log").is_file(),
+    s.check(rc == 1 and not (g.shards / "static.running.log").exists()
+            and (g.shards / "static.attempt-1.log").is_file(),
             "L3 a failed shard leaves no running log, only its attempt log",
             "L3 failed shard", f"rc={rc} files={sorted(p.name for p in g.shards.iterdir())}\n{out}")
 
