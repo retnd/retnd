@@ -36,6 +36,8 @@ import type { TooltipId } from "@shared/tooltips/tooltips";
 import { bytes, stamp } from "@shared/utilities/format";
 import { RETRY_ACCEPTED, isRetryable, retryRefusalSentence } from "./retryIngestion";
 import { RetireDialog } from "./RetireDialog";
+import { MoveCopyAsideDialog } from "./MoveCopyAsideDialog";
+import { RetndError } from "@shared/api/contracts";
 import type { ArtifactRetentionPolicy, BackupArtifact } from "@shared/types/backup";
 
 export function BackupDetailPage({ readOnly = false }: { readOnly?: boolean }) {
@@ -56,6 +58,8 @@ export function BackupDetailPage({ readOnly = false }: { readOnly?: boolean }) {
   // as QuarantinePage's, which learned it the same way.
   const [recovery, setRecovery] = useState<{ tone: "ok" | "bad"; text: string } | null>(null);
   const [retrying, setRetrying] = useState(false);
+  const [moveAsideOffer, setMoveAsideOffer] = useState<string | null>(null);
+  const [moveAsideOpen, setMoveAsideOpen] = useState(false);
   const mountedRef = useMounted();
   // Page-local, like the sibling BackupSetDetailPage (mandatory review on
   // #144): nothing else reads this particular artifact, so there is no
@@ -206,6 +210,7 @@ export function BackupDetailPage({ readOnly = false }: { readOnly?: boolean }) {
 
   const retryIngestion = () => {
     setRecovery(null);
+    setMoveAsideOffer(null);
     setRetrying(true);
     api
       .retryFailedIngestion(a.id)
@@ -222,7 +227,11 @@ export function BackupDetailPage({ readOnly = false }: { readOnly?: boolean }) {
         setRecovery({ tone: "ok", text: RETRY_ACCEPTED + " While this card is still here, the backup is still FAILED." });
         artifact.reload();
       })
-      .catch((e: unknown) => { if (mountedRef.current) setRecovery({ tone: "bad", text: retryRefusalSentence(e) }); })
+      .catch((e: unknown) => {
+        if (!mountedRef.current) return;
+        setRecovery({ tone: "bad", text: retryRefusalSentence(e) });
+        if (e instanceof RetndError && e.api.overridableWith === "move_copy_aside") setMoveAsideOffer(e.api.message);
+      })
       .finally(() => { if (mountedRef.current) setRetrying(false); });
   };
 
@@ -369,8 +378,34 @@ export function BackupDetailPage({ readOnly = false }: { readOnly?: boolean }) {
                 {recovery.text}
               </p>
             ) : null}
+            {moveAsideOffer !== null ? (
+              <span>
+                <InfoTooltip id="backups.detail.move-copy-aside">
+                  <button className="btn btn--strong-edge" style={{ minHeight: 44 }} disabled={readOnly || retrying} onClick={() => setMoveAsideOpen(true)}>
+                    Move the copy aside and retry…
+                  </button>
+                </InfoTooltip>
+              </span>
+            ) : null}
           </div>
         </section>
+      ) : null}
+
+      {moveAsideOpen && moveAsideOffer !== null ? (
+        <MoveCopyAsideDialog
+          artifactId={a.id}
+          localPath={a.localPath}
+          sentence={moveAsideOffer}
+          readOnly={readOnly}
+          onClose={(moved) => {
+            setMoveAsideOpen(false);
+            if (moved) {
+              setMoveAsideOffer(null);
+              setRecovery(null);
+              artifact.reload();
+            }
+          }}
+        />
       ) : null}
 
       {retireOpen ? (

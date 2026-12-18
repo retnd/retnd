@@ -298,7 +298,7 @@ func TestRetryFailedIngestion_PutsAStrandedArtifactBackIntoThePipeline(t *testin
 	}
 
 	// The operator asks. Nothing else does, deliberately.
-	if err := svc.RetryFailedIngestion(ctx, rec.Artifact, "the NAS came back"); err != nil {
+	if err := svc.RetryFailedIngestion(ctx, rec.Artifact, "the NAS came back", RetryOptions{}); err != nil {
 		t.Fatalf("RetryFailedIngestion: %v", err)
 	}
 	back := mustGetRow(t, journal, rec.Artifact)
@@ -339,7 +339,7 @@ func TestRetryFailedIngestion_RefusesWhatItMustRefuse(t *testing.T) {
 	svc.Now = fixedNow(epoch)
 
 	// Not stuck: the artifact is DISCOVERED and making progress.
-	if err := svc.RetryFailedIngestion(ctx, rec.Artifact, ""); !errors.Is(err, ErrNotFailed) {
+	if err := svc.RetryFailedIngestion(ctx, rec.Artifact, "", RetryOptions{}); !errors.Is(err, ErrNotFailed) {
 		t.Fatalf("retrying a DISCOVERED artifact gave %v, want ErrNotFailed", err)
 	}
 
@@ -352,7 +352,7 @@ func TestRetryFailedIngestion_RefusesWhatItMustRefuse(t *testing.T) {
 
 	unconfigured := New(testConfig(t), journal, tr, nil)
 	unconfigured.Now = fixedNow(epoch)
-	err := unconfigured.RetryFailedIngestion(ctx, rec.Artifact, "")
+	err := unconfigured.RetryFailedIngestion(ctx, rec.Artifact, "", RetryOptions{})
 	var notFound *NotFoundError
 	if !errors.As(err, &notFound) {
 		t.Fatalf("retrying under a removed backup set gave %v, want a named not-found refusal", err)

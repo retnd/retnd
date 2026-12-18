@@ -165,6 +165,7 @@ export const SCENARIOS = [
   "own-copy-reask-fails",
   "own-copy-reask-slow",
   "own-copy-mismatch",
+  "own-copy-mismatch-move-fails",
   // The forge set where the retirement itself takes a few seconds, so the
   // in-flight dialog (both buttons off) can be driven by keyboard.
   "retire-slow",
@@ -4626,9 +4627,9 @@ export function createMockApi(
   const bulk = /^backups-(\d+)$/.exec(scenario);
   // Issue #1594's two fixtures: media-week34's own copy at its final name with
   // its source gone, and whether that copy still verifies.
-  const ownCopyScenario = scenario === "own-copy-verified" || scenario === "own-copy-unverified" || scenario === "own-copy-reask-fails" || scenario === "own-copy-reask-slow" || scenario === "own-copy-mismatch";
+  const ownCopyScenario = scenario === "own-copy-verified" || scenario === "own-copy-unverified" || scenario === "own-copy-reask-fails" || scenario === "own-copy-reask-slow" || scenario === "own-copy-mismatch" || scenario === "own-copy-mismatch-move-fails";
   // Issue #1611: the same own copy, but the source is still there and the two differ.
-  const ownCopyMismatch = scenario === "own-copy-mismatch";
+  const ownCopyMismatch = scenario === "own-copy-mismatch" || scenario === "own-copy-mismatch-move-fails";
   const ownCopyVerifies = scenario === "own-copy-verified";
   const artifacts = bulk
     ? [...ARTIFACTS, ...bulkGenerated(Number(bulk[1]))]
@@ -5821,20 +5822,36 @@ export function createMockApi(
     // retry keeps a copy that verifies (back to the durable state it was
     // quarantined from) and refuses one that does not, by name, with the
     // engine's sentence.
-    retryFailedIngestion: (id) => {
+    retryFailedIngestion: (id, _note, options) => {
       const found = artifacts.find((a) => a.id === id);
       if (!ownCopyScenario || !found || found.id !== "media/weekly-archive/media-week34.tar" || found.state !== "FAILED") return delay(undefined);
       if (ownCopyVerifies) {
         found.state = "REMOTE_RETAINED";
         return delay(undefined);
       }
+      if (ownCopyMismatch && options?.moveCopyAside) {
+        if (scenario === "own-copy-mismatch-move-fails") {
+          return delay(null).then(() => {
+            throw new RetndError({
+              code: "INTERNAL",
+              message: "The copy at " + found.localPath + " could not be moved into .aside/: permission denied. Nothing was moved and the backup is still FAILED.",
+              correlationId: "cid_mockmove1639"
+            });
+          });
+        }
+        found.state = "DISCOVERED";
+        return delay(undefined);
+      }
       if (ownCopyMismatch) {
+        const dir = found.localPath.slice(0, found.localPath.lastIndexOf("/") + 1);
         return delay(null).then(() => {
           throw new RetndError({
             code: "RETRY_OWN_COPY_MISMATCH",
+            overridableWith: "move_copy_aside",
             message:
               "This backup's own copy at " + found.localPath + " does not match the checksum recorded when it was verified, and it does not match the object on the source either, so a retry can neither keep it nor fetch a fresh copy past it. " +
               "Move that file aside, to a directory outside this backup set's local directory, then retry: the next attempt fetches a new copy from the source. " +
+              "Or retry with the move-aside acknowledgement (--move-copy-aside), which moves it and its sidecar into " + dir + ".aside/ and retries. " +
               "Nothing here deletes the moved file, and retention and the capacity guard do not track it, so it stays yours to keep or remove.",
             correlationId: "cid_mockretry1611"
           });

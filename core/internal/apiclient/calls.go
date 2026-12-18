@@ -154,6 +154,12 @@ func (c *Client) SetBackupSetEnabled(ctx context.Context, source, set string, re
 	return out, err
 }
 
+func (c *Client) TwinBackupSet(ctx context.Context, source, set string, req apicontract.TwinBackupSetRequest) (apicontract.BackupSetTwin, error) {
+	var out apicontract.BackupSetTwin
+	err := c.call(ctx, "twinBackupSet", []string{source, set}, req, &out)
+	return out, err
+}
+
 func (c *Client) SetBackupSetReadOnly(ctx context.Context, source, set string, req apicontract.SetReadOnlyRequest) (apicontract.BackupSet, error) {
 	var out apicontract.BackupSet
 	err := c.call(ctx, "setBackupSetReadOnly", []string{source, set}, req, &out)

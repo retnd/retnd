@@ -355,6 +355,10 @@
     "label": "Retire",
     "html": "Opens the Retire dialog, which first asks the host whether this backup's source file is still there. Retiring marks a failed backup <strong>Retired</strong>: the record stays, and the backup set stops counting it as a failure. A newer good backup in the set is named as its replacement; when there is none, the dialog asks you to acknowledge that before it will retire it. It is refused while the source is still there, because retrying can still fetch it. When the backup's own copy is already at its final name and the source is gone, a copy that still verifies is never retired (retry keeps it), and one that cannot be verified is retired only after you tick the acknowledgement that it could not be verified; the file stays where it is."
   },
+  "backups.detail.move-copy-aside": {
+    "label": "Move the copy aside and retry",
+    "html": "Offered when retry refused because this backup's own copy at its final name does not match the source that is still on the host. It opens a dialog that says where the copy goes: it and its sidecar move into <code>.aside/</code> in the backup set's own directory, under their names with the time of the move added, and then the retry is taken, so the next cycle fetches the backup again, checked against the size recorded when it was discovered: an object on the source that changed size since then is refused again. Retention and the capacity guard do not track the moved files and nothing removes them on its own. The dialog waits for you to tick that you understand."
+  },
   "backups.detail.retirement-card": {
     "label": "Retired",
     "html": "This backup failed and was retired. Retired is not a failure and nothing is waiting on it. The record says who retired it, when, what the source looked like then and which backup replaces it, if any. When the source file was gone at the time, the next cycle puts the backup back into the pipeline if that file ever appears on the host again."

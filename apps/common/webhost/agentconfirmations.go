@@ -177,7 +177,7 @@ func (p *agentProposer) propose(w http.ResponseWriter, r *http.Request, principa
 			for k, v := range fields {
 				if strings.EqualFold(k, f) && string(v) != "false" && string(v) != "null" {
 					return refuse(w, http.StatusForbidden, "AGENT_RETIRE_ACK_REFUSED",
-						"an agent may not send "+f+": that acknowledgement is a person's to give, so propose the retirement without it")
+						"an agent may not send "+f+": that acknowledgement is a person's to give, so propose the request without it")
 				}
 			}
 		}

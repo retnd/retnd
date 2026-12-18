@@ -4135,10 +4135,10 @@ export const httpApi: RetndApi = {
   // Issue #419. A different path and a different refusal from the one
   // above, because FAILED and QUARANTINED are different facts about a
   // backup: one is not finished, the other is not trusted.
-  retryFailedIngestion: async (id, note) =>
+  retryFailedIngestion: async (id, note, options) =>
     request<void>(artifactPath(id) + "/retry", {
       method: "POST",
-      body: JSON.stringify(note ? { note } : {})
+      body: JSON.stringify({ ...(note ? { note } : {}), ...(options?.moveCopyAside ? { move_copy_aside: true } : {}) })
     }).then(() => undefined),
   // Issue #1528. The preview takes the acknowledgements as query parameters
   // so the dialog can ask "and with this?" before acting.

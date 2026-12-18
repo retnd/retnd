@@ -314,6 +314,11 @@ cases("hooks/runCommands", [
   ["noticeCommand", "any other outcome, every set", "unknown", { kind: "all" }]
 ]);
 
+cases("pages/retryCommands", [
+  ["retryMoveAsideCommand", "one backup", ARTIFACT],
+  ["retryMoveAsideCommand", "hostile id", HOSTILE_ARTIFACT]
+]);
+
 cases("pages/snapshotCommands", [
   ["snapshotVerifyCommand", "newest", SET],
   ["snapshotVerifyCommand", "one run", SET, "run_1"],
