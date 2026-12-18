@@ -16,6 +16,7 @@ It runs as part of scripts/tests/run-gate-shard.test.sh, which is a gate step.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import pty
@@ -65,6 +66,10 @@ echo "$shard $host end" >>"$d/calls"
 case "$mode" in
   ok) echo "==> ci-local: ok (shard $shard)"; exit 0 ;;
   lockkey) cp "$d/locked-key" "$d/key-in-use"; echo "==> ci-local: ok (shard $shard)"; exit 0 ;;
+  hold)
+    echo "a line from a sleeping shard"
+    while [ ! -e "$d/release-$shard" ]; do sleep 0.05; done
+    echo "==> ci-local: ok (shard $shard)"; exit 0 ;;
   fail)
     echo "--- FAIL: TestTheSourceCapsConnections (0.4s)"
     echo "==> ci-local: FAILED (shard $shard)"; exit 1 ;;
@@ -167,8 +172,8 @@ class Fixture:
     def touch(self, name: str, text: str = "") -> None:
         (self.stub / name).write_text(text)
 
-    def run(self, manifest: Path, *extra: str, env: dict[str, str] | None = None, command: str = "run",
-            key: bool = True, terminal: bool = False) -> tuple[str, int]:
+    def command(self, manifest: Path, extra: tuple[str, ...], env: dict[str, str] | None, command: str,
+                key: bool) -> tuple[list[str], dict[str, str]]:
         argv = [sys.executable, str(GATE_SHARDS), command, "--manifest", str(manifest), "--manifest-sha", "m1",
                 "--dir", str(self.shards), "--gate-tree", "tree1", "--head", "h1", "--worktree", str(self.worktree),
                 "--signers", str(self.signers), "--runner", str(self.runner),
@@ -176,9 +181,18 @@ class Fixture:
         full = dict(os.environ, STUB_DIR=str(self.stub), REAL_SSH_KEYGEN=shutil.which("ssh-keygen") or "",
                     **(env or {}))
         full["PATH"] = f"{self.stand_ins()}:{full.get('PATH', '')}"
+        return argv, full
+
+    def run(self, manifest: Path, *extra: str, env: dict[str, str] | None = None, command: str = "run",
+            key: bool = True, terminal: bool = False) -> tuple[str, int]:
+        argv, full = self.command(manifest, extra, env, command, key)
         if terminal:
             return under_a_terminal(argv, full, 60)
         return testkit.run(argv, env=full, timeout=300)
+
+    def start(self, manifest: Path, *extra: str) -> subprocess.Popen[str]:
+        argv, full = self.command(manifest, extra, None, "run", True)
+        return subprocess.Popen(argv, env=full, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 
     def locked_key(self) -> Path:
         locked = self.stub / "locked-key"
@@ -800,6 +814,51 @@ def key_cases(s: testkit.Suite, root: Path) -> None:
             "it waits, then ends INCOMPLETE with its attempt log",
             "K8 no passphrase prompt after a pass",
             f"rc={rc} files={sorted(x.name for x in p.shards.iterdir())}\n{out}")
+def live_log_cases(s: testkit.Suite, root: Path) -> None:
+    f = Fixture(root, "live")
+    m = f.manifest(["static"])
+    f.mode("static", "hold")
+    running = f.shards / "static.running.log"
+    proc = f.start(m)
+    seen = ""
+    for _ in range(200):
+        seen = running.read_text() if running.is_file() else ""
+        if "a line from a sleeping shard" in seen:
+            break
+        time.sleep(0.05)
+    s.check("a line from a sleeping shard" in seen,
+            "L1 while a shard runs its output is in <shard>.running.log, line by line, before the runner exits",
+            "L1 live log", f"running log: {seen!r} files={sorted(p.name for p in f.shards.iterdir())}")
+    mode = running.stat().st_mode & 0o777 if running.is_file() else 0
+    s.check(mode == 0o600, "L5 the running log, which is not scrubbed yet, is readable by its owner only",
+            "L5 running log mode", f"mode {oct(mode)}")
+    f.touch("release-static")
+    out, _ = proc.communicate(timeout=120)
+    log = f.shards / "static.log"
+    sha = hashlib.sha256(log.read_bytes()).hexdigest() if log.is_file() else ""
+    s.check(proc.returncode == 0 and not running.exists() and "a line from a sleeping shard" in log.read_text()
+            and f.record("static").get("log_sha256") == sha,
+            "L2 when the shard ends the running log is gone and the signed log_sha256 is over the final log",
+            "L2 running log removed", f"rc={proc.returncode} files={sorted(p.name for p in f.shards.iterdir())}\n{out}")
+
+    g = Fixture(root, "live-failed")
+    m = g.manifest(["static"])
+    g.mode("static", "fail")
+    out, rc = g.run(m)
+    s.check(rc == 1 and not (g.shards / "static.running.log").exists()
+            and (g.shards / "static.attempt-1.log").is_file(),
+            "L3 a failed shard leaves no running log, only its attempt log",
+            "L3 failed shard", f"rc={rc} files={sorted(p.name for p in g.shards.iterdir())}\n{out}")
+
+    h = Fixture(root, "live-stale")
+    m = h.manifest(["static"])
+    (h.shards / "static.running.log").write_text("a line from a run that was killed\n")
+    (h.shards / "static.running.log").chmod(0o644)
+    out, rc = h.run(m)
+    s.check(rc == 0 and not (h.shards / "static.running.log").exists()
+            and "killed" not in (h.shards / "static.log").read_text(),
+            "L4 a running log left by a killed run is replaced, never read into the next shard's log",
+            "L4 stale running log", f"rc={rc} files={sorted(p.name for p in h.shards.iterdir())}\n{out}")
 
 
 def main() -> int:
@@ -819,6 +878,7 @@ def main() -> int:
         retry_cases(s, root)
         rehearsal_cases(s, root)
         key_cases(s, root)
+        live_log_cases(s, root)
     finally:
         shutil.rmtree(root, ignore_errors=True)
     return s.finish()

@@ -227,6 +227,10 @@ Worth reading before you upgrade:
   ssh-add, waiting", rings the bell and retries every 15 seconds for up to `RETND_GATE_KEY_WAIT_MIN` (30)
   minutes. The scheduler also tests the key before it starts each shard. On timeout the shard ends INCOMPLETE
   (exit 3) with its log kept as an attempt log, and the next run runs it again. Gate tooling only.
+- **A shard's log can be read while it runs** (#1672 P0.7). The recorder writes each shard's output to
+  `<shard>.running.log` in the shards directory as it arrives, and `record-local-gate.sh --status` shows the
+  last line and its age for a shard that is still going. The signed log hash is still over the complete,
+  scrubbed output after the runner exits. Gate tooling only.
 
 ### Changed
 
