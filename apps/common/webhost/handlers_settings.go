@@ -150,6 +150,9 @@ type retentionUpdateRequest struct {
 	// human, since this layer cannot tell a confirmed request from an
 	// unconfirmed one.
 	ProtectLastKnownGood *bool `json:"protect_last_known_good"`
+	// Selection switches how the chain is counted (#1699); absent leaves
+	// it. See service.RetentionUpdate.Selection.
+	Selection *string `json:"selection"`
 }
 
 // namesNothing reports a retention object that was sent but carries no
@@ -170,7 +173,8 @@ func (r retentionUpdateRequest) namesNothing() bool {
 	return r.Timezone == nil &&
 		r.WeekStartsOn == nil &&
 		r.Tiers == nil &&
-		r.ProtectLastKnownGood == nil
+		r.ProtectLastKnownGood == nil &&
+		r.Selection == nil
 }
 
 // retentionTierBody is one link in the chain, on the wire. Shared by the
@@ -383,6 +387,8 @@ type retentionSettingsBody struct {
 	// to know the sugar exists.
 	Tiers                []retentionTierBody `json:"tiers"`
 	ProtectLastKnownGood bool                `json:"protect_last_known_good"`
+	// Selection is how the chain is counted, resolved (#1699).
+	Selection string `json:"selection,omitempty"`
 }
 
 // settingsSchemaBody is the validation the server will actually apply,
@@ -439,6 +445,12 @@ type retentionSchemaBody struct {
 	// narrowed window could be saved as an explicit chain and
 	// permanently migrate a legacy config onto it.
 	DefaultTiers []retentionTierBody `json:"default_tiers"`
+	// Selections, RecommendedSelection and RecommendedTiers: the legal
+	// selections and the chain a new set is offered (#1699), served for
+	// DefaultTiers' reason.
+	Selections           []string            `json:"selections,omitempty"`
+	RecommendedSelection string              `json:"recommended_selection,omitempty"`
+	RecommendedTiers     []retentionTierBody `json:"recommended_tiers,omitempty"`
 }
 
 // getSettings is GET /api/v1/settings: read-only (docs/
@@ -573,6 +585,7 @@ func toUpdateSettingsRequest(body settingsRequest) (service.UpdateSettingsReques
 			Timezone:             body.Retention.Timezone,
 			WeekStartsOn:         body.Retention.WeekStartsOn,
 			ProtectLastKnownGood: body.Retention.ProtectLastKnownGood,
+			Selection:            body.Retention.Selection,
 		}
 		if body.Retention.Tiers != nil {
 			update.Tiers = make([]service.RetentionTier, 0, len(body.Retention.Tiers))
@@ -651,6 +664,10 @@ func toSettingsResponse(s service.Settings) settingsResponse {
 				KeepMax:          schema.KeepMax,
 				PeriodDaysMax:    schema.PeriodDaysMax,
 				DefaultTiers:     toTierBodies(schema.DefaultTiers),
+
+				Selections:           schema.Selections,
+				RecommendedSelection: schema.RecommendedSelection,
+				RecommendedTiers:     toTierBodies(schema.RecommendedTiers),
 			},
 		},
 	}
@@ -684,6 +701,7 @@ func toRetentionSettingsBody(r service.RetentionSettings) retentionSettingsBody 
 		WeekStartsOn:         r.WeekStartsOn,
 		Tiers:                toTierBodies(r.Tiers),
 		ProtectLastKnownGood: r.ProtectLastKnownGood,
+		Selection:            r.Selection,
 	}
 }
 

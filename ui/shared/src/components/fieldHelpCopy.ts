@@ -354,6 +354,20 @@ export const FIELD_HELP = {
       "7 on a day-granularity tier covers today and the six days before it, so seven daily survivors. A backup older than that window is not kept by this tier at all, and if no other tier claims it and last-known-good protection does not, the next retention apply lists it for deletion. Lowering this number is the fastest way to widen what a later apply may delete."
   },
 
+  tierKeepAdditional: {
+    what: "The number of backups this tier holds, counted on top of the ones the finer tiers above it already hold.",
+    example: "5, on a Week tier",
+    effect:
+      "Every kept backup belongs to one tier only. 5 on a week tier holds five weekly backups: the newest backup of each of the last five calendar weeks that a finer tier does not already keep. A week with no backup is skipped and the tier reaches one week further back. Nothing is deleted because time passed, only because a newer backup took a slot. Lowering this number is the fastest way to widen what a later apply may delete."
+  },
+
+  retentionSelection: {
+    what: "How the tiers of this chain count backups: each tier holding backups of its own, or tiers sharing the backups that fall inside overlapping windows.",
+    example: "Each tier keeps its own backups",
+    effect:
+      "Under each tier keeps its own backups, 7 daily, 5 weekly and 12 monthly means up to 24 distinct restore points, and Keep counts backups with no window unit. Under the older behaviour a backup can satisfy several tiers at once, so the same numbers hold fewer. Switching does not delete anything by itself: it changes what a later retention apply may delete, and every apply still shows a preview you have to approve."
+  },
+
   tierWindowUnit: {
     what: "The unit this tier's look-back is counted in, when that is not its own granularity. Same as granularity is the ordinary case.",
     example: "Month, on a Week tier with Keep 3",

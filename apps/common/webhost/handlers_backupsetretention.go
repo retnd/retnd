@@ -110,6 +110,11 @@ type retentionOverrideBody struct {
 
 	ProtectLastKnownGood *bool `json:"protect_last_known_good"`
 
+	// Selection is the set's own selection as written, both ways: read
+	// back so a form can send it, and carried in so saving what was read
+	// keeps it (#1699). Empty means overlapping.
+	Selection string `json:"selection,omitempty"`
+
 	// AcknowledgeMediumDisclosure is FR-27's consent, on this write for
 	// the reason service.RetentionOverride gives: an override can send a
 	// tier's artifacts off local disk exactly as the deployment's policy
@@ -142,6 +147,7 @@ func toRetentionOverrideBody(o service.RetentionOverride) retentionOverrideBody 
 		DailyDays:     o.DailyDays,
 		WeeklyMonths:  o.WeeklyMonths,
 		MonthlyMonths: o.MonthlyMonths,
+		Selection:     o.Selection,
 	}
 	if o.Tiers != nil {
 		body.Tiers = toTierBodies(o.Tiers)
@@ -160,6 +166,7 @@ func (b retentionOverrideBody) toService() service.RetentionOverride {
 		DailyDays:     b.DailyDays,
 		WeeklyMonths:  b.WeeklyMonths,
 		MonthlyMonths: b.MonthlyMonths,
+		Selection:     b.Selection,
 	}
 	if b.Tiers != nil {
 		// A non-nil empty slice has to stay non-nil and empty across this

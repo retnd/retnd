@@ -11,6 +11,7 @@ import (
 	"github.com/retnd/retnd/core/internal/backupengine"
 	"github.com/retnd/retnd/core/internal/config"
 	"github.com/retnd/retnd/core/internal/model"
+	"github.com/retnd/retnd/core/internal/retention"
 	"github.com/retnd/retnd/core/internal/snapshotretention"
 	"github.com/retnd/retnd/core/internal/state"
 )
@@ -359,26 +360,40 @@ func (s *Service) ReleaseSnapshotHold(ctx context.Context, sourceName, setName, 
 // resource: this is a preview an operator reads, and the deletion pass is
 // the engine's own, run on its own schedule. A read that could delete
 // would be a GET that deletes.
-func (s *Service) SnapshotRetentionPreview(ctx context.Context, sourceName, setName string) ([]snapshotretention.Verdict, error) {
+func (s *Service) SnapshotRetentionPreview(ctx context.Context, sourceName, setName string) (SnapshotRetentionPreview, error) {
 	bs, _, err := s.snapshotSurface(sourceName, setName)
 	if err != nil {
-		return nil, err
+		return SnapshotRetentionPreview{}, err
 	}
 
 	catalog, ok := s.Journal.(snapshotretention.Catalog)
 	if !ok {
-		return nil, ErrNoSnapshotCatalog
+		return SnapshotRetentionPreview{}, ErrNoSnapshotCatalog
 	}
 
 	repo, closeRepo, err := s.openSetRepository(ctx, bs)
 	if err != nil {
-		return nil, err
+		return SnapshotRetentionPreview{}, err
 	}
 	defer closeRepo()
 
 	pruner := snapshotretention.Pruner{Catalog: catalog, Repository: repo}
 
-	return pruner.Decide(ctx, s.now(), bs)
+	verdicts, slots, err := pruner.Preview(ctx, s.now(), bs)
+	if err != nil {
+		return SnapshotRetentionPreview{}, err
+	}
+	return SnapshotRetentionPreview{Verdicts: verdicts, Slots: slots, Selection: bs.Retention.Selection}, nil
+}
+
+// SnapshotRetentionPreview is the verdicts plus, under selection:
+// additional, each tier's slots, from one pass over the set's history
+// (#1699). Selection is the set's resolved policy's, empty meaning
+// overlapping.
+type SnapshotRetentionPreview struct {
+	Verdicts  []snapshotretention.Verdict
+	Slots     []retention.GFSTierSlots
+	Selection string
 }
 
 // VerifySnapshotRequest is one on-demand verification.

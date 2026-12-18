@@ -623,6 +623,82 @@ a `REFUSE` names what refused.
 retnd snapshot retention production/uploads-tree   # a preview; it deletes nothing
 ```
 
+**Counting the tiers: `selection: additional`.** By default a chain is a
+union of look-back windows (`selection: overlapping`, which is also what
+an absent key means). Every tier keeps the newest backup of each bucket
+in its window, so one recent backup can be the daily, the weekly and the
+monthly at once, and a set that stops backing up loses a fallback every
+day as the windows move on.
+
+`selection: additional` makes each tier keep its own backups, so the
+tiers are independent fallbacks you can still restore from when some of
+the earlier backups were hacked or corrupted (#1699):
+
+```yaml
+retention:
+  selection: additional
+  tiers:
+    - {name: daily,   granularity: day,   keep: 7}
+    - {name: weekly,  granularity: week,  keep: 5}
+    - {name: monthly, granularity: month, keep: 12}
+```
+
+- The tiers run fine to coarse. In each tier a bucket (a day, a week
+  starting on `week_starts_on`, a calendar month, in
+  `retention.timezone`) is stood for by its newest valid backup, which
+  is the last day's when that one is good.
+- A bucket whose newest backup a finer tier already holds, or that has no
+  valid backup at all, uses no slot. So the weekly tier starts past the
+  weeks the daily tier covers, and an empty week or month is skipped
+  rather than counted.
+- 7/5/12 therefore holds **at most 24 distinct restore points**
+  (7 + 5 + 12), each kept by exactly one tier, plus the last known good
+  and anything held. A history shorter than that leaves slots empty.
+- **Nothing is deleted because time passed.** A backup loses its slot
+  only when a newer valid backup takes it, so a set whose source stops
+  (broken or compromised) keeps every slot it had.
+- Only a valid backup holds a slot. For snapshots that is a run at
+  `SUCCESS` whose verification passed; a run that is not verified is
+  refused, never deleted, and displaces nothing. Every delete names the
+  backup that took its slot, and the pass checks that backup again right
+  before the delete and refuses it if that backup went bad in between.
+- Under `additional` a `tiers` list is required, and the legacy
+  `daily_days`/`weekly_months`/`monthly_months` spelling and
+  `window_unit` are refused: `weekly_months` is a window in months, not
+  a number of weekly backups.
+
+**Existing sets are unaffected.** An absent `selection` decides exactly
+as before, an omitted retention block still means 7 days, 3 months and
+12 months under the overlapping union, and nothing rewrites a stored
+policy. A set's own retention block does not inherit the deployment's
+selection either, because its keep numbers were written against the
+meaning it had. Switching is an edit, and it is not monotone (it can
+release backups the old policy kept and keep ones it released), so
+preview it first. For an artifact set the preview is a what-if:
+
+```bash
+retnd retention production/postgres-primary --selection additional \
+  --tier daily:day:7 --tier weekly:week:5 --tier monthly:month:12   # deletes nothing
+retnd settings patch --selection additional                         # keeps the chain as it is
+retnd backup-set retention production/uploads-tree --policy-file policy.yaml
+```
+
+The what-if only reaches sets that inherit the deployment's policy, because
+the flags stand in for the deployment's retention block. A set with its own
+block is still previewed under that block, and its what-if line says the
+selection stays as it is. Snapshot sets have no what-if at all:
+`retnd snapshot retention` takes no `--selection`. The web UI has no control for
+`selection` yet, but saving a set's retention card or the retention
+settings keeps whatever the policy already says.
+
+Under `additional`, `retnd retention`, `retnd retention apply` and
+`retnd snapshot retention` print each tier's slots before the verdicts
+(the bucket, and the backup holding it or `(empty)`), and a released
+backup's line says which backup displaced it. The API carries the same as
+`slots` and `displaced_by` on both previews. A config that sets
+`selection` is refused by 0.8.1 and older (unknown key), so remove the key
+before rolling back.
+
 **Last known good.** Exactly one snapshot per backup set may be offered
 as a restore point, and it is the one every command that takes an
 optional snapshot defaults to. Retention never deletes it.

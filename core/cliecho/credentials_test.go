@@ -292,6 +292,7 @@ var flagsThatEchoWhatTheRequestSaid = map[string]string{
 	// Retention and settings scalars.
 	"--timezone":       "the IANA zone retention decisions are made in",
 	"--week-starts-on": "which weekday a retention week begins on",
+	"--selection":      "how a retention chain is counted, overlapping or additional (#1699)",
 
 	// The rest.
 	"--medium": "the id of the destination a restore reads from",
@@ -474,6 +475,7 @@ var flagRoutes = map[string][]string{
 	"--staging-root":                {"PATCH /settings/assurance"},
 	"--storage-class":               {"POST /storage-mediums", "POST /storage-mediums/preflight", "PUT /storage-mediums/{id}"},
 	"--timezone":                    {"PATCH /settings", "PUT /backup-sets/{source}/{set}/retention"},
+	"--selection":                   {"PATCH /settings", "PUT /backup-sets/{source}/{set}/retention"},
 	"--to":                          {"POST /backups/{source}/{set}/{name}/recovery", "POST /encryption/encrypt-existing", "POST /encryption/reencrypt", "POST /operations", "POST /recoveries"},
 	"--type":                        {"POST /storage-mediums", "POST /storage-mediums/preflight", "PUT /storage-mediums/{id}"},
 	"--upload-verification":         {"POST /storage-mediums", "POST /storage-mediums/preflight", "PUT /storage-mediums/{id}"},

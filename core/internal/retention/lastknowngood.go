@@ -290,6 +290,7 @@ func ApplyLastKnownGood(verdicts []GFSVerdict, lkg LastKnownGoodResult) []GFSVer
 			// protected artifact is still a silently-split delete
 			// candidate, which it no longer is.
 			out[i].SiblingCollisions = nil
+			out[i].DisplacedBy = nil
 			return out
 		}
 	}

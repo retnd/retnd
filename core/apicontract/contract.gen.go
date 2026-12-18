@@ -37,7 +37,7 @@ const (
 // hashes api/v1/openapi.json and compares. The full byte-for-byte
 // comparison still lives in scripts/api/check-contract-drift.sh, which is
 // the only thing that can also catch a hand edit to the body of this file.
-const ContractSHA256 = "cad2d7a0be96a31039ce97e38b6defb585b74f554850a6d77a851e9d58e46892"
+const ContractSHA256 = "b88173168332a171a90c12cc633a1c8889069a5cd37f3750c05bfb85b16115b1"
 
 // ErrorCode is a stable, machine-readable failure token. The human-readable
 // message beside it on the wire MAY change without notice; this may not.
@@ -4601,6 +4601,7 @@ type RetentionOverride struct {
 	DailyDays                   int             `json:"daily_days,omitempty"`
 	MonthlyMonths               int             `json:"monthly_months,omitempty"`
 	ProtectLastKnownGood        *bool           `json:"protect_last_known_good"`
+	Selection                   string          `json:"selection,omitempty"`
 	Tiers                       []RetentionTier `json:"tiers,omitempty"`
 	Timezone                    string          `json:"timezone,omitempty"`
 	WeekStartsOn                string          `json:"week_starts_on,omitempty"`
@@ -4610,41 +4611,55 @@ type RetentionOverride struct {
 // RetentionPlan is A server-computed retention plan. The client may only apply one by
 // id; it never proposes what to delete.
 type RetentionPlan struct {
-	BackupSetID           string             `json:"backup_set_id"`
-	ConfigRevision        string             `json:"config_revision"`
-	DeleteCount           int                `json:"delete_count"`
-	ExpiresAt             string             `json:"expires_at"`
-	InventoryRevision     string             `json:"inventory_revision"`
-	KeepCount             int                `json:"keep_count"`
-	Moves                 []RetentionMove    `json:"moves,omitempty"`
-	OperationID           string             `json:"operation_id,omitempty"`
-	PlanID                string             `json:"plan_id"`
-	ReclaimBytes          int64              `json:"reclaim_bytes"`
-	Retention             RetentionSettings  `json:"retention"`
-	RetentionIsOverride   bool               `json:"retention_is_override"`
-	UnconfirmedPlacements []string           `json:"unconfirmed_placements,omitempty"`
-	Verdicts              []RetentionVerdict `json:"verdicts"`
+	BackupSetID           string               `json:"backup_set_id"`
+	ConfigRevision        string               `json:"config_revision"`
+	DeleteCount           int                  `json:"delete_count"`
+	ExpiresAt             string               `json:"expires_at"`
+	InventoryRevision     string               `json:"inventory_revision"`
+	KeepCount             int                  `json:"keep_count"`
+	Moves                 []RetentionMove      `json:"moves,omitempty"`
+	OperationID           string               `json:"operation_id,omitempty"`
+	PlanID                string               `json:"plan_id"`
+	ReclaimBytes          int64                `json:"reclaim_bytes"`
+	Retention             RetentionSettings    `json:"retention"`
+	RetentionIsOverride   bool                 `json:"retention_is_override"`
+	Slots                 []RetentionTierSlots `json:"slots,omitempty"`
+	UnconfirmedPlacements []string             `json:"unconfirmed_placements,omitempty"`
+	Verdicts              []RetentionVerdict   `json:"verdicts"`
 }
 
 // RetentionSchema is the closed value sets and bounds a retention chain is validated
 // against, served rather than transcribed into a frontend.
 type RetentionSchema struct {
-	DefaultTiers     []RetentionTier `json:"default_tiers"`
-	Granularities    []string        `json:"granularities"`
-	KeepMax          int             `json:"keep_max"`
-	PeriodDaysMax    int             `json:"period_days_max"`
-	ReservedTierName string          `json:"reserved_tier_name"`
-	TierNamePattern  string          `json:"tier_name_pattern"`
-	WindowUnits      []string        `json:"window_units"`
+	DefaultTiers         []RetentionTier `json:"default_tiers"`
+	Granularities        []string        `json:"granularities"`
+	KeepMax              int             `json:"keep_max"`
+	PeriodDaysMax        int             `json:"period_days_max"`
+	RecommendedSelection string          `json:"recommended_selection,omitempty"`
+	RecommendedTiers     []RetentionTier `json:"recommended_tiers,omitempty"`
+	ReservedTierName     string          `json:"reserved_tier_name"`
+	Selections           []string        `json:"selections,omitempty"`
+	TierNamePattern      string          `json:"tier_name_pattern"`
+	WindowUnits          []string        `json:"window_units"`
 }
 
 // RetentionSettings is the retention policy actually in effect. tiers is always the
 // RESOLVED chain.
 type RetentionSettings struct {
 	ProtectLastKnownGood bool            `json:"protect_last_known_good"`
+	Selection            string          `json:"selection,omitempty"`
 	Tiers                []RetentionTier `json:"tiers"`
 	Timezone             string          `json:"timezone"`
 	WeekStartsOn         string          `json:"week_starts_on"`
+}
+
+// RetentionSlot is one slot of a tier. An empty slot carries only its number.
+type RetentionSlot struct {
+	Backup string `json:"backup,omitempty"`
+	Bucket string `json:"bucket,omitempty"`
+	Date   string `json:"date,omitempty"`
+	RunID  string `json:"run_id,omitempty"`
+	Slot   int    `json:"slot"`
 }
 
 // RetentionTier is one link in the retention chain, on the wire. The same shape is
@@ -4675,10 +4690,23 @@ type RetentionTierSelection struct {
 	Tier       string `json:"tier"`
 }
 
+// RetentionTierSlots is one tier's slots under selection additional (#1699). keep slots in
+// all: the filled ones first, newest bucket first, then one empty
+// slot for each backup the set does not have yet. The slots are the
+// discovery placement's count; a backup only the producer's own
+// timestamp keeps is kept all the same and shows in the verdicts.
+type RetentionTierSlots struct {
+	Granularity string          `json:"granularity"`
+	Keep        int             `json:"keep"`
+	Slots       []RetentionSlot `json:"slots"`
+	Tier        string          `json:"tier"`
+}
+
 // RetentionVerdict is what the plan decided for one artifact, and why.
 type RetentionVerdict struct {
 	Action         string                   `json:"action"`
 	Artifact       string                   `json:"artifact"`
+	DisplacedBy    string                   `json:"displaced_by,omitempty"`
 	Medium         string                   `json:"medium,omitempty"`
 	Reason         string                   `json:"reason"`
 	TierSelections []RetentionTierSelection `json:"tier_selections,omitempty"`
@@ -5129,6 +5157,8 @@ type SnapshotRestoreRequest struct {
 // pruner would reach.
 type SnapshotRetentionResponse struct {
 	GeneratedAt string                     `json:"generated_at"`
+	Selection   string                     `json:"selection,omitempty"`
+	Slots       []RetentionTierSlots       `json:"slots,omitempty"`
 	Verdicts    []SnapshotRetentionVerdict `json:"verdicts"`
 }
 
@@ -5146,14 +5176,15 @@ type SnapshotRetentionTier struct {
 // Folding REFUSE into KEEP would hide the only one of the three that
 // needs somebody to look at it.
 type SnapshotRetentionVerdict struct {
-	Action     string                  `json:"action"`
-	HoldReason string                  `json:"hold_reason,omitempty"`
-	Holds      []SnapshotHold          `json:"holds,omitempty"`
-	Reason     string                  `json:"reason"`
-	RunID      string                  `json:"run_id"`
-	SnapshotID string                  `json:"snapshot_id,omitempty"`
-	StartedAt  string                  `json:"started_at"`
-	Tiers      []SnapshotRetentionTier `json:"tiers,omitempty"`
+	Action      string                  `json:"action"`
+	DisplacedBy string                  `json:"displaced_by,omitempty"`
+	HoldReason  string                  `json:"hold_reason,omitempty"`
+	Holds       []SnapshotHold          `json:"holds,omitempty"`
+	Reason      string                  `json:"reason"`
+	RunID       string                  `json:"run_id"`
+	SnapshotID  string                  `json:"snapshot_id,omitempty"`
+	StartedAt   string                  `json:"started_at"`
+	Tiers       []SnapshotRetentionTier `json:"tiers,omitempty"`
 }
 
 // SnapshotTransition is one edge of the snapshot state machine, as it actually happened.
@@ -5597,6 +5628,7 @@ type UpdateObservabilitySettingsRequest struct {
 // and a legacy file's own spelling of it, untouched.
 type UpdateRetentionSettings struct {
 	ProtectLastKnownGood *bool           `json:"protect_last_known_good"`
+	Selection            *string         `json:"selection"`
 	Tiers                []RetentionTier `json:"tiers"`
 	Timezone             *string         `json:"timezone"`
 	WeekStartsOn         *string         `json:"week_starts_on"`
@@ -6194,8 +6226,10 @@ var SchemaTypes = map[string]any{
 	"RetentionPlan":                      RetentionPlan{},
 	"RetentionSchema":                    RetentionSchema{},
 	"RetentionSettings":                  RetentionSettings{},
+	"RetentionSlot":                      RetentionSlot{},
 	"RetentionTier":                      RetentionTier{},
 	"RetentionTierSelection":             RetentionTierSelection{},
+	"RetentionTierSlots":                 RetentionTierSlots{},
 	"RetentionVerdict":                   RetentionVerdict{},
 	"RetireArtifactRequest":              RetireArtifactRequest{},
 	"RetireArtifactResponse":             RetireArtifactResponse{},

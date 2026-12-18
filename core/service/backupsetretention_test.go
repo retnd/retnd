@@ -639,3 +639,23 @@ func TestPreviewRetention_AnIdenticalChainIsStillAnOverride(t *testing.T) {
 		t.Fatalf("BackupSetRetention reports the same set as inheriting")
 	}
 }
+
+// TestParseRetentionOverride_CarriesSelection replaces the stopgap that
+// refused a policy naming selection while nothing here could carry it
+// (#1699). Now a RetentionOverride holds it, so the policy is parsed as
+// written, either value, and an operator who asked for 24 distinct
+// fallbacks gets them rather than the overlapping union.
+func TestParseRetentionOverride_CarriesSelection(t *testing.T) {
+	for _, sel := range []string{"additional", "overlapping"} {
+		t.Run(sel, func(t *testing.T) {
+			src := "selection: " + sel + "\ntiers:\n  - {name: daily, granularity: day, keep: 7}\n"
+			o, err := ParseRetentionOverride([]byte(src))
+			if err != nil {
+				t.Fatalf("ParseRetentionOverride(selection: %s): %v", sel, err)
+			}
+			if o.Selection != sel {
+				t.Errorf("Selection = %q, want %q", o.Selection, sel)
+			}
+		})
+	}
+}

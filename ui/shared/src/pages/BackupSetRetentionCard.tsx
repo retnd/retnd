@@ -8,6 +8,7 @@ import type {
   BackupSetRetention,
   RetentionOverride,
   RetentionSchema,
+  RetentionSelection,
   RetentionSettings,
   RetentionTierSetting,
   StorageMedium,
@@ -26,6 +27,9 @@ import {
   granularityLabel,
   introducedMediumMappings,
   MediumDisclosure,
+  selectionNote,
+  selectionOf,
+  SelectionControl,
   tierErrors,
   toDraft,
   toTierSetting,
@@ -429,6 +433,7 @@ function RetentionPanel({
  * rendering would describe a policy the deployment does not have.
  */
 function PolicyChain({ policy }: { policy: RetentionSettings }) {
+  const note = selectionNote(policy.selection, policy.tiers);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
       <ul style={{ margin: 0, padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 4 }}>
@@ -438,11 +443,17 @@ function PolicyChain({ policy }: { policy: RetentionSettings }) {
               <span className="mono">{t.name}</span>
             </InfoTooltip>
             <InfoTooltip id="retention.chain.tier-sentence" alignEnd>
-              <span style={{ color: "var(--text-2)" }}>{tierSentence(t)}</span>
+              <span style={{ color: "var(--text-2)" }}>{tierSentence(t, policy.selection)}</span>
             </InfoTooltip>
           </li>
         ))}
       </ul>
+      {note ? (
+        <div data-testid="policy-selection" style={{ display: "flex", flexDirection: "column", gap: 2, color: "var(--text-2)" }}>
+          <div>{note.label}</div>
+          {note.summary ? <div>{note.summary}</div> : null}
+        </div>
+      ) : null}
       <InfoTooltip id="retention.chain.calendar" block>
         <div style={{ color: "var(--text-2)" }}>
           {policy.timezone + " · weeks start " + policy.weekStartsOn + " · " +
@@ -455,6 +466,15 @@ function PolicyChain({ policy }: { policy: RetentionSettings }) {
   );
 }
 
+const BACKUP_ADJECTIVES: Record<string, string> = {
+  day: "daily",
+  week: "weekly",
+  month: "monthly",
+  quarter: "quarterly",
+  half_year: "half-yearly",
+  year: "yearly"
+};
+
 /** One tier as a sentence, in the vocabulary FR-18 uses: what it buckets
  *  by, and how far back it looks.
  *
@@ -464,7 +484,7 @@ function PolicyChain({ policy }: { policy: RetentionSettings }) {
  *  product's own default policy wrongly. A custom period reads as its
  *  length in days, because "6 custom periods" says nothing an operator can
  *  check against their configuration file. */
-function tierSentence(t: RetentionTierSetting): string {
+function tierSentence(t: RetentionTierSetting, selection?: RetentionSelection): string {
   const unit = t.windowUnit && t.windowUnit !== t.granularity ? t.windowUnit : t.granularity;
   const plural = t.keep === 1 ? "" : "s";
   // Where the tier's backups live is part of what the policy says, not a
@@ -473,6 +493,11 @@ function tierSentence(t: RetentionTierSetting): string {
   // that keeps the right number of backups in the wrong place. Local is
   // spelled by saying nothing, which is how the file spells it too.
   const where = t.medium ? ", on " + t.medium : "";
+  if (selection === "additional") {
+    if (t.granularity === "days" && t.periodDays)
+      return "keeps " + t.keep + " backup" + plural + ", one per " + t.periodDays + "-day period" + where;
+    return "keeps " + t.keep + " " + (BACKUP_ADJECTIVES[t.granularity] ?? granularityLabel(t.granularity).toLowerCase()) + " backup" + plural + where;
+  }
   if (t.granularity === "days" && t.periodDays)
     return "keeps " + t.keep + " × " + t.periodDays + "-day period" + plural + where;
   const window = "keeps " + t.keep + " " + granularityLabel(unit).toLowerCase() + plural;
@@ -513,6 +538,7 @@ function RetentionOverrideEditor({
   onSave(policy: RetentionOverride): void;
 }) {
   const [tiers, setTiers] = useState<TierDraft[]>(() => current.effective.tiers.map(toDraft));
+  const [selection, setSelection] = useState<RetentionSelection>(selectionOf(current.effective.selection));
   // "Inherit the calendar" is the state an override with no timezone,
   // week start or protection key is in. A set that is not overriding yet
   // starts there, because inheriting is what it is doing right now and
@@ -537,11 +563,12 @@ function RetentionOverrideEditor({
   // the chain deciding for this set right now. Matched by name, which is
   // the rule core/service.SetBackupSetRetention applies, so the panel
   // appears for exactly the writes the server would otherwise refuse.
-  const introduced = introducedMediumMappings(tiers.map(toTierSetting), current.effective.tiers);
+  const settingOf = (t: TierDraft) => toTierSetting(t, selection);
+  const introduced = introducedMediumMappings(tiers.map(settingOf), current.effective.tiers);
   const needsDisclosure = introduced.length > 0;
 
   const namePattern = new RegExp(schema.tierNamePattern);
-  const errors = tiers.map((t, i) => tierErrors(t, i, tiers, schema, namePattern));
+  const errors = tiers.map((t, i) => tierErrors(t, i, tiers, schema, namePattern, selection));
   const invalid = errors.some((e) => Object.keys(e).length > 0);
 
   const baselineInherits =
@@ -551,7 +578,8 @@ function RetentionOverrideEditor({
       declared.protectLastKnownGood === undefined);
   const dirty =
     !current.isOverride ||
-    chainKey(tiers.map(toTierSetting)) !== chainKey(current.effective.tiers) ||
+    chainKey(tiers.map(settingOf)) !== chainKey(current.effective.tiers) ||
+    selection !== selectionOf(current.effective.selection) ||
     inheritCalendar !== baselineInherits ||
     (!inheritCalendar &&
       (timezone !== current.effective.timezone ||
@@ -560,7 +588,10 @@ function RetentionOverrideEditor({
 
   function submit() {
     if (needsDisclosure && !acknowledged) return;
-    const policy: RetentionOverride = { tiers: tiers.map(toTierSetting) };
+    const policy: RetentionOverride = { tiers: tiers.map(settingOf) };
+    if (selection === "additional" || (current.isOverride && declared?.selection !== undefined)) {
+      policy.selection = selection;
+    }
     if (!inheritCalendar) {
       policy.timezone = timezone;
       policy.weekStartsOn = weekStartsOn;
@@ -642,6 +673,8 @@ function RetentionOverrideEditor({
         </div>
       )}
 
+      <SelectionControl value={selection} tiers={tiers} disabled={busy} onChange={setSelection} />
+
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         {tiers.map((t, i) => (
           <TierRow
@@ -651,6 +684,7 @@ function RetentionOverrideEditor({
             schema={schema}
             mediums={mediums}
             errors={errors[i]}
+            selection={selection}
             readOnly={busy}
             // There is no way to spell "keep nothing" in this schema at
             // all: an empty chain reinstates the default daily/weekly/

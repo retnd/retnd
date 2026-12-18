@@ -214,6 +214,7 @@ func retentionSettingsFromWire(s apicontract.RetentionSettings) service.Retentio
 	return service.RetentionSettings{
 		Timezone: s.Timezone, WeekStartsOn: s.WeekStartsOn,
 		ProtectLastKnownGood: s.ProtectLastKnownGood, Tiers: retentionTiersFromWire(s.Tiers),
+		Selection: s.Selection,
 	}
 }
 
@@ -228,6 +229,7 @@ func backupSetRetentionFromWire(w apicontract.BackupSetRetention) service.Backup
 		o := service.RetentionOverride{
 			Timezone: w.Override.Timezone, WeekStartsOn: w.Override.WeekStartsOn,
 			DailyDays: w.Override.DailyDays, WeeklyMonths: w.Override.WeeklyMonths, MonthlyMonths: w.Override.MonthlyMonths,
+			Selection: w.Override.Selection,
 		}
 		if w.Override.Tiers != nil {
 			o.Tiers = retentionTiersFromWire(w.Override.Tiers)
@@ -248,6 +250,7 @@ func retentionOverrideToWire(o service.RetentionOverride) apicontract.RetentionO
 		Timezone: o.Timezone, WeekStartsOn: o.WeekStartsOn,
 		DailyDays: o.DailyDays, WeeklyMonths: o.WeeklyMonths, MonthlyMonths: o.MonthlyMonths,
 		AcknowledgeMediumDisclosure: o.AcknowledgeMediumDisclosure,
+		Selection:                   o.Selection,
 	}
 	// A non-nil empty chain stays non-nil and empty: it is the difference
 	// between "I did not touch the chain" and "I removed every tier", and

@@ -6,6 +6,16 @@
 // weekly and monthly tiers, each of which retains the newest valid backup
 // in every calendar bucket that falls inside that tier's look-back window.
 //
+// # Two ways to count a tier
+//
+// That union is retention.selection: overlapping, which is also what an
+// absent selection means, and nothing about it changes with the second
+// one. retention.selection: additional (#1699) counts each tier's keep as
+// backups beyond what the finer tiers already hold, fine to coarse, so a
+// 7/5/12 chain is up to 24 distinct restore points, one tier each, and
+// verdicts do not move with the clock. gfs_additional.go holds that rule;
+// GFSDecide only chooses between the two.
+//
 // # Which timestamp puts an artifact in a bucket
 //
 // Two of them, and each tier is evaluated once per placement with the
@@ -288,6 +298,16 @@ type GFSVerdict struct {
 	// issue's own scope decision) -- this only makes the resulting split
 	// impossible to mistake for an unrelated, ordinary delete.
 	SiblingCollisions []GFSSiblingCollision
+
+	// DisplacedBy is, under selection: additional only, the backup that
+	// took this one's slot (gfs_additional.go's successor has the rule),
+	// and nil otherwise, including every verdict of the overlapping
+	// union, whose result this field leaves exactly as it was. Set only
+	// when Keep is false, and cleared with SiblingCollisions the moment
+	// anything flips Keep to true. A delete is justified by this backup
+	// still being good, so the delete paths re-check it immediately
+	// before removing anything.
+	DisplacedBy *model.ArtifactID
 }
 
 // SiblingCollisionLines renders v.SiblingCollisions into one human
@@ -455,41 +475,15 @@ var gfsWeekdaysByName = map[string]time.Weekday{
 // The returned slice is sorted by artifact name, so its order never
 // depends on the order records was passed in.
 func GFSDecide(now time.Time, cfg config.Retention, set model.BackupSetID, records []state.Record) ([]GFSVerdict, error) {
-	if set.IsZero() {
-		return nil, fmt.Errorf("retention: GFSDecide needs a non-zero backup set id")
-	}
-
-	loc, err := time.LoadLocation(cfg.Timezone)
+	in, err := gfsPrepare(now, cfg, set, records)
 	if err != nil {
-		return nil, fmt.Errorf("retention: timezone %q: %w", cfg.Timezone, err)
+		return nil, err
 	}
+	weekStartDay, eligible, verdicts, today := in.weekStartDay, in.eligible, in.verdicts, in.today
 
-	weekStartDay, ok := gfsWeekdaysByName[strings.ToLower(cfg.WeekStartsOn)]
-	if !ok {
-		return nil, fmt.Errorf("retention: week_starts_on %q is not a day of the week", cfg.WeekStartsOn)
+	if cfg.Selection == config.RetentionSelectionAdditional {
+		return gfsDecideAdditional(cfg.EffectiveTiers(), today, weekStartDay, eligible, verdicts)
 	}
-
-	var eligible []gfsDated
-	verdicts := make(map[model.ArtifactID]*GFSVerdict)
-
-	for _, rec := range records {
-		if rec.Artifact.Set != set {
-			return nil, fmt.Errorf("retention: record %s does not belong to backup set %s (FR-7 isolation)", rec.Artifact, set)
-		}
-		if !gfsIsManagedComplete(rec.State) {
-			continue
-		}
-		discovered, producer, hasProducer := gfsPlacementsFor(rec, loc)
-		d := gfsDated{artifact: rec.Artifact, discovered: discovered}
-		if hasProducer {
-			p := producer
-			d.producer = &p
-		}
-		eligible = append(eligible, d)
-		verdicts[rec.Artifact] = &GFSVerdict{Artifact: rec.Artifact}
-	}
-
-	today := gfsCivilDateIn(now, loc)
 
 	// tiers is a slice, not a map, deliberately: GFSVerdict.Tiers is built
 	// by appending in this exact order as each tier is processed, which is
@@ -569,13 +563,76 @@ func GFSDecide(now time.Time, cfg config.Retention, set model.BackupSetID, recor
 		}
 	}
 
-	// SiblingCollisions is populated only when Keep is false (see that
-	// field's own doc): an artifact some other bucket, tier or placement
-	// still keeps has nothing here worth disambiguating, and carrying a
-	// stale collision forward on a KEEP verdict would contradict the
-	// field's own contract. This is the one place that contract is
-	// enforced, after every tier's ties have already been recorded above,
-	// rather than re-derived per artifact per tier.
+	return gfsFinish(verdicts), nil
+}
+
+// gfsInputs is what both resolvers start from: the calendar, today, and
+// the valid backups of one set with an empty verdict each.
+type gfsInputs struct {
+	weekStartDay time.Weekday
+	today        gfsCivilDate
+	eligible     []gfsDated
+	verdicts     map[model.ArtifactID]*GFSVerdict
+}
+
+// gfsPrepare is GFSDecide's checks and eligibility filter, shared with
+// GFSSlots so the slots a preview shows are counted over exactly the
+// backups the verdicts were decided over.
+func gfsPrepare(now time.Time, cfg config.Retention, set model.BackupSetID, records []state.Record) (gfsInputs, error) {
+	if set.IsZero() {
+		return gfsInputs{}, fmt.Errorf("retention: GFSDecide needs a non-zero backup set id")
+	}
+
+	loc, err := time.LoadLocation(cfg.Timezone)
+	if err != nil {
+		return gfsInputs{}, fmt.Errorf("retention: timezone %q: %w", cfg.Timezone, err)
+	}
+
+	weekStartDay, ok := gfsWeekdaysByName[strings.ToLower(cfg.WeekStartsOn)]
+	if !ok {
+		return gfsInputs{}, fmt.Errorf("retention: week_starts_on %q is not a day of the week", cfg.WeekStartsOn)
+	}
+
+	switch cfg.Selection {
+	case "", config.RetentionSelectionOverlapping, config.RetentionSelectionAdditional:
+	default:
+		// config.Validate refuses it too. An unknown selection is never
+		// read as either of the known ones, since both decide deletes.
+		return gfsInputs{}, fmt.Errorf("retention: selection %q is not one of: %s", cfg.Selection, strings.Join(config.RetentionSelections(), ", "))
+	}
+
+	in := gfsInputs{weekStartDay: weekStartDay, verdicts: make(map[model.ArtifactID]*GFSVerdict)}
+	for _, rec := range records {
+		if rec.Artifact.Set != set {
+			return gfsInputs{}, fmt.Errorf("retention: record %s does not belong to backup set %s (FR-7 isolation)", rec.Artifact, set)
+		}
+		if !gfsIsManagedComplete(rec.State) {
+			continue
+		}
+		discovered, producer, hasProducer := gfsPlacementsFor(rec, loc)
+		d := gfsDated{artifact: rec.Artifact, discovered: discovered}
+		if hasProducer {
+			p := producer
+			d.producer = &p
+		}
+		in.eligible = append(in.eligible, d)
+		in.verdicts[rec.Artifact] = &GFSVerdict{Artifact: rec.Artifact}
+	}
+	in.today = gfsCivilDateIn(now, loc)
+	return in, nil
+}
+
+// gfsFinish turns the per-artifact verdicts both resolvers build into
+// GFSDecide's sorted result.
+//
+// SiblingCollisions is populated only when Keep is false (see that
+// field's own doc): an artifact some other bucket, tier or placement
+// still keeps has nothing here worth disambiguating, and carrying a
+// stale collision forward on a KEEP verdict would contradict the
+// field's own contract. This is the one place that contract is
+// enforced, after every tier's ties have already been recorded,
+// rather than re-derived per artifact per tier.
+func gfsFinish(verdicts map[model.ArtifactID]*GFSVerdict) []GFSVerdict {
 	for _, v := range verdicts {
 		if v.Keep {
 			v.SiblingCollisions = nil
@@ -587,7 +644,7 @@ func GFSDecide(now time.Time, cfg config.Retention, set model.BackupSetID, recor
 		out = append(out, *v)
 	}
 	sortGFSVerdicts(out)
-	return out, nil
+	return out
 }
 
 // gfsDated is one eligible artifact together with the placements FR-18

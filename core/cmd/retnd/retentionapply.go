@@ -148,10 +148,14 @@ func printRetentionPlan(what string, plan service.RetentionPlan) {
 		fmt.Println("  (no managed, completed backups yet)")
 		return
 	}
+	printSlots("  ", plan.Slots)
 	for _, v := range verdicts {
 		fmt.Printf("  %-6s %-40s%s\n", v.Action, v.Artifact, retentionMediumSuffix(v.Medium))
 		if v.Action == "REFUSE" {
 			fmt.Printf("    ! %s\n", v.Reason)
+		}
+		if v.DisplacedBy != "" {
+			fmt.Printf("    displaced by %s, which took its slot\n", v.DisplacedBy)
 		}
 	}
 	fmt.Printf("  %d kept, %d to delete, %d byte(s)\n", plan.KeepCount, plan.DeleteCount, plan.ReclaimBytes)

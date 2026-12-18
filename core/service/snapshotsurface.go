@@ -216,6 +216,11 @@ type SnapshotRetentionVerdict struct {
 	// matching prose.
 	Reason     string
 	HoldReason string
+
+	// DisplacedBy is set on a DELETE under selection: additional only: the
+	// run whose snapshot took this one's slot, re-read immediately before
+	// the delete (#1699).
+	DisplacedBy string
 }
 
 // SnapshotRetentionTier is one selection that kept a snapshot: which
@@ -235,6 +240,13 @@ type SnapshotRetentionTier struct {
 type SnapshotRetentionPreview struct {
 	GeneratedAt time.Time
 	Verdicts    []SnapshotRetentionVerdict
+
+	// Selection is the set's policy's, resolved (overlapping or
+	// additional), and Slots each tier's slots under additional, nil under
+	// overlapping (#1699). A slot names its snapshot and the run that took
+	// it.
+	Selection string
+	Slots     []RetentionTierSlots
 }
 
 // RepositoryHealth is one repository domain's own verdict. See
@@ -420,15 +432,18 @@ func (b *BackupService) SnapshotRetention(ctx context.Context, id string) (Snaps
 		return SnapshotRetentionPreview{}, fmt.Errorf("%w: %s", ErrBackupSetNotFound, id)
 	}
 
-	verdicts, err := b.state.Load().inner.SnapshotRetentionPreview(ctx, sourceName, setName)
+	preview, err := b.state.Load().inner.SnapshotRetentionPreview(ctx, sourceName, setName)
 	if err != nil {
 		return SnapshotRetentionPreview{}, snapshotSurfaceError(id, err)
 	}
 
-	out := SnapshotRetentionPreview{GeneratedAt: now()}
-	for _, v := range verdicts {
+	out := SnapshotRetentionPreview{GeneratedAt: now(), Selection: resolvedSelection(preview.Selection)}
+	runOf := map[string]string{}
+	for _, v := range preview.Verdicts {
 		out.Verdicts = append(out.Verdicts, toRetentionVerdict(id, v))
+		runOf[string(v.Snapshot)] = v.Run
 	}
+	out.Slots = toRetentionTierSlots(preview.Slots, runOf)
 
 	return out, nil
 }
@@ -594,13 +609,14 @@ func toSnapshotHolds(backupSetID string, holds []state.SnapshotHold) []SnapshotH
 
 func toRetentionVerdict(backupSetID string, v snapshotretention.Verdict) SnapshotRetentionVerdict {
 	out := SnapshotRetentionVerdict{
-		RunID:      v.Run,
-		SnapshotID: string(v.Snapshot),
-		Action:     string(v.Action),
-		StartedAt:  v.StartedAt,
-		Holds:      toSnapshotHolds(backupSetID, v.Holds),
-		Reason:     v.Reason,
-		HoldReason: v.HoldReason,
+		RunID:       v.Run,
+		SnapshotID:  string(v.Snapshot),
+		Action:      string(v.Action),
+		StartedAt:   v.StartedAt,
+		Holds:       toSnapshotHolds(backupSetID, v.Holds),
+		Reason:      v.Reason,
+		HoldReason:  v.HoldReason,
+		DisplacedBy: v.DisplacedBy,
 	}
 
 	for _, t := range v.Tiers {
