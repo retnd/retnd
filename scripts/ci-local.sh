@@ -613,6 +613,9 @@ bash scripts/tests/tests-checkout.test.sh
 gate_step "the web-ui ratchet refuses a new failure, a listed pass, an expired or other-pin entry and a grown skip count (#1260)"
 bash scripts/tests/web-ui-ratchet.test.sh
 
+gate_step "the e2e drivers and the rig stamp every phase with the UTC clock and the length of the one before it, the selftests do not (#1446)"
+bash scripts/tests/step-clock.test.sh
+
 # The Chromium lane's own cases (#1532, #1537), against a stand-in docker:
 # the read-only mount, the fence, the cap and the stall limit it hands the
 # daemon, the container removed on every way out, and its three answers kept

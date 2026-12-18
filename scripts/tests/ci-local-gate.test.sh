@@ -598,7 +598,7 @@ make_full_tree() {
   # gate's own self-test step reported that. Same stubs, same reason as
   # every block above: this fixture measures which steps the gate runs,
   # not what they do.
-  for guard in first-run-report pin-on-main published-provenance-guards record-published-release web-ui-ratchet ui-browser-lane; do
+  for guard in first-run-report pin-on-main published-provenance-guards record-published-release web-ui-ratchet ui-browser-lane step-clock; do
     printf '#!/usr/bin/env bash\nexit 0\n' >"$tree/scripts/tests/$guard.test.sh"
   done
   mkdir -p "$tree/scripts/release"
@@ -950,7 +950,7 @@ echo "==> C. the success line has exactly one source"
 
 # Comments are exempt: the header explains the rule and has to be able to
 # quote the string. Only a line that can actually print counts.
-emits_success_line() { grep -v '^[[:space:]]*#' "$1" | grep -q 'ci-local: ok'; }
+emits_success_line() { grep -q 'ci-local: ok' < <(grep -v '^[[:space:]]*#' "$1"); }
 
 if emits_success_line "$SCRIPTS_DIR/ci-local.sh"; then
   fail "C1 ci-local.sh prints no success line of its own (it must go through gate_summary)"
@@ -3113,7 +3113,7 @@ done <<<"$manifest_names"
 missing=""
 while IFS= read -r line; do
   [ -n "$line" ] || continue
-  printf '%s\n' "$shard_union" | grep -qxF -- "$line" || missing="$missing
+  grep -qxF -- "$line" <<<"$shard_union" || missing="$missing
 $line"
 done <<<"$serial_steps"
 assert_eq "W6 every step of a serial run belongs to a shard" "" "$missing"

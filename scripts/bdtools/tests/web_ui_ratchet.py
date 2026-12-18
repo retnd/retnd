@@ -69,6 +69,8 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from typing import Any, Callable, Sequence
+from unittest import mock
 
 SCRIPTS = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(SCRIPTS))
@@ -366,35 +368,31 @@ def main() -> int:
                 "M two cases with one id stay two lines",
                 "M two cases with one id collapse into one line")
 
-    def listing_runner(report: object | None, status: int):
-        def sh(argv, **kwargs):
+    def listing_runner(report: object | None, status: int) -> Callable[..., subprocess.CompletedProcess[str]]:
+        def sh(argv: Sequence[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
             if report is not None:
                 Path(kwargs["env"]["PLAYWRIGHT_JSON_OUTPUT_NAME"]).write_text(json.dumps(report), encoding="utf-8")
             return subprocess.CompletedProcess(argv, status, "", "listing noise")
         return sh
 
-    real_sh = harness.sh
     with tempfile.TemporaryDirectory() as scratch:
         destination = Path(scratch) / "ids" / "web-ui-ids.txt"
         record = getattr(run_tests_repo_gate, "record_id_baseline", None)
-        try:
-            harness.sh = listing_runner(listed_report, 0)
+        with mock.patch.object(harness, "sh", listing_runner(listed_report, 0)):
             if record is not None:
                 record(Path(scratch), destination)
-            suite.check(destination.is_file() and destination.read_text(encoding="utf-8").splitlines() == want_ids,
-                        "N the baseline file holds one id per case",
-                        "N the gate does not write one id per case into the baseline file")
-            harness.sh = listing_runner(None, 1)
+        suite.check(destination.is_file() and destination.read_text(encoding="utf-8").splitlines() == want_ids,
+                    "N the baseline file holds one id per case",
+                    "N the gate does not write one id per case into the baseline file")
+        with mock.patch.object(harness, "sh", listing_runner(None, 1)):
             if record is not None:
                 record(Path(scratch), destination)
-            suite.check(record is not None and not destination.exists(),
-                        "N a list that fails leaves no stale baseline and does not raise",
-                        "N a list that fails leaves the old baseline in place, or raises")
-        finally:
-            harness.sh = real_sh
+        suite.check(record is not None and not destination.exists(),
+                    "N a list that fails leaves no stale baseline and does not raise",
+                    "N a list that fails leaves the old baseline in place, or raises")
     half_text = gate.split("def browser_half")[1].split("\ndef ")[0] if "def browser_half" in gate else ""
     suite.check("record_id_baseline(" in half_text and "web-ui-ids.txt" in half_text
-                and half_text.index("record_id_baseline(") < half_text.index("three-machine-web-ui.sh"),
+                and half_text.index("record_id_baseline(") < half_text.index("rig = root /"),
                 "N browser_half records the baseline before it drives the rig",
                 "N browser_half does not record the baseline before it drives the rig")
 

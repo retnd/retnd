@@ -29,7 +29,12 @@ QUIET_PROGRAMS = (
     "release/record_release_hashes.py",
 )
 START = 1797588000
-STAMP = re.compile(r"^==> (?P<program>[^:]+): (?P<text>.*?) \[(?P<utc>\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ), (?P<note>run start|previous step (?P<seconds>\d+)s)\]$")
+UTC = r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ"
+STAMP = re.compile(
+    rf"^==> (?P<program>[^:]+): (?P<text>.*?) \[(?P<utc>{UTC}), (?P<note>run start|previous step (?P<seconds>\d+)s)\]$"
+)
+RIG_FIRST = re.compile(rf"^==> three-machine: first \[{UTC}, run start\]$")
+RIG_SECOND = re.compile(rf"^==> three-machine: second \[{UTC}, previous step (\d+)s\]$")
 
 
 def print_steps(step_clock: bool, ticks: list[float]) -> list[str]:
@@ -99,14 +104,15 @@ def main() -> int:
     script = f"set -euo pipefail\n{block}\nstep first\nsleep 2\nstep second\n"
     proc = subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=False)
     lines = [line for line in proc.stdout.splitlines() if line]
-    rig_first = re.match(r"^==> three-machine: first \[\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ, run start\]$", lines[0]) if lines else None
-    rig_second = re.match(r"^==> three-machine: second \[\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ, previous step (\d+)s\]$", lines[1]) if len(lines) > 1 else None
+    rig_first = RIG_FIRST.match(lines[0]) if lines else None
+    rig_second = RIG_SECOND.match(lines[1]) if len(lines) > 1 else None
     suite.check(rig_first is not None,
                 "D the rig's first phase carries the UTC clock and says the run started",
                 "D the rig's first phase does not carry [UTC, run start]", proc.stdout + proc.stderr)
     suite.check(rig_second is not None and 1 <= int(rig_second.group(1)) <= 4,
                 "D the rig's next phase says how long the phase before it took",
-                "D the rig's next phase does not carry [UTC, previous step Ns] with N near the 2s slept", proc.stdout + proc.stderr)
+                "D the rig's next phase does not carry [UTC, previous step Ns], N near the 2s slept",
+                proc.stdout + proc.stderr)
     suite.check(proc.returncode == 0,
                 "D the rig's step function runs under set -euo pipefail",
                 "D the rig's step function fails under set -euo pipefail", proc.stderr)
