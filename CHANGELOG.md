@@ -38,6 +38,21 @@ Worth reading before you upgrade:
   keeps the selection that is already there. See
   [`docs/incremental-engine.md`](docs/incremental-engine.md#snapshot-retention-holds-and-the-restore-point).
 
+### Changed
+
+- **A `command` key source runs once per operation, and its stderr stays on `provider test`** (#1513).
+  A cycle, an `encrypt-existing` or `reencrypt` run, a dry run, a scrub or verify and an alert
+  pass each run an external key's command once per reference, failures included, instead of about
+  ten times per re-encrypted copy. Listing the keys (`retnd encryption key list`,
+  `GET /encryption/keys`) runs no command any more: an external key reads the last alert pass's
+  answer, with a new `checked_at`, or the new `resolvability` value `not_checked` until a pass has
+  looked. The browser shows `not_checked` as unreachable until the keys card learns the word. A
+  command's stderr no longer reaches alerts, health, the activity feed, logs or the engine's
+  refusals; `retnd encryption provider test` still shows it, with any key printed there withheld.
+  The contract change is additive. ADR 0036 records the encryption cut list's seven dispositions,
+  and [`docs/encrypted-copies.md`](docs/encrypted-copies.md#an-external-key-from-a-secrets-manager-worked-through)
+  works a Vault and a KMS resolver through.
+
 ## [0.8.1] - 2026-11-22
 
 Worth reading before you upgrade:

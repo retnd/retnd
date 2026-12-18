@@ -346,7 +346,77 @@ record its key, the health section reads degraded and `ENCRYPTION_KEY_UNRESOLVAB
 affected set, naming the key and the copies (never the reference or the key), and retiring that key is
 refused naming the copies. A verify of an old copy through a
 reference that now yields another key is refused and says so. There is no command that rotates an
-external key yet. There is no KMS or Vault provider; an external `command` is as close as it gets.
+external key yet. There is no KMS or Vault provider: an external `command` reaches either, and
+the next section works one through.
+
+## An external key from a secrets manager, worked through
+
+A `command` reference runs a program you name and reads the key from its stdout. That is how a
+key held in Vault or wrapped by a cloud KMS reaches this product, and there is no other provider
+to configure. Be clear about what was tested: I did not run the two scripts below against a real
+Vault or KMS. The tests run a stub command shaped like them
+(`core/internal/keycustody/testdata/resolver.sh`), which prints a fixture identity, or exits 1
+with a line on stderr, or hangs, or succeeds once and fails after.
+
+A resolver for Vault's KV store, at `/usr/local/libexec/retnd-age-key`, owned by root and mode
+`0755`:
+
+```sh
+#!/bin/sh
+set -eu
+VAULT_ADDR=https://vault.example.internal:8200
+VAULT_TOKEN=$(cat /etc/retnd/vault-token)
+export VAULT_ADDR VAULT_TOKEN
+exec /usr/local/bin/vault kv get -field=identity secret/retnd/age
+```
+
+And one for an identity encrypted under AWS KMS, with the ciphertext in a file beside it:
+
+```sh
+#!/bin/sh
+set -eu
+AWS_SHARED_CREDENTIALS_FILE=/etc/retnd/aws-credentials
+export AWS_SHARED_CREDENTIALS_FILE
+/usr/local/bin/aws kms decrypt --region eu-west-1 \
+  --ciphertext-blob fileb:///etc/retnd/age-identity.kms \
+  --query Plaintext --output text | base64 -d
+```
+
+Both use `set -eu` and never `set -x`, which would echo the key onto stderr. The command runs
+with `PATH=/usr/local/bin:/usr/bin:/bin` and no other environment, so credentials come from files
+the script reads, never from the daemon's environment. Stdout is the key and nothing else; stderr
+is for diagnostics.
+
+The config that names it, for the whole deployment or one set:
+
+```yaml
+retained_copy_encryption:
+  mode: required
+  key_provider:
+    external:
+      command: ["/usr/local/libexec/retnd-age-key"]
+```
+
+Run `retnd encryption provider test` with the same reference before the first copy.
+
+What happens when it fails:
+
+- **It exits non-zero, prints nothing, or prints something that is not an identity of a
+  registered suite.** The key does not resolve. The copy is refused before anything is staged or
+  uploaded, nothing is deleted anywhere, and `ENCRYPTION_KEY_UNRESOLVABLE` names the set.
+- **It runs past 15 seconds.** It is killed with everything it started, and that is the same
+  "does not resolve", even if it printed a key before it hung.
+- **How often it runs.** Once per reference per operation: a cycle, an `encrypt-existing` or
+  `reencrypt` run, a dry run, a scrub or verify, an alert pass. A thousand-copy re-encryption runs
+  it once, and a failure is not retried for the next copy in the same run. Listing the keys
+  (`retnd encryption key list`, `GET /encryption/keys`) runs it never: an external key reads the
+  last alert pass's answer, or `not_checked` until one has looked. A secret rotated in Vault in
+  the middle of a run is picked up by the next run, not the current one.
+- **Where its stderr goes.** Only to `retnd encryption provider test`. Alerts, health, the
+  activity feed, logs and the key list say "its stderr is shown by retnd encryption provider test"
+  instead. Even `provider test` withholds any word on stderr that is a key, so a resolver that
+  echoes what it read prints `[a key was here and is withheld]` there. Stdout is never shown
+  anywhere.
 
 ## The recovery bundle, and where it must not live
 
@@ -579,7 +649,8 @@ ever carries a key or a key id. A plaintext copy never reports either stage.
   a live `bytes_read` count instead (`retnd assurance show` prints `bytes read: N`, and the Verify
   recoverable dialog draws the same figure), and the pass line's total once it ends. The
   Decrypt-verifying stage above is the check a copy goes through when it is made.
-- No KMS or Vault provider (an external `command` can reach either).
+- No KMS or Vault provider. An external `command` reaches either, worked through in
+  [An external key from a secrets manager](#an-external-key-from-a-secrets-manager-worked-through).
 - No re-encryption onto the same medium. `reencrypt` and `encrypt-existing` both write the new
   copy to another medium, and only when you run them (`--from-local` too).
 - No per-set suite, no `auto` suite and no automatic rotation when the default moves.

@@ -457,10 +457,27 @@ func (b *BackupService) keyStatus(ctx context.Context, store *keycustody.Store, 
 		out.BundleConfirmed = true
 		out.BundleConfirmedAt = at.UTC().Format(time.RFC3339)
 	}
-	probe := store.Probe(ctx, rec.ID)
-	out.Resolvability = probe.State.String()
-	out.Resolvable = probe.State == keycustody.Resolves
-	out.Reason = probe.Reason
+	if rec.Provider == keycustody.ProviderExternal {
+		reason, at, checked := b.keys.lastExternalCheck(rec.ID)
+		switch {
+		case !checked:
+			out.Resolvability = "not_checked"
+			out.Reason = "not checked yet; the next alert pass checks it, or run retnd encryption provider test"
+		case reason != "":
+			out.Resolvability = keycustody.Unreachable.String()
+			out.Reason = reason
+			out.CheckedAt = at.UTC().Format(time.RFC3339)
+		default:
+			out.Resolvability = keycustody.Resolves.String()
+			out.Resolvable = true
+			out.CheckedAt = at.UTC().Format(time.RFC3339)
+		}
+	} else {
+		probe := store.Probe(ctx, rec.ID)
+		out.Resolvability = probe.State.String()
+		out.Resolvable = probe.State == keycustody.Resolves
+		out.Reason = probe.Reason
+	}
 
 	copies, err := b.journal.ActivePlacementsRecordingKey(ctx, rec.ID)
 	if err != nil {
@@ -707,7 +724,7 @@ func (b *BackupService) TestEncryptionProvider(ctx context.Context, req apicontr
 		}
 		probe = store.Probe(ctx, p.Managed)
 	} else if p.Managed == "" {
-		probe = keycustody.ProbeExternal(ctx, p.External)
+		probe = keycustody.DiagnoseExternal(ctx, p.External)
 	} else {
 		store, err := b.keys.Store(ctx)
 		if err != nil {

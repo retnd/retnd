@@ -58,6 +58,7 @@ type KeyCustody struct {
 	probed    []health.ExternalKeyAtRisk
 	probeAt   time.Time
 	probeRefs []secretref.Ref
+	checked   map[string]string
 }
 
 // UseConfig tells custody where to find the declared external references
@@ -248,14 +249,21 @@ func (c *KeyCustody) ExternalKeysAtRisk(ctx context.Context) ([]health.ExternalK
 		return out, nil
 	}
 	c.probeMu.Unlock()
-	out, err := c.probeExternalKeys(ctx)
+	out, checked, err := c.probeExternalKeys(ctx)
 	if err != nil {
 		return nil, err
 	}
 	c.probeMu.Lock()
-	c.probed, c.probeAt, c.probeRefs = out, time.Now(), refs
+	c.probed, c.probeAt, c.probeRefs, c.checked = out, time.Now(), refs, checked
 	c.probeMu.Unlock()
 	return out, nil
+}
+
+func (c *KeyCustody) lastExternalCheck(id string) (reason string, at time.Time, checked bool) {
+	c.probeMu.Lock()
+	defer c.probeMu.Unlock()
+	reason, checked = c.checked[id]
+	return reason, c.probeAt, checked
 }
 
 // externalProbeTTL is how long an external key probe stands.
@@ -269,38 +277,44 @@ func (c *KeyCustody) LastExternalKeysAtRisk() []health.ExternalKeyAtRisk {
 	return c.probed
 }
 
-func (c *KeyCustody) probeExternalKeys(ctx context.Context) ([]health.ExternalKeyAtRisk, error) {
+func (c *KeyCustody) probeExternalKeys(ctx context.Context) ([]health.ExternalKeyAtRisk, map[string]string, error) {
 	keys, err := c.Keys(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	external := false
+	var external []string
 	for _, k := range keys {
-		external = external || (k.Provider == keycustody.ProviderExternal && k.Status != keycustody.StatusRetired)
+		if k.Provider == keycustody.ProviderExternal && k.Status != keycustody.StatusRetired {
+			external = append(external, k.ID)
+		}
 	}
-	if !external {
-		return nil, nil
+	if len(external) == 0 {
+		return nil, nil, nil
 	}
 	s, err := c.Store(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	unreadable, err := s.UnreadableExternalKeys(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	checked := make(map[string]string, len(external))
+	for _, id := range external {
+		checked[id] = unreadable[id]
 	}
 	var out []health.ExternalKeyAtRisk
 	for id, reason := range unreadable {
 		copies, err := c.journal.ActivePlacementsRecordingKey(ctx, id)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if len(copies) > 0 {
 			out = append(out, health.ExternalKeyAtRisk{KeyID: id, Reason: reason, Copies: copies})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].KeyID < out[j].KeyID })
-	return out, nil
+	return out, checked, nil
 }
 
 // Health is health.Report.KeyCustody. enabled is whether any backup set

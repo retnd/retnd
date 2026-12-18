@@ -37,7 +37,7 @@ const (
 // hashes api/v1/openapi.json and compares. The full byte-for-byte
 // comparison still lives in scripts/api/check-contract-drift.sh, which is
 // the only thing that can also catch a hand edit to the body of this file.
-const ContractSHA256 = "11df04f8cb7c14ff93b5ce75cc5d5d2fc9a001a6922f4ba4bb5c49582e333247"
+const ContractSHA256 = "48fe3b175a5e2e63bdba96f745f2200286dc34102ef1bb5de668b49a517fa6aa"
 
 // ErrorCode is a stable, machine-readable failure token. The human-readable
 // message beside it on the wire MAY change without notice; this may not.
@@ -3338,6 +3338,7 @@ type EncryptionKeyStatus struct {
 	BundleConfirmed   bool   `json:"bundle_confirmed"`
 	BundleConfirmedAt string `json:"bundle_confirmed_at,omitempty"`
 	BundleExportedAt  string `json:"bundle_exported_at,omitempty"`
+	CheckedAt         string `json:"checked_at,omitempty"`
 	CopiesRecording   int    `json:"copies_recording"`
 	CreatedAt         string `json:"created_at"`
 	ID                string `json:"id"`

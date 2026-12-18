@@ -12,7 +12,7 @@
 **Shape:** TWO phases, **five** sub-issues (not ten), per `docs/epic-checklist.md` section 1. Five is what survived; section 6 says why the other five slots stay empty.
 **Measured on:** `origin/main` at `37711f3c` (the merge of EPIC O's specification, #904), read on 2026-11-19. EPIC N's own numbers are partly stale and section 2 says where.
 
-**Reserved numbers.** The epic letter is **`V`**: `git grep` over `main`, every `epic-*` label, every issue title and every branch name finds `A` to `U` and nothing for `V`, and no prose mentions `EPIC V` or a `V1.1` style id (`H`, `I` and `J` are taken too: #623, #664, #728). One ADR, **`0036`**: `docs/adr/` ends at `0034-an-agent-is-a-scoped-client-of-the-api.md`, `0035` is EPIC O's (claimed in its merged specification, no file yet), and the gaps at `0024` to `0026`, `0031` and `0032` belong to open epics M and P and are left alone. **No migration**: `core/migrations/` is at `0022_agent_access.sql` and this epic adds none (section 7), so `0023` stays free. **One opt-in config key, `retained_copy_encryption.previous_external_keys`, with compat fixtures `15` (valid) and `70` (invalid)**: the compat fixtures run `01` to `12` and `50` to `66`, EPIC O claims `13`, `14` and `67` to `69`, and no branch on `origin` holds a `15-*` or `70-*` fixture. Section 11 says why the key exists and why it is a bounded one-way door.
+**Reserved numbers.** The epic letter is **`V`**: `git grep` over `main`, every `epic-*` label, every issue title and every branch name finds `A` to `U` and nothing for `V`, and no prose mentions `EPIC V` or a `V1.1` style id (`H`, `I` and `J` are taken too: #623, #664, #728). One ADR, **`0036`**: `docs/adr/` ends at `0034-an-agent-is-a-scoped-client-of-the-api.md`, `0035` is EPIC O's (claimed in its merged specification, no file yet), and the gaps at `0024` to `0026`, `0031` and `0032` belong to open epics M and P and are left alone. **No migration**: `core/migrations/` was at `0022_agent_access.sql` when this was written and is at `0023_retired_artifacts.sql` now (0.8.1's), and this epic adds none (section 7). **One opt-in config key, `retained_copy_encryption.previous_external_keys`, with compat fixtures `15` (valid) and `70` (invalid)**: the compat fixtures run `01` to `12` and `50` to `66`, EPIC O claims `13`, `14` and `67` to `69`, and no branch on `origin` holds a `15-*` or `70-*` fixture. Section 11 says why the key exists and why it is a bounded one-way door.
 
 This document was written before any implementation exists, which is the order `docs/epic-checklist.md` section 1 asks for. The matrix, `docs/conformance/epic-v-matrix.md`, has every row `BLOCKED`, each naming the sub-issue it waits on.
 
@@ -178,7 +178,7 @@ Each line names every `docs/epic-checklist.md` section the sub-issue must satisf
 
 - [ ] The letter `V` is held by nothing else. Checked 2026-11-19 against `docs/EPIC-*.md`, every `epic-*` label, every issue title and every branch name.
 - [ ] FR-105 through FR-107 collide with nothing; the next free number was FR-105 on `origin/main` at `37711f3c`.
-- [ ] `docs/adr/` has no `0036`; `core/migrations/` has no `0023`, and this epic adds none.
+- [ ] `docs/adr/` has no `0036`; `core/migrations/` ends at `0023_retired_artifacts.sql` (0.8.1's), and this epic adds none.
 - [ ] The adversarial review is done and its fourteen findings are release requirements (section 4).
 - [ ] This specification and `docs/conformance/epic-v-matrix.md` are merged with every row `BLOCKED`, each naming its sub-issue and its falsification. That is #1511.
 - [ ] `main` green.
@@ -195,7 +195,7 @@ Each line names every `docs/epic-checklist.md` section the sub-issue must satisf
 - [x] `reencrypt --dry-run` states bytes to read and write per medium, and counts the copies with no recorded size instead of guessing (landed with #1545, PR #1634).
 - [ ] Nothing in this epic starts a re-encryption on its own, asserted.
 - [ ] Parity holds both ways at the API and CLI for the new verb, route and fields: a `cliecho` entry, an agent-catalogue row, matching refusals and exit codes, the verb in `reference.html`.
-- [ ] `core/migrations/` still ends at `0022_agent_access.sql`; the only compat fixtures added are `15` and `70`; the compat capture of a config that never used `--keep-previous` is byte-identical.
+- [ ] `core/migrations/` still ends at the migration it ended at when V started (`0023_retired_artifacts.sql`, or `0024` if W1.4 takes it first), never a literal number; the only compat fixtures added are `15` and `70`; the compat capture of a config that never used `--keep-previous` is byte-identical.
 
 ## Phase 2, design, web UI, end to end, documentation and the gate (`V:phase-2`)
 
@@ -260,7 +260,7 @@ Negative controls, because a guard that only ever fires is as useless as one tha
 | 5 Web UI design | #1516 | The design note first, then the keys card control; frontend gate green |
 | 5 Tooltips | #1516 | A registry and three-part entry per explained control, effect stated from the code, opt-out tested ON, and a refusal list |
 | 6 The API contract | #1513, #1514, #1515 | `openapi.json`, both bindings regenerated, drift green, `docs/api/contract.md`: the supersede route, `keep_previous`, `forget_previous`, the kept list on the policy view, `provider`, `not_checked`, `checked_at` (all on `EncryptionKeyStatus` or the policy), the new route in `core/agenttools` |
-| 7 Storage, state, migrations | #1514, #1515 | **No migration.** `superseded` is already in `0015`'s CHECK. Asserted at the exit gate: `core/migrations/` ends at `0022`. Journal truth stays journal truth |
+| 7 Storage, state, migrations | #1514, #1515 | **No migration.** `superseded` is already in `0015`'s CHECK. Asserted at the exit gate: `core/migrations/` ends where it ended when V started (`0023`, or `0024` if W1.4 takes it first), never a literal `0022`. Journal truth stays journal truth |
 | 8 Providers | #1517, as an assertion of no change | Empty diff over the canonical deployment; no capability, acceptance or packaging edit |
 | 9 Documentation | #1513 (ADR), #1517 | ADR 0036, `encrypted-copies.md`, README, site, CHANGELOG, the honest section, package-doc baselines, the two sentences this epic falsifies |
 | 10 Screenshots and GIFs | #1516 | A capture step in `docs/site/tools/capture-encryption.mjs`, mock API, clock pinned, an unchanged script run first, in the pull request that changes the screens; `encryption-08-rotated` and `encryption-21-key-copies-count` re-recorded because their word changes; no store-listing screen changes, stated |

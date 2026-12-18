@@ -9684,12 +9684,18 @@
           },
           "resolvability": {
             "type": "string",
-            "description": "resolves, unreachable or not_declared."
+            "description": "resolves, unreachable, not_declared or not_checked. An external key reads the last alert pass's answer, because listing keys never runs a key command; not_checked means no alert pass has looked at it since the engine started."
           },
           "reason": {
             "type": "string",
             "x-go-omitempty": true,
-            "description": "Why a key does not resolve, in words that name the source and never its content."
+            "description": "Why a key does not resolve, in words that name the source and never its content. For not_checked it is a fixed sentence, never anything a resolver printed."
+          },
+          "checked_at": {
+            "type": "string",
+            "format": "date-time",
+            "x-go-omitempty": true,
+            "description": "When the alert pass last checked this external key. Absent for a managed key, which the list checks itself, and for an external key nothing has checked yet."
           },
           "bundle_confirmed": {
             "type": "boolean"

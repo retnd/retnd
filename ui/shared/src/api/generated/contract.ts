@@ -16,7 +16,7 @@ export const API_BASE_PATH = "/api/v1";
  *  A contract edited without regenerating changes this value, so the
  *  change is visible in review as well as to
  *  scripts/api/check-contract-drift.sh. */
-export const CONTRACT_SHA256 = "11df04f8cb7c14ff93b5ce75cc5d5d2fc9a001a6922f4ba4bb5c49582e333247";
+export const CONTRACT_SHA256 = "48fe3b175a5e2e63bdba96f745f2200286dc34102ef1bb5de668b49a517fa6aa";
 
 /** Codes a server may actually put on the wire. */
 export const WIRE_ERROR_CODES = [
@@ -4582,6 +4582,7 @@ export interface WireEncryptionKeyStatus {
   bundle_confirmed: boolean;
   bundle_confirmed_at?: string;
   bundle_exported_at?: string;
+  checked_at?: string;
   copies_recording: number;
   created_at: string;
   id: string;

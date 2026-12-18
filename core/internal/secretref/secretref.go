@@ -624,7 +624,7 @@ func fromCommand(ctx context.Context, argv []string) ([]byte, error) {
 	case ctx.Err() != nil:
 		return out, fmt.Errorf("secretref: command %s: killed after exceeding its %s timeout", argv[0], commandTimeout)
 	case runErr != nil:
-		return out, fmt.Errorf("secretref: command %s: %v (stderr: %s)", argv[0], runErr, stderr.buf.String())
+		return out, &CommandError{Executable: argv[0], Cause: runErr, Stderr: stderr.buf.String()}
 	case stdout.truncated:
 		return out, fmt.Errorf("%w: command %s exceeded %d bytes", ErrTooLarge, argv[0], maxSecretSize)
 	}
