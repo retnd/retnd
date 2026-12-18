@@ -770,8 +770,20 @@ func pruneDeleteReason(keepVerdict GFSVerdict) string {
 // missing since the plan was drawn, the one being deleted may be the
 // fallback that is now needed (#1699). It asks what
 // pruneLastKnownGoodUnconfirmed asks of the restore point, on the same
-// evidence: the journal row, and for a local copy the file itself. A copy
-// on a medium is not looked at here, exactly as that function does not.
+// evidence: the journal row, and for a local copy the file itself.
+//
+// A copy CONFIRMED on a medium is confirmed by its one ACTIVE placement
+// row, exactly as that function confirms one, and for its reason: FR-32
+// keeps anything a medium reported out of a retention decision, so the row
+// is the strongest evidence this package may hold.
+//
+// A CONTESTED successor is where the two differ, on purpose. For the
+// restore point, more placements are more copies. Here the successor is
+// the one thing a delete rests on, and two ACTIVE rows say a move is in
+// flight, not which copy is readable now, so it has to show the local
+// file like any other: if that is gone, the delete is refused. A move from
+// one medium to another with no local copy holds the delete until the
+// move settles, which costs a pass and never a backup.
 func pruneSuccessorNotGood(bs config.BackupSet, recByArtifact map[model.ArtifactID]state.Record, successor model.ArtifactID, where ArtifactLocator) string {
 	rec, ok := recByArtifact[successor]
 	if !ok {
@@ -781,8 +793,12 @@ func pruneSuccessorNotGood(bs config.BackupSet, recByArtifact map[model.Artifact
 		return fmt.Sprintf("%s is now %s, not %s", successor, rec.State, gfsManagedCompleteNames())
 	}
 	loc := where(successor)
-	if loc.Status == LocationContested || loc.OnMedium() {
+	if loc.OnMedium() {
 		return ""
+	}
+	moving := ""
+	if loc.Status == LocationContested {
+		moving = " (it is mid-move, with more than one ACTIVE placement, and only its local copy can be confirmed here)"
 	}
 	path, err := pruneFinalPath(bs, successor)
 	if err != nil {
@@ -791,7 +807,7 @@ func pruneSuccessorNotGood(bs config.BackupSet, recByArtifact map[model.Artifact
 	info, err := os.Lstat(path)
 	switch {
 	case err != nil:
-		return fmt.Sprintf("there is no readable copy of %s at %s: %v", successor, path, err)
+		return fmt.Sprintf("there is no readable copy of %s at %s%s: %v", successor, path, moving, err)
 	case info.Mode()&os.ModeSymlink != 0:
 		return fmt.Sprintf("%s is a symlink, never a positively identified copy of %s", path, successor)
 	case !info.Mode().IsRegular():
