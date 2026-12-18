@@ -555,7 +555,7 @@ func (s *Service) keepOwnCopyOnLocalEvidence(ctx context.Context, rec state.Reco
 	return nil
 }
 
-func ownCopyMismatchRefusal(rec state.Record, bs config.BackupSet, final, localHash string) *RetryRefusal {
+func ownCopyMismatchRefusal(rec state.Record, bs config.BackupSet, final, localHash string, compared os.FileInfo) *RetryRefusal {
 	found, kind := "still matches the checksum recorded when it was verified, so the object on the source has changed since", "source_changed"
 	switch {
 	case rec.LocalHash == "":
@@ -563,11 +563,16 @@ func ownCopyMismatchRefusal(rec state.Record, bs config.BackupSet, final, localH
 	case !strings.EqualFold(localHash, rec.LocalHash):
 		found, kind = "does not match the checksum recorded when it was verified, so it may be damaged", "copy_damaged"
 	}
+	next := "then retry: the next attempt fetches a new copy from the source. "
+	if kind == "source_changed" {
+		next = "then retry. The next attempt checks the object on the source against the size recorded when it was discovered, " +
+			"so if that object changed size since then, its copy is refused too and the backup is FAILED again. "
+	}
 	return &RetryRefusal{Code: RefusalRetryOwnCopyMismatch, OverridableWith: AckMoveCopyAside,
-		mismatch: &ownCopyMismatch{final: final, found: kind},
+		mismatch: &ownCopyMismatch{final: final, found: kind, compared: compared},
 		Sentence: "This backup's own copy at " + final + " " + found +
 			", and it does not match the object on the source, so a retry can neither keep it nor fetch a fresh copy past it. " +
-			"Move that file aside, to a directory outside this backup set's local directory, then retry: the next attempt fetches a new copy from the source. " +
+			"Move that file aside, to a directory outside this backup set's local directory, " + next +
 			"Or retry with the move-aside acknowledgement (--move-copy-aside), which moves it and its sidecar into " + asideDir(bs) + string(filepath.Separator) + " and retries. " +
 			"Nothing here deletes the moved file, and retention and the capacity guard do not track it, so it stays yours to keep or remove."}
 }
@@ -630,7 +635,8 @@ func (s *Service) completeIngestionInPlace(
 	if rec.LocalPath != final {
 		return "", nil
 	}
-	if _, statErr := os.Stat(final); statErr != nil {
+	compared, statErr := os.Lstat(final)
+	if statErr != nil {
 		return "", nil
 	}
 	if s.Transport == nil {
@@ -652,7 +658,7 @@ func (s *Service) completeIngestionInPlace(
 		s.logger().Error(ctx, "retry-failed", fmt.Errorf(
 			"%s hashes to %s and the remote object %s hashes to %s, so the file at the final name is not this artifact's remote copy",
 			final, localHash, rec.RemotePath, remoteHash))
-		return "", ownCopyMismatchRefusal(rec, bs, final, localHash)
+		return "", ownCopyMismatchRefusal(rec, bs, final, localHash, compared)
 	}
 
 	// The comparison FR-13 would have made has been made, and it passed.

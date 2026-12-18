@@ -361,7 +361,7 @@
   },
   "backups.detail.move-copy-aside": {
     "label": "Move the copy aside and retry",
-    "html": "Offered when retry refused because this backup's own copy at its final name does not match the source that is still on the host. It opens a dialog that says where the copy goes: it and its sidecar move into <code>.aside/</code> in the backup set's own directory, under their names with the time of the move added, and then the retry is taken, so the next cycle fetches a fresh copy. Retention and the capacity guard do not track the moved files and nothing removes them on its own. The dialog waits for you to tick that you understand."
+    "html": "Offered when retry refused because this backup's own copy at its final name does not match the source that is still on the host. It opens a dialog that says where the copy goes: it and its sidecar move into <code>.aside/</code> in the backup set's own directory, under their names with the time of the move added, and then the retry is taken, so the next cycle fetches the backup again, checked against the size recorded when it was discovered: an object on the source that changed size since then is refused again. Retention and the capacity guard do not track the moved files and nothing removes them on its own. The dialog waits for you to tick that you understand."
   },
   "backups.detail.retirement-card": {
     "label": "Retired",

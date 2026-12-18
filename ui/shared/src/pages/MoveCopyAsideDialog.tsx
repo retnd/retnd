@@ -131,8 +131,8 @@ export function MoveCopyAsideDialog({
             {moved ? (
               <p style={{ margin: 0 }}>
                 The copy and its sidecar are now in <span className="mono">{aside}</span>, under their names with the time of the move
-                added, and the backup is back in the pipeline: the next cycle fetches a fresh copy from the source. Nothing removes the
-                moved files on its own.
+                added, and the backup is back in the pipeline: the next cycle fetches it from the source again, checked against the
+                size recorded when it was discovered. Nothing removes the moved files on its own.
               </p>
             ) : null}
           </div>
@@ -145,7 +145,9 @@ export function MoveCopyAsideDialog({
                 <p style={{ margin: 0 }}>
                   The copy at <span className="mono">{localPath}</span> and its sidecar move into{" "}
                   <span className="mono">{aside}</span>, inside this backup set's own directory, and the retry is taken, so the next
-                  cycle fetches a fresh copy from the source.
+                  cycle fetches the backup from the source again. That copy is checked against the size recorded when it was
+                  discovered, so if the object on the source changed size since then, it is refused and the backup is FAILED again.
+                  The moved copy is kept either way.
                 </p>
                 <p style={{ margin: 0 }}>
                   The moved files are kept, but retention and the capacity guard do not track them. Nothing removes it on its own: it

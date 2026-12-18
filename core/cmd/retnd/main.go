@@ -860,7 +860,8 @@ commands:
                                                   the same retry for a backup whose own copy at the final name does
                                                   not match a source that is still there (RETRY_OWN_COPY_MISMATCH):
                                                   it moves that copy and its sidecar into .aside/ in the backup set's
-                                                  directory, then retries, so the next attempt fetches a fresh copy.
+                                                  directory, then retries. The next attempt is checked against the size
+                                                  recorded at discovery, so a source object that changed size still fails.
                                                   Retention and the capacity guard do not track the moved files and
                                                   nothing removes them on its own (#1639)
   backups aside list [--set <source/backup-set>]  list the files retry --move-copy-aside moved into each backup set's

@@ -128,7 +128,9 @@ Worth reading before you upgrade:
   --move-copy-aside`, `move_copy_aside` on `POST .../retry` and the Recovery card's "Move the copy
   aside and retry…" dialog do it for you: the copy and its sidecar move into `.aside/` in the set's
   own directory, each with a UTC timestamp added to its name, an `own_copy_moved_aside` warn event
-  names where they went, and the ordinary retry fetches a fresh copy on the next cycle. It only
+  names where they went, and the ordinary retry fetches the backup again on the next cycle, checked
+  against the size recorded at discovery, so a source object that changed size since then still
+  fails. It only
   counts where the answer would otherwise be `RETRY_OWN_COPY_MISMATCH`: a copy whose source is gone
   is never moved, a retry that couldn't compare moves nothing, and a rename that fails leaves
   everything where it was. Agents can't send it. Retention and the capacity guard don't track the

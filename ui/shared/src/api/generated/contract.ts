@@ -16,7 +16,7 @@ export const API_BASE_PATH = "/api/v1";
  *  A contract edited without regenerating changes this value, so the
  *  change is visible in review as well as to
  *  scripts/api/check-contract-drift.sh. */
-export const CONTRACT_SHA256 = "c1f38806ddc8e759e7375a9e48b6a7808a90acf1027dc2902dd55677edf143bd";
+export const CONTRACT_SHA256 = "a576c3f17e17a9001415e2a02da05bbe0499c7baaff001d3426a7256a362bd08";
 
 /** Codes a server may actually put on the wire. */
 export const WIRE_ERROR_CODES = [

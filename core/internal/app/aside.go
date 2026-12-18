@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/retnd/retnd/core/internal/config"
+	"github.com/retnd/retnd/core/internal/lifecycle"
 	"github.com/retnd/retnd/core/internal/model"
 	"github.com/retnd/retnd/core/internal/recovery"
 	"github.com/retnd/retnd/core/internal/state"
@@ -40,8 +41,9 @@ type AsideFile struct {
 }
 
 type ownCopyMismatch struct {
-	final string
-	found string
+	final    string
+	found    string
+	compared os.FileInfo
 }
 
 func asideDir(bs config.BackupSet) string {
@@ -67,12 +69,22 @@ func (s *Service) moveOwnCopyAside(ctx context.Context, rec state.Record, bs con
 	if err := checkAsideDir(dir); err != nil {
 		return err
 	}
+	current, err := s.Journal.Get(ctx, id)
+	if err != nil {
+		return fmt.Errorf("app: retry failed ingestion: reading %s again before moving its own copy aside: %w", id, err)
+	}
+	if cur := lifecycle.State(current.State); cur != lifecycle.Failed {
+		return fmt.Errorf("%w: %s is %s now, so the copy compared a moment ago is not moved aside", ErrNotFailed, id, cur)
+	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return fmt.Errorf("app: retry failed ingestion: making %s to move %s's own copy into: %w", dir, id, err)
 	}
 	info, err := os.Lstat(m.final)
 	if err != nil {
 		return fmt.Errorf("app: retry failed ingestion: measuring %s before moving it aside: %w", m.final, err)
+	}
+	if m.compared == nil || !os.SameFile(info, m.compared) || info.Size() != m.compared.Size() || !info.ModTime().Equal(m.compared.ModTime()) {
+		return fmt.Errorf("app: retry failed ingestion: %s is not the file that was compared with the source a moment ago, so nothing was moved; retry again to compare what is there now", m.final)
 	}
 	stamp := s.now().UTC().Format(asideStamp)
 	sidecar := recovery.ManifestPath(bs.LocalPath, id.Name)
