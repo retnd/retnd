@@ -143,7 +143,8 @@ def main() -> int:
             patches.enter_context(mock.patch.object(runner, "module_path", return_value=MODULE))
             patches.enter_context(mock.patch.object(arch, "worktree", fake_worktree))
             patches.enter_context(mock.patch.object(harness, "sh", record))
-            return int(runner.run(REPO, "", paths))
+            status = int(runner.run(REPO, "", paths))
+        return status
 
     status = run_with(False)
     tests = [(argv, kw) for argv, kw in calls if argv[:2] == ["go", "test"]]
