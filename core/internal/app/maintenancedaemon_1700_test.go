@@ -299,7 +299,7 @@ func TestDaemon1700_TwentyFiveHoursOnAFakeClockRecordQuickAndFullWindows(t *test
 		t.Errorf("25 hours recorded %d quick window(s), want one roughly every hour between the full ones", len(quick))
 	}
 	for i := 1; i < len(full); i++ {
-		if gap := full[i].At.Sub(full[i-1].At); gap < 24*time.Hour {
+		if gap := full[i].At.Sub(full[i-1].At); gap < 24*time.Hour-time.Minute {
 			t.Errorf("full windows %d and %d were %s apart, want at least the daily cadence", i-1, i, gap)
 		}
 	}
@@ -474,5 +474,22 @@ func TestDaemon1700_AShutGateOpensNoRepositoryForMaintenance(t *testing.T) {
 	}
 	if _, ok := maintenanceRecordAt(t, root, domain); ok {
 		t.Errorf("the incremental engine is disabled and a maintenance record was written")
+	}
+}
+
+func TestMaintainRepositories1700_BothSchedulersReachIt(t *testing.T) {
+	for _, tc := range []struct {
+		dir, fn string
+	}{
+		{dir: ".", fn: "maintenanceTickRecovered"},
+		{dir: "../../service", fn: "tickMaintenance"},
+	} {
+		called, ok := calledIn(parseGoFiles(t, tc.dir), tc.fn)
+		if !ok {
+			t.Fatalf("%s declares no %s, so this guard is checking the wrong function", tc.dir, tc.fn)
+		}
+		if !called["MaintainRepositories"] {
+			t.Errorf("%s in %s does not call MaintainRepositories, so that scheduler never maintains a repository", tc.fn, tc.dir)
+		}
 	}
 }

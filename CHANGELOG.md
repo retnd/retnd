@@ -4,12 +4,30 @@
 
 Worth reading before you upgrade:
 
+- Repository maintenance now runs on its own (#1700). The daemon of the deployment that owns a
+  repository domain runs quick maintenance hourly and full maintenance daily. A config that sets
+  the new `repository_maintenance` block, or `maintenance` under a repository domain, is
+  refused by 0.8.1 and older as an unknown key, so take it out before rolling back. A config
+  that doesn't set either is untouched.
 - A config that sets the new `retention.selection` key is refused by 0.8.1 and older as an
   unknown key, so take the key out before rolling back. A config that doesn't set it is
   untouched.
 
 ### Added
 
+- **Repository maintenance runs** (#1700). The daemon runs `Runner.RunDue` for every repository
+  domain this deployment owns, on the engine's own cadence (quick hourly, full daily, 30 minutes
+  after a failed window) and at its own safety margins, which stay untouchable. `retnd repository
+  maintenance run <domain> [--full]` and `POST /repositories/{domain}/maintenance/run` run one
+  window now. A domain another instance owns is refused before its repository is opened.
+  `repository_maintenance.enabled` turns the schedule off for the deployment and
+  `repository_domains[].maintenance.enabled` for one domain; off means nothing runs and
+  `repository health` says `DEGRADED`, overdue. `repository create --owner another-instance`
+  now writes the domain with maintenance off. Each window writes a `repository_maintenance` event,
+  and the scrape gains `retnd_repository_maintenance_overdue`, `_scheduled`,
+  `_last_full_timestamp_seconds` and `_reclaimed_bytes` per domain. A snapshot retention apply's
+  deletes and a full window never overlap inside one process. The contract change is additive
+  (one new route, `scheduled` on `RepositoryMaintenance`).
 - **Snapshot retention can be applied** (#1699). `retnd snapshot retention apply <set>
   --acknowledge` and `POST /backup-sets/{source}/{set}/snapshot-retention/apply` delete the
   snapshots a confirmed plan names and no others, under the artifact apply's rules: the preview

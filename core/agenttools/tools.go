@@ -465,7 +465,7 @@ var refusalRows = join(
 		"POST /quarantine/{source}/{set}/{name}/retry", "POST /catalog/scan",
 		"POST /assurance/operations/{op}/cancel", "POST /assurance/validator-preview",
 		"POST /encryption/encrypt-existing", "POST /encryption/reencrypt",
-		"POST /repositories", "POST /workflow-recovery/{run}/resume-cleanup", "POST /workflow-recovery/{run}/acknowledge"),
+		"POST /repositories", "POST /repositories/{domain}/maintenance/run", "POST /workflow-recovery/{run}/resume-cleanup", "POST /workflow-recovery/{run}/acknowledge"),
 	no(whyCatalogue, "GET /agent/tools"),
 	no(whyAudit, "GET /agent/audit"),
 	no(whyScrape, "GET /metrics"),

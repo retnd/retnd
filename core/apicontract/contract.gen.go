@@ -37,7 +37,7 @@ const (
 // hashes api/v1/openapi.json and compares. The full byte-for-byte
 // comparison still lives in scripts/api/check-contract-drift.sh, which is
 // the only thing that can also catch a hand edit to the body of this file.
-const ContractSHA256 = "11df04f8cb7c14ff93b5ce75cc5d5d2fc9a001a6922f4ba4bb5c49582e333247"
+const ContractSHA256 = "669d6677f8772a7256e3b18bc7e5b1f10348ba8671e561ba43fb1a0851e1aa5d"
 
 // ErrorCode is a stable, machine-readable failure token. The human-readable
 // message beside it on the wire MAY change without notice; this may not.
@@ -1870,6 +1870,20 @@ var Endpoints = []Endpoint{
 		ErrorCodes: map[int][]ErrorCode{
 			401: {ErrorCodeUnauthenticated},
 			404: {ErrorCodeRepositoryDomainNotFound},
+			500: {ErrorCodeInternal},
+			503: {ErrorCodeNotConfigured},
+		},
+	},
+	{
+		ID: "runRepositoryMaintenance", Method: "POST", Path: "/repositories/{domain}/maintenance/run",
+		Authenticated: true, CSRFRequired: true, IdempotencyKey: "none", DestructiveGate: false, InsecureTransportAck: false, Concurrency: "",
+		RequestSchema: "RunRepositoryMaintenanceRequest", ResponseSchema: "RepositoryMaintenanceRun", SuccessStatus: 200,
+		ErrorCodes: map[int][]ErrorCode{
+			400: {ErrorCodeInvalidRequest},
+			401: {ErrorCodeUnauthenticated},
+			403: {ErrorCodeCSRFTokenMissing, ErrorCodeCSRFTokenMismatch},
+			404: {ErrorCodeRepositoryDomainNotFound},
+			409: {ErrorCodeRepositoryDomainMaintainedElsewhere, ErrorCodeIncrementalEngineDisabled},
 			500: {ErrorCodeInternal},
 			503: {ErrorCodeNotConfigured},
 		},
@@ -4542,6 +4556,23 @@ type RepositoryMaintenance struct {
 	Owner          string `json:"owner"`
 	ReclaimedBytes int64  `json:"reclaimed_bytes"`
 	Runs           int64  `json:"runs"`
+	Scheduled      bool   `json:"scheduled"`
+}
+
+// RepositoryMaintenanceRun is what one operator-run maintenance window did.
+type RepositoryMaintenanceRun struct {
+	Attempted           bool                  `json:"attempted"`
+	Domain              string                `json:"domain"`
+	DurationMs          int64                 `json:"duration_ms"`
+	Failed              bool                  `json:"failed"`
+	Maintenance         RepositoryMaintenance `json:"maintenance"`
+	Mode                string                `json:"mode"`
+	PhysicalBytesAfter  int64                 `json:"physical_bytes_after"`
+	PhysicalBytesBefore int64                 `json:"physical_bytes_before"`
+	Ran                 bool                  `json:"ran"`
+	Reason              string                `json:"reason"`
+	ReclaimedBytes      int64                 `json:"reclaimed_bytes"`
+	StartedAt           string                `json:"started_at"`
 }
 
 // RepositoryPassphraseReference is where one repository domain's encryption passphrase comes from: a
@@ -4808,6 +4839,11 @@ type RetryFailedRequest struct {
 type RotatePasswordRequest struct {
 	CurrentPassword string `json:"currentPassword"`
 	NewPassword     string `json:"newPassword"`
+}
+
+// RunRepositoryMaintenanceRequest is POST /repositories/{domain}/maintenance/run.
+type RunRepositoryMaintenanceRequest struct {
+	Full bool `json:"full"`
 }
 
 // RunningWork is what a run cycle is doing for one backup set right now (issue
@@ -6239,6 +6275,7 @@ var SchemaTypes = map[string]any{
 	"ReencryptPlan":                      ReencryptPlan{},
 	"RepositoryHealth":                   RepositoryHealth{},
 	"RepositoryMaintenance":              RepositoryMaintenance{},
+	"RepositoryMaintenanceRun":           RepositoryMaintenanceRun{},
 	"RepositoryPassphraseReference":      RepositoryPassphraseReference{},
 	"ResetPasswordRequest":               ResetPasswordRequest{},
 	"RestoreOperationRequest":            RestoreOperationRequest{},
@@ -6260,6 +6297,7 @@ var SchemaTypes = map[string]any{
 	"RetirementSuccessor":                RetirementSuccessor{},
 	"RetryFailedRequest":                 RetryFailedRequest{},
 	"RotatePasswordRequest":              RotatePasswordRequest{},
+	"RunRepositoryMaintenanceRequest":    RunRepositoryMaintenanceRequest{},
 	"RunningWork":                        RunningWork{},
 	"SSHKey":                             SSHKey{},
 	"SSHKeyCandidate":                    SSHKeyCandidate{},

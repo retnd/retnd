@@ -343,6 +343,8 @@ type RepositoryMaintenance struct {
 	// different situation from a failure count: ten failures in a row and
 	// one failure a year ago send an operator to different places.
 	Failing bool
+
+	Scheduled bool
 }
 
 // ErrSnapshotNotFound is what a read reports for a run id this backup
@@ -683,6 +685,7 @@ func toRepositoryMaintenance(domain string, st app.RepositoryMaintenanceState) R
 		Failures:       int64(m.Failures),
 		ReclaimedBytes: m.ReclaimedBytes,
 		Failing:        m.Failing,
+		Scheduled:      !st.Disabled,
 	}
 }
 

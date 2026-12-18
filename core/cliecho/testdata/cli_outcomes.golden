@@ -647,6 +647,12 @@ POST /repositories
 	example {"id":"production","isolation":"shared","maintenance_owner":"another-instance","passphrase":{"env":"RETND_PRODUCTION_PASSPHRASE"}}: command
 	body that isn't JSON: malformed: there is no verb that declares a repository domain from a request body
 
+POST /repositories/{domain}/maintenance/run
+	corpus: command
+	example {"full":true}: command
+	example {}: command
+	body that isn't JSON: malformed: 
+
 POST /settings/observability/scrape-token
 	example: command
 	body that isn't JSON: command

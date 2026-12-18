@@ -216,7 +216,7 @@ func (b *BackupService) CreateRepositoryDomain(ctx context.Context, req CreateRe
 		}
 	}
 
-	cfg.RepositoryDomains = append(cfg.RepositoryDomains, config.RepositoryDomainConfig{
+	declared := config.RepositoryDomainConfig{
 		ID:          id,
 		Description: strings.TrimSpace(req.Description),
 		Isolation:   strings.TrimSpace(req.Isolation),
@@ -225,7 +225,12 @@ func (b *BackupService) CreateRepositoryDomain(ctx context.Context, req CreateRe
 			Env:     req.Passphrase.Env,
 			Command: req.Passphrase.Command,
 		},
-	})
+	}
+	if owner == maintenanceOwnerAnother {
+		maintainedElsewhere := false
+		declared.Maintenance.Enabled = &maintainedElsewhere
+	}
+	cfg.RepositoryDomains = append(cfg.RepositoryDomains, declared)
 
 	// The shared encode / validate / write / hot-reload tail. Everything
 	// about the domain's own shape -- the id, the isolation word, the

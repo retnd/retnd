@@ -216,6 +216,7 @@ var contractBindings = map[string]contractBinding{
 	"getBackupSetSnapshotRetention": {nil, snapshotRetentionResponse{}, "/api/v1/backup-sets/src/set-1/snapshot-retention"},
 	"listRepositories":              {nil, listRepositoriesResponse{}, "/api/v1/repositories"},
 	"getRepositoryMaintenance":      {nil, repositoryMaintenanceResponse{}, "/api/v1/repositories/vault/maintenance"},
+	"runRepositoryMaintenance":      {runRepositoryMaintenanceRequest{}, apicontract.RepositoryMaintenanceRun{}, "/api/v1/repositories/vault/maintenance/run"},
 	"createRepositoryDomain":        {createRepositoryDomainRequest{}, repositoryHealthResponse{}, "/api/v1/repositories"},
 
 	// EPIC L's workflow surface (#813). Two shapes are shared by more
