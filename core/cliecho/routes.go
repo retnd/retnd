@@ -935,8 +935,11 @@ var routes = map[string]entry{
 		build: func(a Action) *cmd {
 			var req apicontract.RetryFailedRequest
 			c := newCmd("retry", artifactID(a))
-			if decode(a.Body, &req) && req.Note != "" {
-				c.flag("note", req.Note)
+			if decode(a.Body, &req) {
+				if req.MoveCopyAside {
+					c.bare("move-copy-aside")
+				}
+				c.flagIfSet("note", req.Note)
 			}
 			return c
 		},
@@ -944,7 +947,19 @@ var routes = map[string]entry{
 			{Params: map[string]string{"source": "api-server", "set": "var-backups", "name": "dump.tar"}},
 			{Params: map[string]string{"source": "api-server", "set": "var-backups", "name": "dump.tar"},
 				Body: []byte(`{"note":"the NAS came back"}`)},
+			{Params: map[string]string{"source": "media", "set": "weekly-archive", "name": "media-week34.tar"},
+				Body: []byte(`{"move_copy_aside":true}`)},
 		},
+	},
+	key("GET", "/backup-sets/{source}/{set}/aside"): {
+		build:    func(a Action) *cmd { return newCmd("backups", "aside", "list").flag("set", setID(a)) },
+		examples: []Action{{Params: map[string]string{"source": "media", "set": "weekly-archive"}}},
+	},
+	key("DELETE", "/backup-sets/{source}/{set}/aside/{name}"): {
+		build: func(a Action) *cmd {
+			return newCmd("backups", "aside", "remove", setID(a)+"/"+a.Params["name"]).bare("acknowledge")
+		},
+		examples: []Action{{Params: map[string]string{"source": "media", "set": "weekly-archive", "name": "media-week34.tar.20261218T093000Z"}}},
 	},
 
 	// Issue #1528: the second way out of FAILED. The preview is the same

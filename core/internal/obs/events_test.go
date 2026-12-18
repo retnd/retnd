@@ -46,6 +46,7 @@ var eventNameCases = []struct {
 	{"EventReconciliation", EventReconciliation, "reconciliation"},
 	{"EventArtifactRetired", EventArtifactRetired, "artifact_retired"},
 	{"EventArtifactUnretired", EventArtifactUnretired, "artifact_unretired"},
+	{"EventOwnCopyMovedAside", EventOwnCopyMovedAside, "own_copy_moved_aside"},
 	{"EventRetention", EventRetention, "retention"},
 	{"EventRetentionHold", EventRetentionHold, "retention_hold"},
 	{"EventSnapshotRetentionApply", EventSnapshotRetentionApply, "snapshot_retention_apply"},

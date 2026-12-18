@@ -461,7 +461,7 @@ func (b *BackupService) RetryFailedArtifact(ctx context.Context, id, note string
 		return fmt.Errorf("%w: %s", ErrArtifactNotFound, id)
 	}
 
-	err = b.state.Load().inner.RetryFailedIngestion(ctx, artifactID, note, app.RetryOptions{})
+	err = b.state.Load().inner.RetryFailedIngestion(ctx, artifactID, note, app.RetryOptions{MoveCopyAside: moveCopyAside})
 	if r, ok := app.AsRetryRefusal(err); ok {
 		return &RetryRefusal{Code: r.Code, Sentence: r.Sentence, OverridableWith: r.OverridableWith}
 	}

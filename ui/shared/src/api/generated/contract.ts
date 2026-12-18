@@ -16,7 +16,7 @@ export const API_BASE_PATH = "/api/v1";
  *  A contract edited without regenerating changes this value, so the
  *  change is visible in review as well as to
  *  scripts/api/check-contract-drift.sh. */
-export const CONTRACT_SHA256 = "11df04f8cb7c14ff93b5ce75cc5d5d2fc9a001a6922f4ba4bb5c49582e333247";
+export const CONTRACT_SHA256 = "713d7144f9c93b9d4e4bf4fcea30f0f4b4ac0d1e39fcc873be160605e7baa790";
 
 /** Codes a server may actually put on the wire. */
 export const WIRE_ERROR_CODES = [
@@ -155,6 +155,7 @@ export const WIRE_ERROR_CODES = [
   "RETRY_OWN_COPY_UNVERIFIED",
   "RETRY_OWN_COPY_MISMATCH",
   "EDIT_HOLD_GONE",
+  "ASIDE_FILE_NOT_FOUND",
 ] as const;
 
 /** This UI's own presentation vocabulary. No endpoint emits these;
@@ -322,6 +323,7 @@ export const API_ERROR_CODES = [
   "RETRY_OWN_COPY_UNVERIFIED",
   "RETRY_OWN_COPY_MISMATCH",
   "EDIT_HOLD_GONE",
+  "ASIDE_FILE_NOT_FOUND",
 ] as const;
 
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
@@ -333,7 +335,7 @@ export const API_ERROR_CLASSES = {
   "authorization": ["ENROLLMENT_CLOSED", "DESTRUCTIVE_OPERATIONS_DISABLED", "CSRF_TOKEN_MISSING", "CSRF_TOKEN_MISMATCH", "RECOVERY_GRANT_SESSION_ENDED", "STEP_UP_REQUIRED", "STEP_UP_FAILED", "INSECURE_TRANSPORT_ACK_REQUIRED", "AGENT_SCOPE_INSUFFICIENT", "AGENT_ROUTE_DENIED", "AGENT_HTTP_TRANSPORT_OFF", "AGENT_RETIRE_ACK_REFUSED"],
   "conflict": ["RETENTION_PLAN_STALE", "RETENTION_APPLY_BUSY", "OPERATION_ALREADY_RUNNING", "BACKUP_SET_HELD_FOR_EDITING", "IDEMPOTENCY_KEY_CONFLICT", "CONFIG_REVISION_STALE", "ALREADY_CONFIGURED", "ARTIFACT_NOT_QUARANTINED", "ARTIFACT_IRRECOVERABLE", "REINSTATEMENT_REFUSED", "BACKUP_SET_REPOINT_NOT_ACKNOWLEDGED", "BACKUP_SET_HISTORY_REPOINT_NOT_ACKNOWLEDGED", "BACKUP_SET_HOST_KEY_CHANGE_NOT_ACKNOWLEDGED", "ARTIFACT_NOT_FAILED", "BACKUP_SET_CONNECTION_NOT_PROVEN", "BACKUP_SET_SOURCE_NOT_WRITABLE", "MEDIUM_IS_DEFAULT", "MEDIUM_CONNECTION_NOT_PROVEN", "SNAPSHOT_NOT_HOLDABLE", "INCREMENTAL_ENGINE_DISABLED", "REPOSITORY_DOMAIN_EXISTS", "REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE", "WORKFLOWS_NOT_CONFIGURED", "WORKFLOW_SCRIPT_REJECTED", "RECOVERY_COST_NOT_ACKNOWLEDGED", "RECOVERY_NO_COPY", "RECOVERY_NOT_READABLE", "RECOVERY_NO_DIGEST", "RECOVERY_GRANT_USED", "RECOVERY_GRANT_EXPIRED", "RECOVERY_TARGET_EXISTS", "RECOVERY_USE_SNAPSHOT_RESTORE", "RECOVERY_BUSY", "DIRECTORY_NOT_READABLE", "RESTORE_TARGET_NOT_ACKNOWLEDGED", "SNAPSHOT_HOLD_RELEASE_NOT_ACKNOWLEDGED", "RECOVERY_SOURCE_HOST_UNAVAILABLE", "RECOVERY_SOURCE_HOST_READ_ONLY", "RECOVERY_SOURCE_HOST_NOT_ACKNOWLEDGED", "RECOVERY_SOURCE_HOST_PROBE_LEFT_FILE", "VALIDATOR_EXISTS", "VALIDATOR_PATTERN_CONFLICT", "VALIDATOR_LIMIT_REACHED", "VALIDATOR_SCRIPT_CHANGED", "ENCRYPTION_KEY_IN_USE", "ENCRYPTION_KEY_STATE", "ENCRYPTION_KEY_UNRESOLVABLE", "AGENT_CONFIRMATION_REQUIRED", "AGENT_CONFIRMATION_EXPIRED", "AGENT_CONFIRMATION_DECIDED", "AGENT_CONFIRMATION_TOKEN_ENDED", "RETIRE_OWN_COPY_AT_FINAL_NAME", "RETIRE_SOURCE_PRESENT", "RETIRE_SOURCE_UNCONFIRMED", "RETIRE_NO_SUCCESSOR", "RETIRE_SUCCESSOR_INVALID", "RETRY_OWN_COPY_UNVERIFIED", "RETRY_OWN_COPY_MISMATCH", "EDIT_HOLD_GONE"],
   "internal": ["INTERNAL", "INTERNAL_ERROR", "AGENT_AUDIT_UNAVAILABLE", "RECOVERY_LOCAL_COPY_CORRUPT", "RECOVERY_REMOTE_COPY_CORRUPT", "RECOVERY_NO_SPACE", "RECOVERY_BELOW_RESERVE", "RECOVERY_FAILED", "RECOVERY_SOURCE_HOST_NO_SPACE"],
-  "not-found": ["BACKUP_SET_NOT_FOUND", "OPERATION_NOT_FOUND", "RETENTION_PLAN_NOT_FOUND", "ARTIFACT_NOT_FOUND", "MEDIUM_NOT_FOUND", "SNAPSHOT_NOT_FOUND", "SNAPSHOT_HOLD_NOT_FOUND", "REPOSITORY_DOMAIN_NOT_FOUND", "WORKFLOW_ENV_NOT_FOUND", "WORKFLOW_RUN_NOT_FOUND", "WORKFLOW_STEP_NOT_FOUND", "RECOVERY_COPY_NOT_FOUND", "RECOVERY_GRANT_UNKNOWN", "DIRECTORY_NOT_FOUND", "VALIDATOR_NOT_FOUND", "ENCRYPTION_KEY_NOT_FOUND", "AGENT_TOKEN_NOT_FOUND", "AGENT_CONFIRMATION_NOT_FOUND"],
+  "not-found": ["BACKUP_SET_NOT_FOUND", "OPERATION_NOT_FOUND", "RETENTION_PLAN_NOT_FOUND", "ARTIFACT_NOT_FOUND", "MEDIUM_NOT_FOUND", "SNAPSHOT_NOT_FOUND", "SNAPSHOT_HOLD_NOT_FOUND", "REPOSITORY_DOMAIN_NOT_FOUND", "WORKFLOW_ENV_NOT_FOUND", "WORKFLOW_RUN_NOT_FOUND", "WORKFLOW_STEP_NOT_FOUND", "RECOVERY_COPY_NOT_FOUND", "RECOVERY_GRANT_UNKNOWN", "DIRECTORY_NOT_FOUND", "VALIDATOR_NOT_FOUND", "ENCRYPTION_KEY_NOT_FOUND", "AGENT_TOKEN_NOT_FOUND", "AGENT_CONFIRMATION_NOT_FOUND", "ASIDE_FILE_NOT_FOUND"],
   "throttling": ["RATE_LIMITED", "RECOVERY_TOO_MANY_GRANTS", "RECOVERY_READS_BUSY", "RECOVERY_DESTINATION_BUSY", "RECOVERY_DOWNLOADS_BUSY", "AGENT_CONFIRMATION_LIMIT", "AGENT_RATE_LIMITED"],
   "unavailable": ["NOT_CONFIGURED", "SMTP_SEND_FAILED", "WORKFLOW_ENGINE_UNAVAILABLE", "RECOVERY_UNAVAILABLE", "RECOVERY_INTERRUPTED", "STEP_UP_UNAVAILABLE", "RECOVERY_SOURCE_HOST_UNREACHABLE", "VALIDATORS_UNAVAILABLE", "ENCRYPTION_UNAVAILABLE"],
   "validation": ["INVALID_REQUEST", "INVALID_EMAIL", "SSH_KEY_NOT_FOUND", "HOST_KEY_PROBE_FAILED", "MEDIUM_DISCLOSURE_REQUIRED", "BACKUP_SET_NOT_INCREMENTAL", "WORKFLOW_ACKNOWLEDGEMENT_REASON_REQUIRED", "RECOVERY_TARGET_INVALID", "AGENT_CONFIRMATION_BODY_SUBSTITUTED"],
@@ -1268,6 +1270,48 @@ export const API_OPERATIONS: readonly ContractOperation[] = [
     }
   },
   {
+    id: "listAsideFiles",
+    method: "GET",
+    path: "/backup-sets/{source}/{set}/aside",
+    authenticated: true,
+    csrfRequired: false,
+    idempotencyKey: "none",
+    destructiveGate: false,
+    insecureTransportAck: false,
+    concurrency: "",
+    requestSchema: "",
+    responseSchema: "ListAsideFilesResponse",
+    successStatus: 200,
+    errorCodes: {
+      401: ["UNAUTHENTICATED"],
+      404: ["BACKUP_SET_NOT_FOUND"],
+      500: ["INTERNAL"],
+      503: ["NOT_CONFIGURED"],
+    }
+  },
+  {
+    id: "removeAsideFile",
+    method: "DELETE",
+    path: "/backup-sets/{source}/{set}/aside/{name}",
+    authenticated: true,
+    csrfRequired: true,
+    idempotencyKey: "none",
+    destructiveGate: true,
+    insecureTransportAck: false,
+    concurrency: "",
+    requestSchema: "",
+    responseSchema: "",
+    successStatus: 204,
+    errorCodes: {
+      400: ["INVALID_REQUEST"],
+      401: ["UNAUTHENTICATED"],
+      403: ["CSRF_TOKEN_MISSING", "CSRF_TOKEN_MISMATCH", "DESTRUCTIVE_OPERATIONS_DISABLED"],
+      404: ["BACKUP_SET_NOT_FOUND", "ASIDE_FILE_NOT_FOUND"],
+      500: ["INTERNAL"],
+      503: ["NOT_CONFIGURED"],
+    }
+  },
+  {
     id: "resetBackupSetAssurance",
     method: "DELETE",
     path: "/backup-sets/{source}/{set}/assurance",
@@ -2055,7 +2099,7 @@ export const API_OPERATIONS: readonly ContractOperation[] = [
     successStatus: 204,
     errorCodes: {
       401: ["UNAUTHENTICATED"],
-      403: ["CSRF_TOKEN_MISSING", "CSRF_TOKEN_MISMATCH"],
+      403: ["CSRF_TOKEN_MISSING", "CSRF_TOKEN_MISMATCH", "AGENT_RETIRE_ACK_REFUSED"],
       404: ["ARTIFACT_NOT_FOUND", "BACKUP_SET_NOT_FOUND"],
       409: ["ARTIFACT_NOT_FAILED", "RETRY_OWN_COPY_UNVERIFIED", "RETRY_OWN_COPY_MISMATCH"],
       500: ["INTERNAL"],
@@ -3853,6 +3897,15 @@ export interface WireArtifactReinstateResponse {
   state?: string;
 }
 
+/** One file in a backup set's .aside directory: an own copy a retry
+ *  moved aside (issue #1639), or its sidecar. */
+export interface WireAsideFile {
+  bytes: number;
+  moved_at: string;
+  name: string;
+  path: string;
+}
+
 /** One copy's place in the scrub schedule. */
 export interface WireAssuranceDueItem {
   artifact_id?: string;
@@ -4829,6 +4882,10 @@ export interface WireListAgentTokensResponse {
 export interface WireListArtifactsResponse {
   artifacts: WireArtifact[];
   next_cursor: string | null;
+}
+
+export interface WireListAsideFilesResponse {
+  files: WireAsideFile[];
 }
 
 /** GET /backends. Read-only by design, for Validator's reason one
@@ -6037,14 +6094,30 @@ export interface WireRetirementSuccessor {
   state: string;
 }
 
-/** POST /backups/{source}/{set}/{name}/retry's optional body.
- *  Everything about the retry is decided by the backup's own recorded
- *  state, so there is nothing here that changes what happens: the
+/** POST /backups/{source}/{set}/{name}/retry's optional body. The
  *  note is recorded alongside the transition so a later failure of
- *  the same backup carries the context of what was tried last time,
- *  rather than only that something was. */
+ *  the same backup carries the context of what was tried last time.
+ *  move_copy_aside is issue #1639's acknowledgement, and it is the
+ *  one field that changes what a retry does. */
 export interface WireRetryFailedRequest {
+  move_copy_aside?: boolean;
   note?: string;
+}
+
+/** The error body of a refused retry. It is ErrorBody plus
+ *  overridable_with, which names the acknowledgement that would let
+ *  the retry go ahead when there is one (issue #1639), the way a
+ *  retirement preview's refusal names its own. */
+export interface WireRetryRefusalBody {
+  code: ApiErrorCode;
+  message: string;
+  overridable_with?: "move_copy_aside";
+}
+
+/** The error envelope POST /backups/{source}/{set}/{name}/retry
+ *  answers a 409 with. */
+export interface WireRetryRefusedResponse {
+  error: WireRetryRefusalBody;
 }
 
 /** POST /auth/password. Requires an already-authenticated session AND

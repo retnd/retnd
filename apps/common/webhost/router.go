@@ -785,6 +785,8 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		// refused by a shut gate before anything is written.
 		r.Get("/backup-sets/{source}/{set}/source-host", h.describeSourceHost)
 		r.With(requireCSRF, requireDestructiveGate(h.enforce.gate)).Post("/backup-sets/{source}/{set}/source-host/write-check", h.checkSourceHostWrite)
+		r.Get("/backup-sets/{source}/{set}/aside", h.listAsideFiles)
+		r.With(requireCSRF, requireDestructiveGate(h.enforce.gate)).Delete("/backup-sets/{source}/{set}/aside/{name}", h.removeAsideFile)
 		r.Get("/activity", h.listActivity)
 		// Issue #573: what each backup set is DOING right now, as
 		// opposed to the durable record of what happened that the route

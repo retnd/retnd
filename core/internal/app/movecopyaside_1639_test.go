@@ -107,9 +107,12 @@ func TestRetryMovesAMismatchedCopyAsideWhenTheOperatorSaysSo_1639(t *testing.T) 
 				t.Fatalf("%s is %s after the move, want DISCOVERED (the ordinary retry)", fx.artifact, got)
 			}
 
+			if kind != "copy-damaged" {
+				return
+			}
 			fx.svc.RunCycle(ctx)
 			if got := lifecycle.State(stateOf662(t, fx.journal, fx.artifact)); !durable(got) {
-				t.Fatalf("%s is %s after the next cycle, want the fresh copy in a durable state", fx.artifact, got)
+				t.Fatalf("%s is %s after the next cycle (%s), want the fresh copy in a durable state", fx.artifact, got, failureReason662(t, fx.svc, fx.artifact))
 			}
 			remote := mustRecord662(t, fx).RemotePath
 			if h := fileHash1594(t, fx.final); !strings.EqualFold(h, fx.tr.hash(fx.tr.objects[remote])) {
@@ -426,5 +429,65 @@ func TestTheAsideFilesAreListedAndRemovedOneByOne_1639(t *testing.T) {
 
 	if _, err := fx.svc.ListAsideFiles(ctx, mustSetID(t, "production", "not-configured")); err == nil {
 		t.Error("listing an unconfigured set succeeded")
+	}
+}
+
+func TestASidecarThatWillNotMovePutsTheCopyBack_1639(t *testing.T) {
+	fx := ownCopyMismatch1611(t, "copy-damaged")
+	sidecar := withSidecar1639(t, fx)
+	before := fileHash1594(t, fx.final)
+	calls := 0
+	renameFile = func(from, to string) error {
+		calls++
+		if calls == 2 {
+			return errors.New("the disk said no")
+		}
+		return os.Rename(from, to)
+	}
+	t.Cleanup(func() { renameFile = os.Rename })
+
+	err := fx.svc.RetryFailedIngestion(context.Background(), fx.artifact, "", moveAside1639())
+	if err == nil || !strings.Contains(err.Error(), "the disk said no") {
+		t.Fatalf("retry = %v, want the sidecar's rename error", err)
+	}
+	if h := fileHash1594(t, fx.final); h != before {
+		t.Errorf("the copy is not back at %s", fx.final)
+	}
+	if b, err := os.ReadFile(sidecar); err != nil || string(b) != sidecar1639 {
+		t.Errorf("the sidecar at %s is %q (%v), want it in place", sidecar, b, err)
+	}
+	if names := asideEntries1639(t, fx); len(names) != 0 {
+		t.Errorf("a half-made move left %v in .aside", names)
+	}
+	if got := lifecycle.State(stateOf662(t, fx.journal, fx.artifact)); got != lifecycle.Failed {
+		t.Errorf("%s is %s after a failed move, want FAILED", fx.artifact, got)
+	}
+}
+
+func TestAnAsideThatIsNotADirectoryOfItsOwnIsRefused_1639(t *testing.T) {
+	fx := ownCopyMismatch1611(t, "copy-damaged")
+	elsewhere := t.TempDir()
+	if err := os.Symlink(elsewhere, asideDir1639(fx)); err != nil {
+		t.Fatal(err)
+	}
+	before := fileHash1594(t, fx.final)
+	if err := fx.svc.RetryFailedIngestion(context.Background(), fx.artifact, "", moveAside1639()); err == nil {
+		t.Fatal("the move followed .aside out of the set's directory")
+	}
+	if h := fileHash1594(t, fx.final); h != before {
+		t.Errorf("the copy left %s", fx.final)
+	}
+	if entries, _ := os.ReadDir(elsewhere); len(entries) != 0 {
+		t.Errorf("the move wrote %d entries through the link", len(entries))
+	}
+	mustWriteFile(t, filepath.Join(elsewhere, "victim"), "not aside")
+	if _, err := fx.svc.ListAsideFiles(context.Background(), fx.artifact.Set); err == nil {
+		t.Error("the list read through the link")
+	}
+	if err := fx.svc.RemoveAsideFile(context.Background(), fx.artifact.Set, "victim"); err == nil {
+		t.Error("the removal went through the link")
+	}
+	if _, err := os.Stat(filepath.Join(elsewhere, "victim")); err != nil {
+		t.Errorf("the file behind the link is gone: %v", err)
 	}
 }

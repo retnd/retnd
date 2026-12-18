@@ -38,6 +38,22 @@ Worth reading before you upgrade:
   keeps the selection that is already there. See
   [`docs/incremental-engine.md`](docs/incremental-engine.md#snapshot-retention-holds-and-the-restore-point).
 
+- **Retry can move a mismatching own copy aside when you say so** (#1639). A retry over a failed
+  backup whose own copy doesn't match a source that is still on the host is refused with
+  `RETRY_OWN_COPY_MISMATCH` (#1611), and the way out was moving the file by hand. `retnd retry
+  --move-copy-aside`, `move_copy_aside` on `POST .../retry` and the Recovery card's "Move the copy
+  aside and retry…" dialog do it for you: the copy and its sidecar move into `.aside/` in the set's
+  own directory, each with a UTC timestamp added to its name, an `own_copy_moved_aside` warn event
+  names where they went, and the ordinary retry fetches a fresh copy on the next cycle. It only
+  counts where the answer would otherwise be `RETRY_OWN_COPY_MISMATCH`: a copy whose source is gone
+  is never moved, a retry that couldn't compare moves nothing, and a rename that fails leaves
+  everything where it was. Agents can't send it. Retention and the capacity guard don't track the
+  moved files and nothing sweeps them: `retnd backups aside list` and `GET
+  /backup-sets/{source}/{set}/aside` show them, and `retnd backups aside remove ... --acknowledge`
+  or `DELETE .../aside/{name}` (behind the destructive gate) delete one. The contract change is
+  additive (an optional request field, an optional `overridable_with` on the error body, two new
+  routes, one new code). No migration.
+
 ## [0.8.1] - 2026-11-22
 
 Worth reading before you upgrade:

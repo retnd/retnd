@@ -58,19 +58,25 @@ test.describe("#1639 a refused retry can move the mismatching copy aside when th
     await hold(page);
   });
 
-  test("#1639 confirming moves the copy aside, retries, and says where the copy went", async ({ page }) => {
-    await refused(page);
-    await openDialog(page);
-    await acknowledgement(page).check();
-    await hold(page);
-    await confirm(page).click();
-    await expect(dialog(page).getByRole("heading", { name: "Moved aside and retried" })).toBeVisible();
-    await expect(dialog(page).getByTestId("move-aside-result")).toContainText(ASIDE);
-    await hold(page);
-    await dialog(page).getByRole("button", { name: "Close" }).click();
-    await expect(dialog(page)).toHaveCount(0);
-    await expect(recovery(page)).toHaveCount(0);
-  });
+  for (const theme of ["light", "dark"] as const) {
+    test("#1639 confirming moves the copy aside, retries, and says where the copy went, in the " + theme + " theme", async ({ page }) => {
+      await refused(page);
+      await setTheme(page, theme);
+      await hold(page);
+      await openDialog(page);
+      await hold(page);
+      await acknowledgement(page).check();
+      await hold(page);
+      await confirm(page).click();
+      await expect(dialog(page).getByRole("heading", { name: "Moved aside and retried" })).toBeVisible();
+      await expect(dialog(page).getByTestId("move-aside-result")).toContainText(ASIDE);
+      await hold(page);
+      await dialog(page).getByRole("button", { name: "Close" }).click();
+      await expect(dialog(page)).toHaveCount(0);
+      await expect(recovery(page)).toHaveCount(0);
+      await hold(page);
+    });
+  }
 
   test("#1639 Cancel and Escape close the dialog and move nothing", async ({ page }) => {
     await refused(page);
@@ -119,15 +125,19 @@ test.describe("#1639 a refused retry can move the mismatching copy aside when th
     expect(scrolls, "the dialog's body is the part that scrolls").toBe(true);
   });
 
-  test("#1639 a move the engine refuses keeps the dialog open with the engine's sentence", async ({ page }) => {
-    await refused(page, "own-copy-mismatch-move-fails");
-    await openDialog(page);
-    await acknowledgement(page).check();
-    await confirm(page).click();
-    await expect(dialog(page).getByRole("alert")).toContainText("could not be moved");
-    await expect(confirm(page)).toBeEnabled();
-    await hold(page);
-  });
+  for (const theme of ["light", "dark"] as const) {
+    test("#1639 a move the engine refuses keeps the dialog open with the engine's sentence, in the " + theme + " theme", async ({ page }) => {
+      await refused(page, "own-copy-mismatch-move-fails");
+      await setTheme(page, theme);
+      await openDialog(page);
+      await acknowledgement(page).check();
+      await confirm(page).click();
+      await expect(dialog(page).getByRole("alert")).toContainText("could not be moved");
+      await expect(confirm(page)).toBeEnabled();
+      expect(await measureContrast(page, "1639 move refused " + theme, "[role=dialog] [role=alert]"), "pairs under AA").toEqual([]);
+      await hold(page);
+    });
+  }
 
   for (const theme of ["light", "dark"] as const) {
     test("#1639 the action and the dialog meet WCAG AA in the " + theme + " theme", async ({ page }) => {

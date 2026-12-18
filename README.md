@@ -441,6 +441,12 @@ gone: retry keeps that copy if it still matches the checksum recorded when it wa
 doesn't, retry says so, and `retnd retire --accept-unverified-copy` retires it and leaves the file
 where it is.
 
+With the source still there and a copy that doesn't match it, retry refuses and names the way out:
+move the file aside and retry. `retnd retry --move-copy-aside` does that for you, moving the copy and
+its sidecar into `.aside/` in the set's own directory before the retry. Nothing tracks or removes
+those files; `retnd backups aside list` shows them and `retnd backups aside remove <source/set/name>
+--acknowledge` deletes one.
+
 ## Licence
 
 MIT License. The full text is in [`LICENSE`](LICENSE).

@@ -34,6 +34,7 @@ import (
 func cmdRetry(args []string) int {
 	fs, cfgPath := newFlagSet("retry")
 	note := fs.String("note", "", "operator note recorded with the retry, so a later failure of the same artifact carries what was tried last time")
+	moveAside := fs.Bool("move-copy-aside", false, "when its own copy at the final name does not match a source that is still there, move that copy and its sidecar into .aside/ in the backup set's directory and retry; nothing tracks or removes the moved files")
 	operands, err := parseFlagsAroundOperands(fs, args)
 	if err != nil {
 		return 2
@@ -56,14 +57,22 @@ func cmdRetry(args []string) int {
 
 	logStartup(ctx, svc.Logger, app.BuildVersionInfo(version, commit))
 
-	if err := svc.RetryFailedIngestion(ctx, id, *note, app.RetryOptions{}); err != nil {
-		// Issue #1594: a refusal the engine names says what to do instead,
-		// so it is printed as the engine says it, like retire's refusals.
+	before, _ := svc.ListAsideFiles(ctx, id.Set)
+	if err := svc.RetryFailedIngestion(ctx, id, *note, app.RetryOptions{MoveCopyAside: *moveAside}); err != nil {
 		if r, ok := app.AsRetryRefusal(err); ok {
 			fmt.Printf("%s: refused (%s): %s\n", id, r.Code, r.Sentence)
+			if r.OverridableWith == app.AckMoveCopyAside {
+				fmt.Println("  --move-copy-aside would let it go ahead")
+			}
 			return 1
 		}
 		return fail(err)
+	}
+	if *moveAside {
+		after, _ := svc.ListAsideFiles(ctx, id.Set)
+		for _, f := range newAsideFiles(before, after) {
+			fmt.Printf("%s: moved aside to %s\n", id, f.Path)
+		}
 	}
 
 	// The row is read back rather than announced from memory, because
@@ -86,4 +95,18 @@ func cmdRetry(args []string) int {
 	fmt.Printf("%s: its own copy at the final name was verified and trusted in place (FAILED -> %s)\n", id, settled)
 	fmt.Println("  this artifact's remote source can never be deleted by this manager again")
 	return 0
+}
+
+func newAsideFiles(before, after []app.AsideFile) []app.AsideFile {
+	seen := make(map[string]bool, len(before))
+	for _, f := range before {
+		seen[f.Path] = true
+	}
+	var out []app.AsideFile
+	for _, f := range after {
+		if !seen[f.Path] {
+			out = append(out, f)
+		}
+	}
+	return out
 }

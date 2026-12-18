@@ -16,6 +16,10 @@ DELETE /backup-sets/{source}/{set}
 	example: command
 	body that isn't JSON: command
 
+DELETE /backup-sets/{source}/{set}/aside/{name}
+	example: command
+	body that isn't JSON: command
+
 DELETE /backup-sets/{source}/{set}/assurance
 	example: command
 	body that isn't JSON: command
@@ -107,6 +111,9 @@ GET /backup-sets
 	example: command
 
 GET /backup-sets/*
+	example: command
+
+GET /backup-sets/{source}/{set}/aside
 	example: command
 
 GET /backup-sets/{source}/{set}/assurance
@@ -519,6 +526,7 @@ POST /backups/{source}/{set}/{name}/retry
 	corpus: command
 	example: command
 	example {"note":"the NAS came back"}: command
+	example {"move_copy_aside":true}: command
 	body that isn't JSON: command
 
 POST /catalog/rebuild

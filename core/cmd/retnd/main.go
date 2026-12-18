@@ -100,6 +100,7 @@ var commands = map[string]func([]string) int{
 	"medium":          cmdMedium,
 	"storage":         cmdStorage,
 	"retry":           cmdRetry,
+	"backups":         cmdBackups,
 	"retire":          cmdRetire,
 	"restore":         cmdRestore,
 	"recover":         cmdRecover,
@@ -854,6 +855,18 @@ commands:
                                                   delete, the same as quarantine reinstate (#662). With the source
                                                   gone it keeps that copy if it still matches the checksum recorded
                                                   when it was verified, and refuses by name if it does not (#1594)
+  retry <source/backup-set/artifact> --move-copy-aside [--note T]
+                                                  the same retry for a backup whose own copy at the final name does
+                                                  not match a source that is still there (RETRY_OWN_COPY_MISMATCH):
+                                                  it moves that copy and its sidecar into .aside/ in the backup set's
+                                                  directory, then retries, so the next attempt fetches a fresh copy.
+                                                  Retention and the capacity guard do not track the moved files and
+                                                  nothing removes them on its own (#1639)
+  backups aside list [--set <source/backup-set>]  list the files retry --move-copy-aside moved into each backup set's
+                                                  .aside/ directory, with their size and when they were moved (#1639)
+  backups aside remove <source/backup-set/name> --acknowledge
+                                                  delete one of those files for good; it refuses without
+                                                  --acknowledge, and the API's DELETE sits behind the destructive gate
   retire <source/backup-set/artifact> [--superseded-by NAME] [--no-successor] [--accept-source-present] [--accept-unverified-copy] [--note T] [--dry-run]
                                                   retire one FAILED backup whose source is gone, so the set stops
                                                   counting it as a failure while its record stays (#1528). It asks
