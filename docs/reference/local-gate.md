@@ -444,7 +444,11 @@ table before it starts.
 
 While a shard runs, its output lands in `<shards dir>/<shard>.running.log` as it
 arrives (#1672 P0.7), and `--status` shows that shard as `running, last output
-<n>s ago: <its last line>`. The file is removed when the shard ends. The signed
+<n>s ago: <its last line>`. The file is the raw output, so it is readable by its
+owner only, and `--status` scrubs the line it shows the way the log is scrubbed
+and withholds one that looks like a secret. The file is removed when the shard
+ends. One left by a recorder that was killed shows as `interrupted` instead of
+`running`. The signed
 `log_sha256` is still over the scrubbed bytes of the complete output, taken after
 the runner exits, and a running log is never an input to a later run: a leftover
 from a killed run is overwritten by the next attempt.

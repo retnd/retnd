@@ -529,8 +529,9 @@ def run_attempt(
     t0 = time.time()
     env = dict(os.environ, CI="1")
     live = d / f"{shard}.running.log"
+    live.unlink(missing_ok=True)
     try:
-        with live.open("wb") as sink:
+        with os.fdopen(os.open(live, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as sink:
             proc = subprocess.run(cmd, cwd=args.worktree, env=env, stdout=sink, stderr=subprocess.STDOUT)
         raw = live.read_bytes()
     finally:

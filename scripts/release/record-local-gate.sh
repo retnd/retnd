@@ -313,7 +313,10 @@ lock_release() {
 # signed for this tree and another tree has signed shards, it names that tree's
 # head and prints git diff --stat from there, which is what moved the gate tree.
 shard_table() {
-  python3 - "$SCRIPT_DIR/../bdtools/release" "$@" "$head" "$gate_tree" "$common_dir/local-gate/shards" <<'PY'
+  local holder recorder_live=0
+  holder="$(lock_holder_dir || true)"
+  if [ -n "$holder" ] && [ "$holder" != "$lock_mine" ] && ! lock_holder_gone "$holder"; then recorder_live=1; fi
+  python3 - "$SCRIPT_DIR/../bdtools/release" "$@" "$head" "$gate_tree" "$common_dir/local-gate/shards" "$recorder_live" <<'PY'
 import argparse
 import json
 import subprocess
@@ -321,7 +324,7 @@ import sys
 import time
 from pathlib import Path
 
-lib, manifest, manifest_sha, runner, worktree, signers, head, gate_tree, root = sys.argv[1:]
+lib, manifest, manifest_sha, runner, worktree, signers, head, gate_tree, root, recorder_live = sys.argv[1:]
 sys.path.insert(0, lib)
 import gate_shards as gs  # noqa: E402
 
@@ -356,7 +359,12 @@ for name in names:
             fh.seek(0, 2)
             fh.seek(max(0, fh.tell() - 4096))
             lines = [ln for ln in fh.read().decode("utf-8", errors="replace").splitlines() if ln.strip()]
-        state = f"running, last output {int(time.time() - live.stat().st_mtime)}s ago: {(lines[-1] if lines else '')[:80]}"
+        try:
+            last = gs.scrub((lines[-1] if lines else "").encode()).decode("utf-8", errors="replace")
+        except gs.GateError:
+            last = "(withheld: it looks like a secret)"
+        verb = "running" if recorder_live == "1" else "interrupted"
+        state = f"{verb}, last output {int(time.time() - live.stat().st_mtime)}s ago: {last[:80]}"
     where = str(attempts[-1].get("host", "?")) if attempts else "-"
     took = f"{sum(int(a.get('duration_s', 0)) for a in attempts)}s" if attempts else "-"
     print(f"    {name:<22} {state:<58} {where:<6} {len(attempts):>8} {took:>7}")
