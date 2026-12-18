@@ -1,10 +1,3 @@
-/**
- * Slow pass over the Backups table for the GIF in #1652 and its PR. At 1280px
- * the table is scrolled to its far left, where a ruler draws the gap from the
- * card's edge to the row checkbox, then to its far right, where a second ruler
- * draws the gap from the Actions button to the card's edge. A strip along the
- * bottom prints both numbers. Light, then dark. Run with E2E_VIDEO=1.
- */
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { open, setTheme } from "./helpers";
@@ -13,7 +6,6 @@ test.describe.configure({ timeout: 150_000 });
 test.use({ viewport: { width: 1280, height: 900 } });
 const beat = (p: Page, ms = 900) => p.waitForTimeout(ms);
 
-/** Test-only overlay: a bar from the card edge to the control, with its width in px. */
 async function ruler(page: Page, side: "left" | "right", label: string, other: string) {
   await page.evaluate(([s, text, rest]) => {
     document.querySelectorAll("[data-gap-ruler]").forEach((e) => e.remove());

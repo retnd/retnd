@@ -1,24 +1,8 @@
-/**
- * Issue #1652: on the Retained backups table the row checkbox sits about 16px
- * in from the card's left edge, but the Actions button runs right up to the
- * card's right edge. The table is min-width 1100px inside a .table-scroll
- * wrapper, so in a normal window it scrolls sideways and its last column ends
- * flush with the card.
- *
- * These are red until the trailing edge gets the same gutter as the leading
- * one. Each spec compares the left gap (card edge to the checkbox) with the
- * right gap (Actions button to the card edge), with a 1px tolerance, in both
- * themes, for every body row, and for the header row.
- */
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { open, setTheme } from "./helpers";
 
 const TOL = 1;
-// The default fixtures list a Medium column, which makes the table wider than
-// the card at any window size. This scenario lists 30 backups with local copies
-// only (no Medium column), like the list in the report. The card stops growing
-// at about 1184px, so a 1900px window shows the same card as a wider one.
 const SCENARIO = "backups-many-artifact-sets";
 const WINDOWS = [
   { name: "narrow", width: 1280, height: 900 },
@@ -32,8 +16,6 @@ async function backups(page: Page, width: number, height: number, theme: "light"
   await setTheme(page, theme);
 }
 
-/** Scrolls the table's wrapper to its far left (the checkbox column in view)
- *  or its far right (the trailing Actions column in view). */
 async function scrollTo(page: Page, end: "left" | "right") {
   await page.locator(".card .table-scroll").first().evaluate((e, to) => { e.scrollLeft = to === "left" ? 0 : e.scrollWidth; }, end);
   await page.waitForTimeout(150);
@@ -41,9 +23,6 @@ async function scrollTo(page: Page, end: "left" | "right") {
 
 interface Gaps { rows: number; left: number[]; right: number[]; clipped: string[]; scrolls: boolean; headLeft: number; headRight: number }
 
-/** Measures every gap in px, in the browser. The header's right gap is taken
- *  to the content edge of its trailing cell (its box less its padding), as that
- *  cell holds only visually hidden text. */
 async function measure(page: Page): Promise<Gaps> {
   await scrollTo(page, "left");
   const lefts = await page.evaluate(() => {
@@ -89,9 +68,6 @@ for (const w of WINDOWS) {
         await backups(page, w.width, w.height, theme);
         const g = await measure(page);
         expect(g.rows, "body rows drawn").toBeGreaterThan(1);
-        // Narrow: the 1100px table scrolls inside the card. Wide: the card is
-        // about as wide as the table, so it may or may not; the overflow is
-        // written on the test so a run shows it.
         test.info().annotations.push({ type: "overflow", description: g.scrolls ? "table scrolls sideways" : "table fits the card" });
         if (w.name === "narrow") expect(g.scrolls, "table scrolls sideways").toBe(true);
       });
@@ -119,7 +95,6 @@ for (const w of WINDOWS) {
         await backups(page, w.width, w.height, theme);
         const g = await measure(page);
         expect(g.clipped, "buttons outside the card or its scroll area").toEqual([]);
-        // Inside is not enough: it must not touch the edge.
         expect(Math.min(...g.right), "smallest right gap, " + note(g)).toBeGreaterThan(TOL);
       });
     });
