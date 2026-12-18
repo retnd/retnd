@@ -225,10 +225,13 @@ func TestBucketDomain_TheLocationIsFixedOnceTheDomainHoldsASnapshot_1705(t *test
 	if !errors.Is(err, ErrInvalidRequest) {
 		t.Fatalf("moving the bucket of a domain that holds a snapshot = %v, want ErrInvalidRequest", err)
 	}
-	for _, want := range []string{"offsite", "holds snapshots", "second history"} {
+	for _, want := range []string{"offsite", "holds snapshots", "second history", "no record of where it last opened"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("the refusal does not say %q: %v", want, err)
 		}
+	}
+	if strings.Contains(err.Error(), "Keep it in") {
+		t.Errorf("with no record of where the repository was last opened, the refusal still tells the operator where to keep it: %v", err)
 	}
 	if readFileForTest(t, d.configPath) != before {
 		t.Error("a refused move rewrote config.yaml")
@@ -335,5 +338,55 @@ func TestBucketDomain_NoConfigWriteAdoptsAHandEditThatMovedADomainHoldingSnapsho
 				t.Errorf("%s persisted a configuration over the hand edit", w.name)
 			}
 		})
+	}
+}
+
+func writeLastConnectedBucket(t *testing.T, d bucketDeployment, endpoint, bucket string) {
+	t.Helper()
+	dir := filepath.Join(filepath.Dir(d.configPath), "backups", ".retnd", "state")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	body := `{"storage":{"type":"retnd-s3","config":{"bucket":"` + bucket + `","prefix":"retnd/.retnd/repositories/offsite/","endpoint":"` + strings.TrimPrefix(endpoint, "http://") + `","doNotUseTLS":true,"region":"us-east-1","credentialsHandle":""}}}`
+	if err := os.WriteFile(filepath.Join(dir, "offsite.config"), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestBucketDomain_ABucketPutBackAfterARestartOverAHandEditIsAccepted_1705(t *testing.T) {
+	endpoint := closedEndpoint(t)
+	d := writeBucketDomainDeployment(t, endpoint)
+	seedCommittedSnapshot(t, reopen(t, d.configPath), "offsite")
+	writeLastConnectedBucket(t, d, endpoint, "nas-backups")
+	ctx := context.Background()
+
+	before := readFileForTest(t, d.configPath)
+	edited := strings.Replace(before, "    bucket: nas-backups\n", "    bucket: typo-bucket\n", 1)
+	if edited == before {
+		t.Fatal("the hand edit this test relies on changed nothing")
+	}
+	if err := os.WriteFile(d.configPath, []byte(edited), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	restarted := reopen(t, d.configPath)
+
+	_, err := restarted.UpdateStorageMedium(ctx, movedBucketSpec(d, endpoint))
+	if !errors.Is(err, ErrInvalidRequest) {
+		t.Fatalf("moving a domain that holds snapshots to a third bucket = %v, want ErrInvalidRequest", err)
+	}
+	if !strings.Contains(err.Error(), "last opened its repository in bucket nas-backups") {
+		t.Errorf("the refusal does not name the bucket this deployment last opened the repository in: %v", err)
+	}
+	if strings.Contains(err.Error(), "snapshots in bucket typo-bucket") {
+		t.Errorf("the refusal says the snapshots are in the bucket a hand edit typed: %v", err)
+	}
+
+	back := movedBucketSpec(d, endpoint)
+	back.Bucket = "nas-backups"
+	if _, err := restarted.UpdateStorageMedium(ctx, back); err != nil {
+		t.Fatalf("putting the bucket back where this deployment last opened the repository, after a restart over a hand edit, = %v, want it accepted", err)
+	}
+	if !strings.Contains(readFileForTest(t, d.configPath), "    bucket: nas-backups\n") {
+		t.Error("the accepted write did not put the bucket back in config.yaml")
 	}
 }

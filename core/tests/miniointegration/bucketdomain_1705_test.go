@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/url"
 	"os"
@@ -600,4 +601,79 @@ func TestABucketBackedDomainIsNeverCreatedWhereItsHistoryIsNot_1705(t *testing.T
 		}
 	}
 	t.Logf("canary scan: %d surfaces", len(surfaces))
+}
+
+func TestABucketPutBackAfterARestartOverAHandEditIsAccepted_1705(t *testing.T) {
+	fixture := machines.Start(t).Medium(t)
+	ctx := context.Background()
+	medium := fixture.NewBucket(t)
+
+	dir := t.TempDir()
+	tree := filepath.Join(dir, "tree")
+	writeBucketDomainTree(t, tree)
+	configPath := writeBucketDomainConfig(t, dir, fixture.Endpoint, fixture.Region, medium.Bucket, fixture.CredentialsFile, tree)
+
+	svc, closeSvc, err := service.OpenWith(ctx, configPath, service.OpenOptions{LogTo: io.Discard})
+	if err != nil {
+		t.Fatalf("opening the deployment: %v", err)
+	}
+	if first := runBucketDomainCycle(t, svc, "putback-1705-a"); !first.Succeeded {
+		t.Fatalf("the first run into the bucket ended %s", first.Phase)
+	}
+	if err := closeSvc(); err != nil {
+		t.Fatalf("closing the first process: %v", err)
+	}
+
+	raw, err := os.ReadFile(configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	edited := strings.Replace(string(raw), "    bucket: "+medium.Bucket+"\n", "    bucket: typo-"+medium.Bucket+"\n", 1)
+	if edited == string(raw) {
+		t.Fatal("the hand edit this test relies on changed nothing")
+	}
+	if err := os.WriteFile(configPath, []byte(edited), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	restarted, closeRestarted, err := service.OpenWith(ctx, configPath, service.OpenOptions{LogTo: io.Discard})
+	if err != nil {
+		t.Fatalf("restarting over the hand edit: %v", err)
+	}
+	t.Cleanup(func() { _ = closeRestarted() })
+
+	op, err := restarted.SubmitRunCycle(ctx, service.RunCycleRequest{IdempotencyKey: "putback-1705-b", Actor: "miniointegration", ConfigRevision: restarted.ConfigRevision()})
+	if err != nil {
+		t.Fatalf("SubmitRunCycle: %v", err)
+	}
+	awaitOperation(t, restarted, op.ID, 10*time.Minute)
+	runs, err := restarted.ListSnapshots(ctx, bucketDomainSet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	succeeded := 0
+	for _, r := range runs {
+		if r.Succeeded {
+			succeeded++
+		}
+	}
+	if succeeded != 1 {
+		t.Fatalf("after a run into the typed bucket the set has %d restore points, want the first run's one", succeeded)
+	}
+
+	if _, err := restarted.UpdateStorageMedium(ctx, service.StorageMediumSpec{
+		ID:                  "offsite_s3",
+		Type:                "s3",
+		Region:              fixture.Region,
+		Endpoint:            fixture.Endpoint,
+		Bucket:              medium.Bucket,
+		Prefix:              "retnd",
+		Credentials:         service.StorageMediumCredentials{File: fixture.CredentialsFile},
+		SkipConnectionCheck: true,
+	}); err != nil {
+		t.Fatalf("putting the bucket back where the snapshots are, after a restart over a hand edit, = %v, want it accepted", err)
+	}
+	if again := runBucketDomainCycle(t, restarted, "putback-1705-c"); !again.Succeeded {
+		t.Errorf("the run after the bucket was put back ended %s", again.Phase)
+	}
 }
