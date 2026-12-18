@@ -13,6 +13,7 @@
 ==> core's tests run once in a tree without apps/, and the packages that read apps/ are exactly the ones listed (#1446)
 ==> the Chromium lane hands the daemon a read-only tree and a fence, and tells a red run from a machine that cannot run it (#1532, #1537)
 ==> the ui-browser slices hold every spec file exactly once, and a slice that ran other files than its own fails (#1672)
+==> the browser soak runs every slice several times at 2 cpus and names each test that failed in any run (#1672)
 ==> docs/reference/local-gate.md documents every knob the gate reads (#1260)
 ==> the fast tier, the hook's hooks-path refusal and the pre-merge check behave as documented (#1361)
 ==> ci-docker.sh --host runs the gate on a remote daemon from a copy, and cleans up (#1267)

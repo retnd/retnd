@@ -33,13 +33,18 @@ exactly its files:
 
     bash scripts/e2e/ui-browser.sh specs ui/shared/e2e/playwright.config.ts --slice 2
 
+Before a freeze, soak every slice a few times at a small fence and see which
+tests fail in any run (#1672). It runs on a Linux docker host and never on a Mac:
+
+    bash scripts/ci-docker.sh --host devshell@192.168.0.100 --exec bash scripts/e2e/ui-soak.sh --runs 3
+
 The encryption and agents mutation self-tests use the lane too (#1543): their
 browser spec, contrast and capture controls each run through it from the
 planted copy, in those self-tests' own shards, which have the docker daemon
 the lane needs (a host without it ledgers them, `scripts/bdtools/<x>/lanes.txt`
 pins which controls need the `chromium-lane`). The capture controls go
 through `ui-capture.sh`, which builds the image
-`capture.Dockerfile` describes (the lane's Playwright image plus ffmpeg from a
+`capture.Dockerfile` describes (the lane's Playwright image plus ffmpeg and ImageMagick from a
 pinned Ubuntu snapshot), tagged with that file's hash, and hands it to the
 lane as `RETND_UI_BROWSER_IMAGE`:
 
