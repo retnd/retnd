@@ -9,23 +9,29 @@ That is only half the story now. Specs came back into `ui/shared/e2e/` one
 issue at a time (131 spec files at the head of #1537), each the proof a piece of UI work
 landed with, driven by `ui/shared/e2e/playwright.config.ts` against `vite`
 and the in-process mock API. They are not Suite B and they do not run at the
-pin: the `ui-browser` shard of `scripts/ci-local.sh` runs every one of them,
-and EPIC Q's assurance UI self-test after them, in the Chromium lane
+pin: the `ui-browser-1` to `ui-browser-4` shards of `scripts/ci-local.sh` run
+every one of them between them, and EPIC Q's assurance UI self-test runs as
+`ui-browser-selftest`, in the Chromium lane
 (`ui-browser.sh`, which execs `scripts/bdtools/e2e/ui_browser.py`). The lane
 starts the pinned Playwright image with this tree mounted read-only, installs
 `ui/shared` inside it, and runs under a hard cap, a ten-minute stall check
 and, for the specs, a per-test timeout. A red spec fails the gate; a machine
 that cannot run the lane ends the run INCOMPLETE; `CI_LOCAL_SKIP_UI_BROWSER=1`
-leaves it out loud. Heavy steps stay off the maintainer's Mac, so the shard
-runs on MARS (`run-gate-shard.sh` sends it there when no host is named), and a
-Mac ledgers both steps unless `RETND_UI_BROWSER_ALLOW_LOCAL=1` asks for them,
+leaves it out loud. Heavy steps stay off the maintainer's Mac, so the shards
+run on MARS (`run-gate-shard.sh` sends them there when no host is named), and a
+Mac ledgers the shard's step unless `RETND_UI_BROWSER_ALLOW_LOCAL=1` asks for them,
 which then go through the Playwright lock:
 
-    bash scripts/release/run-gate-shard.sh ui-browser --host mars
+    bash scripts/release/run-gate-shard.sh ui-browser-1 --host mars
 
 To run one spec the way the gate does, on a Linux docker host:
 
     bash scripts/e2e/ui-browser.sh specs ui/shared/e2e/playwright.config.ts 1351-agents-card.spec.ts
+
+One slice of the specs, the way a shard runs it, and with the check that it ran
+exactly its files:
+
+    bash scripts/e2e/ui-browser.sh specs ui/shared/e2e/playwright.config.ts --slice 2
 
 The encryption and agents mutation self-tests use the lane too (#1543): their
 browser spec, contrast and capture controls each run through it from the

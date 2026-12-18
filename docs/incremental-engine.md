@@ -788,6 +788,7 @@ nothing, so it answers while the repository itself is unreachable:
 $ retnd repository maintenance production
 production
   owner:         nobody has claimed maintenance for this repository
+  schedule:      quick hourly and full daily, run by the daemon of the deployment that owns it
   last quick:    never
   last full:     never
   next eligible: never
@@ -801,12 +802,60 @@ Quick and full are not interchangeable: **full maintenance is what
 actually reclaims storage**, and a repository with recent quick runs and
 no full run is growing.
 
-In this build there is no scheduled maintenance window and no verb that
-starts one: `repomaintenance` is implemented, fenced and tested, and
-nothing in the daemon, the API or the CLI calls it yet. What the surfaces
-give you is the decision — due, overdue, who owns it, what the retained
-history reclaimed — and an overdue repository raises the alert condition
-rather than quietly compacting itself.
+The daemon runs it. Every five minutes it looks at each declared domain
+this deployment owns (an unclaimed one is claimed by the first window),
+and runs whatever is due: quick hourly, full daily, and 30 minutes after a
+window that failed. A pass with nothing due opens no repository. A domain
+another instance owns is refused before its repository is opened. Each
+window writes a `repository_maintenance` event with its outcome (`ran`,
+`failed` or `refused`), and for a full window the bytes it reclaimed. A
+failed window raises the maintenance alert until a window succeeds.
+
+To run one now:
+
+```text
+$ retnd repository maintenance run production --full
+production: full maintenance finished in 1.4s (the engine did work: true)
+  storage:       52428800 bytes before, 41943040 after, 10485760 reclaimed. ...
+```
+
+`POST /api/v1/repositories/{domain}/maintenance/run` with `{"full": true}` is
+the same window. Without `--full` it's a quick one. It runs whether or not a
+window is due, and it exits 1 when the window fails.
+
+Reclaiming is slow on purpose. A snapshot that snapshot retention deleted
+today frees its storage over several daily full windows (four, in the
+fixture ADR 0017 measures), because that's how long the safety margins
+take to agree that nothing references the content. A delete from a
+retention apply and a full window on the same domain never overlap inside
+one process: the apply's deletes take the shared side of the same fence
+full maintenance holds exclusively.
+
+To turn the schedule off:
+
+```yaml
+repository_maintenance:
+  enabled: false        # the deployment default; absent means true
+
+repository_domains:
+  - id: offsite
+    isolation: isolated
+    maintenance:
+      enabled: false    # one domain; this wins over the deployment's setting
+```
+
+Off means the daemon runs nothing for that domain and writes no claim. The
+surfaces keep reporting due, the state reads overdue whenever a window is
+due, and `repository health` says `DEGRADED` with a reason naming the
+setting, because storage freed by deleted snapshots is never reclaimed. A
+window run by hand still runs. `repository create --owner another-instance`
+(and `maintenance_owner: another-instance` on the route) declares the domain
+with its maintenance turned off, so this deployment never claims a store
+somebody else looks after. While the record names that other instance, its
+health follows the owner's progress instead, so the domain isn't overdue
+unless the owner goes 14 days without a full window. There is no setting
+for the cadence and none for the safety margins: an unknown key under
+either block is refused when the file loads.
 
 `repository health` is the other half, and it reports every probe
 separately rather than reducing them to one boolean, because the remedies
@@ -994,8 +1043,6 @@ Stated as limitations rather than left to be discovered:
 - **A repository's storage is local, under the backup root.** The adapter
   speaks S3 and is tested against it; `config.yaml` has no field to place
   a domain anywhere else.
-- **No verb runs maintenance.** The decision is reported; the pass is not
-  scheduled.
 - **No route creates a repository domain.** `config.yaml` is where a
   domain is declared.
 - **No engine change in place, and no automatic migration.** An

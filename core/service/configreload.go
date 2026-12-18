@@ -122,6 +122,8 @@ func (b *BackupService) adoptConfig(cfg *config.Config) string {
 	// Key custody belongs to the process for the same reason: a reload that
 	// forgot it would refuse every encrypted copy until a restart (#993).
 	newInner.Keys = prevInner.Keys
+	newInner.MaintenanceOwner = prevInner.MaintenanceOwner
+	newInner.MaintenanceFence = prevInner.MaintenanceFence
 	// What has been announced is a property of the process, not of one
 	// configuration: a reload that dropped it would announce every standing
 	// failure again.

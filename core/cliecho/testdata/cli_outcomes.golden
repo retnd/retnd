@@ -648,6 +648,12 @@ POST /repositories
 	example {"id":"vault","isolation":"isolated","generate_passphrase":true}: command
 	body that isn't JSON: malformed: there is no verb that declares a repository domain from a request body
 
+POST /repositories/{domain}/maintenance/run
+	corpus: command
+	example {"full":true}: command
+	example {}: command
+	body that isn't JSON: malformed: 
+
 POST /repositories/{domain}/passphrase/confirm-export
 	example: command
 	body that isn't JSON: command

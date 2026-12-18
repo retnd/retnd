@@ -16,7 +16,7 @@ export const API_BASE_PATH = "/api/v1";
  *  A contract edited without regenerating changes this value, so the
  *  change is visible in review as well as to
  *  scripts/api/check-contract-drift.sh. */
-export const CONTRACT_SHA256 = "dff5a690ab548ec6ae8aada76a4ff326ac80ea1ea0d4b7006d9a74d20540dabf";
+export const CONTRACT_SHA256 = "697d29a91f3f6fa80874c65e79cd5f6f79c49e54cf4ca8e55bdcc91a10dcc2e8";
 
 /** Codes a server may actually put on the wire. */
 export const WIRE_ERROR_CODES = [
@@ -2727,6 +2727,29 @@ export const API_OPERATIONS: readonly ContractOperation[] = [
     }
   },
   {
+    id: "runRepositoryMaintenance",
+    method: "POST",
+    path: "/repositories/{domain}/maintenance/run",
+    authenticated: true,
+    csrfRequired: true,
+    idempotencyKey: "none",
+    destructiveGate: false,
+    insecureTransportAck: false,
+    concurrency: "",
+    requestSchema: "RunRepositoryMaintenanceRequest",
+    responseSchema: "RepositoryMaintenanceRun",
+    successStatus: 200,
+    errorCodes: {
+      400: ["INVALID_REQUEST"],
+      401: ["UNAUTHENTICATED"],
+      403: ["CSRF_TOKEN_MISSING", "CSRF_TOKEN_MISMATCH"],
+      404: ["REPOSITORY_DOMAIN_NOT_FOUND"],
+      409: ["REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE", "INCREMENTAL_ENGINE_DISABLED"],
+      500: ["INTERNAL"],
+      503: ["NOT_CONFIGURED"],
+    }
+  },
+  {
     id: "confirmRepositoryPassphraseExport",
     method: "POST",
     path: "/repositories/{domain}/passphrase/confirm-export",
@@ -4637,6 +4660,7 @@ export interface WireEncryptionKeyStatus {
   bundle_confirmed: boolean;
   bundle_confirmed_at?: string;
   bundle_exported_at?: string;
+  checked_at?: string;
   copies_recording: number;
   created_at: string;
   id: string;
@@ -5849,6 +5873,23 @@ export interface WireRepositoryMaintenance {
   owner: string;
   reclaimed_bytes: number;
   runs: number;
+  scheduled: boolean;
+}
+
+/** What one operator-run maintenance window did. */
+export interface WireRepositoryMaintenanceRun {
+  attempted: boolean;
+  domain: string;
+  duration_ms?: number;
+  failed: boolean;
+  maintenance: WireRepositoryMaintenance;
+  mode: "quick" | "full";
+  physical_bytes_after?: number;
+  physical_bytes_before?: number;
+  ran: boolean;
+  reason: string;
+  reclaimed_bytes: number;
+  started_at?: string;
 }
 
 /** Where a generated repository passphrase stands (#1701): generated,
@@ -6126,6 +6167,11 @@ export interface WireRetryFailedRequest {
 export interface WireRotatePasswordRequest {
   currentPassword: string;
   newPassword: string;
+}
+
+/** POST /repositories/{domain}/maintenance/run. */
+export interface WireRunRepositoryMaintenanceRequest {
+  full?: boolean;
 }
 
 /** What a run cycle is doing for one backup set right now (issue
