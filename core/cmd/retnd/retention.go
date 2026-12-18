@@ -159,6 +159,20 @@ func cmdRetention(args []string) int {
 	// only thing that can tell an override that says nothing about
 	// placement apart from one that agrees with the file (issue #595).
 	replacedMediums := tierMediums(cfg.Retention.EffectiveTiers())
+	// A --selection what-if is read against what the configuration
+	// decides today, so the preview can say what switching would release
+	// (#1699). Taken before the fold, for the reason replacedMediums is.
+	var before map[model.BackupSetID]app.RetentionSetReport
+	if overrides.selection != "" {
+		baseline, err := retentionReports(ctx, svc, only)
+		if err != nil {
+			return fail(err)
+		}
+		before = make(map[model.BackupSetID]app.RetentionSetReport, len(baseline))
+		for _, r := range baseline {
+			before[r.Set] = r
+		}
+	}
 	if err := applyRetentionOverrides(&cfg.Retention, overrides); err != nil {
 		return fail(fmt.Errorf("retention flags: %w", err))
 	}
@@ -272,10 +286,14 @@ func cmdRetention(args []string) int {
 		} else {
 			fmt.Printf("%s:\n", r.Set)
 		}
+		if b, ok := before[r.Set]; ok {
+			printSelectionWhatIf(b, r)
+		}
 		if len(r.Verdicts) == 0 {
 			fmt.Println("  (no managed, completed backups yet)")
 			continue
 		}
+		printSlots("  ", artifactSlots(r.Slots))
 		for _, v := range r.Verdicts {
 			printVerdictLine(v, r.Locations)
 		}
@@ -506,6 +524,108 @@ func printVerdictLine(v retention.GFSVerdict, locations map[model.ArtifactID]ret
 	for _, line := range v.SiblingCollisionLines() {
 		fmt.Printf("    ! %s\n", line)
 	}
+	// Under selection: additional a released backup names the one that
+	// took its slot, which is what the apply checks again before deleting
+	// (#1699). The union never sets it, so its lines are unchanged.
+	if !v.Keep && v.DisplacedBy != nil {
+		fmt.Printf("    displaced by %s, which took its slot\n", v.DisplacedBy.Name)
+	}
+}
+
+// printSlots prints each tier's slots under selection: additional, and
+// nothing under the overlapping union, whose output the black-box CLI
+// suite pins (#1699). One line per slot: the tier, the slot number, the
+// bucket the slot stands for, and the backup holding it, or "-" and
+// "(empty)" for a slot the set has no backup for yet. Shared by this
+// preview and snapshot retention's, so a slot reads one way on both.
+func printSlots(indent string, slots []service.RetentionTierSlots) {
+	if slots == nil {
+		return
+	}
+	fmt.Printf("%sslots (selection: additional, each tier holds its own backups):\n", indent)
+	for _, ts := range slots {
+		for _, s := range ts.Slots {
+			if s.Backup == "" {
+				fmt.Printf("%s  %-8s %2d  %-20s (empty)\n", indent, ts.Tier, s.Slot, "-")
+				continue
+			}
+			holder := s.Backup
+			if s.RunID != "" {
+				holder = s.RunID + " (snapshot " + s.Backup + ")"
+			}
+			fmt.Printf("%s  %-8s %2d  %-20s %s\n", indent, ts.Tier, s.Slot, slotBucketLabel(ts.Granularity, s), holder)
+		}
+	}
+}
+
+// artifactSlots is the engine's slots in the shape printSlots reads.
+func artifactSlots(in []retention.GFSTierSlots) []service.RetentionTierSlots {
+	if in == nil {
+		return nil
+	}
+	out := make([]service.RetentionTierSlots, 0, len(in))
+	for _, ts := range in {
+		t := service.RetentionTierSlots{Tier: string(ts.Tier), Granularity: ts.Granularity, Keep: ts.Keep}
+		for _, s := range ts.Slots {
+			slot := service.RetentionSlot{Slot: s.Number, Bucket: s.Bucket, Date: s.Date}
+			if s.Artifact != nil {
+				slot.Backup = s.Artifact.Name
+			}
+			t.Slots = append(t.Slots, slot)
+		}
+		out = append(out, t)
+	}
+	return out
+}
+
+// slotBucketLabel is how a slot's bucket reads on a line: the day itself
+// for a daily slot, "week of" the week's first day, the month for a
+// monthly one, and "from" the first day for any coarser bucket.
+func slotBucketLabel(granularity string, s service.RetentionSlot) string {
+	switch granularity {
+	case config.GranularityDay:
+		return s.Date
+	case config.GranularityWeek:
+		return "week of " + s.Bucket
+	case config.GranularityMonth:
+		if len(s.Bucket) >= 7 {
+			return s.Bucket[:7]
+		}
+	}
+	return "from " + s.Bucket
+}
+
+// printSelectionWhatIf says, for a --selection preview, what switching
+// would change against what the configuration decides today (#1699).
+// Switching is not monotone: it can keep backups today's policy releases
+// and release ones it keeps, so both counts are printed.
+func printSelectionWhatIf(before, after app.RetentionSetReport) {
+	from, to := selectionName(before.Retention.Selection), selectionName(after.Retention.Selection)
+	keptBefore := map[model.ArtifactID]bool{}
+	for _, v := range before.Verdicts {
+		keptBefore[v.Artifact] = v.Keep
+	}
+	released, gained := 0, 0
+	for _, v := range after.Verdicts {
+		switch {
+		case keptBefore[v.Artifact] && !v.Keep:
+			released++
+		case !keptBefore[v.Artifact] && v.Keep:
+			gained++
+		}
+	}
+	if from == to {
+		fmt.Printf("  what-if: selection stays %s; %d backup(s) kept today would become delete candidates, and %d not kept today would be kept\n", to, released, gained)
+		return
+	}
+	fmt.Printf("  what-if: switching from %s to %s, %d backup(s) kept today would become delete candidates, and %d not kept today would be kept; nothing is deleted by this preview\n", from, to, released, gained)
+}
+
+func selectionName(s string) string {
+	if s == "" {
+		return config.RetentionSelectionOverlapping
+	}
+	return s
 }
 
 // mediumSuffix is the ` medium=...` half of the line above, or nothing.

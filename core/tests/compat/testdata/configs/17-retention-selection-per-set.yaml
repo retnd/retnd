@@ -1,0 +1,33 @@
+# A set's own chain under additional beside a deployment that names no
+# selection (#1699). The set is additional and the deployment stays
+# overlapping: a selection belongs to the chain it was written with.
+poll_interval: 15m
+
+state:
+  database: /var/lib/retnd/state.db
+
+sources:
+  - id: production
+    backup_sets:
+      - id: postgres-primary
+        remote:
+          type: local
+        remote_path: /srv/exports/postgres
+        local_path: /backups/production/postgres
+        completion:
+          strategy: stable
+          stable_for: 10m
+        stale_after: 30h
+        retention:
+          selection: additional
+          tiers:
+            - {name: daily, granularity: day, keep: 7}
+            - {name: weekly, granularity: week, keep: 5}
+            - {name: monthly, granularity: month, keep: 12}
+
+retention:
+  timezone: UTC
+  week_starts_on: monday
+  daily_days: 7
+  weekly_months: 3
+  monthly_months: 12

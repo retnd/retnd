@@ -304,6 +304,10 @@ func snapshotRetention(args []string) int {
 	}
 
 	fmt.Printf("as of %s (this is a preview; nothing is deleted)\n", preview.GeneratedAt.UTC().Format(time.RFC3339))
+	// Under selection: additional, the slots first: which snapshot each
+	// tier holds as its own fallback, and which slots are still empty
+	// (#1699). Nothing is printed under the overlapping union.
+	printSlots("", preview.Slots)
 	for _, v := range preview.Verdicts {
 		fmt.Printf("%-8s %-24s %s\n", v.Action, v.RunID, v.StartedAt.UTC().Format(time.RFC3339))
 		fmt.Printf("    %s\n", v.Reason)
@@ -323,6 +327,9 @@ func snapshotRetention(args []string) int {
 		}
 		if v.HoldReason != "" {
 			fmt.Printf("    set-wide refusal: %s\n", v.HoldReason)
+		}
+		if v.DisplacedBy != "" {
+			fmt.Printf("    displaced by %s, which took its slot and is checked again right before the delete\n", v.DisplacedBy)
 		}
 	}
 
