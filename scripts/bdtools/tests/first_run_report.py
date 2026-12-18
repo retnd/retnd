@@ -95,7 +95,8 @@ def main() -> int:
                 "F control: the judge answers differently for a clean and a skipped report",
                 "F control: the judge cannot tell a clean report from a skipped one")
     gate = GATE.read_text(encoding="utf-8")
-    suite.check("    fresh_first_run_half(root, checkout)\n    return harness.EXIT_OK" in gate,
+    gate_body = gate.split("def body(")[1].split("def main(")[0]
+    suite.check("fresh_first_run_half(root, checkout)" in gate_body,
                 "F control: the gate's body() calls the first-run step",
                 "F control: the gate no longer calls fresh_first_run_half from body()")
     suite.check('"--fresh"' in gate and "first_run_report.judge(" in gate,

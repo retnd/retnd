@@ -8,7 +8,7 @@ import sys
 import tempfile
 from contextlib import ExitStack, redirect_stdout
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from unittest import mock
 
 SCRIPTS = Path(__file__).resolve().parents[2]
@@ -109,7 +109,7 @@ def main() -> int:
                 "B RETND_E2E_RIGS=parallel does not overlap them", str(order))
 
     order, children, error = run_body("auto", True, browser_raises=True)
-    suite.check(error is not None and children and children[0].terminated and "finish-fresh" not in order,
+    suite.check(error is not None and bool(children) and children[0].terminated and "finish-fresh" not in order,
                 "B a browser half that fails stops the fresh rig rather than leaving it running, and the failure is the one reported",
                 "B a failing browser half leaves the fresh rig running, or hides the failure", str((order, error)))
 
@@ -130,7 +130,7 @@ def main() -> int:
         with mock.patch.object(subprocess, "Popen", popen):
             for _ in range(2):
                 gate.start_fresh_rig(root)
-        for argv, kwargs in launched.get("calls", []):
+        for _argv, kwargs in launched.get("calls", []):
             ids.append(kwargs.get("env", {}).get("E2E_RUN_ID", ""))
         argv0 = launched["calls"][0][0] if launched.get("calls") else []
         suite.check(len(ids) == 2 and all(i.startswith("fresh-") for i in ids) and ids[0] != ids[1] and "--fresh-only" in argv0,
@@ -147,11 +147,11 @@ def main() -> int:
         log.write_text("==> fresh rig said this\n", encoding="utf-8")
         printed = io.StringIO()
         with redirect_stdout(printed):
-            gate.finish_fresh_rig(Child(0), log)
+            gate.finish_fresh_rig(cast(Any, Child(0)), log)
         suite.check("fresh rig said this" in printed.getvalue(), "C waiting for the fresh rig prints what it said",
                     "C waiting for the fresh rig prints nothing of its log")
         try:
-            gate.finish_fresh_rig(Child(3), log)
+            gate.finish_fresh_rig(cast(Any, Child(3)), log)
         except harness.Failure:
             suite.ok("C a fresh rig that exits 3 (cannot run) is not read as a pass")
         else:
