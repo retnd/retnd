@@ -1177,8 +1177,7 @@ run_shards st-header "--shards --jobs 1"
 case "$OUT" in *"gate tree"*"static"*"signed, reusable"*"core-a"*) pass "a sharded run opens with the gate tree and the shard table" ;;
   *) fail "a sharded run opens with the gate tree and the shard table" "$OUT" ;; esac
 
-# P2.4 --open-pr: one branch, one PR, never a merge.
-new_pr_repo() { # <name> -> path; a shard repo whose origin is a bare repository beside it
+new_pr_repo() {
   local repo
   repo="$(new_shard_repo "$1")"
   git init -q --bare "$SANDBOX/$1-remote.git"
