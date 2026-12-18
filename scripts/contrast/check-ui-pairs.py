@@ -97,6 +97,7 @@ PAIRS: list[tuple[str, str, str, str, str, float]] = [
     ("encryption/encryption.css", '.ekey-state[data-key-state-kind="retired"]', "color", "text-2", "surface",
      NORMAL),
     ("encryption/encryption.css", ".ekey-flag", "color", "text", "surface", NORMAL),
+    ("encryption/encryption.css", ".ekeys--keys td[data-label]::before", "color", "text-2", "surface", NORMAL),
     ("encryption/encryption.css", ".ekey-note", "color", "text-2", "surface", NORMAL),
     ("encryption/encryption.css", ".ekept", "border-color", "edge-3", "surface", EDGE),
     ("encryption/encryption.css", ".ekept", "color", "text", "surface-2", NORMAL),

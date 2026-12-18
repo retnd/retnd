@@ -3,7 +3,6 @@ import { Link } from "react-router-dom";
 import { Icon } from "@shared/design-system/icons";
 import { InfoTooltip } from "@shared/tooltips/InfoTooltip";
 import type { EncryptionKey } from "@shared/types/encryption";
-import { stamp } from "@shared/utilities/format";
 import { holderWord, keyStateCopy, keyStateWord } from "./keyStates";
 
 const GLYPH: Record<string, ReactNode> = {
@@ -19,8 +18,9 @@ const copiesWord = (n: number) => n + (n === 1 ? " copy" : " copies");
 function checkLine(k: EncryptionKey): string | null {
   if (k.provider !== "external") return null;
   if (k.resolvability === "not_checked") return k.reason ?? NOT_RESOLVED_YET;
-  if (k.resolvability === "resolves") return "resolves" + (k.checkedAt ? ", checked " + stamp(k.checkedAt) : "");
-  return k.checkedAt ? "checked " + stamp(k.checkedAt) : null;
+  const checked = k.checkedAt ? k.checkedAt.slice(0, 16).replace("T", " ") : null;
+  if (k.resolvability === "resolves") return "resolves" + (checked ? ", checked " + checked : "");
+  return checked ? "checked " + checked : null;
 }
 
 export function KeysTable({
@@ -36,28 +36,31 @@ export function KeysTable({
 }) {
   return (
     <div className="table-scroll">
-      <table className="ekeys ekeys--keys" aria-label="Keys">
-        <thead>
-          <tr>
-            <th scope="col">Key</th>
-            <th scope="col">Holder</th>
-            <th scope="col">Created</th>
-            <th scope="col">Status</th>
-            <th scope="col">Copies</th>
-            <th scope="col">Actions</th>
+      <table className="ekeys ekeys--keys" aria-label="Keys" role="table">
+        <thead role="rowgroup">
+          <tr role="row">
+            <th scope="col" role="columnheader">Key</th>
+            <th scope="col" role="columnheader">Holder</th>
+            <th scope="col" role="columnheader">Created</th>
+            <th scope="col" role="columnheader">Status</th>
+            <th scope="col" role="columnheader">Copies</th>
+            <th scope="col" role="columnheader">Actions</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           {keys.map((k) => {
             const prompt = supersedableIds.has(k.id);
             const check = checkLine(k);
             const unresolved = !k.resolvable && k.resolvability !== "not_checked";
+            const canReencrypt = k.status !== "active" && k.copiesRecording > 0;
+            const canRetire = k.status === "superseded";
+            const hasActions = !readOnly && (prompt || canReencrypt || canRetire);
             return (
-              <tr key={k.id} data-key-id={k.id} data-key-status={k.status} data-key-holder={k.provider ?? "managed"}>
-                <td className="mono">{k.id}</td>
-                <td>{holderWord(k)}</td>
-                <td>{k.createdAt.slice(0, 10)}</td>
-                <td>
+              <tr role="row" key={k.id} data-key-id={k.id} data-key-status={k.status} data-key-holder={k.provider ?? "managed"}>
+                <td role="cell" className="mono" data-label="Key">{k.id}</td>
+                <td role="cell" data-label="Holder">{holderWord(k)}</td>
+                <td role="cell" data-label="Created">{k.createdAt.slice(0, 10)}</td>
+                <td role="cell" data-label="Status">
                   <div className="ekey-status">
                     <span className="ekey-state" data-key-state-kind={k.status}>
                       <span className="ekey-state__glyph" aria-hidden="true">{GLYPH[k.status] ?? null}</span>
@@ -65,7 +68,7 @@ export function KeysTable({
                     </span>
                     {unresolved ? <span className="ekey-flag" data-key-flag="">does not resolve</span> : null}
                     {k.resolvability === "not_checked" ? <span className="ekey-flag" data-key-flag="">not checked yet</span> : null}
-                    {k.retiredAt ? <span className="ekey-note">{stamp(k.retiredAt)}</span> : null}
+                    {k.retiredAt ? <span className="ekey-note">{k.retiredAt.slice(0, 10)}</span> : null}
                     {prompt ? (
                       <span className="ekey-note" data-supersede-prompt="">no longer written by any provider</span>
                     ) : (
@@ -74,7 +77,7 @@ export function KeysTable({
                     {check ? <span className="ekey-note" data-key-check="">{check}</span> : null}
                   </div>
                 </td>
-                <td data-copies-recording={k.copiesRecording}>
+                <td role="cell" data-copies-recording={k.copiesRecording} data-label="Copies">
                   {k.copiesRecording > 0 ? (
                     <Link to={"/backups?key=" + encodeURIComponent(k.id)}>
                       {copiesWord(k.copiesRecording) + (k.status === "superseded" ? " still under it" : "")}
@@ -83,8 +86,8 @@ export function KeysTable({
                     copiesWord(0)
                   )}
                 </td>
-                <td>
-                  {readOnly ? null : (
+                <td role="cell" data-label={hasActions ? "Actions" : undefined}>
+                  {!hasActions ? null : (
                     <div className="ekey-actions">
                       {prompt ? (
                         <InfoTooltip id="encryption.key.supersede">
@@ -93,14 +96,14 @@ export function KeysTable({
                           </button>
                         </InfoTooltip>
                       ) : null}
-                      {k.status !== "active" && k.copiesRecording > 0 ? (
+                      {canReencrypt ? (
                         <InfoTooltip id="encryption.key.reencrypt">
                           <button type="button" className="btn btn--sm btn--strong-edge" disabled={busy} onClick={() => onReencrypt(k)}>
                             Re-encrypt…
                           </button>
                         </InfoTooltip>
                       ) : null}
-                      {k.status === "superseded" ? (
+                      {canRetire ? (
                         <InfoTooltip id="encryption.key.retire">
                           <button type="button" className="btn btn--sm btn--destructive" disabled={busy} onClick={() => onRetire(k)}>
                             Retire
