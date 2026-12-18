@@ -192,3 +192,39 @@ func TestRecurrenceIsNotHeldByAResolveThatWasCancelled_1635(t *testing.T) {
 		t.Errorf("the receiver saw %v, but the cancelled pass never sent its resolve", sink.order(scope))
 	}
 }
+
+func TestRecurrenceStopsWaitingWhenItsOwnPassIsCancelled_1635(t *testing.T) {
+	sink := &recurrenceSink{every: time.Minute, holdDeliver: make(chan struct{})}
+	d := alert.NewDispatcher(sink, nil)
+	o := &observer{d: d}
+	c := conds(1)
+	scope := c[0].Scope
+	now := time.Now()
+
+	o.start(context.Background(), c, now)
+	waitFor(t, "the first delivery to be out", 5*time.Second, func() bool { return sink.delivers.Load() >= 1 })
+	o.start(context.Background(), nil, now)
+	waitFor(t, "the resolving pass to forget the alert", 5*time.Second, firingNone(d))
+	recurrenceCtx, stopRecurrence := context.WithCancel(context.Background())
+	recurrence := &observer{d: d}
+	recurrence.start(recurrenceCtx, c, now)
+	waitFor(t, "the recurrence to be observed", 5*time.Second, firingCount(d))
+	stopRecurrence()
+	recurrence.finish(t)
+
+	if got := sink.delivers.Load(); got != 1 {
+		t.Errorf("the receiver got %d deliveries, want only the first: a stopped pass must not send the recurrence", got)
+	}
+	for key, delivered := range d.FiringSnapshot() {
+		if delivered {
+			t.Errorf("the recurrence %s reads as delivered after its pass stopped, so no later pass would retry it", key)
+		}
+	}
+	close(sink.holdDeliver)
+	o.finish(t)
+
+	want := []string{"deliver", "resolve"}
+	if got := sink.order(scope); !slices.Equal(got, want) {
+		t.Errorf("the receiver saw %v, want %v", got, want)
+	}
+}
