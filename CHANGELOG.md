@@ -121,9 +121,26 @@ Worth reading before you upgrade:
   states, and the custody answer for a generated repository passphrase. Words only: nothing about the default
   or any behaviour changes with this entry, and `docs/incremental-runbooks.md` runbook 1 step 2 now names
   `retnd repository create`, which has declared a domain since #862.
+- **The browser reaches everything EPIC W built** (#1703). The Add backup set wizard asks where the
+  data is (a directory on this machine or another machine over SSH) and its Engine step opens on
+  what `GET /backup-sets/defaults` answers, with the route's own sentence under the two choices
+  and a Suggested for this source chip. Backup defaults reads the same route, one card per kind of
+  source. Snapshot retention shows the plan (id, expiry, what it deletes, keeps and refuses) and
+  gains Apply plan, with a confirmation that names every snapshot it deletes, a stale or busy
+  plan shown as a refusal with Preview again, and the sentence that storage comes back over
+  several daily windows. Repository maintenance gains Run quick now, Run full now and a schedule
+  row, and says as text why a button is disabled (another deployment owns the domain, or nobody
+  does yet and running a window claims it). Define a repository domain gains Generate one for me,
+  with export and confirm as two separate steps, and every domain row carries a passphrase
+  custody line. Every one of these shows the command that does the same from a terminal.
 
 ### Changed
 
+- **Define a repository domain no longer preselects Shared** (#1703). The route has no default for
+  isolation and the terminal refuses without `--isolation`, so the page opens with neither
+  choice ticked and Create disabled, with the reason as text. An engine that is switched off is
+  now said as somebody's choice ("Incremental backup is turned off in this deployment", then the
+  server's own sentence) instead of as a reminder to switch it on.
 - **The fast tier shares the gate library's lock and stall watchdog** (#1561). `scripts/ci-fast.sh` no longer carries its own lock loop and watchdog: its queue is `gate_lock_acquire ci-fast` and its steps run under the library's stall watchdog, with the library's `==> ci-local: FAILED (STALLED: ...)` verdict. A link whose holder directory is gone is now reclaimed by the library's lock for every name. `RETND_GATE_STALL_MIN`, `RETND_GATE_STEP_CAP_MIN` (30 in the fast tier) and `GATE_STALL_GRACE` are the knobs; `CI_FAST_STALL_MIN`, `CI_FAST_CAP_MIN` and `CI_FAST_KILL_GRACE` still work as aliases for one more release.
 - **merge-gate skips the fast-tier queue, and the reference names its knobs** (#1562). `scripts/merge-gate.sh` runs exactly one fast tier, so it now sets `CI_FAST_LOCK=0` instead of queuing on `ci-fast.lock` behind commits. `docs/reference/local-gate.md` describes the queue and has a row for each `CI_FAST_*` knob, and `scripts/tests/local-gate-reference.test.sh` now reads `CI_FAST_*` names too, so the next one cannot go unnamed.
 - **The release gate's browser shard is four slices and a self-test** (#1672). `ui-browser` is now

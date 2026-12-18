@@ -1,38 +1,3 @@
-/**
- * What a new backup set starts with, and who maintains each repository
- * domain (EPIC K, issue #788).
- *
- * # Why a deployment-level page at all
- *
- * The mock-up's argument for it is that the per-set wizard should be six
- * honest questions rather than sixteen, which only works if the answers
- * nobody wants to give per set are given once. Two of those answers are
- * genuinely deployment-level on this contract — the retention chain and
- * the source-polling cadence — and one fact is deployment-level whether
- * anybody configures it or not: exactly one instance may maintain a
- * repository domain (ADR 0017), and this is the only screen where every
- * domain's owner is visible at once.
- *
- * # What this page will not pretend
- *
- * GET /settings declares retention, capacity and service behaviour. It
- * declares no default engine, no default repository domain, no default
- * consistency mode and no default verification budget, so this page
- * REPORTS what a new set starts from and does not offer to change it: a
- * form that saved nowhere is the exact defect issue #299 deleted three
- * controls for. The retention chain and the polling cadence are shown
- * here and edited on the Settings page, which owns their one editor —
- * two editors for one value is how two screens end up disagreeing about
- * what is configured.
- *
- * Maintenance ownership is the same shape one layer down: the contract
- * carries the owner's NAME and no route that changes it, and it carries no
- * identity for this deployment either, so this page can say who owns a
- * domain and cannot say whether that is us. Transfer is drawn, disabled,
- * with the reason attached, rather than left off the screen — an operator
- * looking for it needs to find out that it is not here yet, not that it
- * might be somewhere else.
- */
 import { useNavigate } from "react-router-dom";
 import { useApi } from "@shared/api/ApiContext";
 import { useAsync } from "@shared/hooks/useAsync";
@@ -46,18 +11,25 @@ import { CONSISTENCY_COPY, ENGINE_COPY, EngineBadge, VERIFICATION_COPY } from "@
 import { ErrorState } from "@shared/components/EmptyState";
 import { StatusBadge } from "@shared/components/StatusBadge";
 import { InfoTooltip } from "@shared/tooltips/InfoTooltip";
-import { isNotConfigured, isNothingThereYet, nothingThereYetCopy } from "@shared/api/failure";
+import { isEngineOff, isNotConfigured, isNothingThereYet, nothingThereYetCopy } from "@shared/api/failure";
+import { EngineOffNotice } from "@shared/components/EngineOffNotice";
 import { relativeAge, stamp } from "@shared/utilities/format";
-import { NEW_SET_DEFAULTS } from "@shared/pages/incrementalConfigFields";
 import { loadRepositoryFleet } from "@shared/pages/repositoryFleet";
 import type { AppSettings } from "@shared/api/contracts";
 import { selectionNote } from "@shared/pages/retentionChain";
+
+const DAY_SECONDS = 86_400;
+
+function everyDays(seconds: number): string {
+  return seconds === 0 ? "never" : seconds / DAY_SECONDS + " days";
+}
 
 export function BackupDefaultsPage({ readOnly }: { readOnly: boolean }) {
   const api = useApi();
   const navigate = useNavigate();
   const settings = useAsync<AppSettings>(() => api.getSettings(), [api]);
   const fleet = useAsync(() => loadRepositoryFleet(api), [api]);
+  const defaults = useAsync(() => api.getNewBackupSetDefaults(), [api]);
   const sets = useCausl(setsNode).data ?? [];
   const retentionNote = settings.data
     ? selectionNote(settings.data.retention.selection, settings.data.retention.tiers)
@@ -87,68 +59,108 @@ export function BackupDefaultsPage({ readOnly }: { readOnly: boolean }) {
             title="These are the answers Add backup set opens with"
             dismissible={false}
           >
-            This contract carries no deployment-wide backup defaults:{" "}
-            <WireField name="GET /settings" /> declares retention, capacity and service behaviour
-            and nothing else. Every field below is chosen for each set in the wizard and changed
-            afterwards on that set&rsquo;s own page, so what this card reports is where the wizard
-            starts rather than a value stored anywhere.
+            Each card is what <WireField name="GET /backup-sets/defaults" /> answers for a new set on
+            that kind of source, and it is the same answer the wizard reads, so the two cannot
+            disagree. Every field is chosen for each set in the wizard and changed afterwards on that
+            set&rsquo;s own page, so what a card reports is where the wizard starts rather than a value
+            stored anywhere.
           </WarningBanner>
+
+          {defaults.error ? (
+            <div style={{ marginTop: 14 }}>
+              <ErrorState
+                message={defaults.error.message}
+                remediation="What a new backup set starts with could not be read."
+                correlationId={defaults.error.correlationId}
+                onRetry={defaults.reload}
+              />
+            </div>
+          ) : defaults.data === null ? (
+            <p style={{ margin: "14px 0 0", fontSize: 13, color: "var(--text-3)" }}>Reading what a new set starts as…</p>
+          ) : (
+            <div style={{ marginTop: 14, display: "flex", flexDirection: "column", gap: 14 }}>
+              {defaults.data.map((entry) => (
+                <div
+                  key={entry.remoteType}
+                  data-testid={"defaults-card-" + entry.remoteType}
+                  style={{ border: "1px solid var(--border)", borderRadius: "var(--radius-lg)", padding: 14 }}
+                >
+                  <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap", marginBottom: 10 }}>
+                    <InfoTooltip id="defaults.per-source">
+                      <h3 className="eyebrow">Starts as</h3>
+                    </InfoTooltip>
+                    <span style={{ fontWeight: 600 }}>
+                      {entry.remoteType === "local" ? "A directory on this machine" : "Another machine over SSH"}
+                    </span>
+                    <span className="mono" style={{ fontSize: "var(--text-xs)", color: "var(--text-2)" }}>
+                      {"remote_type=" + entry.remoteType}
+                    </span>
+                  </div>
+                  <CellGrid min={200}>
+                    <Cell
+                      label="Engine"
+                      value={<span data-testid="defaults-engine"><EngineBadge engine={entry.engine} /></span>}
+                      wire={"engine=" + ENGINE_COPY[entry.engine].wire}
+                      tip="wizard.incremental.engine"
+                      boxed
+                    />
+                    <Cell
+                      label="Repository domain"
+                      value={
+                        fleet.data === null || fleet.data.domains.length === 0
+                          ? "chosen on step 4"
+                          : "chosen from " + fleet.data.domains.length + " declared"
+                      }
+                      wire="repository_domain"
+                      tip="wizard.incremental.domain"
+                      boxed
+                    />
+                    <Cell
+                      label="Source consistency"
+                      value={CONSISTENCY_COPY[entry.sourceConsistency].name}
+                      wire={"source_consistency=" + entry.sourceConsistency}
+                      tip="wizard.incremental.consistency"
+                      boxed
+                    />
+                    <Cell
+                      label="Verification level"
+                      value={VERIFICATION_COPY[entry.verificationLevel].name}
+                      wire={"verification_level=" + entry.verificationLevel}
+                      tip="wizard.incremental.verification"
+                      boxed
+                    />
+                    <Cell
+                      label="Sampled share of files"
+                      value={entry.verificationSamplePercent + "%"}
+                      wire="verification_sample_percent"
+                      mono
+                      boxed
+                    />
+                    <Cell
+                      label="Read every file every"
+                      value={everyDays(entry.verificationFullEverySeconds)}
+                      wire="verification_full_every_seconds"
+                      mono
+                      boxed
+                    />
+                    <Cell
+                      label="Restore drill every"
+                      value={everyDays(entry.verificationRestoreDrillEverySeconds)}
+                      wire="verification_restore_drill_every_seconds"
+                      mono
+                      boxed
+                    />
+                  </CellGrid>
+                  <p data-testid="defaults-reason" style={{ margin: "10px 0 0", fontSize: "var(--text-sm)", color: "var(--text-2)" }}>
+                    {entry.engineReason}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
 
           <div style={{ marginTop: 14 }}>
             <CellGrid min={200}>
-              <Cell
-                label="Engine"
-                value={<EngineBadge engine={NEW_SET_DEFAULTS.engine} />}
-                wire={"engine=" + ENGINE_COPY[NEW_SET_DEFAULTS.engine].wire}
-                tip="wizard.incremental.engine"
-                boxed
-              />
-              <Cell
-                label="Repository domain"
-                value={
-                  fleet.data === null || fleet.data.domains.length === 0
-                    ? "chosen on step 4"
-                    : "chosen from " + fleet.data.domains.length + " declared"
-                }
-                wire="repository_domain"
-                tip="wizard.incremental.domain"
-                boxed
-              />
-              <Cell
-                label="Source consistency"
-                value={CONSISTENCY_COPY[NEW_SET_DEFAULTS.sourceConsistency].name}
-                wire={"source_consistency=" + NEW_SET_DEFAULTS.sourceConsistency}
-                tip="wizard.incremental.consistency"
-                boxed
-              />
-              <Cell
-                label="Verification level"
-                value={VERIFICATION_COPY[NEW_SET_DEFAULTS.verificationLevel].name}
-                wire={"verification_level=" + NEW_SET_DEFAULTS.verificationLevel}
-                tip="wizard.incremental.verification"
-                boxed
-              />
-              <Cell
-                label="Sampled share of files"
-                value={NEW_SET_DEFAULTS.samplePercent + "%"}
-                wire="verification_sample_percent"
-                mono
-                boxed
-              />
-              <Cell
-                label="Read every file every"
-                value={NEW_SET_DEFAULTS.fullEveryDays + " days"}
-                wire="verification_full_every_seconds"
-                mono
-                boxed
-              />
-              <Cell
-                label="Restore drill every"
-                value={NEW_SET_DEFAULTS.drillEveryDays + " days"}
-                wire="verification_restore_drill_every_seconds"
-                mono
-                boxed
-              />
               <Cell
                 label="Check the source every"
                 value={
@@ -267,7 +279,9 @@ export function BackupDefaultsPage({ readOnly }: { readOnly: boolean }) {
           </InfoTooltip>
         </div>
         <div className="card__body">
-          {fleet.error && !isNothingThereYet(fleet.error) ? (
+          {isEngineOff(fleet.error) ? (
+            <EngineOffNotice reason={fleet.error?.message ?? ""} />
+          ) : fleet.error && !isNothingThereYet(fleet.error) ? (
             <ErrorState
               message={fleet.error.message}
               remediation="The repository domains could not be read, so no ownership can be reported."
@@ -275,10 +289,8 @@ export function BackupDefaultsPage({ readOnly }: { readOnly: boolean }) {
               onRetry={fleet.reload}
             />
           ) : fleet.error ? (
-            // retnd#1049: NOT_CONFIGURED is a state, not a read that is
-            // still in flight. It used to fall through to "Loading" forever.
             <p style={{ margin: 0, fontSize: 13, color: "var(--text-2)" }}>
-              {nothingThereYetCopy(fleet.error)}
+              {nothingThereYetCopy()}
             </p>
           ) : fleet.data === null ? (
             <p style={{ margin: 0, fontSize: 13, color: "var(--text-3)" }}>
@@ -330,10 +342,6 @@ export function BackupDefaultsPage({ readOnly }: { readOnly: boolean }) {
                               : maintenance.due
                                 ? "Due now (" + (maintenance.dueMode || "maintenance") + ")"
                                 : // A DATE, not an age. `next_eligible_at` is in
-                                  // the future for a domain that is not due, and
-                                  // an age renders a future instant as "just now"
-                                  // or, once the window has opened without a run,
-                                  // as "8 hours ago" under the word "Next".
                                   maintenance.nextEligibleAt === null
                                   ? "Not scheduled"
                                   : "Eligible from " + stamp(maintenance.nextEligibleAt)}

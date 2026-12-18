@@ -29,7 +29,7 @@ test.describe("#1703 the plan is on the page", () => {
   test("Apply plan is outlined in the danger colour and enabled when the plan deletes something", async ({ page }) => {
     await open(page, SET);
     await expect(apply(page)).toBeEnabled();
-    await expect(apply(page)).toHaveClass(/btn--destructive-outline/);
+    await expect(apply(page)).toHaveClass(/btn--destructive(?!-)/);
   });
 
   test("a plan that deletes nothing disables it and says why as visible text", async ({ page }) => {
@@ -52,7 +52,7 @@ test.describe("#1703 the confirmation names what goes", () => {
     const d = dialog(page);
     await expect(d).toBeVisible();
     await expect(d.getByTestId("apply-delete-list").getByRole("listitem")).toHaveCount(1);
-    await expect(d.getByTestId("apply-delete-list")).toContainText("k");
+    await expect(d.getByTestId("apply-delete-list")).toContainText("5fa2091db7c3e864");
     await expect(d).toContainText("stay");
     await expect(d).toContainText("A refused snapshot is not touched");
     await expect(d).toContainText(STORAGE);
@@ -71,7 +71,7 @@ test.describe("#1703 the confirmation names what goes", () => {
 
   test("confirming applies the plan, names it, the count and the operation, and re-reads the table", async ({ page }) => {
     await open(page, SET);
-    await expect(page.getByRole("row").filter({ hasText: "Delete" })).toHaveCount(1);
+    await expect(page.getByRole("cell", { name: "Delete", exact: true })).toHaveCount(1);
     await apply(page).click();
     await dialog(page).getByRole("checkbox").check();
     await dialog(page).getByRole("button", { name: "Apply plan", exact: true }).click();
@@ -80,7 +80,7 @@ test.describe("#1703 the confirmation names what goes", () => {
     await expect(done).toContainText("snapplan_");
     await expect(done.getByRole("link", { name: /op_/ })).toHaveAttribute("href", /\/activity/);
     await expect(done).toContainText(STORAGE);
-    await expect(page.getByRole("row").filter({ hasText: "Delete" })).toHaveCount(0);
+    await expect(page.getByRole("cell", { name: "Delete", exact: true })).toHaveCount(0);
     await expect(apply(page)).toBeDisabled();
   });
 });

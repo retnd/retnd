@@ -183,10 +183,6 @@
     "label": "Declaring is not creating",
     "html": "What Create writes, and what it leaves for later. The declaration goes into this deployment's configuration; no storage is opened, no passphrase reference is resolved and no repository exists yet. So the domain arrives on the fleet list answering but <strong>not yet readable</strong>, holding no repository until a backup set stores its first snapshot in it — the same lifecycle a domain named on the Add backup set wizard already has."
   },
-  "repositories.new.engine-gate": {
-    "label": "The incremental engine is disabled",
-    "html": "This deployment refused the declaration with <code>INCREMENTAL_ENGINE_DISABLED</code>. Repository domains exist only for the incremental engine, so a deployment that does not run it has nowhere to put one; the sentence in the notice is the deployment's own and names the configuration key and the environment variable that turn the engine on. Nothing was written, and the artifact backup sets this deployment already runs are unaffected."
-  },
   "repositories.new.refused": {
     "label": "Not declared",
     "html": "The deployment read the request and would not write it — an id already taken, a storage location it cannot honour, a shape its configuration validator rejects, or a maintenance record naming another instance. The message is the refusal's own, so it names the field or the holder rather than restating the form. Nothing was written and nothing here was cleared: edit what it names and send it again."
@@ -1741,7 +1737,7 @@
   },
   "wizard.incremental.engine": {
     "label": "Backup engine",
-    "html": "<strong>Artifact</strong> pulls finished files a producer leaves for you and keeps each one whole. <strong>Incremental</strong> snapshots an entire directory tree and stores only content the repository does not already hold. It cannot be changed later: a set that switched would start a second, unrelated history."
+    "html": "<strong>Artifact</strong> pulls finished files a producer leaves for you and keeps each one whole. <strong>Incremental</strong> snapshots an entire directory tree and stores only content the repository does not already hold. It cannot be changed later: a set that switched would start a second, unrelated history. The suggestion on this step is the engine's own answer for the source you chose, read from <code>GET /backup-sets/defaults</code>. It moves when the source does, until you pick an engine yourself."
   },
   "wizard.incremental.domain": {
     "label": "Repository domain",
@@ -2370,5 +2366,37 @@
   "observability.metrics.stored": {
     "label": "I have stored it",
     "html": "Hides the token. It cannot be shown again after this: the engine keeps only a digest. If it is lost, mint another."
+  },
+  "wizard.source.kind": {
+    "label": "Where the data is",
+    "html": "Where this set reads from. <strong>A directory on this machine</strong> is read in place, with no SSH. <strong>Another machine over SSH</strong> is pulled over a connection you prove on the next step. Sent as <code>remote_type</code>."
+  },
+  "defaults.per-source": {
+    "label": "Starts as",
+    "html": "What a new backup set on this kind of source starts with, as the engine answers it now: the engine the source can use and the verification budget the set is written with. Read from <code>GET /backup-sets/defaults</code>, the same route the Add backup set wizard reads, so the two cannot disagree."
+  },
+  "retention.snapshot.apply": {
+    "label": "Apply plan",
+    "html": "Applies the plan on this page by its id and deletes the snapshots its <strong>Delete</strong> verdicts name, and no others. The engine decides again just before it deletes and refuses with nothing deleted if the snapshots, a hold, the selection, the configuration or the clock moved. Storage is reclaimed later, by maintenance."
+  },
+  "repositories.maintenance-run-quick": {
+    "label": "Run quick now",
+    "html": "Runs one quick maintenance window against this domain now, at the engine's own safety margins. It is the window the owning deployment's daemon already runs hourly. Sent as <code>POST /repositories/{domain}/maintenance/run</code>."
+  },
+  "repositories.maintenance-run-full": {
+    "label": "Run full now",
+    "html": "Runs one full maintenance window against this domain now, at the engine's own safety margins. A full window lists the whole repository and is the one that reclaims space, content no snapshot references once the margins have passed. Sent as <code>full</code> on <code>POST /repositories/{domain}/maintenance/run</code>."
+  },
+  "repositories.new.generate": {
+    "label": "Generate one for me",
+    "html": "The engine generates the passphrase: 32 random bytes, written once to a file only its account can read, beside <code>config.yaml</code>. It is never shown and never returned. Sends <code>generate_passphrase</code> and no reference. The domain reads Degraded until the passphrase has been exported and the export confirmed."
+  },
+  "repositories.passphrase.export": {
+    "label": "Export the passphrase",
+    "html": "Writes the generated passphrase once to a file you name on the engine's own machine, mode 0600, never over a file or link already there. It is never in the response, so retnd cannot hand the file to a browser. Sent as <code>POST /repositories/{domain}/passphrase/export</code>."
+  },
+  "repositories.passphrase.confirm": {
+    "label": "Confirm it is kept",
+    "html": "Records that you keep a copy of the exported passphrase somewhere other than this machine. It is a statement and not an upload, and it is refused until an export exists. Sent as <code>POST /repositories/{domain}/passphrase/confirm-export</code>."
   }
 }

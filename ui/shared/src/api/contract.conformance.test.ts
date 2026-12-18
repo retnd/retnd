@@ -388,6 +388,11 @@ describe("every request the shared client makes is a declared operation", () => 
       ["getSnapshot", () => httpApi.getSnapshot("src", "set-1", "run-1")],
       ["listSnapshotHolds", () => httpApi.listSnapshotHolds("src", "set-1")],
       ["getSnapshotRetention", () => httpApi.getSnapshotRetention("src", "set-1")],
+      ["applySnapshotRetention", () => httpApi.applySnapshotRetention("src", "set-1", "snapplan_1")],
+      ["getNewBackupSetDefaults", () => httpApi.getNewBackupSetDefaults()],
+      ["runRepositoryMaintenance", () => httpApi.runRepositoryMaintenance("primary-nas", true)],
+      ["exportRepositoryPassphrase", () => httpApi.exportRepositoryPassphrase("vault", "/config/exports/vault.passphrase")],
+      ["confirmRepositoryPassphraseExport", () => httpApi.confirmRepositoryPassphraseExport("vault")],
       ["listRepositories", () => httpApi.listRepositories()],
       ["getRepositoryMaintenance", () => httpApi.getRepositoryMaintenance("primary-nas")],
       // Issue #862's write, driven with the reference spelling a browser
@@ -723,9 +728,7 @@ describe("every request the shared client makes is a declared operation", () => 
    *
    * Asserted EXACTLY, like its counterpart, so the list can only shrink.
    */
-  const UNREACHED_UNTIL_1703 = ["applySnapshotRetention", "confirmRepositoryPassphraseExport", "exportRepositoryPassphrase"];
   const UNREACHED_SERVER_OPERATIONS = [
-    ...UNREACHED_UNTIL_1703,
     // EPIC U: the MCP endpoint's three methods are the agent's protocol and
     // never the browser's (#1347), and GET /agent/confirmations/{id} is the
     // confirmation_status tool a token reads its own ask through (#1349);
@@ -761,7 +764,6 @@ describe("every request the shared client makes is a declared operation", () => 
     // so wiring a control has to shrink both lists together.
     "planEncryptExisting",
     "postAgentMcp",
-    "runRepositoryMaintenance",
     "startEncryptExisting"
     //
     // EPIC T's suite listing (#1315) landed its route and verb before any

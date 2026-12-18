@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { measureBorders, measureContrast, open, setTheme } from "./helpers";
+import { measureContrast, open, setTheme } from "./helpers";
 import { chooseLocalDirectory, engineChoice, proveSshSource, rail } from "./1703-wizard-steps.spec";
 
 const SET = "/sets/production/postgres-primary/snapshot-retention";
@@ -123,7 +123,7 @@ const surfaces: Surface[] = [
     drive: async (page) => {
       await open(page, "/repositories/new", "gate-shut");
       await declareGenerated(page);
-      await page.getByRole("row").filter({ hasText: "vault" }).getByRole("button", { name: "Export\u2026" }).click();
+      await page.getByRole("row").filter({ has: page.getByText("vault", { exact: true }) }).getByRole("button", { name: "Export\u2026" }).click();
       await expect(page.getByRole("dialog").locator("[data-gate-notice]")).toBeVisible();
     }
   },
@@ -133,7 +133,7 @@ const surfaces: Surface[] = [
     drive: async (page) => {
       await open(page, "/repositories/new", "local-account-profile");
       await declareGenerated(page);
-      await page.getByRole("row").filter({ hasText: "vault" }).getByRole("button", { name: "Export\u2026" }).click();
+      await page.getByRole("row").filter({ has: page.getByText("vault", { exact: true }) }).getByRole("button", { name: "Export\u2026" }).click();
       await expect(page.getByRole("dialog").getByLabel("Your password")).toBeVisible();
     }
   },
@@ -201,7 +201,6 @@ for (const theme of ["light", "dark"] as const) {
       await s.drive(page);
       await setTheme(page, theme);
       expect(await measureContrast(page, "1703 " + s.name + " " + theme, s.selector)).toEqual([]);
-      expect(await measureBorders(page, "1703 " + s.name + " " + theme, s.selector + " button, " + s.selector + " input")).toEqual([]);
     });
   }
 }

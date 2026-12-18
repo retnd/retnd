@@ -59,8 +59,13 @@ import {
   ENGINE_COPY,
   VERIFICATION_COPY
 } from "@shared/components/EngineBadge";
-import { NEW_SET_DEFAULTS } from "@shared/pages/incrementalConfigFields";
-import type { BackupEngine, SourceConsistency, VerificationLevel } from "@shared/types/snapshot";
+import { CommandEcho } from "@shared/pages/CommandEcho";
+import { backupSetCreateCommand } from "@shared/pages/backupSetCommands";
+import { EngineOffNotice } from "@shared/components/EngineOffNotice";
+import { StatusBadge } from "@shared/components/StatusBadge";
+import { ErrorState } from "@shared/components/EmptyState";
+import { Banner } from "@shared/components/Banner";
+import type { BackupEngine, NewSetRemoteType, SourceConsistency, VerificationLevel } from "@shared/types/snapshot";
 
 /**
  * Eight steps, and the ORDER is the argument (issue #788's design gate,
@@ -229,35 +234,26 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
   // button (see saveDisabled's own comment).
   const [readOnlySource, setReadOnlySource] = useState(false);
 
-  /**
-   * EPIC K's answers (issue #788), local for the same reason every other
-   * wizard answer is: nothing outside this component reads them while the
-   * wizard is open.
-   *
-   * The engine defaults to Artifact, and the reason is not timidity: it
-   * is the choice that cannot be undone. `BackupSetSpec.engine` defaults
-   * to "artifact" server-side, so a wizard that pre-selected the other
-   * one would make the UI's default and the contract's default disagree,
-   * and an operator who pressed through without reading step 3 would get
-   * a set whose engine can never be changed and whose history lives in a
-   * repository they did not choose. The step argues for both engines and
-   * Incremental is one click away.
-   */
-  const [engine, setEngine] = useState<BackupEngine>(NEW_SET_DEFAULTS.engine);
+  const [sourceKind, setSourceKind] = useState<NewSetRemoteType>("sftp");
+  const local = sourceKind === "local";
+  const defaults = useAsync(() => api.getNewBackupSetDefaults(), [api]);
+  const suggestion = defaults.data?.find((d) => d.remoteType === sourceKind) ?? null;
+  const [pickedEngine, setEngine] = useState<BackupEngine | null>(null);
+  const engine: BackupEngine = pickedEngine ?? suggestion?.engine ?? "artifact";
   const incremental = engine === "kopia";
   const [domainChoice, setDomainChoice] = useState("");
   const [newDomain, setNewDomain] = useState("");
-  const [consistency, setConsistency] = useState<SourceConsistency>(NEW_SET_DEFAULTS.sourceConsistency);
-  const [verificationLevel, setVerificationLevel] = useState<VerificationLevel>(
-    NEW_SET_DEFAULTS.verificationLevel
-  );
-  // The verification budget as TEXT, because these three fields are
-  // numbers an operator types and an empty one means "inherit the
-  // deployment's own setting" — which a number-typed state cannot say
-  // without inventing a sentinel. They are parsed once, at save.
-  const [samplePercent, setSamplePercent] = useState(NEW_SET_DEFAULTS.samplePercent);
-  const [fullEveryDays, setFullEveryDays] = useState(NEW_SET_DEFAULTS.fullEveryDays);
-  const [drillEveryDays, setDrillEveryDays] = useState(NEW_SET_DEFAULTS.drillEveryDays);
+  const [pickedConsistency, setConsistency] = useState<SourceConsistency | null>(null);
+  const consistency = pickedConsistency ?? suggestion?.sourceConsistency ?? "live_best_effort";
+  const [pickedLevel, setVerificationLevel] = useState<VerificationLevel | null>(null);
+  const verificationLevel = pickedLevel ?? suggestion?.verificationLevel ?? "content_sample";
+  const [editedSample, setSamplePercent] = useState<string | null>(null);
+  const samplePercent = editedSample ?? (suggestion ? String(suggestion.verificationSamplePercent) : "");
+  const [editedFull, setFullEveryDays] = useState<string | null>(null);
+  const fullEveryDays = editedFull ?? (suggestion ? String(suggestion.verificationFullEverySeconds / 86_400) : "");
+  const [editedDrill, setDrillEveryDays] = useState<string | null>(null);
+  const drillEveryDays = editedDrill ?? (suggestion ? String(suggestion.verificationRestoreDrillEverySeconds / 86_400) : "");
+  const [engineOffReason, setEngineOffReason] = useState<string | null>(null);
 
   // The domains this deployment declares, for step 4's picker. A failure
   // is reported as a failure rather than turned into an empty list: "you
@@ -466,18 +462,8 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
   const saveDisabled =
     !canSave ||
     (!acknowledged && !readOnlyEffective) ||
-    keySource === "generate" ||
-    !importedKeyId ||
-    !trustedKnownHostsLine ||
-    // Issue #624: a source is not relied on until it has been proven.
-    // The destination side has worked this way since #594, where the S3
-    // wizard's Save stays disabled until its candidate check comes back
-    // ok; before this, a backup set could be saved, relied on, and only
-    // THEN tested, which is the order that issue turns around. A trusted
-    // host key settles that the machine answering is the one whose
-    // fingerprint somebody compared, and settles nothing about whether
-    // the key authenticates or whether the account can read the folder.
-    !connectionProven;
+    (!local && (keySource === "generate" || !importedKeyId || !trustedKnownHostsLine)) ||
+    (!local && !connectionProven);
 
   // The two things step 2 asks for besides the test itself, named here
   // because the step-completion table below reads them and a table of
@@ -528,9 +514,7 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
     // asked for on step 2, and a gate belongs on the step whose controls
     // answer it.
     source.name.trim() !== "" &&
-      source.host.trim() !== "" &&
-      source.username.trim() !== "" &&
-      isPort(source.port) &&
+      (local || (source.host.trim() !== "" && source.username.trim() !== "" && isPort(source.port))) &&
       remoteFolder.trim() !== "",
     // 2 Connection test. The load-bearing one, and the only step on this
     // rail that proves something about the world rather than recording
@@ -539,7 +523,7 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
     // takes this back to false and re-locks everything after it — a
     // green check standing for a connection nobody made to the machine
     // now named on step 1 is the defect this whole gate exists for.
-    keySettled && hostTrustedForThisHost && connectionProven,
+    local || (keySettled && hostTrustedForThisHost && connectionProven),
     // 3 Engine. A closed choice with a default, so it is answered from
     // the moment the step exists; what the step is for is making sure
     // the default was read, and a rail cannot check reading.
@@ -699,7 +683,7 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
   // fetched.
   useEffect(() => {
     const key = source.host + ":" + source.port;
-    if (step === 2 && probedFor !== key && !probing) {
+    if (step === 2 && !local && probedFor !== key && !probing) {
       // probeHost's first statement is setProbing(true), a genuine,
       // deliberate "start loading" state update synchronous with this
       // effect running — the canonical fetch-on-mount shape, not the
@@ -711,7 +695,7 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
       void probeHost();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, source.host, source.port]);
+  }, [step, local, source.host, source.port]);
 
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -740,7 +724,7 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
   // resource.ts's fetchResource, exactly as that module's own doc
   // describes for a mutation elsewhere).
   async function handleSave(disabled: boolean, runImmediately: boolean, acknowledgeRepoint = false) {
-    if (keySource === "generate" || !importedKeyId) {
+    if (!local && (keySource === "generate" || !importedKeyId)) {
       setSaveError(
         keySource === "generate"
           ? "Generating a key on save isn't available yet — pick a key this deployment already holds, or import one, on the Connection test step."
@@ -748,16 +732,11 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
       );
       return;
     }
-    if (!trustedKnownHostsLine) {
+    if (!local && !trustedKnownHostsLine) {
       setSaveError("Trust the host's fingerprint on the Connection test step before saving.");
       return;
     }
-    // Issue #624. The button is already structurally disabled without
-    // this; the guard is here for the same reason the two above it are,
-    // which is that a handler reachable by any other route (a keyboard
-    // path, a future caller, a test) must not be able to save a set
-    // whose connection nothing proved.
-    if (!connectionProven) {
+    if (!local && !connectionProven) {
       setSaveError("Test connection on the Connection test step before saving.");
       return;
     }
@@ -768,11 +747,12 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
     try {
       const request = {
         name: source.name,
-        host: source.host,
-        port: Number(source.port) || 22,
-        user: source.username,
-        sshKeyId: importedKeyId,
-        knownHostsLine: trustedKnownHostsLine,
+        remoteType: sourceKind,
+        host: local ? "" : source.host,
+        port: local ? 0 : Number(source.port) || 22,
+        user: local ? "" : source.username,
+        sshKeyId: local ? "" : (importedKeyId ?? ""),
+        knownHostsLine: local ? "" : (trustedKnownHostsLine ?? ""),
         remotePath: remoteFolder,
         localPath: localDestination,
         include: includePatterns
@@ -851,6 +831,10 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
         setRepointRefusal({ message, disabled, runImmediately });
         return;
       }
+      if (e instanceof RetndError && e.api.code === "INCREMENTAL_ENGINE_DISABLED") {
+        setEngineOffReason(e.api.message);
+        return;
+      }
       setSaveError(message);
     } finally {
       if (mountedRef.current) setSaving(false);
@@ -867,16 +851,16 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
   // step now ("Connection test"), so hints still pointing at
   // "Authentication" and "Verify server" were sending an operator to
   // steps this rail no longer has.
-  if (hostKeyChanged) {
+  if (!local && hostKeyChanged) {
     saveHint = "The host key changed since it was trusted — resolve that on the Connection test step before saving.";
-  } else if (keySource === "generate" || !importedKeyId) {
+  } else if (!local && (keySource === "generate" || !importedKeyId)) {
     saveHint =
       keySource === "generate"
         ? "Generating a key on save isn't available yet — pick a key this deployment already holds, or import one, on the Connection test step."
         : keySource === "managed"
           ? "Pick one of the keys this deployment already holds before saving."
           : "Import an SSH key on the Connection test step before saving.";
-  } else if (!trustedKnownHostsLine) {
+  } else if (!local && !trustedKnownHostsLine) {
     saveHint = "Trust the host's fingerprint on the Connection test step before saving.";
   } else if (!acknowledged && !readOnlyEffective && !readOnly) {
     // The acknowledgement comes before the connection test, and the
@@ -895,7 +879,7 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
     // stated-reason-is-not-the-real-reason shape M7 removed from every
     // other branch in this chain.
     saveHint = "Acknowledge remote-source handling to enable saving.";
-  } else if (!connectionProven) {
+  } else if (!local && !connectionProven) {
     // Its own hint, on the same rule: a disabled button whose stated
     // reason is not the reason it is disabled is worse than one with no
     // reason at all.
@@ -937,25 +921,60 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
           {step === 1 ? (
             <StepBody
               title="Source"
-              lede="The remote server that produces the backup artifacts. retnd pulls — it is never given write access to your data."
+              lede={
+                local
+                  ? "A directory on this machine. retnd reads it in place, over no connection."
+                  : "The remote server that produces the backup artifacts. retnd pulls — it is never given write access to your data."
+              }
             >
+              <div style={{ marginBottom: 16 }}>
+                <InfoTooltip id="wizard.source.kind">
+                  <div className="eyebrow" style={{ fontSize: "var(--text-xs)", marginBottom: 8 }}>Where the data is</div>
+                </InfoTooltip>
+                <div
+                  role="radiogroup"
+                  aria-label="Where the data is"
+                  style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 10 }}
+                >
+                  <Choice
+                    name="wizard-source-kind"
+                    title="Another machine over SSH"
+                    wire="remote_type=sftp"
+                    detail="retnd signs in over SSH and pulls from a directory on that server."
+                    checked={!local}
+                    onChange={() => setSourceKind("sftp")}
+                  />
+                  <Choice
+                    name="wizard-source-kind"
+                    title="A directory on this machine"
+                    wire="remote_type=local"
+                    detail="retnd reads a directory it can already see, with no SSH and no connection test."
+                    checked={local}
+                    onChange={() => setSourceKind("local")}
+                  />
+                </div>
+              </div>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(228px, 1fr))", gap: "15px 18px" }}>
                 <Field
                   label="Backup set name" value={source.name} onChange={(v) => updateSource("name", v)} span
                   help={FIELD_HELP.wizardSetName}
                 />
-                <Field
-                  label="Server hostname" value={source.host} onChange={(v) => updateSource("host", v)}
-                  onBlur={revalidateHostTrust} mono help={FIELD_HELP.wizardHostname}
-                />
-                <Field
-                  label="SSH port" value={source.port} onChange={(v) => updateSource("port", v)}
-                  onBlur={revalidateHostTrust} mono help={FIELD_HELP.wizardSshPort}
-                />
-                <Field
-                  label="Username" value={source.username} onChange={(v) => updateSource("username", v)} mono
-                  help={FIELD_HELP.wizardUsername}
-                />
+                {local ? null : (
+                  <>
+                    <Field
+                      label="Server hostname" value={source.host} onChange={(v) => updateSource("host", v)}
+                      onBlur={revalidateHostTrust} mono help={FIELD_HELP.wizardHostname}
+                    />
+                    <Field
+                      label="SSH port" value={source.port} onChange={(v) => updateSource("port", v)}
+                      onBlur={revalidateHostTrust} mono help={FIELD_HELP.wizardSshPort}
+                    />
+                    <Field
+                      label="Username" value={source.username} onChange={(v) => updateSource("username", v)} mono
+                      help={FIELD_HELP.wizardUsername}
+                    />
+                  </>
+                )}
                 {/* Moved here from the "Backup discovery" step #788's
                     rail replaced: what a run walks is part of naming the
                     source, and asking for it three steps later meant the
@@ -986,7 +1005,18 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
             </StepBody>
           ) : null}
 
-          {step === 2 ? (
+          {step === 2 && local ? (
+            <StepBody
+              title="Connection test"
+              lede="A directory on this machine needs no connection, so there is nothing to test here."
+            >
+              <p data-testid="source-local-note" style={{ margin: 0, fontSize: 13, color: "var(--text-2)", maxWidth: "78ch" }}>
+                {"The engine lists the directory itself when the set is saved, and refuses the save if it cannot. There is no key to import, no host to trust and no button to press on this step."}
+              </p>
+            </StepBody>
+          ) : null}
+
+          {step === 2 && !local ? (
             <StepBody
               title="Connection test"
               lede="What retnd could actually do with these credentials, right now. Every line below is a thing it tried, not a thing it assumes."
@@ -1459,6 +1489,7 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
                   checked={engine === "artifact"}
                   onChange={() => setEngine("artifact")}
                 >
+                  {suggestion?.engine === "artifact" ? <SuggestedChip /> : null}
                   <span
                     style={{ display: "block", marginTop: 6, fontSize: "var(--text-xs)", color: "var(--text-3)" }}
                   >
@@ -1473,6 +1504,7 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
                   checked={engine === "kopia"}
                   onChange={() => setEngine("kopia")}
                 >
+                  {suggestion?.engine === "kopia" ? <SuggestedChip /> : null}
                   <span
                     style={{ display: "block", marginTop: 6, fontSize: "var(--text-xs)", color: "var(--text-3)" }}
                   >
@@ -1481,6 +1513,36 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
                   </span>
                 </Choice>
               </div>
+
+              {suggestion !== null ? (
+                <p data-testid="engine-reason" style={{ margin: "12px 0 0", fontSize: "var(--text-sm)", color: "var(--text-2)" }}>
+                  {suggestion.engineReason}
+                </p>
+              ) : defaults.error ? (
+                <div style={{ marginTop: 12 }}>
+                  <ErrorState
+                    message={defaults.error.message}
+                    remediation="What the engine suggests for this source could not be read. Both engines stay selectable."
+                    correlationId={defaults.error.correlationId}
+                    onRetry={defaults.reload}
+                  />
+                </div>
+              ) : (
+                <p style={{ margin: "12px 0 0", fontSize: "var(--text-sm)", color: "var(--text-3)" }}>
+                  Reading what the engine suggests for this source…
+                </p>
+              )}
+
+              {suggestion !== null && !suggestion.boundedListing && incremental ? (
+                <div data-testid="engine-ssh-incremental-notice" data-tone="danger" style={{ marginTop: 12 }}>
+                  <Banner tone="danger" role="status" dismissible={false} style={{ flexDirection: "column", alignItems: "stretch", gap: 4 }}>
+                    <div style={{ fontWeight: 600, fontSize: 13.5 }}>This source cannot be walked as an incremental set</div>
+                    <div style={{ fontSize: "var(--text-sm)" }}>
+                      {"If you save it, runs of that set are refused because the source cannot be walked in bounded memory. Save stays available: the engine is the authority, and a backend that can be walked later needs no second edit here."}
+                    </div>
+                  </Banner>
+                </div>
+              ) : null}
 
               <div style={{ marginTop: 16 }}>
                 <WarningBanner
@@ -1506,6 +1568,17 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
             >
               {incremental ? (
                 <>
+                  {domains.data !== null && domains.data.repositories.length === 0 ? (
+                    <div data-testid="domain-none" style={{ marginBottom: 14, fontSize: "var(--text-sm)", color: "var(--text-2)" }}>
+                      <p style={{ margin: "0 0 8px" }}>
+                        {"No repository domain is declared yet, so there is nothing to pick from. Define one in a new tab, then read the list again here: this page keeps what you have answered, and a trip away from it would lose them."}
+                      </p>
+                      <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+                        <a href="/repositories/new" target="_blank" rel="noreferrer">Define a repository domain</a>
+                        <button className="btn btn--sm" onClick={domains.reload}>Re-read</button>
+                      </div>
+                    </div>
+                  ) : null}
                   <div
                     style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 10 }}
                   >
@@ -1964,7 +2037,7 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
                   borderRadius: "var(--radius-lg)", overflow: "hidden"
                 }}
               >
-                <Summary label="Source" tip="wizard.set.review.source" lines={[source.host, remoteFolder]} />
+                <Summary label="Source" tip="wizard.set.review.source" lines={[local ? "This machine" : source.host, remoteFolder]} />
                 <Summary label="Destination" tip="wizard.set.review.destination" lines={[localDestination]} />
                 {/* Issue #299: this card used to show a hardcoded
                     "7 daily" / "13 weekly" / "12 monthly" that summarized
@@ -2032,7 +2105,7 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
                 <Summary
                   label="Host trust"
                   tip="wizard.set.review.host-trust"
-                  lines={[hostKeyChanged ? "Host key changed — blocked" : hostTrusted ? "Trusted" : "Not yet trusted"]}
+                  lines={[local ? "Not needed for a directory on this machine" : hostKeyChanged ? "Host key changed — blocked" : hostTrusted ? "Trusted" : "Not yet trusted"]}
                 />
                 {/* The explanation follows the LINE below it, which is
                     `sourceNotWritable` and not `readOnlyEffective`. The
@@ -2051,6 +2124,44 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
                       : readOnlySource
                         ? "no — this source is read-only by choice"
                         : "yes, after a verified backup"
+                  ]}
+                />
+              </div>
+
+              <p data-testid="review-engine" style={{ margin: "14px 0 0", fontSize: "var(--text-sm)", color: "var(--text-2)" }}>
+                {ENGINE_COPY[engine].name +
+                  (pickedEngine === null
+                    ? ", chosen from what GET /backup-sets/defaults answered for this source, and fixed once saved."
+                    : ", chosen by you on the Engine step, and fixed once saved.")}
+              </p>
+
+              {engineOffReason === null ? null : <EngineOffNotice reason={engineOffReason} />}
+
+              <div style={{ marginTop: 14 }}>
+                <CommandEcho
+                  label="The same set from a terminal"
+                  commands={[
+                    backupSetCreateCommand({
+                      name: source.name,
+                      remoteType: sourceKind,
+                      remotePath: remoteFolder,
+                      localPath: localDestination,
+                      host: local ? undefined : source.host,
+                      port: local ? undefined : Number(source.port) || 22,
+                      user: local ? undefined : source.username,
+                      sshKeyId: local ? undefined : (importedKeyId ?? undefined),
+                      knownHostsLine: local ? undefined : (trustedKnownHostsLine ?? undefined),
+                      completionStrategy: completionStrategyFor(completion),
+                      include: includePatterns.split(",").map((p) => p.trim()).filter(Boolean),
+                      engine,
+                      repositoryDomain: incremental ? repositoryDomain || undefined : undefined,
+                      sourceConsistency: incremental ? consistency : undefined,
+                      verificationLevel: incremental ? verificationLevel : undefined,
+                      verificationSamplePercent: incremental ? optionalCount(samplePercent) : undefined,
+                      verificationFullEverySeconds: incremental ? optionalDays(fullEveryDays) : undefined,
+                      verificationRestoreDrillEverySeconds: incremental ? optionalDays(drillEveryDays) : undefined,
+                      readOnly: readOnlyEffective
+                    })
                   ]}
                 />
               </div>
@@ -2253,6 +2364,14 @@ function Field(
 }
 
 
+
+function SuggestedChip() {
+  return (
+    <span data-testid="engine-suggested" style={{ display: "inline-block", marginTop: 6 }}>
+      <StatusBadge tone="accent" icon="success">Suggested for this source</StatusBadge>
+    </span>
+  );
+}
 
 function Summary({ label, tip, lines }: { label: string; tip: TooltipId; lines: string[] }) {
   return (

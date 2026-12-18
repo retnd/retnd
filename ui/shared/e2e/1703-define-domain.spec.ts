@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { open } from "./helpers";
 
-const row = (page: Page, domain: string) => page.getByRole("row").filter({ hasText: domain });
+const row = (page: Page, domain: string) => page.getByRole("row").filter({ has: page.getByText(domain, { exact: true }) });
 const custody = (page: Page, domain: string) => row(page, domain).getByTestId("custody");
 const generate = (page: Page) => page.getByRole("button", { name: "Generate one for me" });
 
@@ -17,8 +17,11 @@ async function declareGenerated(page: Page, id = "vault") {
 test.describe("#1703 Define a repository domain: a generated passphrase", () => {
   test("offers Generate one for me first, ahead of A file and An environment variable", async ({ page }) => {
     await open(page, "/repositories/new");
-    const names = await page.getByTestId("passphrase-sources").getByRole("button").allInnerTexts();
-    expect(names.map((n) => n.trim())).toEqual(["Generate one for me", "A file", "An environment variable"]);
+    await expect(page.getByTestId("passphrase-sources").getByRole("button")).toHaveText([
+      "Generate one for me",
+      "A file",
+      "An environment variable"
+    ]);
   });
 
   test("choosing it removes the reference boxes and says what happens in checkable words", async ({ page }) => {
@@ -105,7 +108,7 @@ test.describe("#1703 export is a file on the engine's machine, confirm is a seco
     await declareGenerated(page);
     await row(page, "vault").getByRole("button", { name: "Export\u2026" }).click();
     const d = page.getByRole("dialog", { name: "Export the passphrase of vault" });
-    await d.getByLabel("Write the file to").fill("/config/exports/vault.passphrase");
+    await d.getByLabel("Write the file to", { exact: true }).fill("/config/exports/vault.passphrase");
     await expect(d).toContainText("cannot hand the file to a browser");
     await expect(d).toContainText("copy it off this machine yourself");
     await expect(d.getByText("retnd repository passphrase export vault --to /config/exports/vault.passphrase", { exact: true })).toBeVisible();
@@ -120,7 +123,7 @@ test.describe("#1703 export is a file on the engine's machine, confirm is a seco
     await declareGenerated(page);
     await row(page, "vault").getByRole("button", { name: "Export\u2026" }).click();
     const d = page.getByRole("dialog", { name: "Export the passphrase of vault" });
-    await d.getByLabel("Write the file to").fill("/config/exports/vault.passphrase");
+    await d.getByLabel("Write the file to", { exact: true }).fill("/config/exports/vault.passphrase");
     await d.getByRole("button", { name: "Export", exact: true }).click();
     const confirm = d.getByRole("button", { name: "Confirm it is kept" });
     await expect(confirm).toBeDisabled();
@@ -137,7 +140,7 @@ test.describe("#1703 export is a file on the engine's machine, confirm is a seco
     await declareGenerated(page);
     await row(page, "vault").getByRole("button", { name: "Export\u2026" }).click();
     const d = page.getByRole("dialog", { name: "Export the passphrase of vault" });
-    await d.getByLabel("Write the file to").fill("/config/exports/vault.passphrase");
+    await d.getByLabel("Write the file to", { exact: true }).fill("/config/exports/vault.passphrase");
     await d.getByRole("button", { name: "Export", exact: true }).click();
     await d.getByRole("button", { name: "Close" }).click();
     await expect(custody(page, "vault")).toHaveAttribute("data-state", "exported");
@@ -150,7 +153,7 @@ test.describe("#1703 export is a file on the engine's machine, confirm is a seco
     await declareGenerated(page);
     await row(page, "vault").getByRole("button", { name: "Export\u2026" }).click();
     const d = page.getByRole("dialog", { name: "Export the passphrase of vault" });
-    await d.getByLabel("Write the file to").fill("/config/exports/vault.passphrase");
+    await d.getByLabel("Write the file to", { exact: true }).fill("/config/exports/vault.passphrase");
     await expect(d.getByLabel("Your password")).toBeVisible();
     await expect(d.getByRole("button", { name: "Export", exact: true })).toBeDisabled();
     await d.getByLabel("Your password").fill("correct horse");

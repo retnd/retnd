@@ -113,7 +113,8 @@ test.describe("#1703 the Engine step opens on the engine's answer", () => {
     await rail(page, "Engine").click();
     await engineChoice(page, "kopia").check();
     await rail(page, "Repository").click();
-    await page.getByRole("radio", { name: /primary-nas/ }).check();
+    await page.getByRole("radio", { name: /Define a new domain/ }).check();
+    await page.getByLabel("New domain id").fill("vault");
     await rail(page, "Retention").click();
     await page.getByRole("checkbox", { name: /remote backup will be removed only after/i }).check();
     await rail(page, "Review").click();
