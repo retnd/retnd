@@ -9,6 +9,7 @@
 ==> a tests pin must be on retnd-tests main (#1074)
 ==> the pinned retnd-tests checkout for the self-test shards (#1548)
 ==> the web-ui ratchet refuses a new failure, a listed pass, an expired or other-pin entry and a grown skip count (#1260)
+==> core's tests run once in a tree without apps/, and the packages that read apps/ are exactly the ones listed (#1446)
 ==> the Chromium lane hands the daemon a read-only tree and a fence, and tells a red run from a machine that cannot run it (#1532, #1537)
 ==> docs/reference/local-gate.md documents every knob the gate reads (#1260)
 ==> the fast tier, the hook's hooks-path refusal and the pre-merge check behave as documented (#1361)

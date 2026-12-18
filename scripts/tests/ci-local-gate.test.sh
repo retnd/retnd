@@ -325,7 +325,7 @@ make_full_tree() {
               check-layer-ownership check-ui-shared-provider-imports \
               selftest verify-core-without-apps verify-core-without-distribution \
               verify-ui-shared-without-provider-sdks verify-ugos-removable \
-              check-unowned-go; do
+              check-unowned-go run-core-tests check-core-provider-readers; do
     printf '#!/usr/bin/env bash\nexit 0\n' >"$tree/scripts/architecture/$arch.sh"
   done
   # check-unowned-go prints a marker on top of that, because Group L
@@ -598,7 +598,7 @@ make_full_tree() {
   # gate's own self-test step reported that. Same stubs, same reason as
   # every block above: this fixture measures which steps the gate runs,
   # not what they do.
-  for guard in first-run-report pin-on-main published-provenance-guards record-published-release web-ui-ratchet ui-browser-lane; do
+  for guard in first-run-report pin-on-main published-provenance-guards record-published-release web-ui-ratchet ui-browser-lane core-provider-readers; do
     printf '#!/usr/bin/env bash\nexit 0\n' >"$tree/scripts/tests/$guard.test.sh"
   done
   mkdir -p "$tree/scripts/release"

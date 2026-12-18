@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# ruff: noqa: E501
 from __future__ import annotations
 
 import importlib
@@ -6,7 +7,7 @@ import re
 import subprocess
 import sys
 import tempfile
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from typing import Any, Iterator
 from unittest import mock
@@ -70,7 +71,7 @@ def main() -> int:
         "var h = 'a'\n"
     )
     found = [(line, text) for line, text in readers.provider_literals(source)]
-    suite.check(found == [(4, "apps"), (5, "apps/common/webhost"), (6, "distribution"), (7, "../../apps"), (9, "apps")],
+    suite.check(found == [(4, "apps"), (5, "apps/common/webhost"), (6, "distribution"), (7, "../../apps"), (10, "apps")],
                 "B the scanner reads path elements and prefixes, and skips comments, absolute paths and prose",
                 "B the scanner reads the wrong literals", str(found))
     suite.check(readers.uses_marker("testenv.SkipIfCoreWithoutApps(t)") and readers.uses_marker("os.Getenv(testenv.CoreWithoutAppsEnv)")
@@ -138,12 +139,11 @@ def main() -> int:
 
     def run_with(dirty: bool) -> int:
         calls.clear()
-        with (
-            mock.patch.object(runner, "tree_is_dirty", return_value=dirty),
-            mock.patch.object(runner, "list_packages", return_value=(MODULE, paths)),
-            mock.patch.object(arch, "worktree", fake_worktree),
-            mock.patch.object(harness, "sh", record),
-        ):
+        with ExitStack() as patches:
+            patches.enter_context(mock.patch.object(runner, "tree_is_dirty", return_value=dirty))
+            patches.enter_context(mock.patch.object(runner, "list_packages", return_value=(MODULE, paths)))
+            patches.enter_context(mock.patch.object(arch, "worktree", fake_worktree))
+            patches.enter_context(mock.patch.object(harness, "sh", record))
             return int(runner.run(REPO, ""))
 
     status = run_with(False)
