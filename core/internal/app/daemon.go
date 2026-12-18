@@ -117,6 +117,15 @@ func (s *Service) Daemon(ctx context.Context) error {
 	}()
 	defer func() { <-scrubsStopped }()
 
+	if len(s.Config.RepositoryDomains) > 0 {
+		maintenanceStopped := make(chan struct{})
+		go func() {
+			defer close(maintenanceStopped)
+			s.runMaintenanceTicks(ctx)
+		}()
+		defer func() { <-maintenanceStopped }()
+	}
+
 	for {
 		s.RunCycle(WithScheduledCycle(ctx))
 

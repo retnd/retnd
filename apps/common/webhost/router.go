@@ -496,6 +496,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		// snapshot in it. The claim is recorded in
 		// destructiveGateExemptRoutes (router_test.go) with the rest.
 		r.With(requireCSRF).Post("/repositories", h.createRepositoryDomain)
+		r.With(requireCSRF).Post("/repositories/{domain}/maintenance/run", h.runRepositoryMaintenance)
 		r.With(requireCSRF, requireKeyExportGate(h.enforce, "export a repository passphrase")).Post("/repositories/{domain}/passphrase/export", h.exportRepositoryPassphrase)
 		r.With(requireCSRF).Post("/repositories/{domain}/passphrase/confirm-export", h.confirmRepositoryPassphraseExport)
 

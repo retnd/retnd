@@ -606,6 +606,23 @@ var routes = map[string]entry{
 		},
 		examples: []Action{{Params: map[string]string{"domain": "production-vault"}}},
 	},
+	key("POST", "/repositories/{domain}/maintenance/run"): {
+		build: func(a Action) *cmd {
+			var req apicontract.RunRepositoryMaintenanceRequest
+			if len(a.Body) > 0 && !decode(a.Body, &req) {
+				return nil
+			}
+			c := newCmd("repository", "maintenance", "run", a.Params["domain"])
+			if req.Full {
+				c.bare("full")
+			}
+			return c
+		},
+		examples: []Action{
+			{Params: map[string]string{"domain": "production-vault"}, Body: []byte(`{"full":true}`)},
+			{Params: map[string]string{"domain": "production-vault"}, Body: []byte(`{}`)},
+		},
+	},
 	key("GET", "/backup-sets/{source}/{set}/retention"): {
 		build:    func(a Action) *cmd { return newCmd("backup-set", "retention", setID(a)) },
 		examples: []Action{{Params: map[string]string{"source": "api-server", "set": "var-backups"}}},
