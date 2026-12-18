@@ -98,15 +98,23 @@ With the gate **off**:
 | repository maintenance | the journal, the API, the web interface |
 | the repository probes and their alerts | |
 
-The refusal is one sentence, from one place
-(`config.IncrementalEngineDisabledMessage()`):
+The refusal names the one setting that turned the engine off
+(`config.Config.IncrementalEngineRefusal()`), so it reads either
 
 ```text
-the incremental (kopia) backup engine is turned off in this deployment, by
-incremental_engine.enabled: false in config.yaml or RETND_INCREMENTAL_ENGINE=0
-in the environment: to turn it back on, set incremental_engine.enabled: true
-(or remove the line) and unset RETND_INCREMENTAL_ENGINE or set it to 1;
+the incremental (kopia) backup engine is turned off in this deployment by
+incremental_engine.enabled: false in config.yaml: set
+incremental_engine.enabled: true, or remove the line, to turn it back on;
 existing artifact backup sets are unaffected
+```
+
+or, when the environment did it,
+
+```text
+the incremental (kopia) backup engine is turned off in this deployment by
+RETND_INCREMENTAL_ENGINE=0 in the environment: unset RETND_INCREMENTAL_ENGINE,
+or set it to 1, to turn it back on; existing artifact backup sets are
+unaffected
 ```
 
 It reaches a caller as `config.ErrIncrementalEngineDisabled`, an HTTP

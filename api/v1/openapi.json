@@ -2822,14 +2822,14 @@
           "verification_full_every_seconds": {
             "type": "integer",
             "format": "int64",
-            "description": "How often this set's restore points get a FULL content read regardless of the configured level. A cadence rather than a level, because the deep rungs cost a backup window and the honest shape of \"prove it properly sometimes\" is a period, not a level somebody sets and turns off again when the nightly window overruns. Omitted means never, which is the only safe default: nobody should acquire a nightly full read by leaving a key out. Omitted on an incremental create takes the cadence GET /backup-sets/defaults names; 0 is never.",
+            "description": "How often this set's restore points get a FULL content read regardless of the configured level, in seconds. On a create, leaving it out gives an incremental set the cadence GET /backup-sets/defaults names (7 days), and 0 asks for never; either way the create writes the value into config.yaml. In a hand-written config.yaml the key left out means never, so nobody acquires a nightly full read by leaving a key out of a file.",
             "x-go-omitempty": true,
             "x-go-pointer": true
           },
           "verification_restore_drill_every_seconds": {
             "type": "integer",
             "format": "int64",
-            "description": "How often one of this set's restore points gets an actual restore drill. Omitted means never, for verification_full_every_seconds' reason, restated for a cadence that restores the entire source. Omitted on an incremental create takes the cadence GET /backup-sets/defaults names; 0 is never.",
+            "description": "How often one of this set's restore points gets an actual restore drill, in seconds. On a create, leaving it out gives an incremental set the cadence GET /backup-sets/defaults names (30 days), and 0 asks for never; either way the create writes the value into config.yaml. In a hand-written config.yaml the key left out means never.",
             "x-go-omitempty": true,
             "x-go-pointer": true
           },

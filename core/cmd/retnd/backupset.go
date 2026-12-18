@@ -687,9 +687,6 @@ func backupSetCreateRequest(f *backupSetFlags, given map[string]bool, sourceName
 	// reasoning, applied one layer out because this command has to make
 	// the same decision before it opens anything.
 	configFile := config.ResolvePath(*f.cfgPath)
-	if code := chooseNewSetDefaults(configFile, &req); code != 0 {
-		return code
-	}
 	if _, statErr := os.Stat(configFile); errors.Is(statErr, os.ErrNotExist) {
 		return createFirstConfig(ctx, configFile, *f.stateDatabase, *f.keyFile, keyPassphrase, *f.trustHostKey, *f.noVerify, req)
 	}
@@ -945,6 +942,10 @@ func createIntoExistingConfig(ctx context.Context, configPath, keyFile, keyPassp
 
 	logStartup(ctx, logger(), app.BuildVersionInfo(version, commit))
 
+	if code := chooseNewSetDefaults(ctx, route, &req); code != 0 {
+		return code
+	}
+
 	if err := resolveKeyAndTrust(ctx, route, keyFile, keyPassphrase, trustHostKey, &req); err != nil {
 		return fail(err)
 	}
@@ -1044,6 +1045,14 @@ func createFirstConfig(ctx context.Context, configFile, stateDatabase, keyFile, 
 		// with it: an operator who asked for a run and got silence has
 		// been told the backup started.
 		return usageError("backup-set create: --run cannot be honoured while writing the first configuration, because there is no running service to submit a cycle to yet. Create the set, then `" + cliecho.Binary + " run`")
+	}
+
+	localDefaults, err := service.NewSetDefaultsFor(nil, req.RemoteType)
+	if err != nil {
+		return fail(err)
+	}
+	if code := applyNewSetDefaults(localDefaults, &req); code != 0 {
+		return code
 	}
 
 	firstRun, err := service.NewFirstRun(service.FirstRunDefaults{
@@ -1414,14 +1423,21 @@ func printBackupSet(s service.BackupSet) {
 	}
 }
 
-func chooseNewSetDefaults(configFile string, req *service.CreateBackupSetRequest) int {
-	engineGiven := req.Engine != ""
-	var cfg *config.Config
-	if loaded, err := config.Load(configFile); err == nil {
-		cfg = loaded
-	}
-	defaults, err := service.ApplyNewSetDefaults(cfg, req)
+func chooseNewSetDefaults(ctx context.Context, route backupSetRoute, req *service.CreateBackupSetRequest) int {
+	answers, err := route.NewBackupSetDefaults(ctx)
 	if err != nil {
+		return fail(err)
+	}
+	defaults, err := service.PickNewSetDefaults(answers, req.RemoteType)
+	if err != nil {
+		return fail(err)
+	}
+	return applyNewSetDefaults(defaults, req)
+}
+
+func applyNewSetDefaults(defaults service.NewSetDefaults, req *service.CreateBackupSetRequest) int {
+	engineGiven := req.Engine != ""
+	if err := service.ApplyNewSetDefaultsFrom(defaults, req); err != nil {
 		return fail(err)
 	}
 	if !engineGiven {

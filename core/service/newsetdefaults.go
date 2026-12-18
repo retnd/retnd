@@ -94,17 +94,33 @@ func ApplyNewSetDefaults(cfg *config.Config, req *CreateBackupSetRequest) (NewSe
 	if err != nil {
 		return NewSetDefaults{}, err
 	}
+	return defaults, ApplyNewSetDefaultsFrom(defaults, req)
+}
+
+func PickNewSetDefaults(answers []NewSetDefaults, remoteType string) (NewSetDefaults, error) {
+	if remoteType == "" {
+		remoteType = remoteTypeSFTP
+	}
+	for _, d := range answers {
+		if d.RemoteType == remoteType {
+			return d, nil
+		}
+	}
+	return NewSetDefaults{}, fmt.Errorf("%w: remote_type %q is not a source the engine creates backup sets on", ErrInvalidRequest, remoteType)
+}
+
+func ApplyNewSetDefaultsFrom(defaults NewSetDefaults, req *CreateBackupSetRequest) error {
 	req.RemoteType = defaults.RemoteType
 
 	if req.Engine == "" {
 		req.Engine = string(defaults.Engine)
 		if defaults.Engine == model.EngineKopia && req.RepositoryDomain == "" {
-			return NewSetDefaults{}, fmt.Errorf("%w: %s, and an incremental set needs a repository domain to keep them in; name one with repository_domain (--repository-domain), or ask for the artifact engine with engine: artifact (--engine artifact)",
+			return fmt.Errorf("%w: %s, and an incremental set needs a repository domain to keep them in; name one with repository_domain (--repository-domain), or ask for the artifact engine with engine: artifact (--engine artifact)",
 				ErrInvalidRequest, defaults.EngineReason)
 		}
 	}
 	if req.Engine != string(model.EngineKopia) {
-		return defaults, nil
+		return nil
 	}
 
 	if req.SourceConsistency == "" {
@@ -122,7 +138,7 @@ func ApplyNewSetDefaults(cfg *config.Config, req *CreateBackupSetRequest) (NewSe
 	if req.VerificationRestoreDrillEvery == nil {
 		req.VerificationRestoreDrillEvery = new(defaults.VerificationRestoreDrillEvery)
 	}
-	return defaults, nil
+	return nil
 }
 
 func proveLocalSource(req CreateBackupSetRequest) error {

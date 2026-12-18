@@ -46,7 +46,7 @@ Worth reading before you upgrade:
   a `local` and an `sftp` source, which engine a new set starts on and why, and the budget an
   incremental set is written with (`content_sample` at 5 percent, a full read every 7 days, a
   restore drill every 30). A create without an engine gets `kopia` on a local source and
-  `artifact` on sftp, and `backup-set create` prints the choice and the reason. Every create now
+  `artifact` on sftp, and `backup-set create` prints the choice and the reason. Routed to a running engine, it takes the engine's own answer from that route rather than its own shell's. A local source that is, sits inside or holds the state directory, the configuration directory, a storage medium's path or another set's source or `local_path` is refused at create, on every route. Every create now
   writes the engine and the budget into `config.yaml` explicitly, so the CLI, the API and the
   wizard store the same set from the same answers. `backup-set create --remote-type local` and
   `remote_type` on the API create a set on a directory on this machine, which no create surface

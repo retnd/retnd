@@ -761,6 +761,9 @@ func (b *BackupService) CreateBackupSet(ctx context.Context, req CreateBackupSet
 			return CreateBackupSetResult{}, err
 		}
 	}
+	if err := refuseLocalSourceOverlap(cfg, b.configPath, sourceName, req); err != nil {
+		return CreateBackupSetResult{}, err
+	}
 
 	// Asked before newBackupSetFor, because that function writes this
 	// set's known_hosts file, and a refusal must leave nothing behind. It

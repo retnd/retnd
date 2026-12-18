@@ -251,6 +251,9 @@ func createFirstConfigOnEngine(ctx context.Context, route *firstRunEngineRoute, 
 		return firstRunDidNotAnswer(ctx, route, address, req, err)
 	}
 	fmt.Printf("the engine at %s wrote this deployment's first configuration\n", address)
+	if req.Engine == "" {
+		fmt.Printf("engine: %s, chosen by the engine at %s\n", created.Engine, address)
+	}
 	printBackupSet(created)
 	if restartRequired {
 		fmt.Println("  the engine wrote the configuration and could not start serving it in place; restart it to finish the first run")

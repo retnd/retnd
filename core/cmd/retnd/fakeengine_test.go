@@ -361,6 +361,8 @@ func (e *fakeEngine) api(w http.ResponseWriter, r *http.Request, path, token str
 		e.importKey(w, r)
 	case r.Method == http.MethodPost && path == "/ssh/host-key-probe":
 		e.probeHostKey(w, r)
+	case r.Method == http.MethodGet && path == "/backup-sets/defaults":
+		e.newBackupSetDefaults(w, r)
 	case r.Method == http.MethodPost && path == "/backup-sets":
 		e.createBackupSet(w, r)
 	case r.Method == http.MethodPatch && strings.HasPrefix(path, "/backup-sets/"):
@@ -478,6 +480,30 @@ func (e *fakeEngine) probeHostKey(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, apicontract.HostKeyProbeResponse{
 		Algorithm: probe.Algorithm, Fingerprint: probe.Fingerprint, KnownHostsLine: probe.KnownHostsLine,
 	})
+}
+
+func (e *fakeEngine) newBackupSetDefaults(w http.ResponseWriter, r *http.Request) {
+	defaults, err := e.svc.NewBackupSetDefaults(r.Context())
+	if err != nil {
+		refuseServiceError(w, "getNewBackupSetDefaults", err)
+		return
+	}
+	resp := apicontract.NewBackupSetDefaultsResponse{}
+	for _, d := range defaults {
+		resp.Defaults = append(resp.Defaults, apicontract.NewBackupSetDefaults{
+			RemoteType:                           d.RemoteType,
+			Backend:                              d.Backend,
+			BoundedListing:                       d.BoundedListing,
+			Engine:                               string(d.Engine),
+			EngineReason:                         d.EngineReason,
+			SourceConsistency:                    string(d.SourceConsistency),
+			VerificationLevel:                    string(d.VerificationLevel),
+			VerificationSamplePercent:            d.VerificationSamplePercent,
+			VerificationFullEverySeconds:         int64(d.VerificationFullEvery / time.Second),
+			VerificationRestoreDrillEverySeconds: int64(d.VerificationRestoreDrillEvery / time.Second),
+		})
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (e *fakeEngine) createBackupSet(w http.ResponseWriter, r *http.Request) {

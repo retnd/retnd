@@ -13,9 +13,29 @@ const IncrementalEngineEnvVar = "RETND_INCREMENTAL_ENGINE"
 var incrementalEngineEnv = envcompat.Rename{Current: IncrementalEngineEnvVar}
 
 var ErrIncrementalEngineDisabled = errors.New(
-	"the incremental (kopia) backup engine is turned off in this deployment, by incremental_engine.enabled: false in config.yaml or " +
-		IncrementalEngineEnvVar + "=0 in the environment: to turn it back on, set incremental_engine.enabled: true (or remove the line) and unset " +
-		IncrementalEngineEnvVar + " or set it to 1; existing artifact backup sets are unaffected")
+	"the incremental (kopia) backup engine is turned off in this deployment: set incremental_engine.enabled: true in config.yaml, or " +
+		IncrementalEngineEnvVar + "=1 in the environment, to turn it on; existing artifact backup sets are unaffected")
+
+type incrementalEngineOff struct{ sentence string }
+
+func (e incrementalEngineOff) Error() string { return e.sentence }
+
+func (e incrementalEngineOff) Is(target error) bool { return target == ErrIncrementalEngineDisabled }
+
+func (c *Config) IncrementalEngineRefusal() error {
+	enabled, from := c.IncrementalEngineResolution()
+	if enabled {
+		return nil
+	}
+	if from == IncrementalEngineFromEnvironment {
+		name, raw, _ := envcompat.Which(incrementalEngineEnv)
+		return incrementalEngineOff{fmt.Sprintf(
+			"the incremental (kopia) backup engine is turned off in this deployment by %s=%s in the environment: unset %s, or set it to 1, to turn it back on; existing artifact backup sets are unaffected",
+			name, strings.TrimSpace(raw), name)}
+	}
+	return incrementalEngineOff{"the incremental (kopia) backup engine is turned off in this deployment by incremental_engine.enabled: false in config.yaml: " +
+		"set incremental_engine.enabled: true, or remove the line, to turn it back on; existing artifact backup sets are unaffected"}
+}
 
 type IncrementalEngine struct {
 	Enabled *bool `yaml:"enabled,omitempty"`

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -69,10 +70,37 @@ func TestAnExplicitOffSurvivesARewriteOfTheFile_1702(t *testing.T) {
 }
 
 func TestTheRefusalNamesTheSettingThatTurnedTheEngineOff_1702(t *testing.T) {
-	msg := ErrIncrementalEngineDisabled.Error()
-	for _, want := range []string{"incremental_engine.enabled: false", IncrementalEngineEnvVar + "=0", "artifact"} {
-		if !strings.Contains(msg, want) {
-			t.Errorf("the refusal %q does not mention %q, so an operator who turned the engine off is not told which line did it", msg, want)
-		}
+	for _, tc := range []struct {
+		name  string
+		block string
+		env   string
+		want  string
+		not   string
+	}{
+		{"the file", "incremental_engine:\n  enabled: false\n", "", "incremental_engine.enabled: false", IncrementalEngineEnvVar + "="},
+		{"the variable", "", "no", IncrementalEngineEnvVar + "=no", "enabled: false"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(IncrementalEngineEnvVar, tc.env)
+			cfg, err := LoadAndValidate(gateFixture(t, tc.block))
+			if err != nil {
+				t.Fatalf("LoadAndValidate: %v", err)
+			}
+			refusal := cfg.IncrementalEngineRefusal()
+			if !errors.Is(refusal, ErrIncrementalEngineDisabled) {
+				t.Fatalf("the refusal %v is not the gate's sentinel, so no surface can map it", refusal)
+			}
+			if msg := refusal.Error(); !strings.Contains(msg, tc.want) || strings.Contains(msg, tc.not) || !strings.Contains(msg, "artifact") {
+				t.Errorf("the refusal %q should name %q, not %q, and spare artifact sets", msg, tc.want, tc.not)
+			}
+		})
+	}
+	t.Setenv(IncrementalEngineEnvVar, "")
+	on, err := LoadAndValidate(gateFixture(t, ""))
+	if err != nil {
+		t.Fatalf("LoadAndValidate: %v", err)
+	}
+	if err := on.IncrementalEngineRefusal(); err != nil {
+		t.Errorf("an open gate refused: %v", err)
 	}
 }
