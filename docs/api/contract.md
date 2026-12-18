@@ -783,6 +783,27 @@ button and not the schedule would gate nothing. `RepositoryMaintenance` gains
 `scheduled`, false when `repository_maintenance.enabled` turns the schedule
 off.
 
+`POST /backup-sets/{source}/{set}/twin` (#1704) is the one way an artifact set
+gets an incremental one, and it never converts anything. The body names the
+declared `repository_domain`, and optionally a `name` (the default is the old
+name followed by `-incremental`) and `apply`. Without `apply` it answers a
+`BackupSetTwin` plan and writes nothing: `carries` (the source, the schedule,
+a retention override, the workflow hooks), `cannot_carry` (`include`,
+`completion`, `validation` and `local_path`, which the incremental engine
+refuses, and one `overrides` line saying an assurance or encryption override
+is not copied, plus a `delete_from_source` line when the old set is not
+read-only: it keeps deleting from the tree the twin reads, and the twin never
+deletes),
+`first_run` and `artifacts_staying`. With `apply: true` it creates the set,
+enabled, and answers the same object with `applied: true` and the set in
+`created`. The artifact set's configuration entry and its journal rows are not
+touched. The refusals are `BACKUP_SET_NOT_FOUND`, `INVALID_REQUEST` (no domain,
+an undeclared one, a name that is already a set, a set that is already
+incremental), `INCREMENTAL_ENGINE_DISABLED` and
+`BACKUP_SET_TWIN_SOURCE_NOT_WALKABLE`, a 409 whose message is the capability
+sentence and the advice (mount the tree, or keep the artifact engine). It sits
+outside the destructive gate because it adds a set and removes nothing.
+
 ## Recorded decision: recovery is a mint and a stream, and the stream is the first byte-range response in `/api/v1`
 
 EPIC Q (#976) adds two routes, and the second one is different from every other route in this document: it does not answer JSON.

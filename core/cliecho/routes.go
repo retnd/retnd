@@ -505,6 +505,24 @@ var routes = map[string]entry{
 			{Params: map[string]string{"source": "api-server", "set": "var-backups"}, Body: []byte(`{"enabled":false}`)},
 		},
 	},
+	key("POST", "/backup-sets/{source}/{set}/twin"): {
+		build: func(a Action) *cmd {
+			var req apicontract.TwinBackupSetRequest
+			if !decode(a.Body, &req) {
+				return nil
+			}
+			c := newCmd("backup-set", "twin", setID(a)).flagIfSet("repository-domain", req.RepositoryDomain).flagIfSet("name", req.Name)
+			if req.Apply {
+				c.bare("apply")
+			}
+			return c
+		},
+		why: "there is no verb that plans or creates a twin from a request body",
+		examples: []Action{
+			{Params: map[string]string{"source": "api-server", "set": "var-backups"}, Body: []byte(`{"repository_domain":"production-vault"}`)},
+			{Params: map[string]string{"source": "api-server", "set": "var-backups"}, Body: []byte(`{"repository_domain":"production-vault","name":"var-backups-incremental","apply":true}`)},
+		},
+	},
 	key("POST", "/backup-sets/{source}/{set}/read-only"): {
 		build: func(a Action) *cmd {
 			var req apicontract.SetReadOnlyRequest

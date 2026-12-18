@@ -410,7 +410,7 @@ func (f *FirstRun) CreateInitialConfig(ctx context.Context, req CreateBackupSetR
 		State:        config.State{Database: f.defaults.StateDatabase},
 		Sources:      []config.Source{{Name: sourceName, BackupSets: []config.BackupSet{newSet}}},
 	}
-	if err := refuseLocalSourceOverlap(cfg, f.defaults.ConfigPath, sourceName, req); err != nil {
+	if err := refuseLocalSourceOverlap(cfg, f.defaults.ConfigPath, sourceName, req, ""); err != nil {
 		return BackupSet{}, err
 	}
 

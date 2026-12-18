@@ -37,7 +37,7 @@ const (
 // hashes api/v1/openapi.json and compares. The full byte-for-byte
 // comparison still lives in scripts/api/check-contract-drift.sh, which is
 // the only thing that can also catch a hand edit to the body of this file.
-const ContractSHA256 = "256820e47b3e2ee07884aadef4f4d4d12ff6b1f9917caf7753fbdcc2f93f67f0"
+const ContractSHA256 = "1674204a0e4f2565d79f7552334ac2760539759c1bb1ed3492cb13be38c38db7"
 
 // ErrorCode is a stable, machine-readable failure token. The human-readable
 // message beside it on the wire MAY change without notice; this may not.
@@ -110,6 +110,7 @@ const (
 	ErrorCodeSSHKeyCandidateNotFound                ErrorCode = "SSH_KEY_CANDIDATE_NOT_FOUND"
 	ErrorCodeBackupSetConnectionNotProven           ErrorCode = "BACKUP_SET_CONNECTION_NOT_PROVEN"
 	ErrorCodeBackupSetSourceNotWritable             ErrorCode = "BACKUP_SET_SOURCE_NOT_WRITABLE"
+	ErrorCodeBackupSetTwinSourceNotWalkable         ErrorCode = "BACKUP_SET_TWIN_SOURCE_NOT_WALKABLE"
 	ErrorCodeMediumConnectionNotProven              ErrorCode = "MEDIUM_CONNECTION_NOT_PROVEN"
 	ErrorCodeSnapshotNotFound                       ErrorCode = "SNAPSHOT_NOT_FOUND"
 	ErrorCodeSnapshotHoldNotFound                   ErrorCode = "SNAPSHOT_HOLD_NOT_FOUND"
@@ -253,6 +254,7 @@ var WireErrorCodes = []ErrorCode{
 	ErrorCodeSSHKeyCandidateNotFound,
 	ErrorCodeBackupSetConnectionNotProven,
 	ErrorCodeBackupSetSourceNotWritable,
+	ErrorCodeBackupSetTwinSourceNotWalkable,
 	ErrorCodeMediumConnectionNotProven,
 	ErrorCodeSnapshotNotFound,
 	ErrorCodeSnapshotHoldNotFound,
@@ -420,6 +422,7 @@ var ErrorCodes = []ErrorCode{
 	ErrorCodeSSHKeyCandidateNotFound,
 	ErrorCodeBackupSetConnectionNotProven,
 	ErrorCodeBackupSetSourceNotWritable,
+	ErrorCodeBackupSetTwinSourceNotWalkable,
 	ErrorCodeMediumConnectionNotProven,
 	ErrorCodeSnapshotNotFound,
 	ErrorCodeSnapshotHoldNotFound,
@@ -513,7 +516,7 @@ var ErrorCodes = []ErrorCode{
 var ErrorClasses = map[string][]ErrorCode{
 	"authentication": {ErrorCodeUnauthenticated, ErrorCodeBootstrapTokenInvalid, ErrorCodeResetTokenInvalid, ErrorCodeVerifyTokenInvalid, ErrorCodeAgentTokenInvalid},
 	"authorization":  {ErrorCodeEnrollmentClosed, ErrorCodeDestructiveOperationsDisabled, ErrorCodeCSRFTokenMissing, ErrorCodeCSRFTokenMismatch, ErrorCodeRecoveryGrantSessionEnded, ErrorCodeStepUpRequired, ErrorCodeStepUpFailed, ErrorCodeInsecureTransportAckRequired, ErrorCodeAgentScopeInsufficient, ErrorCodeAgentRouteDenied, ErrorCodeAgentHttpTransportOff, ErrorCodeAgentRetireAckRefused},
-	"conflict":       {ErrorCodeRetentionPlanStale, ErrorCodeRetentionApplyBusy, ErrorCodeOperationAlreadyRunning, ErrorCodeBackupSetHeldForEditing, ErrorCodeIdempotencyKeyConflict, ErrorCodeConfigRevisionStale, ErrorCodeAlreadyConfigured, ErrorCodeArtifactNotQuarantined, ErrorCodeArtifactIrrecoverable, ErrorCodeReinstatementRefused, ErrorCodeBackupSetRepointNotAcknowledged, ErrorCodeBackupSetHistoryRepointNotAcknowledged, ErrorCodeBackupSetHostKeyChangeNotAcknowledged, ErrorCodeArtifactNotFailed, ErrorCodeBackupSetConnectionNotProven, ErrorCodeBackupSetSourceNotWritable, ErrorCodeMediumIsDefault, ErrorCodeMediumConnectionNotProven, ErrorCodeSnapshotNotHoldable, ErrorCodeIncrementalEngineDisabled, ErrorCodeRepositoryDomainExists, ErrorCodeRepositoryDomainMaintainedElsewhere, ErrorCodeRepositorySecretsDirectoryUnsafe, ErrorCodeRepositoryPassphraseExists, ErrorCodeRepositoryPassphraseNotGenerated, ErrorCodeRepositoryPassphraseNotExported, ErrorCodeWorkflowsNotConfigured, ErrorCodeWorkflowScriptRejected, ErrorCodeRecoveryCostNotAcknowledged, ErrorCodeRecoveryNoCopy, ErrorCodeRecoveryNotReadable, ErrorCodeRecoveryNoDigest, ErrorCodeRecoveryGrantUsed, ErrorCodeRecoveryGrantExpired, ErrorCodeRecoveryTargetExists, ErrorCodeRecoveryUseSnapshotRestore, ErrorCodeRecoveryBusy, ErrorCodeDirectoryNotReadable, ErrorCodeRestoreTargetNotAcknowledged, ErrorCodeSnapshotHoldReleaseNotAcknowledged, ErrorCodeRecoverySourceHostUnavailable, ErrorCodeRecoverySourceHostReadOnly, ErrorCodeRecoverySourceHostNotAcknowledged, ErrorCodeRecoverySourceHostProbeLeftFile, ErrorCodeValidatorExists, ErrorCodeValidatorPatternConflict, ErrorCodeValidatorLimitReached, ErrorCodeValidatorScriptChanged, ErrorCodeEncryptionKeyInUse, ErrorCodeEncryptionKeyState, ErrorCodeEncryptionKeyUnresolvable, ErrorCodeAgentConfirmationRequired, ErrorCodeAgentConfirmationExpired, ErrorCodeAgentConfirmationDecided, ErrorCodeAgentConfirmationTokenEnded, ErrorCodeRetireOwnCopyAtFinalName, ErrorCodeRetireSourcePresent, ErrorCodeRetireSourceUnconfirmed, ErrorCodeRetireNoSuccessor, ErrorCodeRetireSuccessorInvalid, ErrorCodeRetryOwnCopyUnverified, ErrorCodeRetryOwnCopyMismatch, ErrorCodeEditHoldGone},
+	"conflict":       {ErrorCodeRetentionPlanStale, ErrorCodeRetentionApplyBusy, ErrorCodeOperationAlreadyRunning, ErrorCodeBackupSetHeldForEditing, ErrorCodeIdempotencyKeyConflict, ErrorCodeConfigRevisionStale, ErrorCodeAlreadyConfigured, ErrorCodeArtifactNotQuarantined, ErrorCodeArtifactIrrecoverable, ErrorCodeReinstatementRefused, ErrorCodeBackupSetRepointNotAcknowledged, ErrorCodeBackupSetHistoryRepointNotAcknowledged, ErrorCodeBackupSetHostKeyChangeNotAcknowledged, ErrorCodeArtifactNotFailed, ErrorCodeBackupSetConnectionNotProven, ErrorCodeBackupSetSourceNotWritable, ErrorCodeBackupSetTwinSourceNotWalkable, ErrorCodeMediumIsDefault, ErrorCodeMediumConnectionNotProven, ErrorCodeSnapshotNotHoldable, ErrorCodeIncrementalEngineDisabled, ErrorCodeRepositoryDomainExists, ErrorCodeRepositoryDomainMaintainedElsewhere, ErrorCodeRepositorySecretsDirectoryUnsafe, ErrorCodeRepositoryPassphraseExists, ErrorCodeRepositoryPassphraseNotGenerated, ErrorCodeRepositoryPassphraseNotExported, ErrorCodeWorkflowsNotConfigured, ErrorCodeWorkflowScriptRejected, ErrorCodeRecoveryCostNotAcknowledged, ErrorCodeRecoveryNoCopy, ErrorCodeRecoveryNotReadable, ErrorCodeRecoveryNoDigest, ErrorCodeRecoveryGrantUsed, ErrorCodeRecoveryGrantExpired, ErrorCodeRecoveryTargetExists, ErrorCodeRecoveryUseSnapshotRestore, ErrorCodeRecoveryBusy, ErrorCodeDirectoryNotReadable, ErrorCodeRestoreTargetNotAcknowledged, ErrorCodeSnapshotHoldReleaseNotAcknowledged, ErrorCodeRecoverySourceHostUnavailable, ErrorCodeRecoverySourceHostReadOnly, ErrorCodeRecoverySourceHostNotAcknowledged, ErrorCodeRecoverySourceHostProbeLeftFile, ErrorCodeValidatorExists, ErrorCodeValidatorPatternConflict, ErrorCodeValidatorLimitReached, ErrorCodeValidatorScriptChanged, ErrorCodeEncryptionKeyInUse, ErrorCodeEncryptionKeyState, ErrorCodeEncryptionKeyUnresolvable, ErrorCodeAgentConfirmationRequired, ErrorCodeAgentConfirmationExpired, ErrorCodeAgentConfirmationDecided, ErrorCodeAgentConfirmationTokenEnded, ErrorCodeRetireOwnCopyAtFinalName, ErrorCodeRetireSourcePresent, ErrorCodeRetireSourceUnconfirmed, ErrorCodeRetireNoSuccessor, ErrorCodeRetireSuccessorInvalid, ErrorCodeRetryOwnCopyUnverified, ErrorCodeRetryOwnCopyMismatch, ErrorCodeEditHoldGone},
 	"internal":       {ErrorCodeInternal, ErrorCodeInternalError, ErrorCodeAgentAuditUnavailable, ErrorCodeRecoveryLocalCopyCorrupt, ErrorCodeRecoveryRemoteCopyCorrupt, ErrorCodeRecoveryNoSpace, ErrorCodeRecoveryBelowReserve, ErrorCodeRecoveryFailed, ErrorCodeRecoverySourceHostNoSpace},
 	"not-found":      {ErrorCodeBackupSetNotFound, ErrorCodeOperationNotFound, ErrorCodeRetentionPlanNotFound, ErrorCodeArtifactNotFound, ErrorCodeMediumNotFound, ErrorCodeSnapshotNotFound, ErrorCodeSnapshotHoldNotFound, ErrorCodeRepositoryDomainNotFound, ErrorCodeWorkflowEnvNotFound, ErrorCodeWorkflowRunNotFound, ErrorCodeWorkflowStepNotFound, ErrorCodeRecoveryCopyNotFound, ErrorCodeRecoveryGrantUnknown, ErrorCodeDirectoryNotFound, ErrorCodeValidatorNotFound, ErrorCodeEncryptionKeyNotFound, ErrorCodeAgentTokenNotFound, ErrorCodeAgentConfirmationNotFound},
 	"throttling":     {ErrorCodeRateLimited, ErrorCodeRecoveryTooManyGrants, ErrorCodeRecoveryReadsBusy, ErrorCodeRecoveryDestinationBusy, ErrorCodeRecoveryDownloadsBusy, ErrorCodeAgentConfirmationLimit, ErrorCodeAgentRateLimited},
@@ -1371,6 +1374,20 @@ var Endpoints = []Endpoint{
 			429: {ErrorCodeRateLimited},
 			500: {ErrorCodeInternal},
 			501: {ErrorCodeRecoveryUnavailable},
+		},
+	},
+	{
+		ID: "twinBackupSet", Method: "POST", Path: "/backup-sets/{source}/{set}/twin",
+		Authenticated: true, CSRFRequired: true, IdempotencyKey: "none", DestructiveGate: false, InsecureTransportAck: false, Concurrency: "",
+		RequestSchema: "TwinBackupSetRequest", ResponseSchema: "BackupSetTwin", SuccessStatus: 200,
+		ErrorCodes: map[int][]ErrorCode{
+			400: {ErrorCodeInvalidRequest},
+			401: {ErrorCodeUnauthenticated},
+			403: {ErrorCodeCSRFTokenMissing, ErrorCodeCSRFTokenMismatch},
+			404: {ErrorCodeBackupSetNotFound},
+			409: {ErrorCodeBackupSetTwinSourceNotWalkable, ErrorCodeIncrementalEngineDisabled, ErrorCodeBackupSetConnectionNotProven, ErrorCodeBackupSetHistoryRepointNotAcknowledged},
+			500: {ErrorCodeInternal},
+			503: {ErrorCodeNotConfigured},
 		},
 	},
 	{
@@ -3024,6 +3041,27 @@ type BackupSetSpec struct {
 	VerificationLevel                    string   `json:"verification_level,omitempty"`
 	VerificationRestoreDrillEverySeconds *int64   `json:"verification_restore_drill_every_seconds,omitempty"`
 	VerificationSamplePercent            *int     `json:"verification_sample_percent,omitempty"`
+}
+
+// BackupSetTwin is A twin plan, and with it the created set when the twin was
+// applied.
+type BackupSetTwin struct {
+	Applied          bool                `json:"applied"`
+	ArtifactsStaying int                 `json:"artifacts_staying"`
+	CannotCarry      []BackupSetTwinItem `json:"cannot_carry"`
+	Carries          []BackupSetTwinItem `json:"carries"`
+	Created          *BackupSet          `json:"created,omitempty"`
+	FirstRun         string              `json:"first_run"`
+	RepositoryDomain string              `json:"repository_domain"`
+	SourceID         string              `json:"source_id"`
+	TwinID           string              `json:"twin_id"`
+}
+
+// BackupSetTwinItem is one line of a twin plan: a key of the artifact set, and what
+// happens to it.
+type BackupSetTwinItem struct {
+	Detail string `json:"detail"`
+	Key    string `json:"key"`
 }
 
 // BackupSetWorkflowResponse is one backup set's workflow configuration, resolved against the
@@ -5674,6 +5712,13 @@ type TrustedHostKey struct {
 	Fingerprint string `json:"fingerprint"`
 }
 
+// TwinBackupSetRequest is POST /backup-sets/{source}/{set}/twin.
+type TwinBackupSetRequest struct {
+	Apply            bool   `json:"apply"`
+	Name             string `json:"name"`
+	RepositoryDomain string `json:"repository_domain"`
+}
+
 // UnregisteredBackend is A transport this build's storage layer understands but which NO
 // manifest declares, so no instance of it can exist. Reported rather
 // than hidden: hiding it answers an operator worse, because somebody
@@ -6281,6 +6326,8 @@ var SchemaTypes = map[string]any{
 	"BackupSetHealth":                    BackupSetHealth{},
 	"BackupSetRetention":                 BackupSetRetention{},
 	"BackupSetSpec":                      BackupSetSpec{},
+	"BackupSetTwin":                      BackupSetTwin{},
+	"BackupSetTwinItem":                  BackupSetTwinItem{},
 	"BackupSetWorkflowResponse":          BackupSetWorkflowResponse{},
 	"CapabilitiesResponse":               CapabilitiesResponse{},
 	"CapacitySettings":                   CapacitySettings{},
@@ -6488,6 +6535,7 @@ var SchemaTypes = map[string]any{
 	"TestConnectionRequest":              TestConnectionRequest{},
 	"TestConnectionResponse":             TestConnectionResponse{},
 	"TrustedHostKey":                     TrustedHostKey{},
+	"TwinBackupSetRequest":               TwinBackupSetRequest{},
 	"UnregisteredBackend":                UnregisteredBackend{},
 	"UpdateAssuranceSettingsRequest":     UpdateAssuranceSettingsRequest{},
 	"UpdateBackupSetAssuranceRequest":    UpdateBackupSetAssuranceRequest{},

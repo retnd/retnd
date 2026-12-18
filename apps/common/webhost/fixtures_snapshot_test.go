@@ -39,6 +39,10 @@ type snapshotFixture struct {
 	lastMaintenanceRun  service.RunRepositoryMaintenanceRequest
 	errOnMaintenanceRun error
 
+	twin      service.BackupSetTwin
+	lastTwin  service.TwinBackupSetRequest
+	errOnTwin error
+
 	newSetDefaults      []service.NewSetDefaults
 	errOnNewSetDefaults error
 
@@ -137,6 +141,20 @@ func (f *asyncFakeBackend) RunRepositoryMaintenance(_ context.Context, req servi
 	fx.lastMaintenanceRun = req
 
 	return fx.maintenanceRun, fx.errOnMaintenanceRun
+}
+
+func (f *syncFakeBackend) TwinBackupSet(_ context.Context, req service.TwinBackupSetRequest) (service.BackupSetTwin, error) {
+	fx := snapshotsOf(f)
+	fx.lastTwin = req
+
+	return fx.twin, fx.errOnTwin
+}
+
+func (f *asyncFakeBackend) TwinBackupSet(_ context.Context, req service.TwinBackupSetRequest) (service.BackupSetTwin, error) {
+	fx := snapshotsOf(f)
+	fx.lastTwin = req
+
+	return fx.twin, fx.errOnTwin
 }
 
 func (f *syncFakeBackend) RepositoryMaintenanceState(context.Context, string) (service.RepositoryMaintenance, error) {

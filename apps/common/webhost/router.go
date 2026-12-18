@@ -560,6 +560,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		// reason (a fixed source/set arity, and a literal "/read-only"
 		// tail a catch-all would swallow).
 		r.With(requireCSRF).Post("/backup-sets/{source}/{set}/read-only", h.setBackupSetReadOnly)
+		r.With(requireCSRF).Post("/backup-sets/{source}/{set}/twin", h.twinBackupSet)
 		// Issue #333: one backup set's own retention policy, as a
 		// sub-resource with three methods rather than as keys on the set
 		// itself. PUT because an override replaces the deployment's whole
