@@ -149,6 +149,7 @@ import type {
   WireRetentionOverride,
   WireRetentionPlan,
   WireRetentionSettings,
+  WireRetentionTierSlots,
   WireListRepositoriesResponse,
   WireListSnapshotHoldsResponse,
   WireListSnapshotsResponse,
@@ -255,6 +256,7 @@ import type {
   RecoverySettings,
   RecoverySettingsUpdate,
   RetentionOverride,
+  RetentionSelection,
   RetentionSettings,
   RetentionTierSetting,
   RunningWork,
@@ -297,6 +299,7 @@ import type {
   QuarantineReason,
   RetentionClass,
   RetentionPlan,
+  RetentionTierSlots,
   RetentionVerdictAction
 } from "@shared/types/backup";
 import type {
@@ -1133,6 +1136,7 @@ function fromWireRetentionPlan(wire: WireRetentionPlan): RetentionPlan {
       toMedium: m.to_medium
     })),
     unconfirmedPlacements: wire.unconfirmed_placements ?? [],
+    slots: wire.slots ? fromWireSlots(wire.slots) : undefined,
     verdicts: wire.verdicts.map((v) => ({
       artifact: v.artifact,
       action: v.action as RetentionVerdictAction,
@@ -1143,6 +1147,7 @@ function fromWireRetentionPlan(wire: WireRetentionPlan): RetentionPlan {
       // established" on the two REFUSE shapes that name no place at all,
       // so defaulting it here would turn the second into a claim.
       medium: v.medium,
+      displacedBy: v.displaced_by,
       // tier_selections, not tiers: the two carry the same tiers in the
       // same order and this UI needs the placement on every one of them
       // (issue #218), so reading the bare list as well would be a second
@@ -1158,6 +1163,21 @@ function fromWireRetentionPlan(wire: WireRetentionPlan): RetentionPlan {
 /** apps/common/webhost/router.go's `{source}/{set}` route params
  *  (model.BackupSetID's own composite shape), URL-encoded independently —
  *  see BackupSet.source/BackupSet.set's own doc (types/backup.ts). */
+function fromWireSlots(tiers: WireRetentionTierSlots[]): RetentionTierSlots[] {
+  return tiers.map((t) => ({
+    tier: t.tier,
+    granularity: t.granularity,
+    keep: t.keep,
+    slots: (t.slots ?? []).map((s) => ({
+      slot: s.slot,
+      backup: s.backup,
+      runId: s.run_id,
+      bucket: s.bucket,
+      date: s.date
+    }))
+  }));
+}
+
 function fromWireRetentionSettings(r: WireRetentionSettings): RetentionSettings {
   return {
     timezone: r.timezone,
@@ -1480,7 +1500,10 @@ function fromWireSettingsResponse(body: WireSettingsResponse): AppSettings {
         reservedTierName: body.schema.retention.reserved_tier_name,
         keepMax: body.schema.retention.keep_max,
         periodDaysMax: body.schema.retention.period_days_max,
-        defaultTiers: (body.schema.retention.default_tiers ?? []).map(fromWireTier)
+        defaultTiers: (body.schema.retention.default_tiers ?? []).map(fromWireTier),
+        selections: body.schema.retention.selections as RetentionSelection[] | undefined,
+        recommendedSelection: body.schema.retention.recommended_selection as RetentionSelection | undefined,
+        recommendedTiers: body.schema.retention.recommended_tiers?.map(fromWireTier)
       }
     }
   };
@@ -1731,7 +1754,8 @@ function fromWireSnapshotVerdict(v: WireSnapshotRetentionVerdict): SnapshotReten
     tiers: (v.tiers ?? []).map((t) => ({ tier: t.tier, selectedBy: t.selected_by || null })),
     holds: (v.holds ?? []).map(fromWireSnapshotHold),
     reason: v.reason,
-    holdReason: v.hold_reason || null
+    holdReason: v.hold_reason || null,
+    displacedBy: v.displaced_by
   };
 }
 
@@ -4143,7 +4167,9 @@ export const httpApi: RetndApi = {
     request<WireSnapshotRetentionResponse>(backupSetPath(source, set) + "/snapshot-retention").then(
       (r): SnapshotRetentionPreview => ({
         generatedAt: r.generated_at,
-        verdicts: (r.verdicts ?? []).map(fromWireSnapshotVerdict)
+        verdicts: (r.verdicts ?? []).map(fromWireSnapshotVerdict),
+        selection: r.selection,
+        slots: r.slots ? fromWireSlots(r.slots) : undefined
       })
     ),
   listRepositories: () =>

@@ -2,12 +2,6 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { measureContrast, open, setTheme } from "./helpers";
 
-/**
- * Issue #1699, the slots view. Under selection: additional the retention
- * preview and the snapshot retention page show each tier's slots (number,
- * bucket, backup, date, a verified mark, and empty rows) and each DELETE
- * says which backup took its slot. Under overlapping both read as before.
- */
 const SET = "/sets/production/postgres-primary";
 const slots = (page: Page) => page.getByTestId("retention-slots");
 const tierSlots = (page: Page, tier: string) => slots(page).locator(`[data-testid="retention-slots-tier"][data-tier="${tier}"]`);

@@ -1558,6 +1558,9 @@ export interface RetentionSchema {
    *  copy of it. A stale copy here could therefore narrow a real retention
    *  window, silently and in the dangerous direction. */
   defaultTiers: RetentionTierSetting[];
+  selections?: RetentionSelection[];
+  recommendedSelection?: RetentionSelection;
+  recommendedTiers?: RetentionTierSetting[];
 }
 
 /**

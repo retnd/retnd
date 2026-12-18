@@ -15,21 +15,6 @@ import { genericBridge } from "../../../../apps/generic/frontend/platform";
 import { resetGraphForTests } from "@shared/state/graph";
 import { backupSetPath } from "@shared/utilities/routes";
 
-/**
- * Issue #1699, the web form for selection: additional.
- *
- * The engine and the wiring are on main (#1709, #1710). What was missing is
- * a way to see and choose the selection from the forms, and the review of
- * #1710 found the trap that follows from not having one: on an additional
- * policy the chain editor still offers Window unit, and "Restore default
- * chain" writes the overlapping default (weekly with window_unit: month), so
- * a save is refused for a selection the operator could not see.
- *
- * The server's refusal is modelled here by serverUpdate, in the words
- * core/internal/config uses, because a fixture that accepted the pair would
- * let the form ship a save the real service rejects.
- */
-
 const OLDER = "Tiers share backups (older behaviour)";
 const OWN = "Each tier keeps its own backups";
 

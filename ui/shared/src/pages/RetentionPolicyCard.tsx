@@ -6,6 +6,7 @@ import type {
   ApiError,
   AppSettings,
   RetentionSchema,
+  RetentionSelection,
   RetentionSettings,
   StorageMedium,
   StorageSchema,
@@ -25,6 +26,8 @@ import {
   defaultDestinationId,
   introducedMediumMappings,
   MediumDisclosure,
+  selectionOf,
+  SelectionControl,
   settingsKey,
   tierErrors,
   toDraft,
@@ -189,6 +192,7 @@ function RetentionPolicyEditor({
   const [weekStartsOn, setWeekStartsOn] = useState(loaded.weekStartsOn);
   const [protect, setProtect] = useState(loaded.protectLastKnownGood);
   const [tiers, setTiers] = useState<TierDraft[]>(() => loaded.tiers.map(toDraft));
+  const [selection, setSelection] = useState<RetentionSelection>(selectionOf(loaded.selection));
 
   // The operator's acknowledgment of the storage-medium disclosure
   // (FR-27). It is reset by any edit that changes which mappings are new,
@@ -201,12 +205,16 @@ function RetentionPolicyEditor({
   const [saved, setSaved] = useState(false);
 
   const namePattern = new RegExp(schema.tierNamePattern);
-  const errors = tiers.map((t, i) => tierErrors(t, i, tiers, schema, namePattern));
+  const errors = tiers.map((t, i) => tierErrors(t, i, tiers, schema, namePattern, selection));
   const invalid = errors.some((e) => Object.keys(e).length > 0);
 
-  const chainEdited = chainKey(tiers.map(toTierSetting)) !== chainKey(baseline.tiers);
+  const settingOf = (t: TierDraft) => toTierSetting(t, selection);
+  const chainEdited = chainKey(tiers.map(settingOf)) !== chainKey(baseline.tiers);
+  const selectionChanged = selection !== selectionOf(baseline.selection);
+  const chainSent = chainEdited || (selectionChanged && selection === "additional");
   const dirty =
     chainEdited ||
+    selectionChanged ||
     timezone !== baseline.timezone ||
     weekStartsOn !== baseline.weekStartsOn ||
     protect !== baseline.protectLastKnownGood;
@@ -229,7 +237,7 @@ function RetentionPolicyEditor({
   // write is allowed: the server refuses an unacknowledged write with
   // MEDIUM_DISCLOSURE_REQUIRED whatever this computes, which is what
   // makes the disabled button below a courtesy rather than the gate.
-  const introduced = chainEdited ? introducedMediumMappings(tiers.map(toTierSetting), baseline.tiers) : [];
+  const introduced = chainSent ? introducedMediumMappings(tiers.map(settingOf), baseline.tiers) : [];
   const needsDisclosure = introduced.length > 0;
 
   function update(i: number, patch: Partial<TierDraft>) {
@@ -250,7 +258,8 @@ function RetentionPolicyEditor({
     if (timezone !== baseline.timezone) retention.timezone = timezone;
     if (weekStartsOn !== baseline.weekStartsOn) retention.weekStartsOn = weekStartsOn;
     if (protect !== baseline.protectLastKnownGood) retention.protectLastKnownGood = protect;
-    if (chainEdited) retention.tiers = tiers.map(toTierSetting);
+    if (chainSent) retention.tiers = tiers.map(settingOf);
+    if (selectionChanged || (selection === "additional" && chainSent)) retention.selection = selection;
 
     setBusy(true);
     setSaveError(null);
@@ -270,6 +279,7 @@ function RetentionPolicyEditor({
         setWeekStartsOn(next.retention.weekStartsOn);
         setProtect(next.retention.protectLastKnownGood);
         setTiers(next.retention.tiers.map(toDraft));
+        setSelection(selectionOf(next.retention.selection));
         setAcknowledged(false);
         setSaved(true);
       })
@@ -301,8 +311,9 @@ function RetentionPolicyEditor({
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       <p style={{ margin: 0, fontSize: 13, color: "var(--text-2)", maxWidth: "78ch" }}>
-        One policy for every backup set. Each tier groups backups into calendar buckets and keeps
-        the newest good backup in each one; a backup kept by any tier is kept.
+        {selection === "additional"
+          ? "One policy for every backup set. Each tier groups backups into calendar buckets and keeps the newest good backup in each one that a finer tier does not already hold; every kept backup belongs to one tier."
+          : "One policy for every backup set. Each tier groups backups into calendar buckets and keeps the newest good backup in each one; a backup kept by any tier is kept."}
       </p>
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(196px, 1fr))", gap: "15px 18px" }}>
@@ -342,6 +353,16 @@ function RetentionPolicyEditor({
         </HelpField>
       </div>
 
+      <SelectionControl
+        value={selection}
+        tiers={tiers}
+        disabled={readOnly}
+        onChange={(next) => {
+          setSaved(false);
+          setSelection(next);
+        }}
+      />
+
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         {tiers.map((t, i) => (
           <TierRow
@@ -351,6 +372,7 @@ function RetentionPolicyEditor({
             schema={schema}
             mediums={mediums}
             errors={errors[i]}
+            selection={selection}
             readOnly={readOnly}
             canRemove={tiers.length > 1}
             onChange={(patch) => update(i, patch)}
@@ -392,7 +414,7 @@ function RetentionPolicyEditor({
             disabled={readOnly}
             onClick={() => {
               setSaved(false);
-              setTiers(defaultChain(schema));
+              setTiers(defaultChain(schema, selection));
             }}
           >
             Restore default chain

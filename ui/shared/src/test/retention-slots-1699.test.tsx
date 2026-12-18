@@ -12,14 +12,6 @@ import type { RetentionPlan, RetentionTierSlots } from "@shared/types/backup";
 import type { SnapshotRetentionPreview } from "@shared/types/snapshot";
 import { snapshotRetentionPath } from "@shared/utilities/routes";
 
-/**
- * Issue #1699, the slots view. Under selection: additional the preview
- * answers with each tier's slots (slot number, bucket, the backup holding
- * it, its date, and empty slots for the backups the set does not have yet)
- * and each DELETE names the backup that took its slot. Under overlapping
- * the answer carries neither and the screens read exactly as they did.
- */
-
 const SLOTS: RetentionTierSlots[] = [
   {
     tier: "DAILY",
@@ -120,9 +112,12 @@ describe("#1699 bucket labels", () => {
   it("names a day, a week and a month the way the preview prints them", async () => {
     renderDialog(PLAN);
     const slots = await screen.findByTestId("retention-slots");
-    const text = within(slots).getAllByTestId("retention-slot").map((r) => r.textContent ?? "");
-    expect(text.some((t) => t.includes("2026-W49"))).toBe(true);
-    expect(text.some((t) => t.includes("2026-11") && !t.includes("2026-11-"))).toBe(true);
+    const buckets = within(slots)
+      .getAllByTestId("retention-slot")
+      .map((r) => r.querySelectorAll("td")[1]?.textContent ?? "");
+    expect(buckets).toContain("2026-12-17");
+    expect(buckets).toContain("2026-W49");
+    expect(buckets).toContain("2026-11");
   });
 
   it("names a quarter, a half year and a year", async () => {

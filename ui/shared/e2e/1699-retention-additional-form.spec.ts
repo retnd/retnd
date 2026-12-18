@@ -2,15 +2,6 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { measureContrast, open, setTheme } from "./helpers";
 
-/**
- * Issue #1699, the web form for selection: additional.
- *
- * A control above the tier list says how the tiers count backups. Under
- * additional the Window unit is gone, Keep is a number of backups, and one
- * line adds the tiers up. "Restore default chain" on an additional policy
- * stays additional and never sends a window unit, which the service refuses
- * with a selection the operator could not see.
- */
 const OWN = "Each tier keeps its own backups";
 const OLDER = "Tiers share backups (older behaviour)";
 const SET = "/sets/production/postgres-primary";
@@ -126,7 +117,45 @@ test.describe("#1699 a backup set's own policy", () => {
   });
 });
 
+async function radioAccentRatio(page: Page) {
+  return page.evaluate(() => {
+    const radio = document.querySelector('[data-testid="retention-selection"] input[type="radio"]:checked') as HTMLElement;
+    const canvas = document.createElement("canvas").getContext("2d")!;
+    const rgb = (value: string) => {
+      canvas.clearRect(0, 0, 1, 1);
+      canvas.fillStyle = "#000";
+      canvas.fillStyle = value;
+      canvas.fillRect(0, 0, 1, 1);
+      return [...canvas.getImageData(0, 0, 1, 1).data].slice(0, 3);
+    };
+    const channel = (v: number) => {
+      const s = v / 255;
+      return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    };
+    const luminance = (c: number[]) => 0.2126 * channel(c[0]) + 0.7152 * channel(c[1]) + 0.0722 * channel(c[2]);
+    let card: number[] = [255, 255, 255];
+    for (let n: Element | null = radio.parentElement; n; n = n.parentElement) {
+      const bg = getComputedStyle(n).backgroundColor;
+      if (bg && bg !== "rgba(0, 0, 0, 0)" && bg !== "transparent") {
+        card = rgb(bg);
+        break;
+      }
+    }
+    const accent = rgb(getComputedStyle(radio).accentColor);
+    const [hi, lo] = [luminance(accent), luminance(card)].sort((a, b) => b - a);
+    return { ratio: Math.round(((hi + 0.05) / (lo + 0.05)) * 100) / 100, accent: accent.join(","), card: card.join(",") };
+  });
+}
+
 for (const theme of ["light", "dark"] as const) {
+  test(`#1699 the checked radio's accent stands out from its card (${theme})`, async ({ page }) => {
+    await openSettings(page, "retention-additional");
+    await setTheme(page, theme);
+    const { ratio, accent, card } = await radioAccentRatio(page);
+    console.log("CONTRAST 1699 radio accent " + theme + " | " + ratio.toFixed(2) + ":1 (needs 3) | rgb(" + accent + ") on rgb(" + card + ")");
+    expect(ratio).toBeGreaterThanOrEqual(3);
+  });
+
   test(`#1699 the selection control and the summary line are legible (${theme})`, async ({ page }) => {
     await openSettings(page, "retention-additional");
     await setTheme(page, theme);
