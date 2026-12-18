@@ -37,6 +37,11 @@ Worth reading before you upgrade:
   comes in a later stage; until then saving a set's retention card or the retention settings
   keeps the selection that is already there. See
   [`docs/incremental-engine.md`](docs/incremental-engine.md#snapshot-retention-holds-and-the-restore-point).
+- **ADR 0037 and the EPIC W conformance matrix** (#1698). The record of why incremental backups are going to
+  become the default, the table of what a deployment sees on the first start of that build in each of four
+  states, and the custody answer for a generated repository passphrase. Words only: nothing about the default
+  or any behaviour changes with this entry, and `docs/incremental-runbooks.md` runbook 1 step 2 now names
+  `retnd repository create`, which has declared a domain since #862.
 
 ## [0.8.1] - 2026-11-22
 
