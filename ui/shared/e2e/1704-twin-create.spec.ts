@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { LOCAL, LOCAL_READ_ONLY, OLD, TWIN, applyWith, confirmCreate, confirmDialog, createTwin, planWith } from "./1704-twin-steps";
+import { DOMAIN, LOCAL, LOCAL_READ_ONLY, OLD, TWIN, applyWith, confirmCreate, confirmDialog, createTwin, planWith, showPlan } from "./1704-twin-steps";
 
 test.describe("#1704 the confirmation", () => {
   test("a set that is not read-only gets a destructive-style warning and an acknowledgement", async ({ page }) => {
@@ -36,6 +36,42 @@ test.describe("#1704 the confirmation", () => {
     await expect(
       dialog.getByText("retnd backup-set twin production/auth-config --repository-domain primary-nas --apply", { exact: true })
     ).toBeVisible();
+  });
+
+  test("a plan that names neither read_only nor delete_from_source gets the destructive confirmation", async ({ page }) => {
+    await planWith(page, "twin-local-read-only-unstated");
+    await expect(page.getByTestId("twin-item-read_only")).toHaveCount(0);
+    await expect(page.getByTestId("twin-delete-from-source")).toHaveCount(0);
+    await createTwin(page).click();
+    const dialog = confirmDialog(page);
+    await expect(dialog).toBeVisible();
+    await expect(confirmCreate(page)).toHaveClass(/btn--destructive-confirm/);
+    await expect(confirmCreate(page)).toBeDisabled();
+    await dialog.getByRole("checkbox").check();
+    await expect(confirmCreate(page)).toBeEnabled();
+  });
+
+  test("an acknowledgement given for one plan does not carry over to the next", async ({ page }) => {
+    await planWith(page, LOCAL);
+    await createTwin(page).click();
+    await confirmDialog(page).getByRole("checkbox").check();
+    await expect(confirmCreate(page)).toBeEnabled();
+    const domain = page.getByLabel("Repository domain");
+    let reached = false;
+    for (let i = 0; i < 20 && !reached; i++) {
+      await page.keyboard.press("Shift+Tab");
+      reached = await domain.evaluate((el) => el === document.activeElement);
+    }
+    expect(reached).toBe(true);
+    await domain.selectOption("offsite-b2");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await domain.selectOption(DOMAIN);
+    await showPlan(page).click();
+    await expect(page.getByTestId("twin-plan")).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await createTwin(page).click();
+    await expect(confirmDialog(page).getByRole("checkbox")).not.toBeChecked();
+    await expect(confirmCreate(page)).toBeDisabled();
   });
 
   test("Cancel writes nothing and leaves the plan up", async ({ page }) => {
