@@ -224,8 +224,8 @@ CONTROLS += [
     Control(
         "V forget strands copies",
         ("V-13",),
-        [(SERVICE_ENC_V, "\t\t\tif len(copies) > 0 {\n\t\t\t\treturn nil, fmt.Errorf(\"%w: the reference at index",
-          "\t\t\tif false && len(copies) > 0 { " + PLANT.strip() + "\n\t\t\t\treturn nil, fmt.Errorf(\"%w: the reference at index")],
+        [(SERVICE_ENC_V, "\t\tif len(copies) > 0 {\n\t\t\treturn nil, fmt.Errorf(\"%w: the reference at index",
+          "\t\tif false && len(copies) > 0 { " + PLANT.strip() + "\n\t\t\treturn nil, fmt.Errorf(\"%w: the reference at index")],
         "./service/",
         ["TestForgettingAReferenceThatStillOpensCopiesIsRefused_1514"],
     ),
@@ -245,5 +245,21 @@ CONTROLS += [
         "./webhost/",
         ["TestEveryAPIRouteNamesItsCLIEquivalentOrTheGap"],
         module="apps/common",
+    ),
+    Control(
+        "V a superseded external key stops opening its copies",
+        ("V-12",),
+        [(KC_REGISTRY_EXT_V, "func (s *Store) withExternalRecord(ctx context.Context, rec KeyRecord, fn func(key []byte) error) error {\n",
+          "func (s *Store) withExternalRecord(ctx context.Context, rec KeyRecord, fn func(key []byte) error) error {\n\tif rec.Status != StatusActive { " + PLANT.strip() + "\n\t\treturn ErrExternalKeyUnresolvable\n\t}\n")],
+        "./internal/placement/",
+        ["TestACopyUnderASupersededExternalKeyDecryptVerifiesThroughAKeptReference_1514"],
+    ),
+    Control(
+        "V supersede resolves outside a resolution session",
+        ("V-11",),
+        [(SERVICE_ENC_V, "\tctx, end := keycustody.WithResolutionSession(ctx)\n\tdefer end()\n\tstore, err := b.keys.Store(ctx)\n\tif err != nil {\n\t\treturn apicontract.EncryptionKeyStatus{}, err\n\t}\n\tcfg := b.state.Load().inner.Config\n",
+          "\tend := func() {} " + PLANT.strip() + "\n\tdefer end()\n\tstore, err := b.keys.Store(ctx)\n\tif err != nil {\n\t\treturn apicontract.EncryptionKeyStatus{}, err\n\t}\n\tcfg := b.state.Load().inner.Config\n")],
+        "./service/",
+        ["TestSupersedeRunsAWritersCommandOncePerOperation_1514"],
     ),
 ]

@@ -427,16 +427,18 @@ func (b *BackupService) forgetPrevious(ctx context.Context, kept []config.Secret
 	if ref.String() != f.Source {
 		return nil, fmt.Errorf("%w: the kept reference at index %d is %s, not %s; read the policy again", ErrInvalidRequest, f.Index, ref, f.Source)
 	}
-	if store, err := b.keys.Store(ctx); err == nil {
-		if id, err := store.ExternalKeyID(ctx, ref); err == nil {
-			copies, err := b.journal.ActivePlacementsRecordingKey(ctx, id)
-			if err != nil {
-				return nil, fmt.Errorf("service: counting the copies that record key %s: %w", id, err)
-			}
-			if len(copies) > 0 {
-				return nil, fmt.Errorf("%w: the reference at index %d (%s) still opens %d ACTIVE copies under key %s; move them first with `retnd encryption reencrypt --key %s --dry-run`, or keep it",
-					placement.ErrKeyInUse, f.Index, ref, len(copies), id, id)
-			}
+	store, err := b.keys.Store(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("service: opening key custody to count the copies the reference at index %d (%s) opens, so nothing was forgotten: %w", f.Index, ref, err)
+	}
+	if id, err := store.ExternalKeyID(ctx, ref); err == nil {
+		copies, err := b.journal.ActivePlacementsRecordingKey(ctx, id)
+		if err != nil {
+			return nil, fmt.Errorf("service: counting the copies that record key %s: %w", id, err)
+		}
+		if len(copies) > 0 {
+			return nil, fmt.Errorf("%w: the reference at index %d (%s) still opens %d ACTIVE copies under key %s; move them first with `retnd encryption reencrypt --key %s --dry-run`, or keep it",
+				placement.ErrKeyInUse, f.Index, ref, len(copies), id, id)
 		}
 	}
 	out := append(kept[:f.Index:f.Index], kept[f.Index+1:]...)
