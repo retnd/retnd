@@ -310,3 +310,9 @@ func TestEveryMachinePackageRunsUnderGotestwatch(t *testing.T) {
 		t.Error(p)
 	}
 }
+
+func TestTheLedgerIsEmptyOnceTheLogPipelineTestGoesThroughTheHarness_1659(t *testing.T) {
+	for _, e := range Ledger {
+		t.Errorf("%s is still on the ledger for %s (issue #%d), but #1659 moves it onto core/tests/machines and empties the ledger", e.File, e.Rule, e.Issue)
+	}
+}
