@@ -38,23 +38,23 @@
     },
     "notice": {
       "path": "NOTICE",
-      "sha256": "57cfaa0342ccb2874bc6801228a9ab618ba66c2d92b1dbe00c9caf4444f84008"
+      "sha256": "c67b6a84fbcb68783459f0a171a9f5c9d1841e90bfa94f98935b4ed4c31825bd"
     },
     "inventory": {
       "path": "provenance/third-party-licenses.json",
-      "sha256": "26314161a21268103261b86cc3876f6ca92805d777fbe8aa4d92408d4285951d",
+      "sha256": "5b12b0b91e83c3457b3be724a03d4edacec54a653030d8a98b9f15eef2d6cd51",
       "format": "retnd/third-party-licenses/1"
     },
     "componentCount": 144
   },
   "sbom": {
     "path": "provenance/sbom.spdx.json",
-    "sha256": "827f3e1868a25176fc23bbe681052efd41214b44f031668f1e708e72a7a11db0",
+    "sha256": "11f3c66cb4ef391d15b8ff1c4faa8d1ead2fd1d4038c55076012ea8b1630301f",
     "format": "SPDX-2.3"
   },
   "checksums": {
     "path": "provenance/checksums.txt",
-    "sha256": "bd612a691c920c854e0fd57dfa1a2fc1d439fbdacfdcc9ddfe7c999189007fdf",
+    "sha256": "de217ba40edb2674ef25d8445cb5f06e52509986cccc712e5011a5351794ffd7",
     "format": "sha256sum"
   },
   "artifacts": [
