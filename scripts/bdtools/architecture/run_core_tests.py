@@ -33,7 +33,10 @@ def split_packages(
         if (shard == "core-kopia" and not kopia) or (shard == "core-rest" and kopia):
             continue
         relative = package.removeprefix(module).lstrip("/")
-        (real if relative in readers else deletion).append(f"./{relative}" if relative else ".")
+        argument = f"./{relative}" if relative else "."
+        deletion.append(argument)
+        if relative in readers:
+            real.append(argument)
     return real, deletion
 
 
@@ -51,9 +54,10 @@ def run(root: Path, shard: str, packages: list[str]) -> int:
 
     if tree_is_dirty(root):
         harness.note("the working tree has uncommitted changes, so a worktree of HEAD would test the last commit")
-        if deletion:
-            print(f"==> go test -race ({len(deletion)} packages, in the working tree)")
-            harness.sh([*GO_TEST, *deletion], cwd=core, capture=False, env=env)
+        remaining = [package for package in deletion if package not in real]
+        if remaining:
+            print(f"==> go test -race ({len(remaining)} packages, in the working tree)")
+            harness.sh([*GO_TEST, *remaining], cwd=core, capture=False, env=env)
         harness.note("core's tests passed in the working tree, and were not run without apps/")
         return harness.EXIT_CANNOT_RUN
 

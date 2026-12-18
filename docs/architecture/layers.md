@@ -114,12 +114,12 @@ in one file rather than four scripts drifting apart.
 | `check-layer-ownership.sh` | nothing outside core declares a core-owned concept | `ownership.go` parses Go and walks every declaration in the file, including struct fields and interface members |
 | `check-ui-shared-provider-imports.sh` | the shared UI imports no provider directory or SDK, across all ten platforms | module specifiers only, never whole lines |
 | `verify-core-without-apps.sh` | `core/` builds and vets, test files included, with all of `apps/` deleted | actual deletion in a throwaway worktree |
-| `run-core-tests.sh` | core's tests run once, under `-race`, in a tree with `apps/` deleted; only the packages in `core-provider-readers.txt` run in the real tree | actual deletion in a throwaway worktree of HEAD (a dirty tree runs them in place and ends INCOMPLETE) |
-| `check-core-provider-readers.sh` | `core-provider-readers.txt` names exactly the core packages whose Go files name `apps/` or `distribution/` as a path | a lexer over every core `.go` file: path-element and prefix literals, and the without-apps marker, outside comments |
+| `run-core-tests.sh` | every non-Docker core package runs under `-race` in a tree with `apps/` deleted, and the packages in `core-provider-readers.txt` run in the real tree as well | actual deletion in a throwaway worktree of HEAD (a dirty tree runs them in place and ends INCOMPLETE) |
+| `check-core-provider-readers.sh` | `core-provider-readers.txt` names exactly the core packages whose Go files name `apps/` or `distribution/` as a path, use the without-apps marker, or walk or list from a root outside core | a lexer over every core `.go` file, outside comments (its own cases plant each kind of reader; `selftest.sh` does not) |
 | `verify-core-without-distribution.sh` | core, `apps/common` and `apps/generic` stand with the distribution **adapter** tree deleted | actual deletion in a throwaway worktree |
 | `verify-ui-shared-without-provider-sdks.sh` | `ui/shared` installs and builds with every provider directory deleted | actual deletion, then `npm ci && npm run build` |
 | `verify-ugos-removable.sh` | removing one provider breaks neither core nor the shared UI | actual deletion: core builds and vets, the packages that read `apps/` run their tests, then `ui/shared`'s tests |
-| `selftest.sh` | **every rule above can actually fail** | plants one real violation per rule in a copy of the tree and requires the named failure |
+| `selftest.sh` | **every rule above can actually fail**, except `run-core-tests.sh` and `check-core-provider-readers.sh`, whose own cases (`core-provider-readers.test.sh`) plant theirs | plants one real violation per rule in a copy of the tree and requires the named failure |
 
 All of them run in `scripts/ci-local.sh` (step
 `repository-structure dependency rules`), which is the only gate since #1260.

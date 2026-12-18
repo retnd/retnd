@@ -21,16 +21,16 @@ def problems(root: Path) -> list[str]:
             found.append(f"{listed} names {directory}, which is not a directory in core")
         elif directory not in scanned:
             found.append(
-                f"{listed} lists core/{directory}, but no file in it names the provider tree any more, "
-                "so it no longer reads it: take it off the list"
+                f"{listed} lists core/{directory}, but no file in it names the provider tree, uses the marker or "
+                "walks from a root outside core any more, so it no longer reads it: take it off the list"
             )
     for directory, hits in scanned.items():
         if directory not in entries:
             file, line, what = hits[0]
             found.append(
-                f"{file}:{line} names the provider tree ({what}) and core/{directory} is not in {listed}. "
-                "Core's tests run once, in a tree without apps/, except the packages on that list, so a test that "
-                "reads apps/ outside it would be skipped there and never run anywhere. Stop it reading the "
+                f"{file}:{line} {what} and core/{directory} is not in {listed}. "
+                "Core's tests run in a tree without apps/, and the packages on that list run in the real tree as well, "
+                "so a test that reads apps/ outside it never runs where it can see it. Stop it reading the "
                 "provider tree, or add the package to the list with what it reads."
             )
     return found

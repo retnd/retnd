@@ -6,7 +6,12 @@ from pathlib import Path
 READERS_FILE = Path("scripts/architecture/core-provider-readers.txt")
 MARKER = re.compile(r"CoreWithoutApps|RETND_CORE_WITHOUT_APPS")
 MARKER_DEFINITION = "internal/testenv/sourcetree.go"
-PROVIDER_LITERAL = re.compile(r"^(apps|distribution)(/|$)|(^|/)\.\./(\.\./)*(apps|distribution)(/|$)")
+PROVIDER_LITERAL = re.compile(
+    r"^(\./|/)?(apps|distribution)(/|$)|%[a-z]/(apps|distribution)(/|$)|(^|/)\.\./(\.\./)*(apps|distribution)(/|$)"
+)
+WALK = re.compile(r"\b(WalkDir|Walk|ReadDir|Glob)\b")
+ROOT_MARKERS = ("go.mod", "go.work", ".git", "--show-toplevel")
+CLIMB = re.compile(r"^(\.\./)*\.\.$")
 SKIPPED_DIRS = ("testdata", "vendor", "node_modules")
 
 
@@ -64,6 +69,23 @@ def uses_marker(source: str) -> bool:
     return MARKER.search(code) is not None or any(MARKER.search(text) for _, text in literals)
 
 
+def root_walk(source: str, depth: int) -> tuple[int, str] | None:
+    code, literals = lex(source)
+    if WALK.search(code) is None and not any(text == "ls-files" for _, text in literals):
+        return None
+    dotdots: dict[int, int] = {}
+    for line, text in literals:
+        if text in ROOT_MARKERS:
+            return line, text
+        if CLIMB.match(text) and text.count("..") > depth:
+            return line, text
+        if text == "..":
+            dotdots[line] = dotdots.get(line, 0) + 1
+            if dotdots[line] > depth:
+                return line, ".."
+    return None
+
+
 def scan(core: Path) -> dict[str, list[tuple[str, int, str]]]:
     found: dict[str, list[tuple[str, int, str]]] = {}
     for path in sorted(core.rglob("*.go")):
@@ -71,9 +93,13 @@ def scan(core: Path) -> dict[str, list[tuple[str, int, str]]]:
         if any(part in SKIPPED_DIRS for part in relative.parts):
             continue
         source = path.read_text(encoding="utf-8", errors="replace")
-        hits = [(f"core/{relative.as_posix()}", line, f'"{text}"') for line, text in provider_literals(source)]
+        name = f"core/{relative.as_posix()}"
+        hits = [(name, line, f'names the provider tree ("{text}")') for line, text in provider_literals(source)]
         if relative.as_posix() != MARKER_DEFINITION and uses_marker(source):
-            hits.append((f"core/{relative.as_posix()}", 0, "the without-apps marker"))
+            hits.append((name, 0, "uses the without-apps marker"))
+        walked = root_walk(source, len(relative.parent.parts))
+        if walked is not None:
+            hits.append((name, walked[0], f'walks or lists from a root outside core ("{walked[1]}")'))
         if hits:
             found.setdefault(relative.parent.as_posix(), []).extend(hits)
     return found
