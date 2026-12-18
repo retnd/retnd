@@ -383,7 +383,45 @@ func render(report health.Report) string {
 	// all for a deployment that encrypts nothing and holds no key.
 	writeKeyCustody(&b, report.KeyCustody)
 
+	writeRepositoryMaintenance(&b, report.RepositoryMaintenance)
+
 	return b.String()
+}
+
+func writeRepositoryMaintenance(b *strings.Builder, repos []health.RepositoryMaintenanceHealth) {
+	if len(repos) == 0 {
+		return
+	}
+
+	overdue := namePrefix + "repository_maintenance_overdue"
+	writeHelp(b, overdue, "1 when this repository domain has gone too long without a full maintenance window, or its maintenance is turned off while a window is due, so storage freed by deleted snapshots is still occupied. No restore point is affected.")
+	writeType(b, overdue, "gauge")
+	for _, r := range repos {
+		writeSample(b, overdue, []label{{"repository_domain", r.Domain}}, gaugeBool(r.Overdue))
+	}
+
+	scheduled := namePrefix + "repository_maintenance_scheduled"
+	writeHelp(b, scheduled, "1 when this deployment's daemon runs maintenance for this repository domain on its schedule, 0 when repository_maintenance.enabled turns it off.")
+	writeType(b, scheduled, "gauge")
+	for _, r := range repos {
+		writeSample(b, scheduled, []label{{"repository_domain", r.Domain}}, gaugeBool(r.Scheduled))
+	}
+
+	lastFull := namePrefix + "repository_maintenance_last_full_timestamp_seconds"
+	writeHelp(b, lastFull, "When the last full maintenance of this repository domain started, in Unix seconds. Absent for a domain that has never had one.")
+	writeType(b, lastFull, "gauge")
+	for _, r := range repos {
+		if !r.LastFull.IsZero() {
+			writeSample(b, lastFull, []label{{"repository_domain", r.Domain}}, float64(r.LastFull.Unix()))
+		}
+	}
+
+	reclaimed := namePrefix + "repository_maintenance_reclaimed_bytes"
+	writeHelp(b, reclaimed, "Net change in this repository domain's physical size over every full maintenance window its record describes, in bytes. A measurement either side of each window, so it can go down as well as up.")
+	writeType(b, reclaimed, "gauge")
+	for _, r := range repos {
+		writeSample(b, reclaimed, []label{{"repository_domain", r.Domain}}, float64(r.ReclaimedBytes))
+	}
 }
 
 func writeProcessInfo(b *strings.Builder, report health.Report) {

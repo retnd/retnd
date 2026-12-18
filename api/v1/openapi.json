@@ -6013,7 +6013,7 @@
               "this",
               "another-instance"
             ],
-            "description": "Which deployment maintains this repository, as a GATE on this one create and nothing more. Empty means `this`. It records nothing: there is no maintenance_owner key in config.yaml and this field is not persisted anywhere, because ADR 0017 makes maintenance ownership a durable record taken by whichever instance first maintains an unclaimed repository and moved afterwards only by transfer -- so a declaration that could name an owner would be exactly the \"claim this for me\" operation that design exists to make impossible. What the field decides is whether this create is refused as such a claim. `this` is refused with REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE when a maintenance record for this id already names an owner, which is what a re-declared id or a state directory shared with another instance looks like. `another-instance` says the operator knows that and declares the boundary anyway, and it is the answer that gets the declaration written; which deployment then actually maintains the store is decided by that durable record and by transfer, never by this field."
+            "description": "Which deployment maintains this repository. Empty means `this`. Ownership itself is not written here: ADR 0017 makes it a durable record taken by whichever instance first maintains an unclaimed repository and moved afterwards only by transfer, so a declaration that could name an owner would be exactly the \"claim this for me\" operation that design exists to make impossible. `this` is refused with REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE when a maintenance record for this id already names an owner, which is what a re-declared id or a state directory shared with another instance looks like. `another-instance` says the operator knows that and declares the boundary anyway, and the declaration is written with this domain's maintenance turned off (repository_domains[].maintenance.enabled: false), so this deployment's daemon never claims or maintains a store somebody else looks after. Which deployment actually maintains it is decided by the durable record and by transfer."
           }
         },
         "required": [
@@ -6088,6 +6088,10 @@
           "failing": {
             "type": "boolean",
             "description": "Whether the most recent run failed. Separate from the failure count, because a repository whose last ten runs failed and one whose first run failed a year ago are different situations."
+          },
+          "scheduled": {
+            "type": "boolean",
+            "description": "Whether this deployment's daemon maintains this repository on its schedule. False when repository_maintenance.enabled turns it off for the deployment or for this domain: then nothing runs, the state reads overdue whenever a window is due, and the repository's health is degraded, because storage freed by deleted snapshots is never reclaimed."
           }
         },
         "required": [
@@ -6098,8 +6102,93 @@
           "runs",
           "failures",
           "reclaimed_bytes",
-          "failing"
+          "failing",
+          "scheduled"
         ]
+      },
+      "RepositoryMaintenanceRun": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "What one operator-run maintenance window did.",
+        "properties": {
+          "domain": {
+            "type": "string",
+            "description": "The repository domain."
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "quick",
+              "full"
+            ],
+            "description": "Which maintenance ran."
+          },
+          "attempted": {
+            "type": "boolean",
+            "description": "Whether the repository was asked to do anything."
+          },
+          "ran": {
+            "type": "boolean",
+            "description": "The engine's own answer to whether it did any work. A window the engine had nothing for is normal and still succeeded."
+          },
+          "failed": {
+            "type": "boolean",
+            "description": "Whether the window failed. A failed window reclaims nothing and damages nothing: no snapshot was deleted and no restore point was affected."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why the window ran, or what its failure means."
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the window started."
+          },
+          "duration_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How long the engine's maintenance took, in milliseconds."
+          },
+          "physical_bytes_before": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The storage's own accounting before a FULL window. Zero for a quick one, which does not pay for the listing."
+          },
+          "physical_bytes_after": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The same after a full window."
+          },
+          "reclaimed_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Before minus after for a full window. It can be negative, since a backup running during the window adds content of its own."
+          },
+          "maintenance": {
+            "$ref": "#/components/schemas/RepositoryMaintenance"
+          }
+        },
+        "required": [
+          "domain",
+          "mode",
+          "attempted",
+          "ran",
+          "failed",
+          "reason",
+          "reclaimed_bytes",
+          "maintenance"
+        ]
+      },
+      "RunRepositoryMaintenanceRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "POST /repositories/{domain}/maintenance/run.",
+        "properties": {
+          "full": {
+            "type": "boolean",
+            "description": "Run full maintenance, the mode that reclaims storage, instead of quick maintenance. Absent or false is quick."
+          }
+        }
       },
       "SnapshotRestoreRequest": {
         "type": "object",
@@ -19597,6 +19686,153 @@
         "x-idempotency-key": "none",
         "x-optimistic-concurrency": null,
         "x-csrf-required": false,
+        "x-authenticated": true
+      }
+    },
+    "/repositories/{domain}/maintenance/run": {
+      "post": {
+        "operationId": "runRepositoryMaintenance",
+        "summary": "Run one maintenance window against one repository now, quick or full, at the engine's own safety margins. The owning deployment's daemon already runs quick maintenance hourly and full maintenance daily; this is the same window, asked for by an operator. A repository whose maintenance record names another deployment is refused before it is opened, and an unclaimed one is claimed by this deployment. It reclaims only content no snapshot references, and only once the engine's margins have passed, so a snapshot deleted today frees storage over several daily windows.",
+        "tags": [
+          "repositories"
+        ],
+        "security": [
+          {
+            "session": [],
+            "csrf": [],
+            "csrfCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "domain",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The repository domain's id, as the configuration declares it and GET /repositories reports it."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunRepositoryMaintenanceRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success. The window ran, or ran and failed (`failed` is true, and the failure is recorded and alerted exactly like a scheduled one). Either way `maintenance` is the record as it stands afterwards.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepositoryMaintenanceRun"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Refused: INVALID_REQUEST. The body is not the request object.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "INVALID_REQUEST"
+            ]
+          },
+          "401": {
+            "description": "Refused: UNAUTHENTICATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "UNAUTHENTICATED"
+            ]
+          },
+          "403": {
+            "description": "Refused: CSRF_TOKEN_MISSING, CSRF_TOKEN_MISMATCH.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "CSRF_TOKEN_MISSING",
+              "CSRF_TOKEN_MISMATCH"
+            ]
+          },
+          "404": {
+            "description": "Refused: REPOSITORY_DOMAIN_NOT_FOUND.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "REPOSITORY_DOMAIN_NOT_FOUND"
+            ]
+          },
+          "409": {
+            "description": "Refused: REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE. The maintenance record for this repository names another deployment, so this one refused before opening it; ownership moves by transfer only (ADR 0017). Refused: INCREMENTAL_ENGINE_DISABLED. EPIC K's production feature gate (#789): this deployment does not run the incremental engine, so nothing may open a repository.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE",
+              "INCREMENTAL_ENGINE_DISABLED"
+            ]
+          },
+          "500": {
+            "description": "Refused: INTERNAL. The repository could not be opened or its maintenance record could not be written, so no window started.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "INTERNAL"
+            ]
+          },
+          "503": {
+            "description": "Refused: NOT_CONFIGURED. This deployment has no configuration yet and is serving the first-run setup flow instead of the application. Every operation outside that flow answers this until setup completes, so a client can send the operator to setup rather than interpret a bare 404.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "NOT_CONFIGURED"
+            ]
+          }
+        },
+        "x-destructive-gate": false,
+        "x-idempotency-key": "none",
+        "x-optimistic-concurrency": null,
+        "x-csrf-required": true,
         "x-authenticated": true
       }
     },
