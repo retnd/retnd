@@ -5,8 +5,10 @@ tests? (EPIC-B WP1.1 RED plan, docs/EPIC-B-multi-nas.md §69 WP1.1.)
 This is the acceptance criterion "adding/removing a provider app requires
 no lifecycle changes" made concrete for the one provider that exists
 furthest along today. `apps/ugos/` goes in a throwaway worktree, and then
-the two suites that would notice run there: `core/`'s whole Go test suite
-and `ui/shared`'s vitest run after a fresh `npm ci`.
+core builds and vets there, the core packages that read the provider tree
+(scripts/architecture/core-provider-readers.txt) run their tests, and
+`ui/shared`'s vitest runs after a fresh `npm ci`. The rest of core's tests
+run once, in scripts/architecture/run-core-tests.sh.
 
 Deletion rather than an import scan, for the reason the rest of this
 domain gives: a scan reads the text of an import, and cannot see the
@@ -141,6 +143,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from bdtools import architecture as arch
 from bdtools import harness
+from bdtools.architecture import core_readers
 
 PROGRAM = "verify-ugos-removable"
 
@@ -153,12 +156,20 @@ def body(root: Path) -> int:
             print("FAIL: core/ module does not exist yet.", file=sys.stderr)
             return harness.EXIT_FAILED
 
-        print("==> go test ./... (core/, with apps/ugos deleted)")
+        env = {**os.environ, "GOWORK": "off"}
+        for verb in ("build", "vet"):
+            print(f"==> go {verb} ./... (core/, with apps/ugos deleted)")
+            harness.sh(["go", verb, "./..."], cwd=tree / "core", capture=False, env=env)
+
+        readers, problems = core_readers.read_readers(root)
+        if problems:
+            harness.die(problems[0], *problems[1:])
+        print(f"==> go test ({len(readers)} core packages that read the provider tree, with apps/ugos deleted)")
         harness.sh(
-            ["go", "test", "./..."],
+            ["go", "test", *(f"./{directory}" for directory in readers)],
             cwd=tree / "core",
             capture=False,
-            env={**os.environ, "GOWORK": "off"},
+            env=env,
         )
 
         # One heading for two commands, as the bash had, because the

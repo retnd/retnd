@@ -16,7 +16,7 @@ export const API_BASE_PATH = "/api/v1";
  *  A contract edited without regenerating changes this value, so the
  *  change is visible in review as well as to
  *  scripts/api/check-contract-drift.sh. */
-export const CONTRACT_SHA256 = "9fb4543e4a7af16131f64935991e7cf503a8106daa399bc7ce0cff74637af09b";
+export const CONTRACT_SHA256 = "25581a65670bcae0ff5a240bb3d4213ea3008db8c191f4224efb034eb2089d25";
 
 /** Codes a server may actually put on the wire. */
 export const WIRE_ERROR_CODES = [
@@ -82,6 +82,10 @@ export const WIRE_ERROR_CODES = [
   "INCREMENTAL_ENGINE_DISABLED",
   "REPOSITORY_DOMAIN_EXISTS",
   "REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE",
+  "REPOSITORY_SECRETS_DIRECTORY_UNSAFE",
+  "REPOSITORY_PASSPHRASE_EXISTS",
+  "REPOSITORY_PASSPHRASE_NOT_GENERATED",
+  "REPOSITORY_PASSPHRASE_NOT_EXPORTED",
   "WORKFLOWS_NOT_CONFIGURED",
   "WORKFLOW_SCRIPT_REJECTED",
   "WORKFLOW_ENV_NOT_FOUND",
@@ -249,6 +253,10 @@ export const API_ERROR_CODES = [
   "INCREMENTAL_ENGINE_DISABLED",
   "REPOSITORY_DOMAIN_EXISTS",
   "REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE",
+  "REPOSITORY_SECRETS_DIRECTORY_UNSAFE",
+  "REPOSITORY_PASSPHRASE_EXISTS",
+  "REPOSITORY_PASSPHRASE_NOT_GENERATED",
+  "REPOSITORY_PASSPHRASE_NOT_EXPORTED",
   "WORKFLOWS_NOT_CONFIGURED",
   "WORKFLOW_SCRIPT_REJECTED",
   "WORKFLOW_ENV_NOT_FOUND",
@@ -331,7 +339,7 @@ export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
 export const API_ERROR_CLASSES = {
   "authentication": ["UNAUTHENTICATED", "BOOTSTRAP_TOKEN_INVALID", "RESET_TOKEN_INVALID", "VERIFY_TOKEN_INVALID", "AGENT_TOKEN_INVALID"],
   "authorization": ["ENROLLMENT_CLOSED", "DESTRUCTIVE_OPERATIONS_DISABLED", "CSRF_TOKEN_MISSING", "CSRF_TOKEN_MISMATCH", "RECOVERY_GRANT_SESSION_ENDED", "STEP_UP_REQUIRED", "STEP_UP_FAILED", "INSECURE_TRANSPORT_ACK_REQUIRED", "AGENT_SCOPE_INSUFFICIENT", "AGENT_ROUTE_DENIED", "AGENT_HTTP_TRANSPORT_OFF", "AGENT_RETIRE_ACK_REFUSED"],
-  "conflict": ["RETENTION_PLAN_STALE", "RETENTION_APPLY_BUSY", "OPERATION_ALREADY_RUNNING", "BACKUP_SET_HELD_FOR_EDITING", "IDEMPOTENCY_KEY_CONFLICT", "CONFIG_REVISION_STALE", "ALREADY_CONFIGURED", "ARTIFACT_NOT_QUARANTINED", "ARTIFACT_IRRECOVERABLE", "REINSTATEMENT_REFUSED", "BACKUP_SET_REPOINT_NOT_ACKNOWLEDGED", "BACKUP_SET_HISTORY_REPOINT_NOT_ACKNOWLEDGED", "BACKUP_SET_HOST_KEY_CHANGE_NOT_ACKNOWLEDGED", "ARTIFACT_NOT_FAILED", "BACKUP_SET_CONNECTION_NOT_PROVEN", "BACKUP_SET_SOURCE_NOT_WRITABLE", "MEDIUM_IS_DEFAULT", "MEDIUM_CONNECTION_NOT_PROVEN", "SNAPSHOT_NOT_HOLDABLE", "INCREMENTAL_ENGINE_DISABLED", "REPOSITORY_DOMAIN_EXISTS", "REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE", "WORKFLOWS_NOT_CONFIGURED", "WORKFLOW_SCRIPT_REJECTED", "RECOVERY_COST_NOT_ACKNOWLEDGED", "RECOVERY_NO_COPY", "RECOVERY_NOT_READABLE", "RECOVERY_NO_DIGEST", "RECOVERY_GRANT_USED", "RECOVERY_GRANT_EXPIRED", "RECOVERY_TARGET_EXISTS", "RECOVERY_USE_SNAPSHOT_RESTORE", "RECOVERY_BUSY", "DIRECTORY_NOT_READABLE", "RESTORE_TARGET_NOT_ACKNOWLEDGED", "SNAPSHOT_HOLD_RELEASE_NOT_ACKNOWLEDGED", "RECOVERY_SOURCE_HOST_UNAVAILABLE", "RECOVERY_SOURCE_HOST_READ_ONLY", "RECOVERY_SOURCE_HOST_NOT_ACKNOWLEDGED", "RECOVERY_SOURCE_HOST_PROBE_LEFT_FILE", "VALIDATOR_EXISTS", "VALIDATOR_PATTERN_CONFLICT", "VALIDATOR_LIMIT_REACHED", "VALIDATOR_SCRIPT_CHANGED", "ENCRYPTION_KEY_IN_USE", "ENCRYPTION_KEY_STATE", "ENCRYPTION_KEY_UNRESOLVABLE", "AGENT_CONFIRMATION_REQUIRED", "AGENT_CONFIRMATION_EXPIRED", "AGENT_CONFIRMATION_DECIDED", "AGENT_CONFIRMATION_TOKEN_ENDED", "RETIRE_OWN_COPY_AT_FINAL_NAME", "RETIRE_SOURCE_PRESENT", "RETIRE_SOURCE_UNCONFIRMED", "RETIRE_NO_SUCCESSOR", "RETIRE_SUCCESSOR_INVALID", "RETRY_OWN_COPY_UNVERIFIED", "RETRY_OWN_COPY_MISMATCH", "EDIT_HOLD_GONE"],
+  "conflict": ["RETENTION_PLAN_STALE", "RETENTION_APPLY_BUSY", "OPERATION_ALREADY_RUNNING", "BACKUP_SET_HELD_FOR_EDITING", "IDEMPOTENCY_KEY_CONFLICT", "CONFIG_REVISION_STALE", "ALREADY_CONFIGURED", "ARTIFACT_NOT_QUARANTINED", "ARTIFACT_IRRECOVERABLE", "REINSTATEMENT_REFUSED", "BACKUP_SET_REPOINT_NOT_ACKNOWLEDGED", "BACKUP_SET_HISTORY_REPOINT_NOT_ACKNOWLEDGED", "BACKUP_SET_HOST_KEY_CHANGE_NOT_ACKNOWLEDGED", "ARTIFACT_NOT_FAILED", "BACKUP_SET_CONNECTION_NOT_PROVEN", "BACKUP_SET_SOURCE_NOT_WRITABLE", "MEDIUM_IS_DEFAULT", "MEDIUM_CONNECTION_NOT_PROVEN", "SNAPSHOT_NOT_HOLDABLE", "INCREMENTAL_ENGINE_DISABLED", "REPOSITORY_DOMAIN_EXISTS", "REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE", "REPOSITORY_SECRETS_DIRECTORY_UNSAFE", "REPOSITORY_PASSPHRASE_EXISTS", "REPOSITORY_PASSPHRASE_NOT_GENERATED", "REPOSITORY_PASSPHRASE_NOT_EXPORTED", "WORKFLOWS_NOT_CONFIGURED", "WORKFLOW_SCRIPT_REJECTED", "RECOVERY_COST_NOT_ACKNOWLEDGED", "RECOVERY_NO_COPY", "RECOVERY_NOT_READABLE", "RECOVERY_NO_DIGEST", "RECOVERY_GRANT_USED", "RECOVERY_GRANT_EXPIRED", "RECOVERY_TARGET_EXISTS", "RECOVERY_USE_SNAPSHOT_RESTORE", "RECOVERY_BUSY", "DIRECTORY_NOT_READABLE", "RESTORE_TARGET_NOT_ACKNOWLEDGED", "SNAPSHOT_HOLD_RELEASE_NOT_ACKNOWLEDGED", "RECOVERY_SOURCE_HOST_UNAVAILABLE", "RECOVERY_SOURCE_HOST_READ_ONLY", "RECOVERY_SOURCE_HOST_NOT_ACKNOWLEDGED", "RECOVERY_SOURCE_HOST_PROBE_LEFT_FILE", "VALIDATOR_EXISTS", "VALIDATOR_PATTERN_CONFLICT", "VALIDATOR_LIMIT_REACHED", "VALIDATOR_SCRIPT_CHANGED", "ENCRYPTION_KEY_IN_USE", "ENCRYPTION_KEY_STATE", "ENCRYPTION_KEY_UNRESOLVABLE", "AGENT_CONFIRMATION_REQUIRED", "AGENT_CONFIRMATION_EXPIRED", "AGENT_CONFIRMATION_DECIDED", "AGENT_CONFIRMATION_TOKEN_ENDED", "RETIRE_OWN_COPY_AT_FINAL_NAME", "RETIRE_SOURCE_PRESENT", "RETIRE_SOURCE_UNCONFIRMED", "RETIRE_NO_SUCCESSOR", "RETIRE_SUCCESSOR_INVALID", "RETRY_OWN_COPY_UNVERIFIED", "RETRY_OWN_COPY_MISMATCH", "EDIT_HOLD_GONE"],
   "internal": ["INTERNAL", "INTERNAL_ERROR", "AGENT_AUDIT_UNAVAILABLE", "RECOVERY_LOCAL_COPY_CORRUPT", "RECOVERY_REMOTE_COPY_CORRUPT", "RECOVERY_NO_SPACE", "RECOVERY_BELOW_RESERVE", "RECOVERY_FAILED", "RECOVERY_SOURCE_HOST_NO_SPACE"],
   "not-found": ["BACKUP_SET_NOT_FOUND", "OPERATION_NOT_FOUND", "RETENTION_PLAN_NOT_FOUND", "ARTIFACT_NOT_FOUND", "MEDIUM_NOT_FOUND", "SNAPSHOT_NOT_FOUND", "SNAPSHOT_HOLD_NOT_FOUND", "REPOSITORY_DOMAIN_NOT_FOUND", "WORKFLOW_ENV_NOT_FOUND", "WORKFLOW_RUN_NOT_FOUND", "WORKFLOW_STEP_NOT_FOUND", "RECOVERY_COPY_NOT_FOUND", "RECOVERY_GRANT_UNKNOWN", "DIRECTORY_NOT_FOUND", "VALIDATOR_NOT_FOUND", "ENCRYPTION_KEY_NOT_FOUND", "AGENT_TOKEN_NOT_FOUND", "AGENT_CONFIRMATION_NOT_FOUND"],
   "throttling": ["RATE_LIMITED", "RECOVERY_TOO_MANY_GRANTS", "RECOVERY_READS_BUSY", "RECOVERY_DESTINATION_BUSY", "RECOVERY_DOWNLOADS_BUSY", "AGENT_CONFIRMATION_LIMIT", "AGENT_RATE_LIMITED"],
@@ -1180,6 +1188,25 @@ export const API_OPERATIONS: readonly ContractOperation[] = [
       401: ["UNAUTHENTICATED"],
       403: ["CSRF_TOKEN_MISSING", "CSRF_TOKEN_MISMATCH", "DESTRUCTIVE_OPERATIONS_DISABLED"],
       409: ["BACKUP_SET_HISTORY_REPOINT_NOT_ACKNOWLEDGED", "BACKUP_SET_CONNECTION_NOT_PROVEN", "BACKUP_SET_SOURCE_NOT_WRITABLE", "INCREMENTAL_ENGINE_DISABLED"],
+      500: ["INTERNAL"],
+      503: ["NOT_CONFIGURED"],
+    }
+  },
+  {
+    id: "getNewBackupSetDefaults",
+    method: "GET",
+    path: "/backup-sets/defaults",
+    authenticated: true,
+    csrfRequired: false,
+    idempotencyKey: "none",
+    destructiveGate: false,
+    insecureTransportAck: false,
+    concurrency: "",
+    requestSchema: "",
+    responseSchema: "NewBackupSetDefaultsResponse",
+    successStatus: 200,
+    errorCodes: {
+      401: ["UNAUTHENTICATED"],
       500: ["INTERNAL"],
       503: ["NOT_CONFIGURED"],
     }
@@ -2693,7 +2720,7 @@ export const API_OPERATIONS: readonly ContractOperation[] = [
       400: ["INVALID_REQUEST"],
       401: ["UNAUTHENTICATED"],
       403: ["CSRF_TOKEN_MISSING", "CSRF_TOKEN_MISMATCH"],
-      409: ["REPOSITORY_DOMAIN_EXISTS", "REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE", "INCREMENTAL_ENGINE_DISABLED"],
+      409: ["REPOSITORY_DOMAIN_EXISTS", "REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE", "INCREMENTAL_ENGINE_DISABLED", "REPOSITORY_SECRETS_DIRECTORY_UNSAFE", "REPOSITORY_PASSPHRASE_EXISTS"],
       500: ["INTERNAL"],
       503: ["NOT_CONFIGURED"],
     }
@@ -2716,6 +2743,75 @@ export const API_OPERATIONS: readonly ContractOperation[] = [
       404: ["REPOSITORY_DOMAIN_NOT_FOUND"],
       500: ["INTERNAL"],
       503: ["NOT_CONFIGURED"],
+    }
+  },
+  {
+    id: "runRepositoryMaintenance",
+    method: "POST",
+    path: "/repositories/{domain}/maintenance/run",
+    authenticated: true,
+    csrfRequired: true,
+    idempotencyKey: "none",
+    destructiveGate: false,
+    insecureTransportAck: false,
+    concurrency: "",
+    requestSchema: "RunRepositoryMaintenanceRequest",
+    responseSchema: "RepositoryMaintenanceRun",
+    successStatus: 200,
+    errorCodes: {
+      400: ["INVALID_REQUEST"],
+      401: ["UNAUTHENTICATED"],
+      403: ["CSRF_TOKEN_MISSING", "CSRF_TOKEN_MISMATCH"],
+      404: ["REPOSITORY_DOMAIN_NOT_FOUND"],
+      409: ["REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE", "INCREMENTAL_ENGINE_DISABLED"],
+      500: ["INTERNAL"],
+      503: ["NOT_CONFIGURED"],
+    }
+  },
+  {
+    id: "confirmRepositoryPassphraseExport",
+    method: "POST",
+    path: "/repositories/{domain}/passphrase/confirm-export",
+    authenticated: true,
+    csrfRequired: true,
+    idempotencyKey: "none",
+    destructiveGate: false,
+    insecureTransportAck: false,
+    concurrency: "",
+    requestSchema: "",
+    responseSchema: "RepositoryPassphraseCustody",
+    successStatus: 200,
+    errorCodes: {
+      401: ["UNAUTHENTICATED"],
+      403: ["CSRF_TOKEN_MISSING", "CSRF_TOKEN_MISMATCH"],
+      404: ["REPOSITORY_DOMAIN_NOT_FOUND"],
+      409: ["REPOSITORY_PASSPHRASE_NOT_GENERATED", "REPOSITORY_PASSPHRASE_NOT_EXPORTED"],
+      500: ["INTERNAL"],
+      503: ["NOT_CONFIGURED"],
+    }
+  },
+  {
+    id: "exportRepositoryPassphrase",
+    method: "POST",
+    path: "/repositories/{domain}/passphrase/export",
+    authenticated: true,
+    csrfRequired: true,
+    idempotencyKey: "none",
+    destructiveGate: true,
+    insecureTransportAck: false,
+    concurrency: "",
+    requestSchema: "ExportRepositoryPassphraseRequest",
+    responseSchema: "RepositoryPassphraseCustody",
+    successStatus: 200,
+    errorCodes: {
+      400: ["INVALID_REQUEST"],
+      401: ["UNAUTHENTICATED"],
+      403: ["CSRF_TOKEN_MISSING", "CSRF_TOKEN_MISMATCH", "DESTRUCTIVE_OPERATIONS_DISABLED", "STEP_UP_REQUIRED", "STEP_UP_FAILED", "INSECURE_TRANSPORT_ACK_REQUIRED"],
+      404: ["REPOSITORY_DOMAIN_NOT_FOUND"],
+      409: ["REPOSITORY_PASSPHRASE_NOT_GENERATED"],
+      429: ["RATE_LIMITED"],
+      500: ["INTERNAL"],
+      503: ["STEP_UP_UNAVAILABLE", "NOT_CONFIGURED"],
     }
   },
   {
@@ -4179,6 +4275,7 @@ export interface WireBackupSetSpec {
   port: number;
   read_only?: boolean;
   remote_path: string;
+  remote_type?: "sftp" | "local";
   repository_domain?: string;
   skip_connection_check?: boolean;
   source_consistency?: "live_best_effort" | "externally_quiesced" | "external_snapshot";
@@ -4355,11 +4452,12 @@ export interface WireCreateCustomValidatorRequest {
  *  which is the truth about it rather than a failure of it. */
 export interface WireCreateRepositoryDomainRequest {
   description?: string;
+  generate_passphrase?: boolean;
   id: string;
   isolation: "shared" | "isolated";
   location?: string;
   maintenance_owner?: "this" | "another-instance";
-  passphrase: WireRepositoryPassphraseReference;
+  passphrase?: WireRepositoryPassphraseReference;
 }
 
 /** POST /auth/login and POST /auth/enroll. camelCase, unlike every
@@ -4582,6 +4680,7 @@ export interface WireEncryptionKeyStatus {
   bundle_confirmed: boolean;
   bundle_confirmed_at?: string;
   bundle_exported_at?: string;
+  checked_at?: string;
   copies_recording: number;
   created_at: string;
   id: string;
@@ -4693,6 +4792,13 @@ export interface WireErrorBody {
  *  correlation id travels in the X-Correlation-Id response header. */
 export interface WireErrorResponse {
   error: WireErrorBody;
+}
+
+/** POST /repositories/{domain}/passphrase/export: where the engine
+ *  writes the generated passphrase. The passphrase is written to that
+ *  file and nowhere else, and never into the response. */
+export interface WireExportRepositoryPassphraseRequest {
+  destination: string;
 }
 
 /** GET /system/first-run. Whether this deployment has a
@@ -5236,6 +5342,29 @@ export interface WireMintedScrapeToken {
   token: string;
 }
 
+/** What a new backup set on one kind of source starts from, decided
+ *  by the engine: the engine its source can use, and the verification
+ *  budget an incremental set is written with. A create that leaves a
+ *  field out gets exactly this, written out explicitly. */
+export interface WireNewBackupSetDefaults {
+  backend: string;
+  bounded_listing: boolean;
+  engine: "artifact" | "kopia";
+  engine_reason: string;
+  remote_type: "local" | "sftp";
+  source_consistency: "live_best_effort" | "externally_quiesced" | "external_snapshot";
+  verification_full_every_seconds: number;
+  verification_level: "structural" | "content_sample" | "content_full" | "restore_drill";
+  verification_restore_drill_every_seconds: number;
+  verification_sample_percent: number;
+}
+
+/** GET /backup-sets/defaults: one entry per source type a backup set
+ *  can be created on. */
+export interface WireNewBackupSetDefaultsResponse {
+  defaults: WireNewBackupSetDefaults[];
+}
+
 /** observability.alerts, resolved. */
 export interface WireObservabilityAlertsSettings {
   delivery: "platform" | "webhook";
@@ -5761,6 +5890,7 @@ export interface WireRepositoryHealth {
   last_verification_status?: string;
   maintenance_overdue: boolean;
   may_share: boolean;
+  passphrase_custody: "reference" | "generated" | "exported" | "confirmed";
   reachable: boolean;
   readable: boolean;
   state: string;
@@ -5788,6 +5918,34 @@ export interface WireRepositoryMaintenance {
   owner: string;
   reclaimed_bytes: number;
   runs: number;
+  scheduled: boolean;
+}
+
+/** What one operator-run maintenance window did. */
+export interface WireRepositoryMaintenanceRun {
+  attempted: boolean;
+  domain: string;
+  duration_ms?: number;
+  failed: boolean;
+  maintenance: WireRepositoryMaintenance;
+  mode: "quick" | "full";
+  physical_bytes_after?: number;
+  physical_bytes_before?: number;
+  ran: boolean;
+  reason: string;
+  reclaimed_bytes: number;
+  started_at?: string;
+}
+
+/** Where a generated repository passphrase stands (#1701): generated,
+ *  exported, or exported and confirmed as kept. It carries no
+ *  passphrase and no path. */
+export interface WireRepositoryPassphraseCustody {
+  confirmed_at?: string;
+  domain: string;
+  exported_at?: string;
+  generated_at: string;
+  state: "generated" | "exported" | "confirmed";
 }
 
 /** Where one repository domain's encryption passphrase comes from: a
@@ -6054,6 +6212,11 @@ export interface WireRetryFailedRequest {
 export interface WireRotatePasswordRequest {
   currentPassword: string;
   newPassword: string;
+}
+
+/** POST /repositories/{domain}/maintenance/run. */
+export interface WireRunRepositoryMaintenanceRequest {
+  full?: boolean;
 }
 
 /** What a run cycle is doing for one backup set right now (issue

@@ -282,7 +282,12 @@ storage's blob listing, which on a bucket is a real number of requests,
 and a quick window reclaims no blobs; paying for two listings an hour to
 report a number that is always zero is a cost with no reader.
 
-Nothing here is wired to a CLI, an API, the UI or a Prometheus scrape:
-that is issue #788, and what it consumes is `Runner.RunDue` for the
-window, `Measure` for the numbers and `AlertConditions` for the
-notification. Until it lands, the only callers are tests.
+Since #1700 the daemon calls `Runner.RunDue` every five minutes for each
+declared domain this instance owns, and `retnd repository maintenance run`
+and `POST /repositories/{domain}/maintenance/run` call `Runner.Run` for one
+window now. Both claim and check ownership before a repository is opened.
+`repository_maintenance.enabled` (deployment-wide, with a per-domain
+override) turns the schedule off, and then the repository's health reads
+`DEGRADED` and overdue. The scrape carries `Measure`'s numbers per domain,
+and `AlertConditions` feeds the alerting pass. The cadence and the safety
+margins are still not settings.

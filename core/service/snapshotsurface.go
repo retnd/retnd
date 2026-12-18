@@ -297,6 +297,8 @@ type RepositoryHealth struct {
 	// Detail is one sentence naming what is wrong. It never carries a
 	// path, an endpoint or any part of a credential.
 	Detail string
+
+	PassphraseCustody string
 }
 
 // RepositoryHealthReport is every declared domain's verdict, taken at one
@@ -343,6 +345,8 @@ type RepositoryMaintenance struct {
 	// different situation from a failure count: ten failures in a row and
 	// one failure a year ago send an operator to different places.
 	Failing bool
+
+	Scheduled bool
 }
 
 // ErrSnapshotNotFound is what a read reports for a run id this backup
@@ -478,7 +482,9 @@ func (b *BackupService) ListRepositories(ctx context.Context) (RepositoryHealthR
 
 	out := RepositoryHealthReport{GeneratedAt: now()}
 	for _, r := range repos {
-		out.Repositories = append(out.Repositories, toRepositoryHealth(r))
+		repo := toRepositoryHealth(r)
+		b.applyPassphraseCustody(&repo)
+		out.Repositories = append(out.Repositories, repo)
 	}
 
 	return out, nil
@@ -683,6 +689,7 @@ func toRepositoryMaintenance(domain string, st app.RepositoryMaintenanceState) R
 		Failures:       int64(m.Failures),
 		ReclaimedBytes: m.ReclaimedBytes,
 		Failing:        m.Failing,
+		Scheduled:      !st.Disabled,
 	}
 }
 

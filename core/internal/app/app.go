@@ -56,6 +56,7 @@ import (
 	"github.com/retnd/retnd/core/internal/model"
 	"github.com/retnd/retnd/core/internal/obs"
 	"github.com/retnd/retnd/core/internal/recoverytest"
+	"github.com/retnd/retnd/core/internal/repomaintenance"
 	"github.com/retnd/retnd/core/internal/state"
 	"github.com/retnd/retnd/core/internal/transport"
 	"github.com/retnd/retnd/core/internal/transport/retry"
@@ -361,6 +362,10 @@ type Service struct {
 	// leaves it nil and gets the refusal.
 	Repositories backupengine.Engine
 
+	MaintenanceOwner backupengine.MaintenanceOwner
+
+	MaintenanceFence *repomaintenance.Fence
+
 	// The only mutable state on a Service, and the only reason it needs a
 	// lock at all.
 	//
@@ -465,6 +470,7 @@ func New(cfg *config.Config, journal Journal, tr transport.Transport, logger *ob
 	// product surfaces the embedded engine's shape is kept out of, and
 	// backupengine/boundary_test.go enforces it.
 	s.Repositories = kopia.New()
+	s.MaintenanceFence = repomaintenance.NewFence()
 
 	return s
 }

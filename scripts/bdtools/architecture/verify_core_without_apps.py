@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Does `core/` still build and pass its whole test suite with `apps/`
-deleted entirely? (EPIC-B WP1.1 behavioral contract,
+"""Does `core/` still build and vet, test files included, with `apps/`
+deleted entirely? Its tests run once, in that tree, from
+scripts/architecture/run-core-tests.sh. (EPIC-B WP1.1 behavioral contract,
 docs/EPIC-B-multi-nas.md §7.1, §69 WP1.1.)
 
 Proves it by actually deleting `apps/` in a throwaway worktree, rather
@@ -145,9 +146,9 @@ def body(root: Path) -> int:
         print("==> go build ./... (core/, with apps/ deleted entirely)")
         go(["build", "./..."], tree / "core")
 
-        print("==> go test ./... (core/, with apps/ deleted entirely)")
-        go(["test", "./..."], tree / "core")
-    print("OK: core/ builds and its full test suite passes with apps/ deleted entirely.")
+        print("==> go vet ./... (core/, with apps/ deleted entirely, test files included)")
+        go(["vet", "./..."], tree / "core")
+    print("OK: core/ builds and vets, test files included, with apps/ deleted entirely.")
     return harness.EXIT_OK
 
 

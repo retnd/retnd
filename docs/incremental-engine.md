@@ -49,39 +49,40 @@ wire contract is `api/v1/openapi.json` and
 
 ## The production gate
 
-The incremental engine is **off by default** and has to be turned on
-deliberately. One block in `config.yaml`:
+The incremental engine is **on by default** (#1702, ADR 0037). A
+`config.yaml` with no `incremental_engine` block runs it, and one line
+turns it off:
 
 ```yaml
 incremental_engine:
-  enabled: true
+  enabled: false
 ```
 
-An absent block is disabled. One environment variable overrides the file,
-in **both** directions — `RETND_INCREMENTAL_ENGINE=1|true|yes|on`
-enables it even where the file says otherwise, and `0|false|no|off`
-disables it even where the file enables it:
+One environment variable overrides the file, in **both** directions:
+`RETND_INCREMENTAL_ENGINE=1|true|yes|on` enables it even where the file
+turns it off, and `0|false|no|off` disables it even where the file says
+nothing or enables it:
 
 ```bash
-RETND_INCREMENTAL_ENGINE=1 retnd run
+RETND_INCREMENTAL_ENGINE=0 retnd run
 ```
 
 Unset or empty defers to the file. A value that is neither spelling is
 **refused when the configuration is validated**, naming the variable and
-the spellings it accepts, rather than being quietly read as "off": a typo
-in the thing that decides whether backups happen must not resolve to the
-answer that means they do not.
+the spellings it accepts, rather than being quietly read either way.
+
+The daemon says once, on its `daemon_start` line, what the gate resolved
+to (`incremental_engine_enabled`) and where from
+(`incremental_engine_from`: `default`, `config_file` or `environment`).
 
 One function resolves it, `config.Config.IncrementalEngineEnabled()`, and
 nothing else re-derives it.
 
-The variable is read by the **engine** process — the one that runs the
-cycle — and not by the web host, so it only has to be set where `retnd`
-itself runs. On the standard container deployment that means it is a tool
-for a command you launch (`docker compose exec -e …`), a CLI-only install,
-or a systemd unit; `container/compose.yaml` declares the environment it
-passes through by name and does not pass this one, so the place to enable
-the engine on a compose or appliance deployment is `config.yaml`. See
+The variable is read by the **engine** process, the one that runs the
+cycle, and not by the web host. `container/compose.yaml` passes it through
+to the engine service by name, so on a compose deployment
+`RETND_INCREMENTAL_ENGINE=0` in `container/.env` and a restart is the kill
+switch, with no edit to `config.yaml`. See
 [`docs/deployment.md`](deployment.md#the-incremental-engines-gate-and-where-to-set-it-in-a-container-deployment).
 
 ### What the gate stops, and what it deliberately does not
@@ -97,14 +98,23 @@ With the gate **off**:
 | repository maintenance | the journal, the API, the web interface |
 | the repository probes and their alerts | |
 
-The refusal is one sentence, from one place
-(`config.IncrementalEngineDisabledMessage()`):
+The refusal names the one setting that turned the engine off
+(`config.Config.IncrementalEngineRefusal()`), so it reads either
 
 ```text
-the incremental (kopia) backup engine is disabled in this deployment: set
-incremental_engine.enabled: true in config.yaml, or
-RETND_INCREMENTAL_ENGINE=1 in the environment, to enable it; existing
-artifact backup sets are unaffected
+the incremental (kopia) backup engine is turned off in this deployment by
+incremental_engine.enabled: false in config.yaml: set
+incremental_engine.enabled: true, or remove the line, to turn it back on;
+existing artifact backup sets are unaffected
+```
+
+or, when the environment did it,
+
+```text
+the incremental (kopia) backup engine is turned off in this deployment by
+RETND_INCREMENTAL_ENGINE=0 in the environment: unset RETND_INCREMENTAL_ENGINE,
+or set it to 1, to turn it back on; existing artifact backup sets are
+unaffected
 ```
 
 It reaches a caller as `config.ErrIncrementalEngineDisabled`, an HTTP
@@ -788,6 +798,7 @@ nothing, so it answers while the repository itself is unreachable:
 $ retnd repository maintenance production
 production
   owner:         nobody has claimed maintenance for this repository
+  schedule:      quick hourly and full daily, run by the daemon of the deployment that owns it
   last quick:    never
   last full:     never
   next eligible: never
@@ -801,12 +812,60 @@ Quick and full are not interchangeable: **full maintenance is what
 actually reclaims storage**, and a repository with recent quick runs and
 no full run is growing.
 
-In this build there is no scheduled maintenance window and no verb that
-starts one: `repomaintenance` is implemented, fenced and tested, and
-nothing in the daemon, the API or the CLI calls it yet. What the surfaces
-give you is the decision — due, overdue, who owns it, what the retained
-history reclaimed — and an overdue repository raises the alert condition
-rather than quietly compacting itself.
+The daemon runs it. Every five minutes it looks at each declared domain
+this deployment owns (an unclaimed one is claimed by the first window),
+and runs whatever is due: quick hourly, full daily, and 30 minutes after a
+window that failed. A pass with nothing due opens no repository. A domain
+another instance owns is refused before its repository is opened. Each
+window writes a `repository_maintenance` event with its outcome (`ran`,
+`failed` or `refused`), and for a full window the bytes it reclaimed. A
+failed window raises the maintenance alert until a window succeeds.
+
+To run one now:
+
+```text
+$ retnd repository maintenance run production --full
+production: full maintenance finished in 1.4s (the engine did work: true)
+  storage:       52428800 bytes before, 41943040 after, 10485760 reclaimed. ...
+```
+
+`POST /api/v1/repositories/{domain}/maintenance/run` with `{"full": true}` is
+the same window. Without `--full` it's a quick one. It runs whether or not a
+window is due, and it exits 1 when the window fails.
+
+Reclaiming is slow on purpose. A snapshot that snapshot retention deleted
+today frees its storage over several daily full windows (four, in the
+fixture ADR 0017 measures), because that's how long the safety margins
+take to agree that nothing references the content. A delete from a
+retention apply and a full window on the same domain never overlap inside
+one process: the apply's deletes take the shared side of the same fence
+full maintenance holds exclusively.
+
+To turn the schedule off:
+
+```yaml
+repository_maintenance:
+  enabled: false        # the deployment default; absent means true
+
+repository_domains:
+  - id: offsite
+    isolation: isolated
+    maintenance:
+      enabled: false    # one domain; this wins over the deployment's setting
+```
+
+Off means the daemon runs nothing for that domain and writes no claim. The
+surfaces keep reporting due, the state reads overdue whenever a window is
+due, and `repository health` says `DEGRADED` with a reason naming the
+setting, because storage freed by deleted snapshots is never reclaimed. A
+window run by hand still runs. `repository create --owner another-instance`
+(and `maintenance_owner: another-instance` on the route) declares the domain
+with its maintenance turned off, so this deployment never claims a store
+somebody else looks after. While the record names that other instance, its
+health follows the owner's progress instead, so the domain isn't overdue
+unless the owner goes 14 days without a full window. There is no setting
+for the cadence and none for the safety margins: an unknown key under
+either block is refused when the file loads.
 
 `repository health` is the other half, and it reports every probe
 separately rather than reducing them to one boolean, because the remedies
@@ -924,7 +983,7 @@ Deployment level:
 
 ```yaml
 incremental_engine:
-  enabled: true                    # default false. RETND_INCREMENTAL_ENGINE overrides, both ways
+  enabled: false                   # default true. RETND_INCREMENTAL_ENGINE overrides, both ways
 
 repository_domains:
   - id: production
@@ -994,8 +1053,6 @@ Stated as limitations rather than left to be discovered:
 - **A repository's storage is local, under the backup root.** The adapter
   speaks S3 and is tested against it; `config.yaml` has no field to place
   a domain anywhere else.
-- **No verb runs maintenance.** The decision is reported; the pass is not
-  scheduled.
 - **No route creates a repository domain.** `config.yaml` is where a
   domain is declared.
 - **No engine change in place, and no automatic migration.** An

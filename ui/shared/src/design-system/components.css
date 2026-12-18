@@ -519,7 +519,7 @@ input, select, textarea, button {
 .amenu__caret { font-size: 10px; color: var(--text-2); }
 .btn--edge { border-color: var(--text-2); text-decoration: none; }
 .table tbody tr[data-menu-open="true"] { background: var(--surface-2); }
-.table .actcell { width: 1%; white-space: nowrap; text-align: right; }
+.table .actcell { width: 1%; white-space: nowrap; text-align: right; padding-right: 16px; }
 /* The set a Backups list is narrowed to (#1202), as a chip that clears it.
    Body ink on the surface, with the same --text-2 edge as the menu. */
 .setchip {

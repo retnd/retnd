@@ -15,8 +15,9 @@
 #   Group C  scripts/merge-gate.sh against a bare "remote" and a stub gh
 #   Group D  the live-issue test stands down under CI_LOCAL_TIER=fast
 #   Group E  the queue (#1544): one fast tier at a time across worktrees,
-#            the load wait, nice/GOMAXPROCS/-p 2, the stall and cap kills,
-#            and waiting for the full gate's Docker lock outside it (#1560)
+#            the load wait, nice/GOMAXPROCS/-p 2, the stall and cap kills
+#            from the gate library's watchdog, the CI_FAST_* aliases, and
+#            waiting for the full gate's Docker lock outside it (#1560, #1561)
 #
 # Every negative assertion has a positive control next to it: "go test was
 # not run for ./internal/b" is only worth anything beside "go test was run
@@ -168,9 +169,9 @@ fx() {
     -u CI_LOCAL_RED -u CI_LOCAL_FULL -u CI_LOCAL_TIER -u CI_LOCAL_FAST_JS_INSTALL \
     -u GOTOOLCHAIN -u GIT_INDEX_FILE -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR \
     -u GOMAXPROCS -u CI_FAST_LOCK -u CI_FAST_LOCK_TIMEOUT -u CI_FAST_STALL_MIN -u CI_FAST_CAP_MIN \
-    -u CI_FAST_KILL_GRACE \
+    -u CI_FAST_KILL_GRACE -u RETND_GATE_STALL_MIN -u RETND_GATE_STEP_CAP_MIN -u GATE_STALL_GRACE \
     FIX_ROOT="$fix" FIX_LOG="$fix/calls.log" CI_LOCAL_LOCK_DIR="$fix/.gate-lock" \
-    CI_FAST_LOAD_WAIT=0 CI_FAST_LOAD_POLL=0.2 CI_FAST_POLL=0.2 \
+    CI_FAST_LOAD_WAIT=0 CI_FAST_LOAD_POLL=0.2 CI_FAST_POLL=0.2 GATE_STALL_POLL=0.2 \
     PATH="$fix/bin:$PATH" ${vars[@]+"${vars[@]}"} "$@" 2>&1)"
   status=$?
 }
@@ -799,6 +800,16 @@ STUB
   chmod +x "$1/bin/npm"
 }
 
+write_quiet_npm() { # <dir>
+  cat >"$1/bin/npm" <<'STUB'
+#!/usr/bin/env bash
+echo "${PWD#"$FIX_ROOT"/}: npm $* tier=${CI_LOCAL_TIER:-}" >>"$FIX_LOG"
+if [ "$1" = test ]; then sleep 4; fi
+exit 0
+STUB
+  chmod +x "$1/bin/npm"
+}
+
 # The anchors check, saying whether the lock was held when it ran.
 write_queue_anchors() { # <dir>
   cat >"$1/scripts/selftest/check-anchors.sh" <<'STUB'
@@ -960,6 +971,18 @@ assert_contains "E4 CI_FAST_LOCK=0 still runs at GOMAXPROCS=4" 'gomaxprocs=4' "$
 kill "$live_pid" 2>/dev/null
 wait "$live_pid" 2>/dev/null
 
+fix="$(make_repo)"
+write_queue_go "$fix"
+sleep 120 &
+live_pid=$!
+plant_holder "$fix" "$live_pid"
+fast "$fix" CI_FAST_LOCK_TIMEOUT=6 RETND_GATE_STEP_CAP_MIN=0.05 GATE_STALL_GRACE=1 -- core/internal/a/a.go
+assert_eq "E4c a queue wait longer than a step's hard cap still passes" 0 "$status"
+assert_contains "E4c it goes ahead at CI_FAST_LOCK_TIMEOUT, out loud" "without the lock" "$out"
+assert_not_contains "E4c and the watchdog does not count the queue wait against the step before it" "FAILED (STALLED" "$out"
+kill "$live_pid" 2>/dev/null
+wait "$live_pid" 2>/dev/null
+
 # E5: the load wait. Above the core count it waits, one line to say so,
 # and gives up after CI_FAST_LOAD_WAIT seconds and runs anyway. At a low
 # load it says nothing and does not wait.
@@ -981,8 +1004,9 @@ assert_not_contains "E5 and does not wait" "waiting for the load" "$out"
 fast "$fix" STUB_LOAD=99.00 CI_FAST_LOAD_WAIT=30 CI_FAST_LOCK=0 -- core/internal/a/a.go
 assert_not_contains "E5 CI_FAST_LOCK=0 skips the load wait too" "waiting for the load" "$out"
 
-# E6: a step that prints nothing for CI_FAST_STALL_MIN is killed, with
-# everything under it, and the run fails saying STALLED and why, on one
+# E6: a step that prints nothing for CI_FAST_STALL_MIN (the alias of the
+# library's RETND_GATE_STALL_MIN, #1561) is stopped by the library's watchdog,
+# with everything under it, and the run fails saying STALLED and why, on one
 # exact verdict line. The lock is given back. The step is the ui/shared test
 # suite: the Go steps have quiet floors of their own (E8).
 fix="$(make_repo)"
@@ -993,7 +1017,8 @@ fast "$fix" CI_FAST_STALL_MIN=0.05 CI_FAST_KILL_GRACE=1 -- ui/shared/src/x.ts
 e6_took=$(( $(date +%s) - e6_began ))
 assert_nonzero "E6 a silent hang fails the run" "$status"
 assert_contains "E6 the exact verdict line names the step and why" "==> ci-local: FAILED (STALLED: ui/shared tests, no output for " "$out"
-assert_contains "E6 and names the knob" "(CI_FAST_STALL_MIN=0.05))" "$out"
+assert_contains "E6 and says it was the no-progress limit" "past the 3s no-progress limit)" "$out"
+assert_contains "E6 the library's watchdog reports what it stopped" "==> stall watchdog: STALLED: ui/shared tests" "$out"
 if [ "$e6_took" -lt 20 ]; then pass "E6 it was killed well before the hang ended (${e6_took}s)"; else fail "E6 killed inside 20s -- took ${e6_took}s" "$out"; fi
 assert_eq "E6 the hung npm is gone" gone "$(alive "$(cat "$fix/hung.pid" 2>/dev/null || echo 999999)")"
 assert_eq "E6 and so is its child" gone "$(alive "$(cat "$fix/hung.child" 2>/dev/null || echo 999999)")"
@@ -1008,7 +1033,7 @@ e7_took=$(( $(date +%s) - e7_began ))
 assert_nonzero "E7 a step past the hard cap fails the run" "$status"
 assert_contains "E7 the verdict says STALLED" "STALLED" "$out"
 assert_contains "E7 and that it hit the hard cap" "hard cap" "$out"
-assert_contains "E7 and names the knob" "CI_FAST_CAP_MIN" "$out"
+assert_contains "E7 and says how long it ran against what cap" "past its 3s hard cap" "$out"
 assert_contains "E7 the step's own output still came through" "still going" "$out"
 if [ "$e7_took" -lt 20 ]; then pass "E7 it was stopped well before the step ended (${e7_took}s)"; else fail "E7 stopped inside 20s -- took ${e7_took}s" "$out"; fi
 assert_eq "E7 the go that would not stop is gone" gone "$(alive "$(cat "$fix/hung.pid" 2>/dev/null || echo 999999)")"
@@ -1024,22 +1049,25 @@ write_queue_go "$fix"
 write_quiet_lint "$fix"
 fast "$fix" STUB_GO_QUIET=5 STUB_LINT_QUIET=5 CI_FAST_STALL_MIN=0.05 CI_FAST_KILL_GRACE=1 -- core/internal/a/a.go
 assert_eq "E8 quiet-but-healthy vet, lint and test pass" 0 "$status"
-assert_not_contains "E8 and nothing was called stalled" "STALLED" "$out"
+assert_not_contains "E8 and nothing was called stalled" "FAILED (STALLED" "$out"
 assert_contains "E8 go test ran to the end" 'core: go test -p 2 -timeout 20m ./internal/a' "$(calls "$fix")"
 
-# E9: a signal mid-step gives the lock back and stops the step's tree, and
-# the verdict says which signal.
+# E9: a signal to the run's process group mid-step (what Ctrl-C and timeout(1)
+# send) gives the lock back and stops the step's tree, and the verdict says
+# which signal.
 fix="$(make_repo)"
 write_queue_go "$fix"
 printf 'core/internal/a/a.go\n' >"$fix/paths.txt"
 : >"$fix/calls.log"
+set -m
 (cd "$fix" && exec env -u GOMAXPROCS -u CI_FAST_LOCK FIX_ROOT="$fix" FIX_LOG="$fix/calls.log" CI_LOCAL_LOCK_DIR="$fix/.gate-lock" \
-  CI_FAST_LOAD_WAIT=0 CI_FAST_POLL=0.2 CI_FAST_KILL_GRACE=1 STUB_GO_HANG=hold PATH="$fix/bin:$PATH" \
+  CI_FAST_LOAD_WAIT=0 CI_FAST_POLL=0.2 GATE_STALL_POLL=0.2 CI_FAST_KILL_GRACE=1 STUB_GO_HANG=hold PATH="$fix/bin:$PATH" \
   bash scripts/ci-fast.sh --paths-from "$fix/paths.txt") >"$SANDBOX/e9.out" 2>&1 &
 e9_pid=$!
+set +m
 for _ in $(seq 1 100); do [ -s "$fix/hung.child" ] && break; sleep 0.1; done
 assert_eq "E9 the run is holding the lock mid-step" held "$(lock_left "$fix")"
-kill -TERM "$e9_pid"
+kill -TERM -- "-$e9_pid"
 wait "$e9_pid"
 e9_status=$?
 assert_eq "E9 SIGTERM ends the run with 143" 143 "$e9_status"
@@ -1090,6 +1118,67 @@ for case in dangling reclaimer; do
   assert_eq "E11 ($case) no stray holder directories either" 0 "$(find "$fix/.git" -maxdepth 1 -name 'ci-fast.lock.*' | grep -c .)"
 done
 
+fix="$(make_repo)"
+write_hanging_npm "$fix"
+mkdir -p "$fix/ui/shared/node_modules"
+e6b_began="$(date +%s)"
+fast "$fix" RETND_GATE_STALL_MIN=0.05 GATE_STALL_GRACE=1 -- ui/shared/src/x.ts
+e6b_took=$(( $(date +%s) - e6b_began ))
+assert_nonzero "E6b RETND_GATE_STALL_MIN stops a silent hang" "$status"
+assert_contains "E6b the verdict names the step" "==> ci-local: FAILED (STALLED: ui/shared tests, no output for " "$out"
+if [ "$e6b_took" -lt 20 ]; then pass "E6b it was stopped well before the hang ended (${e6b_took}s)"; else fail "E6b stopped inside 20s -- took ${e6b_took}s" "$out"; fi
+fix="$(make_repo)"
+write_queue_go "$fix"
+fast "$fix" STUB_GO_HANG=chatty RETND_GATE_STEP_CAP_MIN=0.05 GATE_STALL_GRACE=1 -- core/internal/a/a.go
+assert_nonzero "E7b RETND_GATE_STEP_CAP_MIN stops a step that never ends" "$status"
+assert_contains "E7b the verdict says STALLED and the hard cap" "past its 3s hard cap" "$out"
+fix="$(make_repo)"
+write_quiet_npm "$fix"
+mkdir -p "$fix/ui/shared/node_modules"
+fast "$fix" RETND_GATE_STALL_MIN=10 CI_FAST_STALL_MIN=0.05 -- ui/shared/src/x.ts
+assert_eq "E7c RETND_GATE_STALL_MIN wins over its CI_FAST_STALL_MIN alias" 0 "$status"
+assert_not_contains "E7c so nothing was called stalled" "FAILED (STALLED" "$out"
+
+assert_eq "E15 ci-fast.sh defines no fast_lock_* function" 0 "$(grep -c 'fast_lock_[a-z]*()' "$REPO_ROOT/scripts/ci-fast.sh")"
+assert_eq "E15 ci-fast.sh defines no fast_run" 0 "$(grep -c '^fast_run()' "$REPO_ROOT/scripts/ci-fast.sh")"
+assert_eq "E15 ci-fast.sh takes its queue through the library" 1 "$(grep -c 'gate_lock_acquire ci-fast' "$REPO_ROOT/scripts/ci-fast.sh")"
+fix="$(make_repo)"
+write_queue_go "$fix"
+fast "$fix" -- core/internal/a/a.go
+assert_eq "E15 a Go change passes" 0 "$status"
+assert_contains "E15 its steps are watched by the library's watchdog" "==> stall watchdog: a step is stopped and ledgered STALLED" "$out"
+assert_contains "E15 and the queue speaks as the library's named lock" "ci-fast lock: held" "$out"
+
+fix="$(make_repo)"
+(
+  cd "$fix" || exit 1
+  git checkout -q -b pr-go
+  printf 'package a\n\nvar X = 1\n' >core/internal/a/a.go
+  git add -A
+  git commit -q --no-verify -m "a go pr"
+  git push -q origin pr-go:refs/pull/7/head
+  git checkout -q main
+) >/dev/null 2>&1
+write_gh "$fix"
+write_queue_go "$fix"
+head="$(cd "$fix" && git rev-parse pr-go)"
+sleep 120 &
+e16_holder=$!
+plant_holder "$fix" "$e16_holder"
+fast "$fix" CI_FAST_LOCK_TIMEOUT=2 -- core/internal/a/a.go
+assert_contains "E16 a commit's fast tier queues behind a live holder (the control)" "ci-fast lock: waiting" "$out"
+e16_began="$(date +%s)"
+fx "$fix" STUB_HEAD="$head" CI_FAST_LOCK_TIMEOUT=60 -- bash scripts/merge-gate.sh 7
+e16_took=$(( $(date +%s) - e16_began ))
+assert_eq "E16 merge-gate on a Go PR passes" 0 "$status"
+assert_contains "E16 merge-gate runs the fast tier with the queue off" "ci-fast lock: off (CI_FAST_LOCK=0)" "$out"
+assert_not_contains "E16 and does not wait for the holder" "ci-fast lock: waiting" "$out"
+assert_contains "E16 and still ran go test on the merge result" "go test -p 2" "$(calls "$fix")"
+if [ "$e16_took" -lt 40 ]; then pass "E16 it did not sit in the queue (${e16_took}s)"; else fail "E16 inside 40s -- took ${e16_took}s" "$out"; fi
+assert_eq "E16 the live holder's lock is left alone" held "$(lock_left "$fix")"
+kill "$e16_holder" 2>/dev/null
+wait "$e16_holder" 2>/dev/null
+
 # The Docker lock (#1560). A Docker-backed package goes through
 # gate_docker_step, which waits for the full gate's ci-local.lock, for up to
 # GATE_LOCK_TIMEOUT. That wait must happen outside the fast queue, or one
@@ -1130,9 +1219,9 @@ bg_fast() {
   (cd "$wt" && exec env -u CI_LOCAL_FAST -u CI_LOCAL_SKIP_JS -u CI_LOCAL_SKIP_DOCKER -u CI_LOCAL_TIER \
     -u GOTOOLCHAIN -u GIT_INDEX_FILE -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR \
     -u GOMAXPROCS -u CI_FAST_LOCK -u CI_FAST_LOCK_TIMEOUT -u CI_FAST_STALL_MIN -u CI_FAST_CAP_MIN \
-    -u CI_FAST_KILL_GRACE \
+    -u CI_FAST_KILL_GRACE -u RETND_GATE_STALL_MIN -u RETND_GATE_STEP_CAP_MIN -u GATE_STALL_GRACE \
     FIX_ROOT="$wt" FIX_LOG="$wt/calls.log" CI_FAST_LOAD_WAIT=0 CI_FAST_POLL=0.2 GATE_LOCK_POLL=0.2 \
-    CI_FAST_KILL_GRACE=1 PATH="$wt/bin:$PATH" ${vars[@]+"${vars[@]}"} \
+    GATE_STALL_POLL=0.2 CI_FAST_KILL_GRACE=1 PATH="$wt/bin:$PATH" ${vars[@]+"${vars[@]}"} \
     bash scripts/ci-fast.sh --paths-from "$wt/paths.txt") >"$o" 2>&1 &
   bg_pid=$!
 }

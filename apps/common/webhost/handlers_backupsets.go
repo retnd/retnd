@@ -119,10 +119,11 @@ type backupSetSpec struct {
 	RepositoryDomain                     string `json:"repository_domain,omitempty"`
 	SourceConsistency                    string `json:"source_consistency,omitempty"`
 	VerificationLevel                    string `json:"verification_level,omitempty"`
-	VerificationSamplePercent            int    `json:"verification_sample_percent,omitempty"`
-	VerificationFullEverySeconds         int64  `json:"verification_full_every_seconds,omitempty"`
-	VerificationRestoreDrillEverySeconds int64  `json:"verification_restore_drill_every_seconds,omitempty"`
+	VerificationSamplePercent            *int   `json:"verification_sample_percent,omitempty"`
+	VerificationFullEverySeconds         *int64 `json:"verification_full_every_seconds,omitempty"`
+	VerificationRestoreDrillEverySeconds *int64 `json:"verification_restore_drill_every_seconds,omitempty"`
 	SourceMountPrefix                    string `json:"source_mount_prefix,omitempty"`
+	RemoteType                           string `json:"remote_type,omitempty"`
 }
 
 // backupSetRequest is POST /api/v1/backup-sets' request body: the spec
@@ -469,9 +470,10 @@ func (h *handlers) createBackupSet(w http.ResponseWriter, r *http.Request) {
 		SourceConsistency:             body.SourceConsistency,
 		VerificationLevel:             body.VerificationLevel,
 		VerificationSamplePercent:     body.VerificationSamplePercent,
-		VerificationFullEvery:         time.Duration(body.VerificationFullEverySeconds) * time.Second,
-		VerificationRestoreDrillEvery: time.Duration(body.VerificationRestoreDrillEverySeconds) * time.Second,
+		VerificationFullEvery:         secondsPointerToDurationFromInt64(body.VerificationFullEverySeconds),
+		VerificationRestoreDrillEvery: secondsPointerToDurationFromInt64(body.VerificationRestoreDrillEverySeconds),
 		SourceMountPrefix:             body.SourceMountPrefix,
+		RemoteType:                    body.RemoteType,
 
 		RunImmediately:     runImmediately,
 		AcknowledgeRepoint: body.AcknowledgeRepoint,

@@ -86,10 +86,22 @@ the create in step 4 is refused with `INCREMENTAL_ENGINE_DISABLED`.
 
 ### Step 2 — declare a repository domain, and back its passphrase up out of band
 
-**Nothing writes `repository_domains` for you.** No CLI verb and no API
-route creates a repository domain in this build; the web interface's
-*Define a repository domain* screen states that on its face. Edit
-`config.yaml`:
+**`retnd repository create` declares the domain for you.** `POST /repositories`
+and the web interface's *Define a repository domain* screen do the same:
+each writes the `repository_domains:` entry below to `config.yaml`
+atomically and reloads the deployment, and none of them creates a store
+or resolves the passphrase, because the repository is realized by the
+first run that stores a snapshot in it. First prepare the passphrase
+file described further down, then:
+
+```bash
+retnd repository create production --isolation shared \
+  --passphrase-file /etc/retnd/secrets/production.passphrase
+```
+
+`--passphrase-env NAME` and `--passphrase-command` (once per word of the
+command) take the other two sources. The entry it writes is the same one
+you could type into `config.yaml` by hand:
 
 ```yaml
 repository_domains:
@@ -134,8 +146,10 @@ permissions and where you put it.
 
 ### Step 3 — have the serving process read the new configuration
 
-There is no config watcher and no SIGHUP reload in this build. A change
-you make in `config.yaml` by hand is read when a process **starts**. So
+`retnd repository create` reloads the deployment it wrote to, so after it
+you can go straight to the check below. There is no config watcher and no
+SIGHUP reload in this build, though, so a change you make in
+`config.yaml` by hand is read when a process **starts**. So
 either make the edits while nothing is serving the deployment, or restart
 the engine afterwards:
 
@@ -514,6 +528,17 @@ trailing newline a generator added and the reference expects the byte-for-byte
 content; the `command` form exits non-zero and its stdout is empty; the
 secret was rotated in a secrets manager and the repository was created
 with the old one.
+
+**If retnd generated the passphrase** (`repository create --generate-passphrase`,
+#1701), the reference points at `repository_passphrases/<domain>.passphrase`
+beside `config.yaml`, a 0600 file in a 0700 directory. If that file is gone
+or unreadable, `repository health` says the credentials are invalid and the
+domain reads `FAILING`, and no run creates a repository or a new passphrase
+while it's missing. Put back the copy you exported with
+`retnd repository passphrase export`, mode 0600, at the same path, and
+`repository health` goes back to `credentials_valid: true`. If you never
+exported it, there is no copy anywhere else, which is why the domain read
+`DEGRADED` until you confirmed one...
 
 **If the passphrase is genuinely lost, the snapshots are lost.** This is
 not a limitation to be worked around and there is no procedure below this

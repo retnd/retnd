@@ -38,6 +38,7 @@ import (
 	"github.com/retnd/retnd/core/internal/alert"
 	"github.com/retnd/retnd/core/internal/app"
 	"github.com/retnd/retnd/core/internal/backend"
+	"github.com/retnd/retnd/core/internal/backupengine"
 	"github.com/retnd/retnd/core/internal/config"
 	"github.com/retnd/retnd/core/internal/obs"
 	"github.com/retnd/retnd/core/internal/state"
@@ -736,6 +737,7 @@ func OpenWith(ctx context.Context, configPath string, opts OpenOptions) (*Backup
 		logger.Error(ctx, "startup", fmt.Errorf("reading this deployment's identity, so clients cannot confirm which deployment they are writing to: %w", err))
 	}
 	svc.deploymentID = id
+	svc.state.Load().inner.MaintenanceOwner = backupengine.MaintenanceOwner(id)
 	return svc, svc.Close, nil
 }
 

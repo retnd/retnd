@@ -187,7 +187,7 @@ Nothing opens a session for longer than one of these, and there is no session on
 - `KeyCustody` keeps, beside `probed` (`core/service/keycustody.go:57-60`), the full map `UnreadableExternalKeys` returned (not only the keys with copies) and when it ran.
 - In that map: `resolvability: "unreachable"` with its reason.
 - Probed and not in it: `resolvability: "resolves"`, and a new `checked_at` field.
-- Never probed in this process: `resolvability: "not_checked"`, no `checked_at`, and the fixed `reason: "not checked yet; the next alert pass checks it, or run retnd encryption provider test"`. The reason is never anything a resolver printed. This is D-6. In `api/v1/openapi.json`, `resolvability` is a documented string ("resolves, unreachable or not_declared"), not an enum, so the change is one more value in that description, both bindings, and every consumer that switches on the string (the keys card, V2.1).
+- Never resolved in this process: `resolvability: "not_checked"`, no `checked_at`, and the fixed `reason: "not resolved yet: no backup cycle or alert pass has used this key"`. The answer for the others is what the last operation's own resolution found (recorded inside its session, so alerting off still fills it), not only the alert pass's probe. The reason is never anything a resolver printed. This is D-6. In `api/v1/openapi.json`, `resolvability` is a documented string ("resolves, unreachable or not_declared"), not an enum, so the change is one more value in that description, both bindings, and every consumer that switches on the string (the keys card, V2.1).
 
 #### Where a command's stderr may appear (D3)
 
