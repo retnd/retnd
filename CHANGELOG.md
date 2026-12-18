@@ -115,6 +115,11 @@ Worth reading before you upgrade:
 
 - **The fast tier shares the gate library's lock and stall watchdog** (#1561). `scripts/ci-fast.sh` no longer carries its own lock loop and watchdog: its queue is `gate_lock_acquire ci-fast` and its steps run under the library's stall watchdog, with the library's `==> ci-local: FAILED (STALLED: ...)` verdict. A link whose holder directory is gone is now reclaimed by the library's lock for every name. `RETND_GATE_STALL_MIN`, `RETND_GATE_STEP_CAP_MIN` (30 in the fast tier) and `GATE_STALL_GRACE` are the knobs; `CI_FAST_STALL_MIN`, `CI_FAST_CAP_MIN` and `CI_FAST_KILL_GRACE` still work as aliases for one more release.
 - **merge-gate skips the fast-tier queue, and the reference names its knobs** (#1562). `scripts/merge-gate.sh` runs exactly one fast tier, so it now sets `CI_FAST_LOCK=0` instead of queuing on `ci-fast.lock` behind commits. `docs/reference/local-gate.md` describes the queue and has a row for each `CI_FAST_*` knob, and `scripts/tests/local-gate-reference.test.sh` now reads `CI_FAST_*` names too, so the next one cannot go unnamed.
+- **The release gate's browser shard is four slices and a self-test** (#1672). `ui-browser` is now
+  `ui-browser-1` to `ui-browser-4`, each a share of the spec files in `ui/shared/e2e` that the lane picks
+  by sorted name, plus `ui-browser-selftest` for the assurance UI self-test. Each slice checks Playwright's
+  report and fails unless the files that ran are exactly its own, and each is signed on its own. Gate
+  tooling only, nothing in the product changes.
 
 ### Changed
 
@@ -131,6 +136,22 @@ Worth reading before you upgrade:
   The contract change is additive. ADR 0036 records the encryption cut list's seven dispositions,
   and [`docs/encrypted-copies.md`](docs/encrypted-copies.md#an-external-key-from-a-secrets-manager-worked-through)
   works a Vault and a KMS resolver through.
+
+### Fixed
+
+- **The Actions button on the Backups page keeps the same margin as the row checkbox** (#1652).
+  In the retained backups table the button sat about 3.5px closer to the card's right edge than
+  the checkbox does to its left edge. The Actions column now has the same gutter on the right
+  that the select column has on the left. Nothing else on the page moves, and no colour changes.
+
+### Fixed
+
+- **An alert that resolves and then recurs straight away is no longer closed by the old resolve**
+  (#1635). When a resolve was waiting on a delivery or refresh still in flight and another
+  evaluation pass saw the same condition again, the recurrence's first delivery could reach the
+  receiver before the resolve did, and the resolve then closed the alert the recurrence had just
+  opened. A recurrence now waits for its predecessor's pending resolve before its first delivery,
+  for that one condition only.
 
 ## [0.8.1] - 2026-11-22
 

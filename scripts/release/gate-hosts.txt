@@ -66,9 +66,8 @@ shard structure             exclusive  mars,nas      est_min=13
 
 # js signed on MARS twice; its container runs its own npm ci.
 shard js                    light      mars,nas,mac  est_min=30
-# The browser specs, and every slice of them once they are split (#1672 P1.1).
-# The Mac takes them only with RETND_UI_BROWSER_ALLOW_LOCAL=1, so it is not here.
-shard ui-browser*           light      mars,nas      est_min=65
+# The Mac takes the browser shards only with RETND_UI_BROWSER_ALLOW_LOCAL=1, so it is not here.
+shard ui-browser*           light      mars,nas      est_min=17
 
 shard static                light      mars,nas,mac  est_min=11
 shard selftest-gate         light      mars,nas,mac  est_min=17
