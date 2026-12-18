@@ -617,6 +617,9 @@ bash scripts/tests/web-ui-ratchet.test.sh
 gate_step "the e2e drivers and the rig stamp every phase with the UTC clock and the length of the one before it, the selftests do not (#1446)"
 bash scripts/tests/step-clock.test.sh
 
+gate_step "core's tests run once in a tree without apps/, and the packages that read apps/ are exactly the ones listed (#1446)"
+bash scripts/tests/core-provider-readers.test.sh
+
 # The Chromium lane's own cases (#1532, #1537), against a stand-in docker:
 # the read-only mount, the fence, the cap and the stall limit it hands the
 # daemon, the container removed on every way out, and its three answers kept
@@ -918,8 +921,17 @@ else
   gate_github_ledger_open
   # --stall-min 50 for the reason given on the CI_LOCAL_FAST step above (#1540).
   gate_docker_step "core/ go test -race ./... (excluding tests/crashmatrix + tests/sftpintegration + tests/sshexecintegration + tests/miniointegration + tests/conformance + tests/machinegate + tests/containerhooks + tests/logpipeline and cmd/gotestwatch, all run next)" --stall-min 50
-  # shellcheck disable=SC2046  # the package list from `go list` is meant to split into one word each
-  (cd core && GOWORK=off go test -race -timeout 45m $(GOWORK=off go list ./... | grep -vE '/(tests/(crashmatrix|sftpintegration|sshexecintegration|miniointegration|conformance|machinegate|containerhooks|logpipeline)|cmd/gotestwatch)$' | gate_core_shard_filter))
+  core_test_packages="$(cd core && GOWORK=off go list ./... | grep -vE '/(tests/(crashmatrix|sftpintegration|sshexecintegration|miniointegration|conformance|machinegate|containerhooks|logpipeline)|cmd/gotestwatch)$')" || true
+  set +e
+  # shellcheck disable=SC2086  # the package list is meant to split into one word each
+  bash scripts/architecture/run-core-tests.sh --shard "${GATE_SHARD:-}" -- $core_test_packages
+  core_tests_status=$?
+  set -e
+  case "$core_tests_status" in
+    0) ;;
+    3) gate_note_skip "core's tests ran in the working tree and not in a tree with apps/ deleted, because the tree has uncommitted changes (scripts/architecture/run-core-tests.sh). Commit and re-run for the run that counts." ;;
+    *) exit "$core_tests_status" ;;
+  esac
   gate_github_ledger_close
 fi
 }
@@ -1837,6 +1849,7 @@ gate_seg_structure() {
 if [ "$FAST" != "1" ]; then
   gate_step "repository-structure dependency rules (§7.1), by actual deletion"
   bash scripts/architecture/check-core-dependency-rule.sh
+  bash scripts/architecture/check-core-provider-readers.sh
   bash scripts/architecture/verify-core-without-apps.sh
   bash scripts/architecture/verify-core-without-distribution.sh
   bash scripts/architecture/verify-ui-shared-without-provider-sdks.sh
