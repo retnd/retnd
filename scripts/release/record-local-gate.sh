@@ -160,6 +160,7 @@ GATE_DOCKER_INFO_TIMEOUT="${GATE_DOCKER_INFO_TIMEOUT:-120}"
 worktree="$toplevel/.local-gate-worktree"
 worktree_owned=0 lock_mine="" pf_tmp="" status_tmp=""
 run_pid="" cache_targets=() cache_dir="$common_dir/local-gate/cache-before"
+cache_scope="rec-$(date -u +%Y%m%d%H%M%S)-$$"
 ci_docker="${CI_DOCKER_SH:-$SCRIPT_DIR/../ci-docker.sh}"
 
 tree_of() { # <pid>: the pid and every process below it
@@ -184,11 +185,11 @@ stop_run() {
 cache_cleanup() {
   local t
   for t in ${cache_targets[@]+"${cache_targets[@]}"}; do
-    if bash "$ci_docker" --host "$t" --cache-remove-new "$cache_dir/$t" </dev/null; then
+    if CI_DOCKER_CACHE_SCOPE="$cache_scope" bash "$ci_docker" --host "$t" --cache-remove-new "$cache_dir/$t" </dev/null; then
       rm -f "$cache_dir/$t"
     else
       echo "local-gate: CLEANUP FAILED on $t: the toolchain image or cache volumes the shards kept are still there." >&2
-      echo "    Remove them with: bash $ci_docker --host $t --cache-remove-new $cache_dir/$t" >&2
+      echo "    Remove them with: CI_DOCKER_CACHE_SCOPE=$cache_scope bash $ci_docker --host $t --cache-remove-new $cache_dir/$t" >&2
     fi
   done
   cache_targets=()
@@ -819,7 +820,7 @@ if [ "$mode" = shards ]; then
     mkdir -p "$cache_dir"
     snapshots_ok=1
     for t in $remote_targets; do
-      if bash "$ci_docker" --host "$t" --cache-snapshot "$cache_dir/$t" </dev/null; then
+      if CI_DOCKER_CACHE_SCOPE="$cache_scope" bash "$ci_docker" --host "$t" --cache-snapshot "$cache_dir/$t" </dev/null; then
         cache_targets+=("$t")
       else
         snapshots_ok=0
@@ -828,7 +829,7 @@ if [ "$mode" = shards ]; then
       fi
     done
     if [ "$snapshots_ok" = 1 ]; then
-      export CI_DOCKER_KEEP_CACHE=1
+      export CI_DOCKER_KEEP_CACHE=1 CI_DOCKER_CACHE_SCOPE="$cache_scope"
     else
       for t in ${cache_targets[@]+"${cache_targets[@]}"}; do rm -f "$cache_dir/$t"; done
       cache_targets=()

@@ -136,6 +136,11 @@ done
 [ -z "$keep_path" ] || [ -n "$remote" ] || die "--keep-on-failure is for a remote (--host) run: a local run's files are already on this disk"
 
 [ -z "$cache_mode" ] || [ -n "$remote" ] || die "--cache-snapshot and --cache-remove-new are for a remote (--host) run"
+cache_scope="${CI_DOCKER_CACHE_SCOPE:-}"
+case "$cache_scope" in
+  *[!a-z0-9-]*) die "CI_DOCKER_CACHE_SCOPE takes lowercase letters, digits and dashes, not '$cache_scope'" ;;
+esac
+[ -z "$cache_mode" ] || [ -n "$cache_scope" ] || die "--cache-snapshot and --cache-remove-new need CI_DOCKER_CACHE_SCOPE: they only look at one run's own image and volumes, because the unscoped ones belong to every session on the host"
 
 target=""
 if [ -n "$remote" ]; then
@@ -251,7 +256,7 @@ if [ -n "$target" ]; then
 else
   ci_uid="$(id -u)"; ci_gid="$(id -g)"
 fi
-image="retnd-ci:$(shasum -a 256 "$here/ci/Dockerfile" | cut -c1-12)-u${ci_uid}"
+image="retnd-ci:$(shasum -a 256 "$here/ci/Dockerfile" | cut -c1-12)-u${ci_uid}${cache_scope:+-$cache_scope}"
 
 # Named volumes, and the reason is the same failure story as the image.
 # The Go build cache on the host was wiped by three concurrent `go clean
@@ -262,7 +267,7 @@ image="retnd-ci:$(shasum -a 256 "$here/ci/Dockerfile" | cut -c1-12)-u${ci_uid}"
 # wrote it, so one created by a root run is unwritable to a run as the
 # host user, and Go reports it as "permission denied" on a cache file
 # rather than as anything to do with ownership.
-vol_prefix="rcm-ci-u${ci_uid}"
+vol_prefix="rcm-ci-u${ci_uid}${cache_scope:+-$cache_scope}"
 if [ -n "$cache_mode" ]; then
   volumes_now="$(docker volume ls -q 2>/dev/null || true)"
   present=()

@@ -208,7 +208,9 @@ Worth reading before you upgrade:
 - **A record run keeps the remote toolchain image and caches for its own length** (#1672 P1.8).
   `record-local-gate.sh --shards` snapshots what each remote host has, sets `CI_DOCKER_KEEP_CACHE=1` for the
   shards so the image is built and the npm trees installed once per host, and removes only what the snapshot
-  did not have when the shards are done and on every exit path, a failed shard and a signal included. A cleanup
+  did not have when the shards are done and on every exit path, a failed shard and a signal included. The kept
+  image and volumes are named for the run (`CI_DOCKER_CACHE_SCOPE`), so the cleanup never touches the shared
+  ones the e2e run beside it or any other session uses. A cleanup
   that fails says `CLEANUP FAILED on <host>` and prints the command. `ci-docker.sh` gets `--cache-snapshot`
   and `--cache-remove-new` for it. Gate tooling only.
 
