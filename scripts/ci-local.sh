@@ -625,6 +625,9 @@ bash scripts/tests/ui-browser-lane.test.sh
 gate_step "the ui-browser slices hold every spec file exactly once, and a slice that ran other files than its own fails (#1672)"
 bash scripts/tests/ui-slices.test.sh
 
+gate_step "the browser soak runs every slice several times at 2 cpus and names each test that failed in any run (#1672)"
+bash scripts/tests/ui-soak.test.sh
+
 # docs/reference/local-gate.md names every variable, trailer and exit
 # status this gate reads or writes; this reads the names out of the gate's
 # sources and refuses when the page is missing one. No Docker, instant.

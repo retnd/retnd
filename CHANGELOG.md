@@ -45,6 +45,9 @@ Worth reading before you upgrade:
   by sorted name, plus `ui-browser-selftest` for the assurance UI self-test. Each slice checks Playwright's
   report and fails unless the files that ran are exactly its own, and each is signed on its own. Gate
   tooling only, nothing in the product changes.
+- **`scripts/e2e/ui-soak.sh` soaks the browser slices** (#1672). It runs every slice three times with the lane
+  at 2 cpus and prints each test that failed in any run, with how many runs and which, so a timing-dependent
+  spec shows up before a freeze. Gate tooling only.
 
 ## [0.8.1] - 2026-11-22
 
