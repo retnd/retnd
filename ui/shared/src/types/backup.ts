@@ -701,6 +701,7 @@ export interface RetentionVerdict {
    * somebody else pays for.
    */
   medium?: string;
+  displacedBy?: string;
   /**
    * Populated only for a KEEP verdict: which retention tier(s) selected
    * it, and which placement selected it for each. Empty for
@@ -819,6 +820,22 @@ export interface RetentionPlan {
    *  force, and that is the question this dialog exists to answer before
    *  an operator authorises a deletion. */
   retentionIsOverride: boolean;
+  slots?: RetentionTierSlots[];
+}
+
+export interface RetentionSlot {
+  slot: number;
+  backup?: string;
+  runId?: string;
+  bucket?: string;
+  date?: string;
+}
+
+export interface RetentionTierSlots {
+  tier: string;
+  granularity: string;
+  keep: number;
+  slots: RetentionSlot[];
 }
 
 /** A retirement record as the engine keeps it (issue #1528). */

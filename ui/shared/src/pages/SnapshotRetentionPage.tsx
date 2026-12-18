@@ -37,6 +37,7 @@ import { EmptyState, ErrorState } from "@shared/components/EmptyState";
 import { Acknowledgement } from "@shared/components/Acknowledgement";
 import { PageHeader } from "@shared/components/PageHeader";
 import { RetentionTierBadges } from "@shared/components/RetentionBadge";
+import { DisplacedBy, RetentionSlots } from "@shared/components/RetentionSlots";
 import { StatusBadge } from "@shared/components/StatusBadge";
 import { useAsync } from "@shared/hooks/useAsync";
 import { useSnapshotOperation } from "@shared/hooks/useSnapshotOperation";
@@ -121,6 +122,7 @@ export function SnapshotRetentionPage({ readOnly }: { readOnly: boolean }) {
     );
 
   const verdicts = preview.data?.verdicts ?? [];
+  const slots = preview.data?.slots ?? [];
   const activeHolds = (holds.data ?? []).filter((h) => h.active);
 
   return (
@@ -139,6 +141,17 @@ export function SnapshotRetentionPage({ readOnly }: { readOnly: boolean }) {
           </div>
         ) : null
       )}
+
+      {slots.length > 0 ? (
+        <section className="card">
+          <div className="card__header">
+            <h2 className="eyebrow">Slots</h2>
+          </div>
+          <div className="card__body">
+            <RetentionSlots tiers={slots} />
+          </div>
+        </section>
+      ) : null}
 
       <section className="card">
         <div className="card__header">
@@ -203,7 +216,14 @@ export function SnapshotRetentionPage({ readOnly }: { readOnly: boolean }) {
                           ))}
                         </div>
                       </td>
-                      <td style={{ fontSize: 13, color: "var(--text-2)" }}>{verdict.reason}</td>
+                      <td style={{ fontSize: 13, color: "var(--text-2)" }}>
+                        {verdict.reason}
+                        {verdict.displacedBy ? (
+                          <div>
+                            <DisplacedBy backup={verdict.displacedBy} />
+                          </div>
+                        ) : null}
+                      </td>
                       <td>
                         <div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
                           <button

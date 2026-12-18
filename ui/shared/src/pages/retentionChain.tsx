@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useMounted } from "@shared/hooks/useMounted";
 import type { ReactNode } from "react";
 import { useApi } from "@shared/api/ApiContext";
 import { RetndError, LOCAL_DESTINATION_ID } from "@shared/api/contracts";
 import { Banner } from "@shared/components/Banner";
-import { HelpField } from "@shared/components/FieldHelp";
+import { FieldHelp, HelpField } from "@shared/components/FieldHelp";
 import { FIELD_HELP } from "@shared/components/fieldHelpCopy";
 import type { FieldHelpCopy } from "@shared/components/fieldHelpCopy";
 import { CommandEcho } from "@shared/pages/CommandEcho";
@@ -15,6 +15,7 @@ import { InfoTooltip } from "@shared/tooltips/InfoTooltip";
 import type {
   MediumPreflight,
   RetentionSchema,
+  RetentionSelection,
   RetentionSettings,
   RetentionTierSetting,
   StorageMedium,
@@ -129,8 +130,99 @@ export const NOT_BUILT_LOCAL_VOLUME = "__not_built_local_volume";
  *  retention window, silently, in the dangerous direction, with nothing
  *  comparing the two. Every other closed value set in this card is already
  *  served by the schema for the same reason. */
-export function defaultChain(schema: RetentionSchema): TierDraft[] {
-  return schema.defaultTiers.map(toDraft);
+export function defaultChain(schema: RetentionSchema, selection: RetentionSelection = "overlapping"): TierDraft[] {
+  if (selection !== "additional") return schema.defaultTiers.map(toDraft);
+  const served = schema.recommendedTiers ?? schema.defaultTiers.map((t) => ({ ...t, windowUnit: undefined }));
+  return served.map(toDraft);
+}
+
+export const SELECTION_LABELS: Record<RetentionSelection, string> = {
+  additional: "Each tier keeps its own backups",
+  overlapping: "Tiers share backups (older behaviour)"
+};
+
+const SELECTION_NOTES: Record<RetentionSelection, string> = {
+  additional: "Keep counts backups, and a backup belongs to one tier only.",
+  overlapping: "Keep counts look-back units, and one backup can satisfy several tiers."
+};
+
+export function selectionOf(selection: RetentionSelection | undefined): RetentionSelection {
+  return selection ?? "overlapping";
+}
+
+export function selectionSummary(tiers: ReadonlyArray<{ name: string; keep: number }>): string | null {
+  if (tiers.length === 0 || tiers.some((t) => !Number.isInteger(t.keep) || t.keep < 1)) return null;
+  const total = tiers.reduce((sum, t) => sum + t.keep, 0);
+  return "Up to " + total + " restore points: " + tiers.map((t) => t.keep + " " + (t.name || "unnamed")).join(" + ");
+}
+
+export function selectionNote(
+  selection: RetentionSelection | undefined,
+  tiers: ReadonlyArray<{ name: string; keep: number }>
+): { label: string; summary: string | null } | null {
+  if (selectionOf(selection) !== "additional") return null;
+  return { label: SELECTION_LABELS.additional, summary: selectionSummary(tiers) };
+}
+
+export function draftsSummary(tiers: TierDraft[]): string | null {
+  return selectionSummary(tiers.map((t) => ({ name: t.name, keep: Number(t.keep) })));
+}
+
+export function SelectionControl({
+  value,
+  tiers,
+  disabled,
+  onChange
+}: {
+  value: RetentionSelection;
+  tiers: TierDraft[];
+  disabled: boolean;
+  onChange(next: RetentionSelection): void;
+}) {
+  const group = useId();
+  const summary = value === "additional" ? draftsSummary(tiers) : null;
+  return (
+    <div data-testid="retention-selection" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      <FieldHelp label="How the tiers count backups" help={FIELD_HELP.retentionSelection}>
+        {(helpId) => (
+          <div
+            role="radiogroup"
+            aria-label="How the tiers count backups"
+            aria-describedby={helpId}
+            style={{ display: "flex", flexDirection: "column", gap: 8 }}
+          >
+            {(["additional", "overlapping"] as const).map((v) => (
+              <label key={v} style={{ display: "flex", gap: 10, alignItems: "flex-start", fontSize: "var(--text-base)" }}>
+                <input
+                  type="radio"
+                  name={group}
+                  aria-label={SELECTION_LABELS[v]}
+                  checked={value === v}
+                  disabled={disabled}
+                  style={{ accentColor: "var(--accent)", marginTop: 3 }}
+                  onChange={() => onChange(v)}
+                />
+                <span>
+                  {SELECTION_LABELS[v]}
+                  <span style={{ display: "block", fontSize: "var(--text-sm)", color: "var(--text-2)" }}>
+                    {SELECTION_NOTES[v]}
+                  </span>
+                </span>
+              </label>
+            ))}
+          </div>
+        )}
+      </FieldHelp>
+      {summary ? (
+        <p
+          data-testid="retention-selection-summary"
+          style={{ margin: 0, fontSize: "var(--text-sm)", fontWeight: 600, color: "var(--text)" }}
+        >
+          {summary}
+        </p>
+      ) : null}
+    </div>
+  );
 }
 
 /**
@@ -188,6 +280,7 @@ export function TierRow({
   errors,
   readOnly,
   canRemove,
+  selection = "overlapping",
   onChange,
   onRemove,
   onDestinationsChanged
@@ -195,6 +288,7 @@ export function TierRow({
   index: number;
   tier: TierDraft;
   schema: RetentionSchema;
+  selection?: RetentionSelection;
   /** Every destination this deployment has: the drive backups land on
    *  first, then whatever the configuration declares. It is never empty
    *  on a current engine (#622), and the picker is rendered whether or
@@ -286,7 +380,7 @@ export function TierRow({
         </Field>
       ) : null}
 
-      <Field label="Keep" help={FIELD_HELP.tierKeep} error={errors.keep}>
+      <Field label="Keep" help={selection === "additional" ? FIELD_HELP.tierKeepAdditional : FIELD_HELP.tierKeep} error={errors.keep}>
         {(helpId) => (
           <input
             className="input"
@@ -304,7 +398,7 @@ export function TierRow({
       {/* A custom period measures its own window, so it never carries a
           window unit — the server refuses that combination outright, so
           the control is absent rather than present and ignored. */}
-      {custom ? null : (
+      {custom || selection === "additional" ? null : (
         <Field label="Window unit" help={FIELD_HELP.tierWindowUnit}>
           {(helpId) => (
             <select
@@ -727,7 +821,8 @@ export function tierErrors(
   index: number,
   all: TierDraft[],
   schema: RetentionSchema,
-  namePattern: RegExp
+  namePattern: RegExp,
+  selection: RetentionSelection = "overlapping"
 ): TierErrors {
   const errors: TierErrors = {};
 
@@ -743,10 +838,11 @@ export function tierErrors(
   }
 
   const keep = Number(tier.keep);
+  const unit = selection === "additional" ? "backup" : "look-back unit";
   if (tier.keep.trim() === "" || !Number.isInteger(keep) || keep < 1) {
-    errors.keep = "Keep at least 1 look-back unit.";
+    errors.keep = "Keep at least 1 " + unit + ".";
   } else if (keep > schema.keepMax) {
-    errors.keep = "Keep must not exceed " + schema.keepMax + " look-back units.";
+    errors.keep = "Keep must not exceed " + schema.keepMax + " " + unit + "s.";
   }
 
   if (tier.granularity === CUSTOM_PERIOD) {
@@ -765,7 +861,7 @@ export function tierErrors(
  *  the text-versus-number split is finally paid off. It is also where the
  *  custom-period rule is applied, because `period_days` is legal only on
  *  that granularity and sending it otherwise is a refusal. */
-export function toTierSetting(t: TierDraft): RetentionTierSetting {
+export function toTierSetting(t: TierDraft, selection: RetentionSelection = "overlapping"): RetentionTierSetting {
   const custom = t.granularity === CUSTOM_PERIOD;
   return {
     name: t.name,
@@ -775,7 +871,7 @@ export function toTierSetting(t: TierDraft): RetentionTierSetting {
     // only on everything else, so each is dropped rather than sent as a
     // stray value the server refuses.
     periodDays: custom ? Number(t.periodDays) : undefined,
-    windowUnit: custom || !t.windowUnit ? undefined : t.windowUnit,
+    windowUnit: custom || selection === "additional" || !t.windowUnit ? undefined : t.windowUnit,
     // Carried back out by name, the local hard drive included. The
     // backend is where that becomes the absence a configuration file
     // spells local with, in one place, so sending it here is what keeps

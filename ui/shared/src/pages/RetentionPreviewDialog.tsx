@@ -36,6 +36,7 @@ import { gateRefusalNotice, isGateRefusal } from "@shared/api/gate";
 import type { GateRefusalNotice } from "@shared/api/gate";
 import { retentionApplyCommand } from "@shared/pages/snapshotCommands";
 import { RetentionTierBadges } from "@shared/components/RetentionBadge";
+import { DisplacedBy, RetentionSlots } from "@shared/components/RetentionSlots";
 import { Icon } from "@shared/design-system/icons";
 import { bytes } from "@shared/utilities/format";
 import { InfoTooltip } from "@shared/tooltips/InfoTooltip";
@@ -312,12 +313,20 @@ export function RetentionPreviewDialog({
                   style={{ margin: "12px 22px 0", fontSize: "var(--text-sm)", color: "var(--text-2)" }}
                 >
                   {(p.retentionIsOverride
-                    ? "Decided under this backup set's own retention policy: "
-                    : "Decided under the deployment's retention policy: ") +
+                    ? "Decided under this backup set's own retention policy"
+                    : "Decided under the deployment's retention policy") +
+                    (p.retention.selection === "additional" ? ", where each tier keeps its own backups: " : ": ") +
                     p.retention.tiers.map((t) => t.name + " " + t.keep).join(", ") +
                     " · " + p.retention.timezone}
                 </p>
               </InfoTooltip>
+
+              {p.slots && p.slots.length > 0 ? (
+                <div style={{ margin: "14px 22px 0" }}>
+                  <div className="eyebrow" style={{ marginBottom: 8 }}>Slots</div>
+                  <RetentionSlots tiers={p.slots} />
+                </div>
+              ) : null}
 
               <div style={{ padding: "18px 22px", display: "flex", flexDirection: "column", gap: 16 }}>
                 <div>
@@ -388,9 +397,18 @@ export function RetentionPreviewDialog({
                         <InfoTooltip id="retention.preview.delete-artifact">
                           <span className="mono">{v.artifact}</span>
                         </InfoTooltip>
-                        <InfoTooltip id="retention.preview.delete-reason" alignEnd>
-                          <span style={{ color: "var(--text-2)" }}>{v.reason}</span>
-                        </InfoTooltip>
+                        {v.displacedBy ? (
+                          <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 2 }}>
+                            <InfoTooltip id="retention.preview.delete-reason" alignEnd>
+                              <span style={{ color: "var(--text-2)" }}>{v.reason}</span>
+                            </InfoTooltip>
+                            <DisplacedBy backup={v.displacedBy} />
+                          </div>
+                        ) : (
+                          <InfoTooltip id="retention.preview.delete-reason" alignEnd>
+                            <span style={{ color: "var(--text-2)" }}>{v.reason}</span>
+                          </InfoTooltip>
+                        )}
                       </li>
                     ))}
                   </ul>

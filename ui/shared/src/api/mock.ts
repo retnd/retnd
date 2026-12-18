@@ -58,6 +58,15 @@ import { RetndError, LOCAL_DESTINATION_ID } from "./contracts";
 import type { ApiErrorCode } from "./contracts";
 import type { WireRetirementPreview, WireRetirementRecord, WireRetirementSuccessor } from "./generated/contract";
 import { createMockValidators } from "./mockValidators";
+import {
+  ADDITIONAL_DEPLOYMENT_RETENTION,
+  ADDITIONAL_PLAN_VERDICTS,
+  ADDITIONAL_SCENARIO,
+  RECOMMENDED_RETENTION_TIERS,
+  additionalPlanSlots,
+  additionalSnapshotSlots,
+  selectionRefusal
+} from "./mockRetentionAdditional";
 import type { BackupArtifact, BackupSet, RetentionPlan } from "@shared/types/backup";
 import type {
   RepositoryHealth,
@@ -342,6 +351,7 @@ export const SCENARIOS = [
   // threshold (the warning), Billing MySQL one waiting for two hours (the
   // quiet count). Both sets stay healthy.
   "pending-unreadable",
+  "retention-additional",
 ] as const;
 
 export type Scenario = (typeof SCENARIOS)[number];
@@ -1425,22 +1435,23 @@ function mediumDisclosureRefusal(
 function mockBackupSetRetention(
   overrides: Map<string, RetentionOverride>,
   source: string,
-  set: string
+  set: string,
+  deployment: RetentionSettings = deploymentRetention
 ): BackupSetRetention {
   const id = source + "/" + set;
   const override = overrides.get(id);
   if (!override) {
-    return { backupSetId: id, isOverride: false, effective: deploymentRetention, deployment: deploymentRetention };
+    return { backupSetId: id, isOverride: false, effective: deployment, deployment };
   }
   return {
     backupSetId: id,
     isOverride: true,
     override,
-    deployment: deploymentRetention,
+    deployment,
     effective: {
-      timezone: override.timezone ?? deploymentRetention.timezone,
-      weekStartsOn: override.weekStartsOn ?? deploymentRetention.weekStartsOn,
-      protectLastKnownGood: override.protectLastKnownGood ?? deploymentRetention.protectLastKnownGood,
+      timezone: override.timezone ?? deployment.timezone,
+      weekStartsOn: override.weekStartsOn ?? deployment.weekStartsOn,
+      protectLastKnownGood: override.protectLastKnownGood ?? deployment.protectLastKnownGood,
       // A set's own policy does not inherit the deployment's selection:
       // absent means overlapping, whatever the deployment counts (#1699).
       selection: override.selection ?? "overlapping",
@@ -1480,10 +1491,11 @@ function retentionPlan(
   source: string,
   set: string,
   tick: number,
-  declaresAMedium: boolean
+  declaresAMedium: boolean,
+  deployment: RetentionSettings = deploymentRetention
 ): RetentionPlan {
-  const attribution = mockBackupSetRetention(overrides, source, set);
-  return {
+  const attribution = mockBackupSetRetention(overrides, source, set, deployment);
+  const plan: RetentionPlan = {
     // Issue #333: which policy decided these verdicts. Taken from the
     // same per-set state the retention sub-resource serves, so giving a
     // set its own policy in dev mode moves the preview too.
@@ -1533,6 +1545,16 @@ function retentionPlan(
       ? [{ artifact: "backup-20260801.dump.zst", fromMedium: "local", toMedium: "offsite_s3" }]
       : [],
     unconfirmedPlacements: declaresAMedium ? ["backup-20260701.dump.zst"] : []
+  };
+  if (attribution.effective.selection !== "additional") return plan;
+  return {
+    ...plan,
+    keepCount: 8,
+    deleteCount: 2,
+    verdicts: ADDITIONAL_PLAN_VERDICTS,
+    moves: [],
+    unconfirmedPlacements: [],
+    slots: additionalPlanSlots(attribution.effective.tiers)
   };
 }
 
@@ -2720,7 +2742,10 @@ function defaultSettings(): AppSettings {
           { name: "daily", granularity: "day", keep: 7 },
           { name: "weekly", granularity: "week", keep: 3, windowUnit: "month" },
           { name: "monthly", granularity: "month", keep: 12 }
-        ]
+        ],
+        selections: ["overlapping", "additional"],
+        recommendedSelection: "additional",
+        recommendedTiers: RECOMMENDED_RETENTION_TIERS
       }
     }
   };
@@ -4421,6 +4446,11 @@ export function createMockApi(
   // same way the real backend's hot reload makes a write visible to the
   // next read (issue #140).
   const settings = defaultSettings();
+  const additionalScenario = scenario === ADDITIONAL_SCENARIO;
+  const deployment = additionalScenario ? ADDITIONAL_DEPLOYMENT_RETENTION : deploymentRetention;
+  if (additionalScenario) {
+    settings.retention = structuredClone(ADDITIONAL_DEPLOYMENT_RETENTION);
+  }
   // Issue #1179: a deployment whose Settings lists no destination at all.
   if (scenario === "no-destinations") settings.mediums = [];
   if (noMedium) {
@@ -5260,6 +5290,15 @@ export function createMockApi(
       const oldestFirst = [...mine].reverse();
       return delay({
         generatedAt: new Date().toISOString(),
+        ...(additionalScenario
+          ? {
+              selection: "additional" as const,
+              slots: additionalSnapshotSlots(
+                settings.retention.tiers,
+                mine.flatMap((s) => (s.snapshotId ? [{ snapshotId: s.snapshotId, runId: s.runId }] : []))
+              )
+            }
+          : {}),
         verdicts: oldestFirst.map((snapshot, index) => {
           const holds = MOCK_HOLDS.filter((h) => h.runId === snapshot.runId && h.active);
           if (holds.length > 0)
@@ -5298,7 +5337,8 @@ export function createMockApi(
               tiers: [],
               holds: [],
               reason: "no tier selects this snapshot, and every safety check passed",
-              holdReason: null
+              holdReason: null,
+              ...(additionalScenario ? { displacedBy: oldestFirst[1]?.snapshotId ?? undefined } : {})
             };
           return {
             runId: snapshot.runId,
@@ -5702,7 +5742,7 @@ export function createMockApi(
 
     previewRetention: (source, set) => {
       retentionTick += 1;
-      return delay(retentionPlan(retentionOverrides, source, set, retentionTick, !noMedium));
+      return delay(retentionPlan(retentionOverrides, source, set, retentionTick, !noMedium, deployment));
     },
 
     // Issue #333's three per-set retention operations. The write half
@@ -5717,7 +5757,7 @@ export function createMockApi(
     // would be a second rule that could pass while the real one failed.
     // The one refusal this mock does carry is the one a form can produce
     // by itself, which is an empty chain.
-    getBackupSetRetention: (source, set) => delay(mockBackupSetRetention(retentionOverrides, source, set)),
+    getBackupSetRetention: (source, set) => delay(mockBackupSetRetention(retentionOverrides, source, set, deployment)),
     setBackupSetRetention: (source, set, policy) => {
       if (policy.tiers && policy.tiers.length === 0)
         return Promise.reject(
@@ -5734,9 +5774,11 @@ export function createMockApi(
       // modelled for the same reason the empty chain is: a fixture that
       // accepted an unacknowledged mapping would let a UI ship a save
       // the real backend refuses.
+      const unfit = selectionRefusal(policy.selection ?? "overlapping", policy.tiers);
+      if (unfit) return Promise.reject(unfit);
       const refusal = mediumDisclosureRefusal(
         policy.tiers ?? [],
-        mockBackupSetRetention(retentionOverrides, source, set).effective.tiers,
+        mockBackupSetRetention(retentionOverrides, source, set, deployment).effective.tiers,
         policy.acknowledgeMediumDisclosure === true
       );
       if (refusal) return Promise.reject(refusal);
@@ -5745,11 +5787,11 @@ export function createMockApi(
       const { acknowledgeMediumDisclosure: _consent, ...stored } = policy;
       void _consent;
       retentionOverrides.set(source + "/" + set, stored);
-      return delay(mockBackupSetRetention(retentionOverrides, source, set));
+      return delay(mockBackupSetRetention(retentionOverrides, source, set, deployment));
     },
     clearBackupSetRetention: (source, set) => {
       retentionOverrides.delete(source + "/" + set);
-      return delay(mockBackupSetRetention(retentionOverrides, source, set));
+      return delay(mockBackupSetRetention(retentionOverrides, source, set, deployment));
     },
     applyRetention: (source, set, planId) => {
       if (gateShut) return gateRefusal();
@@ -5757,7 +5799,7 @@ export function createMockApi(
       // Promise, so a bare throw escapes before a promise exists and a
       // caller's .catch() never runs — the one path that must not fail open
       // for a stale retention plan.
-      const current = retentionPlan(retentionOverrides, source, set, retentionTick, !noMedium);
+      const current = retentionPlan(retentionOverrides, source, set, retentionTick, !noMedium, deployment);
       if (planId !== current.planId)
         return Promise.reject(new RetndError({
           // The literal code apps/common/webhost/handlers_retention.go
@@ -5822,6 +5864,8 @@ export function createMockApi(
         }));
 
       if (r) {
+        const unfit = selectionRefusal(r.selection ?? settings.retention.selection ?? "overlapping", r.tiers ?? settings.retention.tiers);
+        if (unfit) return Promise.reject(unfit);
         // Only the named fields move, exactly like the PATCH contract
         // (and like core/service's own applyRetentionUpdate): a mock that
         // overwrote everything would let a component pass here while
