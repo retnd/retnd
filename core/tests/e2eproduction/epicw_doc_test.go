@@ -57,9 +57,17 @@ func TestTheEpicWBaselineDocCarriesTheExactQueueCommands(t *testing.T) {
 		"/Users/rom/workspace/bench-queue.sh status",
 		"/Users/rom/workspace/bench-queue.sh dh retnd-w24-$W golang:1.27-bookworm sh -c",
 		"-tags kopiabench",
+		"/Users/rom/workspace/bench-queue.sh run retnd-w24-$W-push -- /Users/rom/workspace/dh.sh push mercury retnd-w24-$W",
+		"/Users/rom/workspace/bench-queue.sh run retnd-w24-$W-clean -- /Users/rom/workspace/dh.sh clean mercury retnd-w24-$W",
 	} {
 		if !strings.Contains(doc, want) {
 			t.Errorf("%s does not carry %q", epicWDocPath, want)
+		}
+	}
+
+	for line := range strings.SplitSeq(doc, "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), "/Users/rom/workspace/dh.sh") {
+			t.Errorf("%s has %q outside a queue turn; every command that touches MERCURY runs inside one", epicWDocPath, line)
 		}
 	}
 
