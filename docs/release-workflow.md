@@ -65,17 +65,23 @@ still valid for `HEAD` (read-only, it changes nothing).
 
 ### The day before
 
-1. Rehearse on `main`: `bash scripts/release/record-local-gate.sh --shards --rehearse`.
-   Same placement and runner as a record, no key, results kept apart and never
-   reusable as a record. Every deterministic red shows up here instead of one per
-   serial run during the cut. Fix each one on `main` with a red test first.
-2. Soak the browser slices: `bash scripts/e2e/ui-soak.sh` (three runs under a
-   throttled fence, a per-spec failure table). A spec that fails once here is fixed
-   before the freeze, not retried during it.
-3. Run `bash scripts/release/precut.sh` on `main`. It asks, in a few minutes,
+1. Run `bash scripts/release/precut.sh` on `main`. It asks, in a few minutes,
    what the hosted run has refused on before (parity, compliance drift, the
    packaging suite, the EPIC closing checks, the manifest commit, the CHANGELOG
-   section). Red means a fix on `main` today, not during the freeze.
+   section). Red means a fix on `main` today, not during the freeze. Its parity
+   step builds the linux/amd64 image, so on the arm64 Mac part of that build runs
+   emulated (see the traps at the end).
+2. Probe the host the release e2e will use, twice, five minutes apart: 50
+   fsync'd 4 KiB writes in a throw-away container under 15 s, and
+   `/proc/pressure/io` "full avg60" under 15. MARS and the NAS share the same
+   disks, so a busy NAS makes MARS slow too and "pick the other host" is not a
+   way out (see the traps at the end).
+
+Not built yet, so not in these steps: a rehearsal through the recorder
+(`gate_shards.py run --rehearse` exists, but `record-local-gate.sh` refuses any
+option it doesn't know, #1672 P2.1), the browser soak `ui-soak.sh` (P2.3), the
+record PR automation `--open-pr` (P2.4) and the ui-browser slices (P1.1, the
+manifest still has one `ui-browser` shard).
 
 ### Freeze to release PR
 
@@ -85,8 +91,8 @@ still valid for `HEAD` (read-only, it changes nothing).
 | precut | `bash scripts/release/precut.sh` | 10 min |
 | preflight | `bash scripts/release/record-local-gate.sh --preflight` (key, docker, platform, Node, hosts, load, disk, gh, lock; each refusal prints its fix) | 5 min |
 | Key, once | The owner, at the keyboard: `ssh-add -t 12h ~/.ssh/retnd-release-attest` | |
-| Three at once | (a) `bash scripts/release/record-local-gate.sh --shards`, (b) `RELEASE_E2E_HOST=<mars or nas, whichever the gate uses least> bash scripts/release-e2e.sh`, (c) `gh workflow run release.yml --ref main -f publish=false -f confirm=""` | record 60 min, e2e about 30 min, dry run under 30 min |
-| Record PR | `bash scripts/release/record-local-gate.sh --open-pr --issue <N>` (three files on one branch, a body with the shard table; it never merges). Review, then merge with a merge commit. | 15 min |
+| Three at once | (a) `bash scripts/release/record-local-gate.sh --shards`, (b) `RELEASE_E2E_HOST=<mars or nas, whichever passed the probe> bash scripts/release-e2e.sh`, (c) `gh workflow run release.yml --ref main -f publish=false -f confirm=""` | record 60 min, e2e about 30 min, dry run under 30 min |
+| Record PR | Commit `provenance/local-gate.json`, `provenance/local-gate.log` and `provenance/local-gate.json.sig` on a branch and open a pull request into `main` by hand. Review, then merge with a merge commit. | 15 min |
 | release.sh | `bash scripts/release.sh <version> --issue <N> --dry-run`, then without `--dry-run`. It runs `precut.sh` and `PUBLISH=true verify-local-gate.sh` first, and reuses the green stamp from (b) instead of running the e2e again. | 10 min |
 
 The record PR does not move the gate tree (its three files are left out of it),
@@ -101,7 +107,7 @@ runs the e2e itself.
 3. Watch `release.yml` to `github-release` (section 4). Budget 45 minutes, most of it the macOS runner queue.
 4. Verify the public release (section 5), then close the release issue with the run URL.
 
-Go to published fits in two hours (#1451) once the rehearsal was green: 10
+Go to published fits in two hours (#1451) once precut was green the day before: 10
 minutes of precut and preflight, 60 for the record with the e2e and the dry run
 beside it, 25 for the record PR and `release.sh`, 45 for the publish run. Write
 the measured time of each step on the release issue, so the next cut is checked
@@ -114,11 +120,11 @@ against these numbers.
 | `precut.sh` is red | the hosted run would refuse this tree | fix on `main` through a PR (red test first), then `bash scripts/release/precut.sh` again |
 | `--preflight` refuses | setup, not the product | do what the refusal prints, then `bash scripts/release/record-local-gate.sh --preflight` |
 | The key dropped mid-run | a passed shard or the aggregate waits for it | `ssh-add -t 12h ~/.ssh/retnd-release-attest`; the recorder signs in the same process |
-| A shard ends INCOMPLETE because a host went away | nothing about the tree | `bash scripts/release/record-local-gate.sh --shards -- --drain <host>`; signed shards are reused |
-| A test fails once, then passes on the automatic retry | a flake, visible in `attempts.json` | nothing; name it in the record PR and fix it on `main` after the release |
+| A shard ends INCOMPLETE because a host went away | nothing about the tree | `bash scripts/release/record-local-gate.sh --shards` again: signed shards are reused, and a host that fails its probe is drained for the rest of that run. `--host <h>` sends every shard still to run to one host |
+| A test fails once, then passes on the `--retry-once` retry | a flake, visible in `attempts.json` | nothing; name it in the record PR and fix it on `main` after the release |
 | The same test fails twice, or a guard, lint or golden is red | a real failure | no retry loop: reproduce it alone, red test, fix on `main`, then re-record everything (`--status` shows every shard stale) |
 | Something merged during the freeze | the gate tree moved | `bash scripts/release/record-local-gate.sh --status` names the new tree; re-record, and run `scripts/release-e2e.sh` again (stamps are per tree) |
-| `scripts/release-e2e.sh` is red | a real e2e failure | no rerun loop: reproduce, fix on `main`, which moves the tree |
+| `scripts/release-e2e.sh` is red | a real e2e failure | no rerun loop: read the kept reports and traces first (the RED line names the directory under `<git common dir>/ci-docker-kept/`), reproduce, fix on `main`, which moves the tree |
 | The hosted dry run is red | the same as a precut red, found later | fix on `main`, which moves the tree; add the case to `precut.sh` if it did not catch it |
 | `release.sh` says the local gate record does not cover the tree | something landed after the record | `--status`, then re-record on the new tip |
 | Publish pushed but signing failed | an incident | stop; never rebuild the same tag (section 4) |
@@ -200,8 +206,8 @@ merges, work from the resulting `main` tip.
 
 Last, on that `main` tip, record the gate run the release will be checked
 against. The sharded route in "The cut, start to finish" above is the one to use
-(`--preflight`, then `--shards`, then `--open-pr`); the serial run below still
-works and records the same thing, only slower:
+(`--preflight`, then `--shards`, then the record PR by hand); the serial run below
+still works and records the same thing, only slower:
 
 ```bash
 git switch main
@@ -348,10 +354,16 @@ the candidate manifest.
 
 ## 5. Verify the public release
 
-Verify by immutable digest, not only by the mutable tag:
+Verify by immutable digest, not only by the mutable tag. The published commit's own `container/release-manifest.json` has
+`index_digest: null`: the digest only exists once the push is done. The
+`merge-back-to-main` job reads it back from GHCR ("Record what GHCR holds", also
+printed as "Published registry identity" in that job's summary) and commits it
+to `main`. So take it from `main` after that job is green, or from the registry:
 
 ```bash
-DIGEST="sha256:..." # container/release-manifest.json index_digest
+git fetch origin main
+DIGEST="$(git show origin/main:container/release-manifest.json | python3 -c 'import json,sys; print(json.load(sys.stdin)["index_digest"])')"
+# or: docker buildx imagetools inspect ghcr.io/retnd/retnd:<version> --format '{{.Manifest.Digest}}'
 cosign verify \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-identity \
@@ -379,7 +391,8 @@ against; its SHA-256 is `log_sha256` in the published commit's
 refreshes that release (tarballs and notes) on any later publish of the same version,
 so every publish of the package has a versioned release. Its notes link the package
 page, https://github.com/retnd/retnd/pkgs/container/retnd. Confirm the release page
-lists the four tarballs and `SHA256SUMS` before reporting it as published.
+lists the two tarballs (linux/amd64 and darwin/arm64), `SHA256SUMS` and
+`local-gate.log` before reporting it as published.
 
 ## Failure and recovery
 
@@ -397,7 +410,7 @@ publishes only from `refs/heads/release` and requires `confirm` to equal the tag
 in `canonical.json`. Because it can rebuild an already-pushed tag, do not use it
 as the normal release path or as an automatic retry.
 
-## Before 0.8.0 ships: the traps this runbook has already met (#1410)
+## The traps this runbook has already met (#1410, #1672)
 
 - **Prepared on `main` is the only path for 0.8.0.** `release.sh`'s bump path moves
   `canonical.json` on `release-prep/v<version>`, so that tree has no recorded
@@ -425,10 +438,50 @@ as the normal release path or as an automatic retry.
 - **Known-red expiry.** The two entries in `scripts/e2e/known-red.txt` are good
   through 2027-01-30 and the ratchet fails the gate the day after. If the release
   slips past that, re-judge them first: re-run the two specs at the pin, and if
-  they pass, remove the lines (and lower `cap=`). If they still fail, renew them
-  in retnd-tests with a reason. The baseline check refuses an expiry that moves
-  later than `main`'s copy in the same change, so this is a decision made on
-  evidence, not a date edit.
+  they pass, remove the lines (and lower `cap=`). If they still fail, the fix is a
+  spec change in retnd-tests and a pin bump here. 2027-01-30 is already the latest
+  date the ratchet's own test allows (`scripts/bdtools/tests/web_ui_ratchet.py`),
+  and the baseline check refuses an expiry that moves later than `main`'s copy,
+  so a renewal past it is a change to the gate and the owner's call, not a date
+  edit.
+- **Never export `GOLANGCI_LINT_DIR` for a record.** `scripts/ci-local.sh`
+  prepends it to PATH itself, and the gate's self-tests plant a fake
+  golangci-lint on PATH to prove the gate notices. With the variable exported the
+  real linter wins and about 70 self-test checks fail (0.8.1 lost `static`,
+  `selftest-gate` and `selftest-encryption` to it). Put the pinned linter
+  (`GOLANGCI_LINT_VERSION` in `scripts/ci/pins.env`) first on PATH instead. A
+  linter of another version on PATH ends every shard INCOMPLETE.
+- **The SFTP fixture on an arm64 host.** The tests pick `atmoz/sftp:alpine` by
+  that tag and upstream publishes it for amd64 only, so on the Mac every SFTP test
+  in `core-docker` fails with "no matching manifest" for arm64. Build
+  upstream's own source at a pinned commit natively and tag it
+  `atmoz/sftp:alpine`; never `docker pull` it on arm64. An amd64 host pulls it
+  as usual.
+- **Docker Hub allows 100 anonymous pulls an hour per address.** The failed
+  fixture pulls (52 tests, three attempts each) spent it in three minutes, and
+  everything then failed with a 429 for about an hour. Pull the third-party images
+  before the gate, one at a time, after reading the limit (a HEAD request spends
+  nothing).
+- **Probe before every remote run.** MARS's Docker root and `/work` are an iSCSI
+  LUN on the NAS's two spinning disks, so heavy work on one stalls the other. The
+  0.8.1 smoke slice hit the 10 minute `go test` timeout on a saturated NAS, and a
+  browser lane timed out while MARS read about 79. Start a remote e2e only when 50
+  fsync'd writes take under 15 s and `/proc/pressure/io` "full avg60" is under
+  15, two readings five minutes apart, and read the NAS's pressure too when the
+  host is MARS: the fsync probe alone can't see the LUN.
+- **A red remote e2e keeps its artifacts.** `scripts/release-e2e.sh` runs
+  `ci-docker.sh --keep-on-failure .e2e-gate` (#1674), so on a red run the
+  Playwright reports, traces and screenshots come back into
+  `<git common dir>/ci-docker-kept/<scratch name>/` before the scratch directory
+  goes. Before that two red 0.8.1 attempts left nothing to read.
+- **precut's parity build on the Mac.** `verify-manifest-parity.sh` builds every
+  architecture the manifest records (today linux/amd64). The Go stages
+  cross-compile natively, but the frontend stage of `container/Dockerfile` runs
+  as the target platform, so on the arm64 Mac it runs emulated. Whether parity
+  should run against an amd64 daemon instead (`DOCKER_HOST=ssh://<mars>` in front
+  of `precut.sh`, not tried yet) or stay emulated on the Mac is the owner's
+  decision. `release.sh` runs `precut.sh` with parity on, so the same applies
+  there.
 
 ## Cutting the release PR with `scripts/release.sh` (#1375)
 

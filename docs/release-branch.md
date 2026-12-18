@@ -249,7 +249,7 @@ The list below is what each step is for.
    digest, regenerates and verifies the bundle, and lands one merge commit on
    `main`. There is no manual post-publish metadata pull request.
 9. The same run then builds the CLI tarballs (`cli-binaries`), smoke-tests the macOS
-   one (`cli-darwin-smoke`) and creates the `v<x.y.z>` GitHub Release with the four
+   one (`cli-darwin-smoke`) and creates the `v<x.y.z>` GitHub Release with the two
    tarballs, `SHA256SUMS` and the local-gate log (`github-release`). That release is
    the first and only place the Git tag appears, so nobody tags by hand.
 10. Once `publish` has signed and attested the image, `tag-latest` moves
