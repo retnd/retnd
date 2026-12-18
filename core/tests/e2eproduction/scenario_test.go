@@ -183,7 +183,12 @@ func TestTheRequiredProductionScenario(t *testing.T) {
 
 	pruner := snapshotretention.Pruner{Catalog: d.journal, Repository: d.repo}
 
-	verdicts, err := pruner.Apply(ctx, time.Now(), d.set)
+	now := time.Now()
+	plan, err := pruner.Decide(ctx, now, d.set)
+	if err != nil {
+		t.Fatalf("the retention plan: %v", err)
+	}
+	verdicts, err := pruner.Apply(ctx, now, d.set, plan)
 	if err != nil {
 		t.Fatalf("the retention pass: %v", err)
 	}

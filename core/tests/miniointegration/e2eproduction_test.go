@@ -469,7 +469,14 @@ func (d *bucketDeployment) applyRetention(t *testing.T) ([]snapshotretention.Ver
 
 	pruner := snapshotretention.Pruner{Catalog: d.journal, Repository: d.repo}
 
-	return pruner.Apply(context.Background(), time.Now(), d.resolvedSet(t))
+	now := time.Now()
+	set := d.resolvedSet(t)
+	plan, err := pruner.Decide(context.Background(), now, set)
+	if err != nil {
+		return nil, err
+	}
+
+	return pruner.Apply(context.Background(), now, set, plan)
 }
 
 // resolvedSet is this run's backup set as the product resolves it from a

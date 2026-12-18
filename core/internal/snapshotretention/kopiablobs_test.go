@@ -175,7 +175,7 @@ func TestRetentionRemovesAManifestAndNotOneByteOfRepositoryStorage(t *testing.T)
 		t.Fatalf("PlaceSnapshotHold: %v", err)
 	}
 
-	applied, err := snapshotretention.Pruner{Catalog: j, Repository: rep}.Apply(ctx, pruneNow, bs)
+	applied, err := applyPlanned(ctx, snapshotretention.Pruner{Catalog: j, Repository: rep}, pruneNow, bs)
 	if err != nil {
 		t.Fatalf("Apply: %v", err)
 	}

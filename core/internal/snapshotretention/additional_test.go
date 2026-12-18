@@ -92,7 +92,7 @@ func TestSuccessRunWithPendingVerificationIsRefusedAndDisplacesNothing(t *testin
 	repo := newFakeRepository()
 	pruner := snapshotretention.Pruner{Catalog: rewritingCatalog{Journal: j, list: pending, get: pending}, Repository: repo}
 
-	applied, err := pruner.Apply(ctx, pruneNow, bs)
+	applied, err := applyPlanned(ctx, pruner, pruneNow, bs)
 	if err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
@@ -139,7 +139,7 @@ func TestDeleteIsRefusedWhenTheBackupThatTookItsSlotIsNoLongerPassed(t *testing.
 		return run
 	}
 	pruner := snapshotretention.Pruner{Catalog: rewritingCatalog{Journal: j, get: bad}, Repository: repo}
-	applied, err := pruner.Apply(ctx, pruneNow, bs)
+	applied, err := applyPlanned(ctx, pruner, pruneNow, bs)
 	if err != nil {
 		t.Fatalf("Apply: %v", err)
 	}

@@ -247,6 +247,18 @@ type SnapshotRetentionPreview struct {
 	// it.
 	Selection string
 	Slots     []RetentionTierSlots
+
+	PlanID            string
+	ExpiresAt         time.Time
+	ConfigRevision    string
+	InventoryRevision string
+	KeepCount         int
+	DeleteCount       int
+	OperationID       string
+}
+
+func (b *BackupService) ApplySnapshotRetentionPlan(ctx context.Context, req ApplyRetentionRequest) (SnapshotRetentionPreview, error) {
+	return SnapshotRetentionPreview{}, errors.New("service: snapshot retention apply is not implemented")
 }
 
 // RepositoryHealth is one repository domain's own verdict. See

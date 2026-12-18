@@ -240,6 +240,8 @@ type Pruner struct {
 	HistoryLimit int
 }
 
+var ErrPlanChanged = errors.New("snapshotretention: the plan that was confirmed is not the plan this set produces now")
+
 var (
 	errNoCatalog    = errors.New("snapshotretention: no catalog was supplied; a retention pass that cannot read what this product recorded must not decide anything")
 	errNoRepository = errors.New("snapshotretention: no repository was supplied; a pass cannot confirm a restore point it cannot look up")
@@ -747,7 +749,7 @@ func holdEveryDelete(verdicts []Verdict, why string) {
 // pass KEEPS whose row still carries the intent of an earlier one has that
 // intent cleared, so that a delete this product no longer means to perform
 // stops being reported as one it owes. See withdrawStaleIntent.
-func (p Pruner) Apply(ctx context.Context, now time.Time, bs config.BackupSet) ([]Verdict, error) {
+func (p Pruner) Apply(ctx context.Context, now time.Time, bs config.BackupSet, confirmed []Verdict) ([]Verdict, error) {
 	verdicts, byRun, err := p.plan(ctx, now, bs, nil)
 	if err != nil {
 		return nil, err
