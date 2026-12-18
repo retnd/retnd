@@ -41,6 +41,12 @@ exit "$status"
 """
 
 
+FAKE_MAC = (
+    "import platform, runpy, sys; platform.system = lambda: 'Darwin'; "
+    "sys.argv = sys.argv[1:]; runpy.run_path(sys.argv[0], run_name='__main__')"
+)
+
+
 def plan_line(slice_no: int, run: int, file: str, title: str, status: str) -> str:
     return f"{slice_no}|{run}|{file}|{title}|{status}\n"
 
@@ -51,6 +57,7 @@ def soak(
     *args: str,
     env: dict[str, str] | None = None,
     exits: dict[str, int] | None = None,
+    mac: bool = False,
 ) -> tuple[str, int, list[str]]:
     stand = root / "stand-in"
     stand.mkdir(exist_ok=True)
@@ -64,7 +71,8 @@ def soak(
     lane.chmod(0o755)
     merged = {k: v for k, v in os.environ.items() if not k.startswith("RETND_")}
     merged.update({"SOAK_STAND_IN": str(stand), "RETND_GATE_HOST_OS": "Linux", **(env or {})})
-    out, status = testkit.run([sys.executable, str(TOOL), "run", "--lane", str(lane), *args], env=merged, timeout=120)
+    interpreter = [sys.executable, "-c", FAKE_MAC] if mac else [sys.executable]
+    out, status = testkit.run([*interpreter, str(TOOL), "run", "--lane", str(lane), *args], env=merged, timeout=120)
     calls_file = stand / "calls"
     calls = calls_file.read_text().splitlines() if calls_file.exists() else []
     return out, status, calls
@@ -179,6 +187,10 @@ def run_cases(suite: testkit.Suite, root: Path) -> None:
     suite.assert_contains("D2 it names the slice and the run", "slice 3, run 2: no report", out)
     suite.assert_eq("D2 and the soak goes on with the rest", "12", str(len(calls)))
 
+    out, status, calls = soak(root, plan_line(3, 2, "1400-x.spec.ts", "holds", "expected"), exits={"3-2": 1})
+    suite.assert_eq("D3 a slice that went red with a report but no failed test is a failure", "1", str(status))
+    suite.assert_contains("D3 it names the slice, the run and the lane's exit", "slice 3, run 2: the lane exited 1", out)
+
     for bad in (("--runs", "0"), ("--runs", "x"), ("--slices", "9"), ("--slices", "x"), ("--cpus", "0"), ("--nope",)):
         out, status, calls = soak(root, "", *bad)
         suite.check(
@@ -191,6 +203,14 @@ def run_cases(suite: testkit.Suite, root: Path) -> None:
     out, status, calls = soak(root, "", env={"RETND_GATE_HOST_OS": "Darwin"})
     suite.check(status == 2 and not calls, "E2 a Mac is refused, nothing runs", "E2 the soak ran on a Mac", out)
     suite.assert_contains("E2 and the refusal names MARS", "MARS", out)
+
+    out, status, calls = soak(root, "", env={"RETND_GATE_HOST_OS": "Linux"}, mac=True)
+    suite.check(
+        status == 2 and not calls,
+        "E3 a native Mac with a stale RETND_GATE_HOST_OS=Linux is still refused, nothing runs",
+        "E3 a stale RETND_GATE_HOST_OS=Linux let the soak run on a Mac",
+        out,
+    )
 
     saved = root / "saved"
     out, status, _ = soak(root, plan_line(2, 1, ROW_MENU, "t", "unexpected"), "--runs", "1", "--out", str(saved))
