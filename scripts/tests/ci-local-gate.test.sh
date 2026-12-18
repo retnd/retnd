@@ -950,7 +950,7 @@ echo "==> C. the success line has exactly one source"
 
 # Comments are exempt: the header explains the rule and has to be able to
 # quote the string. Only a line that can actually print counts.
-emits_success_line() { grep -v '^[[:space:]]*#' "$1" | grep -q 'ci-local: ok'; }
+emits_success_line() { grep -q 'ci-local: ok' <<<"$(grep -v '^[[:space:]]*#' "$1")"; }
 
 if emits_success_line "$SCRIPTS_DIR/ci-local.sh"; then
   fail "C1 ci-local.sh prints no success line of its own (it must go through gate_summary)"
@@ -2532,7 +2532,7 @@ for shape in named default; do
   rm -rf "$named_common"/ci-fast.lock.*
   if [ "$shape" = named ]; then
     ln -s ci-fast.lock.4242.gone "$named_common/ci-fast.lock"
-    q17_cmd="gate_lock_acquire ci-fast --timeout 20 --poll 0.1 && gate_lock_release ci-fast"
+    q17_cmd="gate_lock_acquire ci-fast --timeout 20 --poll 0.1 && test -d '$named_common/ci-fast.lock' && gate_lock_release ci-fast"
     q17_env=""
   else
     ln -s dangling.lock.4242.gone "$named_repo/dangling.lock"
@@ -3193,7 +3193,7 @@ done <<<"$manifest_names"
 missing=""
 while IFS= read -r line; do
   [ -n "$line" ] || continue
-  printf '%s\n' "$shard_union" | grep -qxF -- "$line" || missing="$missing
+  grep -qxF -- "$line" <<<"$shard_union" || missing="$missing
 $line"
 done <<<"$serial_steps"
 assert_eq "W6 every step of a serial run belongs to a shard" "" "$missing"

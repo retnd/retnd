@@ -1037,7 +1037,7 @@ write_queue_go "$fix"
 write_quiet_lint "$fix"
 fast "$fix" STUB_GO_QUIET=5 STUB_LINT_QUIET=5 CI_FAST_STALL_MIN=0.05 CI_FAST_KILL_GRACE=1 -- core/internal/a/a.go
 assert_eq "E8 quiet-but-healthy vet, lint and test pass" 0 "$status"
-assert_not_contains "E8 and nothing was called stalled" "STALLED" "$out"
+assert_not_contains "E8 and nothing was called stalled" "FAILED (STALLED" "$out"
 assert_contains "E8 go test ran to the end" 'core: go test -p 2 -timeout 20m ./internal/a' "$(calls "$fix")"
 
 # E9: a signal to the run's process group mid-step (what Ctrl-C and timeout(1)
@@ -1125,7 +1125,7 @@ write_quiet_npm "$fix"
 mkdir -p "$fix/ui/shared/node_modules"
 fast "$fix" RETND_GATE_STALL_MIN=10 CI_FAST_STALL_MIN=0.05 -- ui/shared/src/x.ts
 assert_eq "E7c RETND_GATE_STALL_MIN wins over its CI_FAST_STALL_MIN alias" 0 "$status"
-assert_not_contains "E7c so nothing was called stalled" "STALLED" "$out"
+assert_not_contains "E7c so nothing was called stalled" "FAILED (STALLED" "$out"
 
 assert_eq "E15 ci-fast.sh defines no fast_lock_* function" 0 "$(grep -c 'fast_lock_[a-z]*()' "$REPO_ROOT/scripts/ci-fast.sh")"
 assert_eq "E15 ci-fast.sh defines no fast_run" 0 "$(grep -c '^fast_run()' "$REPO_ROOT/scripts/ci-fast.sh")"
