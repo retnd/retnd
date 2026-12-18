@@ -140,7 +140,7 @@ Apache-2.0 (47)
   go gopkg.in/ini.v1@v1.67.3
 
 Apache-2.0 AND MIT (6)
-  go github.com/klauspost/compress@v1.20.4
+  go github.com/klauspost/compress@v1.20.5
   go github.com/modelcontextprotocol/go-sdk@v1.8.0
   go github.com/modelcontextprotocol/go-sdk@v1.9.1
   go go.yaml.in/yaml/v3@v3.0.5
