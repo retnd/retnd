@@ -96,12 +96,14 @@ export type EncryptionCondition =
   | { kind: "bundle-unconfirmed"; keyId: string }
   | { kind: "key-unresolvable"; keyId: string; reason: string | null };
 
-export function encryptionConditions(keys: { id: string; status: string; resolvable: boolean; reason: string | null; bundleConfirmed: boolean }[]): EncryptionCondition[] {
+export function encryptionConditions(
+  keys: { id: string; status: string; resolvable: boolean; resolvability?: string; provider?: string; reason: string | null; bundleConfirmed: boolean }[]
+): EncryptionCondition[] {
   const out: EncryptionCondition[] = [];
   for (const k of keys) {
     if (k.status === "retired") continue;
-    if (!k.bundleConfirmed) out.push({ kind: "bundle-unconfirmed", keyId: k.id });
-    if (!k.resolvable) out.push({ kind: "key-unresolvable", keyId: k.id, reason: k.reason });
+    if (!k.bundleConfirmed && k.provider !== "external") out.push({ kind: "bundle-unconfirmed", keyId: k.id });
+    if (!k.resolvable && k.resolvability !== "not_checked") out.push({ kind: "key-unresolvable", keyId: k.id, reason: k.reason });
   }
   return out;
 }

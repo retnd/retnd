@@ -1,7 +1,7 @@
 {
   "schema": "retnd.encryption-captures/1",
   "issue": 998,
-  "note": "The list of media EPIC N owes, and since #1320 the media EPIC T owes (ids encryption-25 onwards), and the one place #997 looks up an id, a file name and its alt text. A still has four variants (variants[].suffix). state needs-ui-state means the stack has no UI state to photograph; the release gate counts its files as missing until the state exists and the entry becomes capturable. Store-submission screenshots are not here and are never generated. The 360px variants (-narrow, -narrow-dark) show the photographed card or dialog in a 360px content column (360px less two 16px gutters, the width the 995 spec holds the card to), not the whole 360px shell: the shell has no 360px layout yet (#1337) and squeezes every Settings card under 50px. capture-encryption.mjs (contentColumn) says how.",
+  "note": "The list of media EPIC N owes, and since #1320 the media EPIC T owes (ids encryption-25 onwards), and the media EPIC V owes for the external key lifecycle (ids encryption-30 onwards), and the one place #997 looks up an id, a file name and its alt text. A still has four variants (variants[].suffix). state needs-ui-state means the stack has no UI state to photograph; the release gate counts its files as missing until the state exists and the entry becomes capturable. Store-submission screenshots are not here and are never generated. The 360px variants (-narrow, -narrow-dark) show the photographed card or dialog in a 360px content column (360px less two 16px gutters, the width the 995 spec holds the card to), not the whole 360px shell: the shell has no 360px layout yet (#1337) and squeezes every Settings card under 50px. capture-encryption.mjs (contentColumn) says how.",
   "clock": "2026-08-29T06:15:00+02:00 (harness FROZEN_TIME)",
   "variants": [
     {
@@ -87,7 +87,7 @@
       "name": "encryption-08-rotated",
       "scenario": "encryption-confirmed",
       "state": "capturable",
-      "alt": "Managed keys table after a rotation",
+      "alt": "Keys table after a rotation",
       "caption": "The previous key is superseded, not gone, and the new one is not yet confirmed."
     },
     {
@@ -191,7 +191,7 @@
       "name": "encryption-21-key-copies-count",
       "scenario": "encryption-in-use",
       "state": "capturable",
-      "alt": "Managed keys table with a per-key copy count",
+      "alt": "Keys table with a per-key copy count",
       "caption": "Each key shows how many copies record it, linking to the Backups list filtered to that key."
     },
     {
@@ -257,6 +257,30 @@
       "state": "capturable",
       "alt": "The Re-encrypt under current suite dialog showing the dry run by key",
       "caption": "The dry run lists the copies under the older suite by key, what can move and what is refused, before anything moves."
+    },
+    {
+      "id": "external-keys",
+      "name": "encryption-30-external-keys",
+      "scenario": "encryption-external-rotation",
+      "state": "capturable",
+      "alt": "The keys card for a deployment on an external key: three key states, the Holder column, the Kept for reading list and the Supersede prompt",
+      "caption": "An external key no provider yields is offered Supersede, the replaced references are kept for reading, and a superseded key never reads Retired."
+    },
+    {
+      "id": "supersede-dialog",
+      "name": "encryption-31-supersede-dialog",
+      "scenario": "encryption-external-rotation",
+      "state": "capturable",
+      "alt": "The Supersede dialog for an external key, with the command it is equivalent to",
+      "caption": "Superseding says what it does, that it cannot be undone, and the command that does the same."
+    },
+    {
+      "id": "reencrypt-by-key",
+      "name": "encryption-32-reencrypt-by-key",
+      "scenario": "encryption-external-rotation",
+      "state": "capturable",
+      "alt": "The re-encrypt dialog for one key, with the bytes a run would read and write per medium",
+      "caption": "Re-encrypting by key shows each copy, the bytes read from each medium as stored, an upper bound on the bytes written, and the copies with no recorded size."
     }
   ],
   "gifs": [

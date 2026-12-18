@@ -93,6 +93,7 @@ test.describe("#1516 reencrypt-by-key", () => {
     await expect(dlg.getByRole("radiogroup", { name: "Destination" }).getByRole("radio")).toHaveCount(2);
     await expect(dlg.getByRole("button", { name: "Choose a destination" })).toBeDisabled();
     await expect(dlg.getByRole("status")).toHaveCount(0);
+    await page.mouse.move(0, 0);
     await page.keyboard.press("Escape");
     await expect(dlg).toBeHidden();
   });

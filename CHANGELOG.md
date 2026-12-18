@@ -51,6 +51,17 @@ Worth reading before you upgrade:
 
 ### Added
 
+- **The keys card in Settings tells Active, Superseded and Retired apart and does the external key
+  lifecycle** (#1516). A superseded key used to be drawn as "Retired" with a Retire button beside
+  it, and now each of the three states has its own word, glyph and edge. The table is called Keys,
+  gains a Holder column, and reads an external key that nothing has resolved yet as "not checked
+  yet" instead of a missing key. I added what the CLI already had: Supersede on an external key
+  no provider writes under, a "Keep the current reference" box on the external reference dialog
+  that moves the replaced reference into a Kept for reading list, Forget on that list (off while
+  the key it last yielded still has copies), a retire dialog that leads with how many copies
+  still record the key, and Re-encrypt from a key's row with the bytes a run would read and
+  write per medium. Every action shows its command. The card works from the contract as it
+  stands: nothing changed on the wire, and nothing re-encrypts until you press the button.
 - **An external key can be superseded, kept for reading and retired** (#1514). `retnd encryption
   key supersede <id>` and `POST /encryption/keys/{id}/supersede` take an external key out of
   service: nothing new is written under it, a set whose reference still yields it has its copies

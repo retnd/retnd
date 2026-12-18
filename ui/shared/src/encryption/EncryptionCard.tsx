@@ -41,20 +41,21 @@
  * Confirming is a separate act and a statement, never an upload: the bundle's
  * digest is not asked for, and the card accepts no key bytes anywhere.
  */
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useMounted } from "@shared/hooks/useMounted";
-import { Link } from "react-router-dom";
 import { useApi } from "@shared/api/ApiContext";
 import { describeFailure, isNotConfigured } from "@shared/api/failure";
 import { Banner } from "@shared/components/Banner";
 import { ConfirmationDialog } from "@shared/components/ConfirmationDialog";
 import { Cell, CellGrid } from "@shared/components/Definitions";
 import { ErrorState } from "@shared/components/EmptyState";
+import { FieldHelp } from "@shared/components/FieldHelp";
+import { FIELD_HELP } from "@shared/components/fieldHelpCopy";
 import { WarningBanner } from "@shared/components/WarningBanner";
 import { useAsync } from "@shared/hooks/useAsync";
 import { CommandEcho } from "@shared/pages/CommandEcho";
 import { InfoTooltip } from "@shared/tooltips/InfoTooltip";
-import type { EncryptionKey, EncryptionPolicy } from "@shared/types/encryption";
+import type { EncryptionKey, EncryptionPolicy, KeptReference } from "@shared/types/encryption";
 import { stamp } from "@shared/utilities/format";
 import { BundleDialog } from "./BundleDialog";
 import { clipText } from "./ClippedText";
@@ -62,9 +63,14 @@ import { EncryptionChip } from "./EncryptionChips";
 import { EMPTY_REFERENCE, ExternalReferenceFields, referenceOf } from "./ExternalReferenceFields";
 import type { ReferenceDraft } from "./ExternalReferenceFields";
 import {
-  keyCreateCommand, keyRetireCommand, keyRotateCommand, policyPatchCommand, policyResetCommand
+  keyCreateCommand, keyRetireCommand, keyRotateCommand, policyPatchCommand, policyResetCommand, reencryptCommand
 } from "./encryptionCommands";
 import { suiteWithoutKey } from "./encryptionState";
+import { ForgetDialog, SupersedeDialog } from "./KeyLifecycleDialogs";
+import { KeptReferences } from "./KeptReferences";
+import { KeysTable } from "./KeysTable";
+import { providerKeyOf, supersedable, keyUnresolvable } from "./keyStates";
+import { ReencryptDialog } from "./ReencryptDialog";
 import { readKeys, readPolicy, readSuites } from "./offered";
 import { SuiteChangeFlow, SuiteChoice } from "./SuiteControls";
 import "./encryption.css";
@@ -77,9 +83,10 @@ type Dialog =
   | { kind: "rotate" }
   | { kind: "bundle"; key: EncryptionKey }
   | { kind: "retire"; key: EncryptionKey }
+  | { kind: "supersede"; key: EncryptionKey }
+  | { kind: "forget"; reference: KeptReference }
+  | { kind: "reencrypt"; key: EncryptionKey }
   | { kind: "suite"; suite: string; start?: "patch" | "rotate" };
-
-const KEY_STATUS_WORDS: Record<string, string> = { active: "Active", superseded: "Retired", retired: "Retired" };
 
 export function EncryptionCard({ readOnly }: { readOnly: boolean }) {
   const api = useApi();
@@ -163,9 +170,12 @@ export function EncryptionCard({ readOnly }: { readOnly: boolean }) {
   const p: EncryptionPolicy = policy.data;
   const on = p.mode === "required";
   const keyList = keys.data ?? [];
-  const active = keyList.find((k) => k.status === "active") ?? null;
-  const unconfirmed = keyList.filter((k) => k.status !== "retired" && !k.bundleConfirmed);
-  const unresolvable = keyList.filter((k) => k.status !== "retired" && !k.resolvable);
+  const active = keyList.find((k) => k.status === "active" && k.provider !== "external") ?? null;
+  const unconfirmed = keyList.filter((k) => k.status !== "retired" && k.provider !== "external" && !k.bundleConfirmed);
+  const unresolvable = keyList.filter(keyUnresolvable);
+  const kept = p.previousExternalKeys ?? [];
+  const supersedableIds = new Set(supersedable(keyList, kept).map((k) => k.id));
+  const providerKey = p.keyProvider.kind === "external" ? providerKeyOf(keyList) : null;
   const owedSuite = suiteWithoutKey(p, keyList);
 
   return (
@@ -210,6 +220,14 @@ export function EncryptionCard({ readOnly }: { readOnly: boolean }) {
                 />
               ) : null}
             </CellGrid>
+
+            <KeptReferences
+              kept={kept}
+              keys={keyList}
+              readOnly={readOnly}
+              busy={busy}
+              onForget={(reference) => { setFailure(null); setDialog({ kind: "forget", reference }); }}
+            />
 
             <SuiteChoice
               suites={suites.data ?? []}
@@ -319,44 +337,15 @@ export function EncryptionCard({ readOnly }: { readOnly: boolean }) {
             )}
 
             {keyList.length > 0 ? (
-              <div className="table-scroll">
-                <table className="ekeys" aria-label="Managed keys">
-                  <thead>
-                    <tr>
-                      <th scope="col">Key</th><th scope="col">Created</th><th scope="col">Status</th><th scope="col">Copies</th><th scope="col">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {keyList.map((k) => (
-                      <tr key={k.id} data-key-id={k.id} data-key-status={k.status}>
-                        <td className="mono">{k.id}</td>
-                        <td>{stamp(k.createdAt)}</td>
-                        <td>
-                          {(KEY_STATUS_WORDS[k.status] ?? k.status) +
-                            (k.resolvable ? "" : ", does not resolve") +
-                            (k.retiredAt ? " " + stamp(k.retiredAt) : "")}
-                        </td>
-                        <td data-copies-recording={k.copiesRecording}>
-                          {k.copiesRecording > 0 ? (
-                            <Link to={"/backups?key=" + encodeURIComponent(k.id)}>{k.copiesRecording + " in Backups"}</Link>
-                          ) : (
-                            "0"
-                          )}
-                        </td>
-                        <td>
-                          {readOnly || k.status === "active" || k.status === "retired" ? null : (
-                            <InfoTooltip id="encryption.key.retire">
-                              <button type="button" className="btn btn--sm btn--destructive" disabled={busy} onClick={() => setDialog({ kind: "retire", key: k })}>
-                                Retire
-                              </button>
-                            </InfoTooltip>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <KeysTable
+                keys={keyList}
+                supersedableIds={supersedableIds}
+                readOnly={readOnly}
+                busy={busy}
+                onSupersede={(key) => { setFailure(null); setDialog({ kind: "supersede", key }); }}
+                onReencrypt={(key) => { setFailure(null); setDialog({ kind: "reencrypt", key }); }}
+                onRetire={(key) => { setFailure(null); setDialog({ kind: "retire", key }); }}
+              />
             ) : null}
           </>
         )}
@@ -400,9 +389,22 @@ export function EncryptionCard({ readOnly }: { readOnly: boolean }) {
         <ExternalDialog
           busy={busy}
           failure={failure}
+          current={p.keyProvider.kind === "external" ? { source: p.keyProvider.source ?? "the current reference", copies: providerKey?.copiesRecording ?? 0 } : null}
           onCancel={close}
-          onSave={(external) =>
-            void act(() => api.patchEncryptionPolicy({ keyProvider: { external } }), "the reference was not saved").then((ok) => ok && mountedRef.current && close())
+          onSave={(external, keep) =>
+            void act(() => api.patchEncryptionPolicy({ keyProvider: { external }, ...(keep ? { keepPrevious: true } : {}) }), "the reference was not saved").then(async (ok) => {
+              if (!ok || !mountedRef.current) return;
+              if (!keep) {
+                close();
+                return;
+              }
+              const offered = new Set(supersedableIds);
+              const [nextPolicy, nextKeys] = await Promise.all([readPolicy(api), readKeys(api)]).catch(() => [null, null] as const);
+              if (!mountedRef.current) return;
+              const left = nextPolicy && nextKeys ? supersedable(nextKeys, nextPolicy.previousExternalKeys ?? []).find((k) => !offered.has(k.id)) : undefined;
+              setFailure(null);
+              setDialog(left ? { kind: "supersede", key: left } : null);
+            })
           }
         />
       ) : null}
@@ -452,7 +454,7 @@ export function EncryptionCard({ readOnly }: { readOnly: boolean }) {
         <ul style={{ margin: 0, paddingLeft: 18 }}>
           <li>New copies are encrypted under the new key.</li>
           <li>Every copy made so far stays readable through the key recorded against it.</li>
-          <li>The current key stays in the registry as Retired while any copy records it.</li>
+          <li>The current key becomes Superseded and stays readable while any copy records it.</li>
           <li>Nothing is re-encrypted.</li>
         </ul>
         <WarningBanner tone="warn" title="The new key will have no confirmed bundle." dismissible={false}>
@@ -465,10 +467,44 @@ export function EncryptionCard({ readOnly }: { readOnly: boolean }) {
       {dialog?.kind === "retire" ? (
         <RetireDialog
           keyId={dialog.key.id}
+          copies={dialog.key.copiesRecording}
           busy={busy}
           refusal={failure}
           onCancel={close}
+          onReencrypt={() => { setFailure(null); setDialog({ kind: "reencrypt", key: dialog.key }); }}
           onRetire={() => void act(() => api.retireEncryptionKey(dialog.key.id), "the key was not retired").then((ok) => ok && mountedRef.current && close())}
+        />
+      ) : null}
+
+      {dialog?.kind === "supersede" ? (
+        <SupersedeDialog
+          keyId={dialog.key.id}
+          busy={busy}
+          failure={failure}
+          onCancel={close}
+          onConfirm={() => void act(() => api.supersedeEncryptionKey(dialog.key.id), "the key was not superseded").then((ok) => ok && mountedRef.current && close())}
+        />
+      ) : null}
+
+      {dialog?.kind === "forget" ? (
+        <ForgetDialog
+          reference={dialog.reference}
+          busy={busy}
+          failure={failure}
+          onCancel={close}
+          onConfirm={() =>
+            void act(
+              () => api.patchEncryptionPolicy({ forgetPrevious: { index: dialog.reference.index, source: dialog.reference.source } }),
+              "the reference was not forgotten"
+            ).then((ok) => ok && mountedRef.current && close())
+          }
+        />
+      ) : null}
+
+      {dialog?.kind === "reencrypt" ? (
+        <ReencryptDialog
+          selector={{ key: dialog.key.id }}
+          onClose={() => { close(); reload(); }}
         />
       ) : null}
 
@@ -555,15 +591,19 @@ function EnableDialog({
 }
 
 function ExternalDialog({
-  busy, failure, onCancel, onSave
+  busy, failure, current, onCancel, onSave
 }: {
   busy: boolean;
   failure: string | null;
+  current: { source: string; copies: number } | null;
   onCancel(): void;
-  onSave(external: NonNullable<ReturnType<typeof referenceOf>>): void;
+  onSave(external: NonNullable<ReturnType<typeof referenceOf>>, keep: boolean): void;
 }) {
   const [draft, setDraft] = useState<ReferenceDraft>(EMPTY_REFERENCE);
+  const [keep, setKeep] = useState(current !== null && current.copies > 0);
+  const keepId = useId();
   const reference = referenceOf(draft);
+  const keeping = current !== null && keep;
   return (
     <ConfirmationDialog
       open
@@ -572,26 +612,49 @@ function ExternalDialog({
       confirmLabel="Save reference"
       disabled={busy || reference === null}
       onCancel={onCancel}
-      onConfirm={() => reference && onSave(reference)}
+      onConfirm={() => reference && onSave(reference, keeping)}
     >
       <p style={{ margin: 0 }}>
         The reference is resolved when a copy is written or verified. Its value is never shown here and never stored in the configuration or the catalog.
       </p>
       <ExternalReferenceFields idPrefix="external" draft={draft} onChange={setDraft} disabled={busy} />
-      <CommandEcho label="Equivalent command" commands={[policyPatchCommand({ keyProvider: reference ? { external: reference } : undefined })]} />
+      {current ? (
+        <div className="ekeep">
+          <div className="ekeep__row">
+            <FieldHelp label="Keep the current reference" help={FIELD_HELP.encryptionKeepPrevious}>
+              {(helpId) => (
+                <input id={keepId} type="checkbox" aria-describedby={helpId} checked={keep} disabled={busy} onChange={(e) => setKeep(e.target.checked)} />
+              )}
+            </FieldHelp>
+            <InfoTooltip id="encryption.previous.keep">
+              <label htmlFor={keepId}>Keep the current reference for reading copies already written</label>
+            </InfoTooltip>
+          </div>
+          <p className="ekeep__why">
+            <span className="mono">{clipText(current.source)}</span>
+            {" moves into Kept for reading. New copies go under the new reference's key. " +
+              (current.copies > 0
+                ? "The " + current.copies + (current.copies === 1 ? " copy" : " copies") + " under the old key"
+                : "Copies already written under the old key") +
+              " stay readable until you re-encrypt them and retire their key."}
+          </p>
+        </div>
+      ) : null}
+      <CommandEcho label="Equivalent command" commands={[policyPatchCommand({ keyProvider: reference ? { external: reference } : undefined, keepPrevious: keeping })]} />
       {failure ? <p role="alert" style={{ margin: 0, color: "var(--danger)", fontWeight: 600 }}>{failure}</p> : null}
     </ConfirmationDialog>
   );
 }
 
 function RetireDialog({
-  keyId, busy, refusal, onCancel, onRetire
+  keyId, copies, busy, refusal, onCancel, onReencrypt, onRetire
 }: {
   keyId: string;
+  copies: number;
   busy: boolean;
-  /** The engine's refusal, naming the copies, in its own words. */
   refusal: string | null;
   onCancel(): void;
+  onReencrypt(): void;
   onRetire(): void;
 }) {
   return (
@@ -605,10 +668,26 @@ function RetireDialog({
       onCancel={onCancel}
       onConfirm={onRetire}
     >
+      {copies > 0 ? (
+        <div className="eretire-count" data-retire-count="">
+          <p style={{ margin: 0 }}>
+            {copies + " active " + (copies === 1 ? "copy still records " : "copies still record ") + clipText(keyId) + ", so retiring it now is refused. Move " +
+              (copies === 1 ? "it" : "them") + " under the active key first. The dry run says per copy whether it can move and what it would read and write."}
+          </p>
+          <InfoTooltip id="encryption.key.reencrypt">
+            <button type="button" className="btn btn--sm btn--strong-edge" disabled={busy} onClick={onReencrypt}>
+              Re-encrypt these copies…
+            </button>
+          </InfoTooltip>
+        </div>
+      ) : null}
       <p style={{ margin: 0 }}>
         A key that no active copy records can be retired. If one still does, the engine refuses and names the copies, because retiring the key would make them unreadable.
       </p>
-      <CommandEcho label="Equivalent command" commands={[keyRetireCommand(keyId)]} />
+      <CommandEcho
+        label="Equivalent command"
+        commands={copies > 0 ? [keyRetireCommand(keyId), reencryptCommand({ key: keyId, dryRun: true })] : [keyRetireCommand(keyId)]}
+      />
       {refusal ? (
         <p role="alert" data-retire-refusal="" style={{ margin: 0, color: "var(--danger)", fontWeight: 600 }}>{refusal}</p>
       ) : null}

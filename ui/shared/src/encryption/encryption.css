@@ -96,3 +96,37 @@
 /* The 80-character clip. */
 .eclip { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: baseline; overflow-wrap: anywhere; }
 .eclip__note { font-size: var(--text-xs); color: var(--text-2); }
+
+.ekeys--keys td { vertical-align: top; }
+.ekeys--keys td.mono { min-width: 11ch; overflow-wrap: anywhere; }
+.ekeys--keys td:nth-child(3) { white-space: nowrap; }
+.ekey-status { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; min-width: 20ch; max-width: 30ch; }
+.ekey-state {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 24px; padding: 2px 9px; border-radius: var(--radius-md);
+  font-size: var(--text-sm); font-weight: 600; color: var(--text); background: var(--surface); border: 1.5px solid var(--edge-3); white-space: nowrap;
+}
+.ekey-state__glyph { font-weight: 700; width: 14px; text-align: center; color: var(--text); }
+.ekey-state[data-key-state-kind="active"] { border-color: var(--ok); background: var(--ok-quiet); }
+.ekey-state[data-key-state-kind="superseded"] { border-color: var(--warn); background: var(--warn-quiet); }
+.ekey-state[data-key-state-kind="retired"] { border-style: dashed; color: var(--text-2); }
+.ekey-state[data-key-state-kind="retired"] .ekey-state__glyph { color: var(--text-2); }
+.ekey-flag { font-size: var(--text-sm); font-weight: 600; color: var(--text); }
+.ekey-note { flex-basis: 100%; font-size: var(--text-xs); color: var(--text-2); }
+.ekey-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.ekey-actions .btn { white-space: nowrap; }
+
+.ekept {
+  display: flex; flex-direction: column; gap: 8px; padding: 8px 10px; border: 1.5px dashed var(--edge-3);
+  border-radius: var(--radius-md); background: var(--surface-2); color: var(--text); font-size: var(--text-sm);
+}
+.ekept__item { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
+.ekept__last { color: var(--text-2); }
+.ekept__off { flex-basis: 100%; font-size: var(--text-xs); color: var(--text-2); }
+
+.ekeep { display: flex; flex-direction: column; gap: 6px; }
+.ekeep__row { display: flex; gap: 8px; align-items: center; }
+.ekeep__why { margin: 0; font-size: var(--text-sm); color: var(--text-2); }
+.eretire-count {
+  display: flex; flex-direction: column; gap: 8px; align-items: flex-start; padding: 10px 12px;
+  border: 1px solid var(--warn); border-radius: var(--radius-md); background: var(--warn-quiet); color: var(--text);
+}

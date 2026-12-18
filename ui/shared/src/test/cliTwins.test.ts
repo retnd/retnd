@@ -267,6 +267,8 @@ cases("encryption/encryptionCommands", [
   ["policyPatchCommand", "an external variable", { keyProvider: { external: { env: "RETND_OFFSITE_KEY" } } }],
   ["policyPatchCommand", "an external command, arguments never echoed", { keyProvider: { external: { command: ["vault", "kv", "get", "secret/offsite"] } } }],
   ["policyPatchCommand", "a hostile file path", { keyProvider: { external: { file: HOSTILE } } }],
+  ["policyPatchCommand", "an external file, keeping the replaced reference", { keyProvider: { external: { file: "/etc/retnd/keys/age-2027.txt" } }, keepPrevious: true }],
+  ["policyPatchCommand", "forgetting a kept reference", { forgetPrevious: 1 }],
   ["policyResetCommand", "the policy"],
   ["setEncryptionCommand", "a set, required, the managed key", SET, "required", { managed: true }],
   ["setEncryptionCommand", "a set, off", SET, "off"],
@@ -277,6 +279,8 @@ cases("encryption/encryptionCommands", [
   ["keyRotateCommand", "the active key"],
   ["keyRetireCommand", "a key", "mk-2026-08-14-a"],
   ["keyRetireCommand", "a hostile key id", HOSTILE],
+  ["keySupersedeCommand", "an external key", "xk-2026-06-14-a"],
+  ["keySupersedeCommand", "a hostile key id", HOSTILE],
   ["keyExportCommand", "a key", "mk-2026-11-09-a"],
   ["keyConfirmCommand", "the newest export", "mk-2026-11-09-a"],
   ["keyConfirmCommand", "a named digest", "mk-2026-11-09-a", "ab".repeat(32)],
@@ -298,6 +302,7 @@ cases("encryption/encryptionCommands", [
   ["reencryptCommand", "a suite, dry run", { suite: "age/v1", dryRun: true }],
   ["reencryptCommand", "a suite to a medium", { suite: "age/v1", to: "offsite_cold" }],
   ["reencryptCommand", "a key to a medium", { key: "mk-2026-08-14-a", to: "offsite_cold" }],
+  ["reencryptCommand", "a key, dry run", { key: "mk-2026-09-03-a", dryRun: true }],
   ["reencryptCommand", "every deprecated suite, dry run", { deprecated: true, dryRun: true }],
   ["reencryptCommand", "hostile values", { suite: HOSTILE, to: HOSTILE }]
 ]);
@@ -401,6 +406,7 @@ const NOT_TWINS: Record<string, Record<string, string>> = {
 const INLINE_ALLOWED: Record<string, string> = {
   "api/mock.ts: retnd backup-set patch": "the mock's copy of an action-log row, which is the engine's echo and not a line this UI builds",
   "assurance/mockAssurance.ts: retnd recovery-test ": "the mock's copy of an action-log row, as above",
+  "encryption/mockEncryption.ts: retnd encryption ": "the mock's copy of the engine's refusal sentences, each naming the command that fixes it in prose; builds no line this UI shows",
   "agents/mockAgents.ts: retnd run": "the mock engine's confirmation record, whose command the engine echoed when it recorded the ask; the card shows it verbatim and builds nothing",
   "agents/mockAgents.ts: retnd assurance recovery-test ": "the mock engine's confirmation record, as above",
   "agents/mockAgents.ts: retnd assurance verify ": "the mock engine's confirmation record, as above",

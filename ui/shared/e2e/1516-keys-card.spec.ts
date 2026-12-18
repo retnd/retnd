@@ -71,7 +71,7 @@ test.describe("#1516 three-states", () => {
   });
 
   test("the lifecycle scenario's superseded key reads Superseded too", async ({ page }) => {
-    await page.goto("/settings?scenario=encryption-suite-lifecycle");
+    await open(page, "/settings", "encryption-suite-lifecycle");
     const c = page.locator(CARD);
     const row = c.locator('tr[data-key-status="superseded"]');
     await expect(row.locator("[data-key-state]")).toHaveText("Superseded");
@@ -142,7 +142,7 @@ test.describe("#1516 contrast-both-themes", () => {
       await setTheme(page, theme);
       await expect(c.locator("[data-kept-references]")).toBeVisible();
       expect(await measureContrast(page, "1516 keys card " + theme, CARD)).toEqual([]);
-      expect(await measureBorders(page, "1516 keys card " + theme, CARD + " .echip, " + CARD + " [data-key-state], " + CARD + " [data-kept-reference]")).toEqual([]);
+      expect(await measureBorders(page, "1516 keys card " + theme, CARD + " .echip, " + CARD + " [data-key-state-kind], " + CARD + " [data-kept-references]")).toEqual([]);
     });
   }
 });

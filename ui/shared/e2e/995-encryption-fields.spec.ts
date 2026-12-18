@@ -34,7 +34,7 @@ test.describe("#995 follow-up", () => {
 
   test("a key's copy count links to the Backups list filtered to that key", async ({ page }) => {
     await open(page, "/settings", "encryption-in-use");
-    await page.getByRole("link", { name: /41 in Backups/ }).click();
+    await page.getByRole("link", { name: /41 copies/ }).click();
     await expect(page).toHaveURL(/\/backups\?.*key=mk-2026-11-09-a/);
     await expect(page.getByText(/Copies under key mk-2026-11-09-a/)).toBeVisible();
   });
