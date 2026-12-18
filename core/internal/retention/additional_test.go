@@ -1,6 +1,8 @@
 package retention
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -587,7 +589,7 @@ func TestAdditionalDeleteIsRefusedWhenTheBackupThatTookItsSlotIsGone(t *testing.
 	if err := os.Remove(filepath.Join(bs.LocalPath, "d-2026-12-16")); err != nil {
 		t.Fatalf("removing the successor's copy: %v", err)
 	}
-	verdicts, err := PruneApply(t.Context(), addNow, cfg, bs, records, AllLocal, nil)
+	verdicts, err := PruneApplyWithCurrent(t.Context(), addNow, cfg, bs, records, AllLocal, nil, addCurrent(records, AllLocal))
 	if err != nil {
 		t.Fatalf("PruneApply: %v", err)
 	}
@@ -649,7 +651,7 @@ func TestAdditionalDeleteIsRefusedWhenAContestedSuccessorHasNoLocalCopy(t *testi
 		}
 		return AllLocal(id)
 	}
-	verdicts, err := PruneApply(t.Context(), addNow, cfg, bs, records, contested, nil)
+	verdicts, err := PruneApplyWithCurrent(t.Context(), addNow, cfg, bs, records, contested, nil, addCurrent(records, contested))
 	if err != nil {
 		t.Fatalf("PruneApply: %v", err)
 	}
@@ -674,11 +676,135 @@ func TestAdditionalDeleteGoesAheadWhenAContestedSuccessorStillHasItsLocalCopy(t 
 		}
 		return AllLocal(id)
 	}
-	verdicts, err := PruneApply(t.Context(), addNow, cfg, bs, records, contested, nil)
+	verdicts, err := PruneApplyWithCurrent(t.Context(), addNow, cfg, bs, records, contested, nil, addCurrent(records, contested))
 	if err != nil {
 		t.Fatalf("PruneApply: %v", err)
 	}
 	if v := pruneFindVerdict(t, verdicts, "d-2026-12-15"); v.Action != PruneDelete {
 		t.Errorf("d-2026-12-15: %s (%s), want DELETE: the backup that took its slot still has its local copy", v.Action, v.Reason)
+	}
+}
+
+// addCurrent answers PruneApply's CurrentRecord from records and where, the
+// way the journal would if nothing had changed since they were read.
+func addCurrent(records []state.Record, where ArtifactLocator) CurrentRecord {
+	return func(_ context.Context, id model.ArtifactID) (state.Record, Location, error) {
+		for _, rec := range records {
+			if rec.Artifact == id {
+				return rec, where(id), nil
+			}
+		}
+		return state.Record{}, Location{}, fmt.Errorf("no journal row for %s", id)
+	}
+}
+
+// TestAdditionalDeleteIsRefusedWhenTheSlotHolderChangedSinceThePlan is the
+// unit half of internal/app's
+// TestPruneApplySnapshotRereadsTheSlotHolderUnderAdditional: records still
+// say COMPLETE, the current row says QUARANTINED_LOST, and the current row
+// is the one the delete is checked against.
+func TestAdditionalDeleteIsRefusedWhenTheSlotHolderChangedSinceThePlan(t *testing.T) {
+	bs, cfg, records := addPruneFixture(t)
+	reviewed := addCurrent(records, AllLocal)
+	current := func(ctx context.Context, id model.ArtifactID) (state.Record, Location, error) {
+		rec, loc, err := reviewed(ctx, id)
+		if id.Name == "d-2026-12-16" {
+			rec.State = string(lifecycle.QuarantinedLost)
+		}
+		return rec, loc, err
+	}
+	verdicts, err := PruneApplyWithCurrent(t.Context(), addNow, cfg, bs, records, AllLocal, nil, current)
+	if err != nil {
+		t.Fatalf("PruneApply: %v", err)
+	}
+	v := pruneFindVerdict(t, verdicts, "d-2026-12-15")
+	if v.Action != PruneRefuse || !strings.Contains(v.Reason, "d-2026-12-16") || !strings.Contains(v.Reason, string(lifecycle.QuarantinedLost)) {
+		t.Errorf("d-2026-12-15: %s (%s), want a REFUSE naming d-2026-12-16 and its current state", v.Action, v.Reason)
+	}
+	pruneMustExist(t, filepath.Join(bs.LocalPath, "d-2026-12-15"))
+}
+
+// TestAdditionalDeleteIsRefusedWhenTheSlotHolderCannotBeReRead covers the
+// two ways the fresh read can fail to answer: no CurrentRecord at all, and
+// a read that errors. Either way the delete it would justify is refused.
+func TestAdditionalDeleteIsRefusedWhenTheSlotHolderCannotBeReRead(t *testing.T) {
+	failing := func(context.Context, model.ArtifactID) (state.Record, Location, error) {
+		return state.Record{}, Location{}, errors.New("journal closed")
+	}
+	for name, current := range map[string]CurrentRecord{"nil": nil, "an error": failing} {
+		t.Run(name, func(t *testing.T) {
+			bs, cfg, records := addPruneFixture(t)
+			verdicts, err := PruneApplyWithCurrent(t.Context(), addNow, cfg, bs, records, AllLocal, nil, current)
+			if err != nil {
+				t.Fatalf("PruneApply: %v", err)
+			}
+			v := pruneFindVerdict(t, verdicts, "d-2026-12-15")
+			if v.Action != PruneRefuse || !strings.Contains(v.Reason, "d-2026-12-16") {
+				t.Errorf("d-2026-12-15: %s (%s), want a REFUSE naming d-2026-12-16", v.Action, v.Reason)
+			}
+			pruneMustExist(t, filepath.Join(bs.LocalPath, "d-2026-12-15"))
+		})
+	}
+}
+
+// TestAdditionalSlotHolderOnAMediumIsConfirmedByItsCurrentPlacement: a slot
+// holder confirmed on a medium counts as good on its one ACTIVE placement
+// row, the evidence pruneLastKnownGoodUnconfirmed accepts for a restore
+// point on a medium, and since the row is read fresh, a placement that is
+// gone by the time of the delete leaves it needing a local copy it does
+// not have.
+func TestAdditionalSlotHolderOnAMediumIsConfirmedByItsCurrentPlacement(t *testing.T) {
+	onCold := func(id model.ArtifactID) Location {
+		if id.Name == "d-2026-12-16" {
+			return Location{Medium: "cold", Status: LocationConfirmed}
+		}
+		return AllLocal(id)
+	}
+	unrecorded := func(id model.ArtifactID) Location {
+		if id.Name == "d-2026-12-16" {
+			return Location{Status: LocationUnrecorded}
+		}
+		return AllLocal(id)
+	}
+	cases := []struct {
+		name string
+		now  ArtifactLocator
+		want PruneAction
+	}{
+		{"its placement is still active", onCold, PruneDelete},
+		{"its placement is gone since the plan", unrecorded, PruneRefuse},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			bs, cfg, records := addPruneFixture(t)
+			if err := os.Remove(filepath.Join(bs.LocalPath, "d-2026-12-16")); err != nil {
+				t.Fatalf("removing the successor's local copy: %v", err)
+			}
+			verdicts, err := PruneApplyWithCurrent(t.Context(), addNow, cfg, bs, records, onCold, nil, addCurrent(records, c.now))
+			if err != nil {
+				t.Fatalf("PruneApply: %v", err)
+			}
+			if v := pruneFindVerdict(t, verdicts, "d-2026-12-15"); v.Action != c.want {
+				t.Errorf("d-2026-12-15: %s (%s), want %s", v.Action, v.Reason, c.want)
+			}
+		})
+	}
+}
+
+// TestOverlappingApplyNeverReadsASlotHolder: without selection: additional
+// nothing takes a slot, so PruneApply never makes the fresh read, and a
+// delete goes ahead exactly as it did before the read existed.
+func TestOverlappingApplyNeverReadsASlotHolder(t *testing.T) {
+	bs, _, records := addPruneFixture(t)
+	never := func(_ context.Context, id model.ArtifactID) (state.Record, Location, error) {
+		t.Errorf("an overlapping policy read the journal row of %s as a slot holder", id)
+		return state.Record{}, Location{}, errors.New("unexpected")
+	}
+	verdicts, err := PruneApplyWithCurrent(t.Context(), addNow, pruneTodayOnlyChain(), bs, records, AllLocal, nil, never)
+	if err != nil {
+		t.Fatalf("PruneApply: %v", err)
+	}
+	if v := pruneFindVerdict(t, verdicts, "d-2026-12-15"); v.Action != PruneDelete {
+		t.Errorf("d-2026-12-15: %s (%s), want DELETE under the overlapping union", v.Action, v.Reason)
 	}
 }
