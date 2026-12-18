@@ -64,6 +64,10 @@ the same run on the unplanted copy, which must be green.
 | RV.18 | the unverified-copy acknowledgement applies while the source is there or unknown (#1594) | #1594 |
 | RV.19 | reinstating a FAILED row holds it at QUARANTINED before checking the evidence is enough (#1594) | #1594 |
 | RV.20 | the catalogue lets an agent send `accept_unverified_copy` (#1594) | #1594 |
+| RV.26 | retry moves a mismatching own copy aside without the acknowledgement (#1639) | #1639 |
+| RV.27 | the move takes the copy and leaves its sidecar behind (#1639) | #1639 |
+| RV.28 | an agent's replayed retry can carry `move_copy_aside` (#1639) | #1639 |
+| RV.29 | the catalogue lets an agent send `move_copy_aside` (#1639) | #1639 |
 
 ## The limits of this matrix
 

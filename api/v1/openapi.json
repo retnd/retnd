@@ -139,6 +139,7 @@
           "SSH_KEY_CANDIDATE_NOT_FOUND",
           "BACKUP_SET_CONNECTION_NOT_PROVEN",
           "BACKUP_SET_SOURCE_NOT_WRITABLE",
+          "BACKUP_SET_TWIN_SOURCE_NOT_WALKABLE",
           "MEDIUM_CONNECTION_NOT_PROVEN",
           "SNAPSHOT_NOT_FOUND",
           "SNAPSHOT_HOLD_NOT_FOUND",
@@ -224,7 +225,8 @@
           "AGENT_RETIRE_ACK_REFUSED",
           "RETRY_OWN_COPY_UNVERIFIED",
           "RETRY_OWN_COPY_MISMATCH",
-          "EDIT_HOLD_GONE"
+          "EDIT_HOLD_GONE",
+          "ASIDE_FILE_NOT_FOUND"
         ],
         "x-code-origins": {
           "authentication-failed": "ui",
@@ -280,6 +282,7 @@
           "SSH_KEY_CANDIDATE_NOT_FOUND": "wire",
           "BACKUP_SET_CONNECTION_NOT_PROVEN": "wire",
           "BACKUP_SET_SOURCE_NOT_WRITABLE": "wire",
+          "BACKUP_SET_TWIN_SOURCE_NOT_WALKABLE": "wire",
           "MEDIUM_CONNECTION_NOT_PROVEN": "wire",
           "RESET_TOKEN_INVALID": "wire",
           "INVALID_EMAIL": "wire",
@@ -375,7 +378,8 @@
           "AGENT_RETIRE_ACK_REFUSED": "wire",
           "RETRY_OWN_COPY_UNVERIFIED": "wire",
           "RETRY_OWN_COPY_MISMATCH": "wire",
-          "EDIT_HOLD_GONE": "wire"
+          "EDIT_HOLD_GONE": "wire",
+          "ASIDE_FILE_NOT_FOUND": "wire"
         },
         "x-error-classes": {
           "authentication": [
@@ -427,6 +431,7 @@
             "ARTIFACT_NOT_FAILED",
             "BACKUP_SET_CONNECTION_NOT_PROVEN",
             "BACKUP_SET_SOURCE_NOT_WRITABLE",
+            "BACKUP_SET_TWIN_SOURCE_NOT_WALKABLE",
             "MEDIUM_IS_DEFAULT",
             "MEDIUM_CONNECTION_NOT_PROVEN",
             "SNAPSHOT_NOT_HOLDABLE",
@@ -493,7 +498,8 @@
             "VALIDATOR_NOT_FOUND",
             "ENCRYPTION_KEY_NOT_FOUND",
             "AGENT_TOKEN_NOT_FOUND",
-            "AGENT_CONFIRMATION_NOT_FOUND"
+            "AGENT_CONFIRMATION_NOT_FOUND",
+            "ASIDE_FILE_NOT_FOUND"
           ],
           "throttling": [
             "RATE_LIMITED",
@@ -1155,7 +1161,7 @@
       },
       "OperationProgress": {
         "type": "object",
-        "description": "Live progress for an operation that is running in THIS process right now (docs/EPIC-B-multi-nas.md §52). It is sampled from the transfer engine while a run cycle executes and is never written to the operations table: an operation record is durable and crash-safe, and progress is neither, so persisting it would put a tick-rate write path on the one record whose durability guarantees exist to avoid exactly that, and would resurrect a dead cycle's last reading after a restart as though it were live. So this field is present only while the cycle producing it is executing here. A finished operation, and one that was running before a restart, both carry no progress object at all, which is not the same answer as zero and must not be rendered as one. Nothing here is a percentage of the whole operation: a run cycle is a pass over every enabled backup set, and the artifacts it will find are not known when it starts, so no honest denominator for the whole exists. The byte counters describe the ONE artifact being copied at observed_at; the counters beside them say where in the cycle that artifact sits.",
+        "description": "Live progress for an operation that is running in THIS process right now (docs/EPIC-B-multi-nas.md \u00a752). It is sampled from the transfer engine while a run cycle executes and is never written to the operations table: an operation record is durable and crash-safe, and progress is neither, so persisting it would put a tick-rate write path on the one record whose durability guarantees exist to avoid exactly that, and would resurrect a dead cycle's last reading after a restart as though it were live. So this field is present only while the cycle producing it is executing here. A finished operation, and one that was running before a restart, both carry no progress object at all, which is not the same answer as zero and must not be rendered as one. Nothing here is a percentage of the whole operation: a run cycle is a pass over every enabled backup set, and the artifacts it will find are not known when it starts, so no honest denominator for the whole exists. The byte counters describe the ONE artifact being copied at observed_at; the counters beside them say where in the cycle that artifact sits.",
         "additionalProperties": false,
         "properties": {
           "observed_at": {
@@ -1716,6 +1722,107 @@
         ],
         "x-go-embeds": [
           "BackupSet"
+        ]
+      },
+      "TwinBackupSetRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "POST /backup-sets/{source}/{set}/twin.",
+        "properties": {
+          "repository_domain": {
+            "type": "string",
+            "description": "The declared repository domain the twin stores its snapshots in. Required, and it has no default: where a set's snapshots live is the decision ADR 0010 says must be stated."
+          },
+          "name": {
+            "type": "string",
+            "description": "The twin's name within the same source. Absent means the artifact set's name followed by -incremental."
+          },
+          "apply": {
+            "type": "boolean",
+            "description": "Create the twin. Absent or false answers the plan and writes nothing."
+          }
+        },
+        "required": [
+          "repository_domain"
+        ]
+      },
+      "BackupSetTwinItem": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "One line of a twin plan: a key of the artifact set, and what happens to it.",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "The configuration key or topic the line is about, such as source, schedule, retention, include or completion."
+          },
+          "detail": {
+            "type": "string",
+            "description": "What the twin does with it, or why it cannot."
+          }
+        },
+        "required": [
+          "key",
+          "detail"
+        ]
+      },
+      "BackupSetTwin": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "A twin plan, and with it the created set when the twin was applied.",
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "description": "The artifact set, as source/set."
+          },
+          "twin_id": {
+            "type": "string",
+            "description": "The set the twin is, or would be, as source/set."
+          },
+          "repository_domain": {
+            "type": "string",
+            "description": "The repository domain the twin stores its snapshots in."
+          },
+          "applied": {
+            "type": "boolean",
+            "description": "Whether the twin was created by this call."
+          },
+          "carries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BackupSetTwinItem"
+            },
+            "description": "What carries over from the artifact set."
+          },
+          "cannot_carry": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BackupSetTwinItem"
+            },
+            "description": "What cannot carry over, and why."
+          },
+          "first_run": {
+            "type": "string",
+            "description": "What the twin's first run will cost, in a sentence."
+          },
+          "artifacts_staying": {
+            "type": "integer",
+            "description": "How many artifacts the old set holds. They are not moved or counted by the twin, and stay until the old set is retired."
+          },
+          "created": {
+            "$ref": "#/components/schemas/BackupSet",
+            "x-go-omitempty": true,
+            "x-go-pointer": true
+          }
+        },
+        "required": [
+          "source_id",
+          "twin_id",
+          "repository_domain",
+          "applied",
+          "carries",
+          "cannot_carry",
+          "first_run",
+          "artifacts_staying"
         ]
       },
       "ListBackupSetsResponse": {
@@ -4359,13 +4466,18 @@
       },
       "RetryFailedRequest": {
         "type": "object",
-        "description": "POST /backups/{source}/{set}/{name}/retry's optional body. Everything about the retry is decided by the backup's own recorded state, so there is nothing here that changes what happens: the note is recorded alongside the transition so a later failure of the same backup carries the context of what was tried last time, rather than only that something was.",
+        "description": "POST /backups/{source}/{set}/{name}/retry's optional body. The note is recorded alongside the transition so a later failure of the same backup carries the context of what was tried last time. move_copy_aside is issue #1639's acknowledgement, and it is the one field that changes what a retry does.",
         "additionalProperties": false,
         "properties": {
           "note": {
             "type": "string",
             "x-go-omitempty": true,
             "description": "An operator's own explanation for why this retry is worth making (\"replaced the failing credential\", \"the NAS came back\")."
+          },
+          "move_copy_aside": {
+            "type": "boolean",
+            "x-go-omitempty": true,
+            "description": "Issue #1639. Acknowledges, for a backup whose own copy sits at its final name and does not match a source that is still there (the RETRY_OWN_COPY_MISMATCH shape), that the copy and its sidecar may be moved into .aside/ inside the backup set's own local directory, under their names with a UTC timestamp added, before the ordinary retry is taken. Retention and the capacity guard do not track the moved files and nothing removes them on its own. It is honoured only where the answer would otherwise be RETRY_OWN_COPY_MISMATCH: a copy that is the only one left (RETRY_OWN_COPY_UNVERIFIED) is refused as before, and a retry that could not compare the copy with the source moves nothing. An agent may not send it (AGENT_RETIRE_ACK_REFUSED)."
           }
         }
       },
@@ -11605,6 +11717,89 @@
         "required": [
           "defaults"
         ]
+      },
+      "AsideFile": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "One file in a backup set's .aside directory: an own copy a retry moved aside (issue #1639), or its sidecar.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The file's name inside .aside: the backup's own name, or its sidecar's, with the UTC time of the move added."
+          },
+          "path": {
+            "type": "string",
+            "description": "Where the file is on this host."
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "moved_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the file was moved aside, read off the UTC timestamp its name carries. A file whose name carries none (one put there by hand) reports its modification time."
+          }
+        },
+        "required": [
+          "name",
+          "path",
+          "bytes",
+          "moved_at"
+        ]
+      },
+      "ListAsideFilesResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AsideFile"
+            }
+          }
+        },
+        "required": [
+          "files"
+        ]
+      },
+      "RetryRefusalBody": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "The error body of a refused retry. It is ErrorBody plus overridable_with, which names the acknowledgement that would let the retry go ahead when there is one (issue #1639), the way a retirement preview's refusal names its own.",
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/ApiErrorCode"
+          },
+          "message": {
+            "type": "string"
+          },
+          "overridable_with": {
+            "type": "string",
+            "enum": [
+              "move_copy_aside"
+            ],
+            "description": "Present only on RETRY_OWN_COPY_MISMATCH: move_copy_aside, the request field that has the engine move the copy aside and retry.",
+            "x-go-omitempty": true
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ]
+      },
+      "RetryRefusedResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "The error envelope POST /backups/{source}/{set}/{name}/retry answers a 409 with.",
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/RetryRefusalBody"
+          }
+        },
+        "required": [
+          "error"
+        ]
       }
     },
     "responses": {}
@@ -17220,7 +17415,7 @@
             ]
           },
           "403": {
-            "description": "Refused: CSRF_TOKEN_MISSING, CSRF_TOKEN_MISMATCH.",
+            "description": "Refused: CSRF_TOKEN_MISSING, CSRF_TOKEN_MISMATCH, AGENT_RETIRE_ACK_REFUSED. The last is an agent's approved request carrying move_copy_aside, which is a person's acknowledgement to give.",
             "content": {
               "application/json": {
                 "schema": {
@@ -17230,7 +17425,8 @@
             },
             "x-error-codes": [
               "CSRF_TOKEN_MISSING",
-              "CSRF_TOKEN_MISMATCH"
+              "CSRF_TOKEN_MISMATCH",
+              "AGENT_RETIRE_ACK_REFUSED"
             ]
           },
           "404": {
@@ -17248,11 +17444,11 @@
             ]
           },
           "409": {
-            "description": "Refused: ARTIFACT_NOT_FAILED, RETRY_OWN_COPY_UNVERIFIED, RETRY_OWN_COPY_MISMATCH. The first: the backup is not stuck: it is either making progress, already finished, or quarantined and waiting for a judgement, which is a different action. The second (issue #1594): the backup's own copy sits at its final name, its source is confirmed gone, and the copy does not match the checksum recorded when it was verified (and no validator passes on it), so there is nothing to fetch it from and nothing a retry may keep. The message is the engine's sentence and names the way out: a validator that passes on the copy, or retiring it with accept_unverified_copy. A copy that does verify is kept instead, and the answer is 204. The third (issue #1611): the backup's own copy sits at its final name, its source is still on the host, and the copy does not match the source object, so a retry would only meet the collision guard on the copy again. Nothing is written; the message is the engine's sentence and says to move that file aside (it is kept) and retry, which fetches a fresh copy.",
+            "description": "Refused: ARTIFACT_NOT_FAILED, RETRY_OWN_COPY_UNVERIFIED, RETRY_OWN_COPY_MISMATCH. The first: the backup is not stuck: it is either making progress, already finished, or quarantined and waiting for a judgement, which is a different action. The second (issue #1594): the backup's own copy sits at its final name, its source is confirmed gone, and the copy does not match the checksum recorded when it was verified (and no validator passes on it), so there is nothing to fetch it from and nothing a retry may keep. The message is the engine's sentence and names the way out: a validator that passes on the copy, or retiring it with accept_unverified_copy. A copy that does verify is kept instead, and the answer is 204. The third (issue #1611): the backup's own copy sits at its final name, its source is still on the host, and the copy does not match the source object, so a retry would only meet the collision guard on the copy again. Nothing is written; the message is the engine's sentence and says to move that file aside (it is kept) and retry, which fetches the backup again, checked against the size recorded at discovery, and error.overridable_with names move_copy_aside, the acknowledgement that has the engine move it (issue #1639).",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/RetryRefusedResponse"
                 }
               }
             },
@@ -20846,6 +21042,163 @@
           },
           "500": {
             "description": "Refused: INTERNAL.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "INTERNAL"
+            ]
+          },
+          "503": {
+            "description": "Refused: NOT_CONFIGURED. This deployment has no configuration yet and is serving the first-run setup flow instead of the application. Every operation outside that flow answers this until setup completes, so a client can send the operator to setup rather than interpret a bare 404.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "NOT_CONFIGURED"
+            ]
+          }
+        },
+        "x-destructive-gate": false,
+        "x-idempotency-key": "none",
+        "x-optimistic-concurrency": null,
+        "x-csrf-required": true,
+        "x-authenticated": true
+      }
+    },
+    "/backup-sets/{source}/{set}/twin": {
+      "post": {
+        "operationId": "twinBackupSet",
+        "summary": "Plan, or with apply true create, an incremental twin of an artifact backup set. The artifact set is never converted and never touched: the twin is a new set with a new lineage, beside it.",
+        "description": "Without apply this answers what the twin would carry over from the artifact set (its source, its schedule, a retention override and its workflow hooks), what it cannot (the artifact engine's include, completion and validation keys, which the incremental engine refuses), and what the first run will cost, and writes nothing. With apply it creates the set, enabled, with a freshly minted uuid and the verification defaults a new incremental set gets, and the artifact set's configuration entry and journal rows are left byte for byte as they were. A set whose source this process cannot walk in bounded memory (an SFTP source) is refused with BACKUP_SET_TWIN_SOURCE_NOT_WALKABLE and the advice runbook 1 gives: mount the tree, or keep the artifact engine. It sits outside the destructive gate because it adds a set and removes nothing. Retiring the old set afterwards stays the existing disable and remove.",
+        "tags": [
+          "backup-sets"
+        ],
+        "security": [
+          {
+            "session": [],
+            "csrf": [],
+            "csrfCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "set",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TwinBackupSetRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success. The plan, and when apply was true the created set too (applied is true and created is present).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupSetTwin"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Refused: INVALID_REQUEST. The body is not the request object, the repository domain is missing or not declared, the name is already a set, or the set is already an incremental one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "INVALID_REQUEST"
+            ]
+          },
+          "401": {
+            "description": "Refused: UNAUTHENTICATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "UNAUTHENTICATED"
+            ]
+          },
+          "403": {
+            "description": "Refused: CSRF_TOKEN_MISSING, CSRF_TOKEN_MISMATCH.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "CSRF_TOKEN_MISSING",
+              "CSRF_TOKEN_MISMATCH"
+            ]
+          },
+          "404": {
+            "description": "Refused: BACKUP_SET_NOT_FOUND.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "BACKUP_SET_NOT_FOUND"
+            ]
+          },
+          "409": {
+            "description": "Refused: BACKUP_SET_TWIN_SOURCE_NOT_WALKABLE. The artifact set's source cannot be walked in bounded memory, so no twin can read it; mount the tree on this machine and point a new set at the mount, or keep the artifact engine. Refused: INCREMENTAL_ENGINE_DISABLED. EPIC K's production feature gate (#789): this deployment does not run the incremental engine. Refused: BACKUP_SET_CONNECTION_NOT_PROVEN. The source directory could not be listed from this machine, so nothing was written. Refused: BACKUP_SET_HISTORY_REPOINT_NOT_ACKNOWLEDGED. The twin's id already has artifacts on record from an earlier set; pick another name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "BACKUP_SET_TWIN_SOURCE_NOT_WALKABLE",
+              "INCREMENTAL_ENGINE_DISABLED",
+              "BACKUP_SET_CONNECTION_NOT_PROVEN",
+              "BACKUP_SET_HISTORY_REPOINT_NOT_ACKNOWLEDGED"
+            ]
+          },
+          "500": {
+            "description": "Refused: INTERNAL. The configuration could not be written.",
             "content": {
               "application/json": {
                 "schema": {
@@ -29393,6 +29746,246 @@
         "x-optimistic-concurrency": null,
         "x-csrf-required": false,
         "x-authenticated": true
+      }
+    },
+    "/backup-sets/{source}/{set}/aside": {
+      "get": {
+        "operationId": "listAsideFiles",
+        "summary": "The files a retry moved aside into this backup set's .aside directory (issue #1639): each one's name, path, size and when it was moved. Read-only. Nothing tracks these files and nothing removes them on its own.",
+        "tags": [
+          "backup-sets"
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The configured source this backup set belongs to."
+          },
+          {
+            "name": "set",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The backup set's own name within that source."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListAsideFilesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Refused: UNAUTHENTICATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "UNAUTHENTICATED"
+            ]
+          },
+          "404": {
+            "description": "Refused: BACKUP_SET_NOT_FOUND.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "BACKUP_SET_NOT_FOUND"
+            ]
+          },
+          "500": {
+            "description": "Refused: INTERNAL.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "INTERNAL"
+            ]
+          },
+          "503": {
+            "description": "Refused: NOT_CONFIGURED. This deployment has no configuration yet and is serving the first-run setup flow instead of the application. Every operation outside that flow answers this until setup completes, so a client can send the operator to setup rather than interpret a bare 404.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "NOT_CONFIGURED"
+            ]
+          }
+        },
+        "x-destructive-gate": false,
+        "x-idempotency-key": "none",
+        "x-optimistic-concurrency": null,
+        "x-csrf-required": false,
+        "x-authenticated": true
+      }
+    },
+    "/backup-sets/{source}/{set}/aside/{name}": {
+      "delete": {
+        "operationId": "removeAsideFile",
+        "summary": "Remove one file from this backup set's .aside directory (issue #1639). It deletes backup data a retry moved aside, so it sits behind the destructive gate.",
+        "tags": [
+          "backup-sets"
+        ],
+        "security": [
+          {
+            "session": [],
+            "csrf": [],
+            "csrfCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The configured source this backup set belongs to."
+          },
+          {
+            "name": "set",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The backup set's own name within that source."
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The aside file's own name, as the list gives it. A name with a separator in it, or one that is not a regular file in this set's .aside directory, is refused."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success. No content."
+          },
+          "400": {
+            "description": "Refused: INVALID_REQUEST. The name is not a plain file name, or what it names is not a regular file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "INVALID_REQUEST"
+            ]
+          },
+          "401": {
+            "description": "Refused: UNAUTHENTICATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "UNAUTHENTICATED"
+            ]
+          },
+          "403": {
+            "description": "Refused: CSRF_TOKEN_MISSING, CSRF_TOKEN_MISMATCH, DESTRUCTIVE_OPERATIONS_DISABLED. The last is a shut destructive gate: nothing was removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "CSRF_TOKEN_MISSING",
+              "CSRF_TOKEN_MISMATCH",
+              "DESTRUCTIVE_OPERATIONS_DISABLED"
+            ]
+          },
+          "404": {
+            "description": "Refused: BACKUP_SET_NOT_FOUND, ASIDE_FILE_NOT_FOUND.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "BACKUP_SET_NOT_FOUND",
+              "ASIDE_FILE_NOT_FOUND"
+            ]
+          },
+          "500": {
+            "description": "Refused: INTERNAL.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "INTERNAL"
+            ]
+          },
+          "503": {
+            "description": "Refused: NOT_CONFIGURED. This deployment has no configuration yet and is serving the first-run setup flow instead of the application. Every operation outside that flow answers this until setup completes, so a client can send the operator to setup rather than interpret a bare 404.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "NOT_CONFIGURED"
+            ]
+          }
+        },
+        "x-destructive-gate": true,
+        "x-idempotency-key": "none",
+        "x-optimistic-concurrency": null,
+        "x-csrf-required": true,
+        "x-authenticated": true,
+        "description": "Issue #1639. Removes one file a retry moved aside, for good. The name must be a plain file name that is a regular file in this set's .aside directory; nothing else is reachable from here, and nothing tracks the file once it is gone. The destructive gate is open on a local-account profile (issue #1163) and shut on a gateway profile until #92 ships a verified gate, and a shut gate refuses this with 403 DESTRUCTIVE_OPERATIONS_DISABLED before anything is removed. The terminal equivalent, with no gate, is `retnd backups aside remove <source/backup-set/name> --acknowledge`."
       }
     }
   },

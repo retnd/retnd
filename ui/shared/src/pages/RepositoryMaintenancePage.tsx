@@ -1,55 +1,44 @@
-/**
- * Repository maintenance, per domain (EPIC K, issue #788).
- *
- * # Ownership is the load-bearing fact, so it is the first thing on every
- * card
- *
- * Several deployments may share one repository and exactly one of them
- * may maintain it. An operator looking at a repository that is not being
- * maintained has to be able to tell "nobody owns it" from "the owner is
- * somebody else", because those are two different problems: the first is
- * a claim nobody made, and the second is a machine that may be switched
- * off. An unowned domain is the one that quietly stops being maintained.
- *
- * # Maintenance never touches a snapshot
- *
- * Every snapshot retnd wrote is pinned, and only retention removes one.
- * What maintenance removes is content nothing references any more, which
- * is why an overdue domain is a cost problem and not a data-loss one —
- * and why this page says so rather than letting "overdue" read as
- * "losing backups".
- *
- * # There is no Run maintenance button here, and that is not an omission
- *
- * api/v1 carries no mutating maintenance route: `.../maintenance` is a
- * read. A control that looked like it ran a compaction and did nothing
- * would be worse than no control, and "press it and find out" is how two
- * instances end up compacting one store at once. What this page owes is
- * the state, in enough detail that an operator can tell whether the
- * schedule is working.
- */
+import { useState } from "react";
+import { useMounted } from "@shared/hooks/useMounted";
 import { useApi } from "@shared/api/ApiContext";
-import { isNothingThereYet, nothingThereYetCopy } from "@shared/api/failure";
+import { apiErrorOf, describeFailure, isEngineOff, isNothingThereYet, nothingThereYetCopy } from "@shared/api/failure";
 import { Banner } from "@shared/components/Banner";
+import { ConfirmationDialog } from "@shared/components/ConfirmationDialog";
 import { Cell, CellGrid, Note, Row, Rows } from "@shared/components/Definitions";
 import { EmptyState, ErrorState } from "@shared/components/EmptyState";
+import { EngineOffNotice } from "@shared/components/EngineOffNotice";
 import { PageHeader } from "@shared/components/PageHeader";
 import { StatusBadge } from "@shared/components/StatusBadge";
 import { useAsync } from "@shared/hooks/useAsync";
+import { CommandEcho } from "@shared/pages/CommandEcho";
 import { InfoTooltip } from "@shared/tooltips/InfoTooltip";
 import { loadRepositoryFleet } from "@shared/pages/repositoryFleet";
+import { repositoryMaintenanceRunCommand } from "@shared/pages/repositoryCommands";
 import type { DomainRecord } from "@shared/pages/repositoryFleet";
-import type { RepositoryMaintenance } from "@shared/types/snapshot";
+import type { RepositoryMaintenance, RepositoryMaintenanceRun } from "@shared/types/snapshot";
 import { bytes, relativeAge, stamp } from "@shared/utilities/format";
+
+type Mode = "quick" | "full";
+
+type Outcome =
+  | { kind: "ran"; run: RepositoryMaintenanceRun }
+  | { kind: "refused"; message: string; code: string };
+
+function size(n: number): string {
+  return bytes(n).replace(".0 ", " ");
+}
+
+function took(ms: number | null): string {
+  if (ms === null) return "";
+  if (ms < 60_000) return (Math.round(ms / 100) / 10).toString() + " s";
+  const minutes = Math.floor(ms / 60_000);
+  return minutes + " min " + Math.round((ms % 60_000) / 1000) + " s";
+}
 
 export function RepositoryMaintenancePage() {
   const api = useApi();
-
-  // The fleet-and-maintenance join lives in one place (repositoryFleet.ts,
-  // whose own doc says why): this page had a second copy of it, with its
-  // own per-domain failure handling, which is two behaviours for one
-  // question the moment either is touched.
   const maintenance = useAsync(() => loadRepositoryFleet(api), [api]);
+  const self = useAsync(() => api.getVersion().then((v) => v.deploymentId ?? ""), [api]);
 
   const domains = maintenance.data?.domains ?? [];
 
@@ -61,13 +50,19 @@ export function RepositoryMaintenancePage() {
     />
   );
 
+  if (maintenance.error && isEngineOff(maintenance.error))
+    return (
+      <>
+        {header}
+        <EngineOffNotice reason={maintenance.error.message} />
+      </>
+    );
+
   if (maintenance.error && isNothingThereYet(maintenance.error))
     return (
       <>
         {header}
-        <EmptyState title="No repository domain yet">
-          {nothingThereYetCopy(maintenance.error)}
-        </EmptyState>
+        <EmptyState title="No repository domain yet">{nothingThereYetCopy()}</EmptyState>
       </>
     );
 
@@ -101,22 +96,63 @@ export function RepositoryMaintenancePage() {
       ) : null}
 
       {domains.map((domain) => (
-        <DomainCard key={domain.health.domain} state={domain} />
+        <DomainCard key={domain.health.domain} state={domain} selfId={self.data} />
       ))}
     </>
   );
 }
 
-function DomainCard({ state }: { state: DomainRecord }) {
-  const heading = <h2 className="eyebrow mono">{state.health.domain}</h2>;
-  const record = state.maintenance;
+function DomainCard({ state, selfId }: { state: DomainRecord; selfId: string | null }) {
+  const api = useApi();
+  const mountedRef = useMounted();
+  const domain = state.health.domain;
+  const [fresh, setFresh] = useState<RepositoryMaintenance | null>(null);
+  const [running, setRunning] = useState<Mode | null>(null);
+  const [confirming, setConfirming] = useState<Mode | null>(null);
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const record = fresh ?? state.maintenance;
+
+  const unclaimed = record !== null && record.owner === "";
+  const elsewhere = record !== null && !unclaimed && selfId !== null && selfId !== "" && record.owner !== selfId;
+  const disabled = running !== null || selfId === null || elsewhere;
+
+  const run = (mode: Mode) => {
+    setConfirming(null);
+    setRunning(mode);
+    setOutcome(null);
+    api.runRepositoryMaintenance(domain, mode === "full").then(
+      (result) => {
+        if (!mountedRef.current) return;
+        setRunning(null);
+        setFresh(result.maintenance);
+        setOutcome({ kind: "ran", run: result });
+      },
+      (e: unknown) => {
+        if (!mountedRef.current) return;
+        setRunning(null);
+        setOutcome({
+          kind: "refused",
+          message: describeFailure(e, "The window could not be started.").message,
+          code: apiErrorOf(e)?.code ?? ""
+        });
+      }
+    );
+  };
+
+  const press = (mode: Mode) => {
+    if (mode === "full" || unclaimed) setConfirming(mode);
+    else run(mode);
+  };
+
   return (
     <section className="card">
       <div
         className="card__header"
         style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}
       >
-        <InfoTooltip id="repositories.maintenance-owner">{heading}</InfoTooltip>
+        <InfoTooltip id="repositories.maintenance-owner">
+          <h2 className="eyebrow mono">{domain}</h2>
+        </InfoTooltip>
         {record === null ? null : <ScheduleBadge record={record} />}
       </div>
       <div className="card__body">
@@ -129,9 +165,6 @@ function DomainCard({ state }: { state: DomainRecord }) {
         ) : (
           <>
             <CellGrid min={185}>
-              {/* "" is not a name and is not drawn as one: an unclaimed
-                  domain is the case where maintenance silently is not
-                  happening, so it says exactly that. */}
               <Cell
                 label="Owner"
                 wire="owner"
@@ -162,6 +195,17 @@ function DomainCard({ state }: { state: DomainRecord }) {
             <div style={{ marginTop: 14 }}>
               <Rows>
                 <Row
+                  label="Schedule"
+                  wire="scheduled"
+                  value={
+                    <span data-testid="maintenance-schedule">
+                      {record.scheduled
+                        ? "Quick hourly and full daily, run by the daemon of the deployment that owns it"
+                        : "Off (repository_maintenance.enabled): nothing runs unless somebody presses Run now here or runs it from a terminal"}
+                    </span>
+                  }
+                />
+                <Row
                   label="Due"
                   wire="due"
                   value={
@@ -184,6 +228,43 @@ function DomainCard({ state }: { state: DomainRecord }) {
                 />
               </Rows>
             </div>
+
+            <div style={{ marginTop: 14, display: "flex", gap: 9, flexWrap: "wrap" }}>
+              <InfoTooltip id="repositories.maintenance-run-quick">
+                <button className="btn" disabled={disabled} onClick={() => press("quick")}>
+                  {running === "quick" ? "Running\u2026" : "Run quick now"}
+                </button>
+              </InfoTooltip>
+              <InfoTooltip id="repositories.maintenance-run-full">
+                <button className="btn" disabled={disabled} onClick={() => press("full")}>
+                  {running === "full" ? "Running\u2026" : "Run full now\u2026"}
+                </button>
+              </InfoTooltip>
+            </div>
+            {elsewhere ? (
+              <p data-testid="maintenance-owner-reason" style={{ margin: "10px 0 0", fontSize: "var(--text-sm)", color: "var(--text-2)" }}>
+                {"Owned by another deployment " + record.owner.slice(0, 8) +
+                  ". A run from this deployment would be refused before the repository is opened."}
+              </p>
+            ) : null}
+            {unclaimed ? (
+              <p data-testid="maintenance-claim" style={{ margin: "10px 0 0", fontSize: "var(--text-sm)", color: "var(--text-2)" }}>
+                {"Nobody owns this domain yet: running a window makes this deployment its owner."}
+              </p>
+            ) : null}
+            <div style={{ marginTop: 10 }}>
+              <CommandEcho
+                label="The same from a terminal"
+                commands={[repositoryMaintenanceRunCommand(domain, false)]}
+              />
+            </div>
+
+            {outcome === null ? null : (
+              <div data-testid="maintenance-result" style={{ marginTop: 12 }}>
+                <ResultNotice outcome={outcome} />
+              </div>
+            )}
+
             {record.owner === "" ? (
               <div style={{ marginTop: 12 }}>
                 <Note>
@@ -205,13 +286,76 @@ function DomainCard({ state }: { state: DomainRecord }) {
           </>
         )}
       </div>
+
+      <ConfirmationDialog
+        open={confirming !== null}
+        eyebrow={confirming === "full" ? "The window that reclaims space" : "Runs at once"}
+        title={"Run a " + (confirming ?? "quick") + " maintenance window on " + domain}
+        confirmLabel={confirming === "full" ? "Run full window" : "Run quick window"}
+        onCancel={() => setConfirming(null)}
+        onConfirm={() => confirming !== null && run(confirming)}
+      >
+        {confirming === "full" ? (
+          <p style={{ margin: 0 }}>
+            {"A full window lists the whole repository, so it takes the longest, and it is the one that reclaims space. " +
+              "It runs only at the engine's own safety margins; there is no field that shortens one."}
+          </p>
+        ) : (
+          <p style={{ margin: 0 }}>
+            {"A quick window runs only at the engine's own safety margins; there is no field that shortens one."}
+          </p>
+        )}
+        {unclaimed ? (
+          <p style={{ margin: 0 }}>
+            {"Nobody owns " + domain + " yet, so running a window makes this deployment the owner, and ownership moves only by transfer after that (ADR 0017)."}
+          </p>
+        ) : null}
+        <CommandEcho
+          label="The same from a terminal"
+          commands={[repositoryMaintenanceRunCommand(domain, confirming === "full")]}
+        />
+      </ConfirmationDialog>
     </section>
   );
 }
 
-/** Overdue, failing, or on schedule. Three states and not two: a domain
- *  whose last runs FAILED is not the same as one that simply has not run,
- *  and the remedy differs. */
+function ResultNotice({ outcome }: { outcome: Outcome }) {
+  if (outcome.kind === "refused")
+    return (
+      <Banner tone="danger" role="alert" dismissible={false}>
+        <span style={{ fontSize: 13 }}>
+          {outcome.message + (outcome.code === "" ? "" : " (" + outcome.code + ")")}
+        </span>
+      </Banner>
+    );
+  const run = outcome.run;
+  const label = run.mode === "full" ? "Full" : "Quick";
+  if (run.failed)
+    return (
+      <Banner tone="danger" role="alert" dismissible={false}>
+        <span style={{ fontSize: 13 }}>
+          {"The window failed" + (run.reason === "" ? "" : " (" + run.reason + ")") +
+            ", and a failed window deletes nothing and touches no snapshot."}
+        </span>
+      </Banner>
+    );
+  const before = run.physicalBytesBefore;
+  const after = run.physicalBytesAfter;
+  return (
+    <Banner tone="ok" role="status" dismissible={false}>
+      <span style={{ fontSize: 13 }}>
+        {label + " window finished, took " + took(run.durationMs) + "."}
+        {before !== null && after !== null
+          ? " Storage before " + size(before) + ", after " + size(after) +
+            (run.reclaimedBytes >= 0
+              ? ", reclaimed " + size(run.reclaimedBytes) + "."
+              : ". Storage grew by " + size(-run.reclaimedBytes) + ", because a backup ran during the window.")
+          : ""}
+      </span>
+    </Banner>
+  );
+}
+
 function ScheduleBadge({ record }: { record: RepositoryMaintenance }) {
   if (record.failing)
     return <StatusBadge tone="danger" icon="failure">Failing</StatusBadge>;

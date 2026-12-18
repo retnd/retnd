@@ -68,9 +68,13 @@ import type {
 import type {
   BackupEngine,
   CreateRepositoryDomainRequest,
+  NewBackupSetDefaults,
+  NewSetRemoteType,
   RepositoryFleet,
   RepositoryHealth,
   RepositoryMaintenance,
+  RepositoryMaintenanceRun,
+  RepositoryPassphraseCustody,
   RestoreConflictPolicy,
   Snapshot,
   SnapshotDetail,
@@ -231,6 +235,7 @@ export interface ApiError {
    * a readable refusal rather than an empty panel.
    */
   blockingScripts?: WorkflowBlockingScript[];
+  overridableWith?: string;
 }
 
 /** The typed envelope, thrown. It extends Error so an unprepared caller
@@ -541,6 +546,7 @@ export interface CreateBackupSetRequest {
    *  nothing. Sent only when the caller actually set it, so an ordinary
    *  create is never a pre-acknowledged one. */
   acknowledgeRepoint?: boolean;
+  remoteType?: NewSetRemoteType;
   /**
    * EPIC K (issue #788): which engine this set runs, and the four
    * answers only the incremental one has.
@@ -3727,7 +3733,7 @@ export interface RetndApi {
    * ARTIFACT_NOT_FAILED when the backup is not stuck, which is what a
    * stale screen produces.
    */
-  retryFailedIngestion(artifactId: string, note?: string): Promise<void>;
+  retryFailedIngestion(artifactId: string, note?: string, options?: { moveCopyAside?: boolean }): Promise<void>;
 
   /**
    * What retiring a FAILED backup would do (issue #1528): whether its source
@@ -3829,15 +3835,12 @@ export interface RetndApi {
   getSnapshot(source: string, set: string, runId: string): Promise<SnapshotDetail>;
   /** Every unreleased hold in this set's snapshot lineage. */
   listSnapshotHolds(source: string, set: string): Promise<SnapshotHold[]>;
-  /** What snapshot retention would decide right now, oldest first. A
-   *  PREVIEW that changes nothing.
-   *
-   *  Not `previewRetention`, and the two must never be confused: that one
-   *  is FR-18's artifact retention plan, which can be APPLIED by plan id.
-   *  This one is the incremental pruner's own per-snapshot verdict and
-   *  has no apply route at all — snapshots are expired by the engine's
-   *  own pass, and the only operator control over one is a hold. */
   getSnapshotRetention(source: string, set: string): Promise<SnapshotRetentionPreview>;
+  applySnapshotRetention(source: string, set: string, planId: string): Promise<SnapshotRetentionPreview>;
+  getNewBackupSetDefaults(): Promise<NewBackupSetDefaults[]>;
+  runRepositoryMaintenance(domain: string, full: boolean): Promise<RepositoryMaintenanceRun>;
+  exportRepositoryPassphrase(domain: string, destination: string, opts?: StepUpOptions): Promise<RepositoryPassphraseCustody>;
+  confirmRepositoryPassphraseExport(domain: string): Promise<RepositoryPassphraseCustody>;
   /** Every repository domain this deployment declares, with its health.
    *  Deliberately uncached: a cached repository verdict keeps reporting
    *  green after the storage under it has gone away, which is the one

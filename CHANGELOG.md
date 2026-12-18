@@ -169,9 +169,57 @@ Worth reading before you upgrade:
   states, and the custody answer for a generated repository passphrase. Words only: nothing about the default
   or any behaviour changes with this entry, and `docs/incremental-runbooks.md` runbook 1 step 2 now names
   `retnd repository create`, which has declared a domain since #862.
+- **The browser reaches everything EPIC W built** (#1703). The Add backup set wizard asks where the
+  data is (a directory on this machine or another machine over SSH) and its Engine step opens on
+  what `GET /backup-sets/defaults` answers, with the route's own sentence under the two choices
+  and a Suggested for this source chip. Backup defaults reads the same route, one card per kind of
+  source. Snapshot retention shows the plan (id, expiry, what it deletes, keeps and refuses) and
+  gains Apply plan, with a confirmation that names every snapshot it deletes, a stale or busy
+  plan shown as a refusal with Preview again, and the sentence that storage comes back over
+  several daily windows. Repository maintenance gains Run quick now, Run full now and a schedule
+  row, and says as text why a button is disabled (another deployment owns the domain, or nobody
+  does yet and running a window claims it). Define a repository domain gains Generate one for me,
+  with export and confirm as two separate steps, and every domain row carries a passphrase
+  custody line. Every one of these shows the command that does the same from a terminal.
+- **An artifact set is moved by a twin** (#1704). `retnd backup-set twin <source/set> --repository-domain D [--name N]`
+  and `POST /backup-sets/{source}/{set}/twin` plan an incremental set beside an artifact one: the plan says what
+  carries over (the source, the schedule, a retention override, the workflow hooks and environment), what cannot
+  (`include`, `completion`, `validation` and `local_path`, which the incremental engine refuses) and what the first
+  run costs, and writes nothing. For an old set that is not read-only it also says that set keeps deleting from the
+  tree the twin reads and that the twin never deletes, and it says the workflow hooks run for both sets.
+  `--apply` creates the set, enabled, with a new `uuid` and the usual verification
+  defaults, and leaves the artifact set's configuration entry and journal rows as they were. A set whose source
+  cannot be walked in bounded memory (SFTP) is refused with `BACKUP_SET_TWIN_SOURCE_NOT_WALKABLE`, one sentence and
+  exit code 1 on both routes, with the advice runbook 1 gives. retnd still never converts a set, and a
+  configuration write that would change the engine of a set that exists is now refused too. The contract change is
+  additive (a new route and one new error code), and `docs/incremental-runbooks.md` runbook 1 is rewritten around the
+  verb. The set page's flow comes in a later stage.
+
+- **Retry can move a mismatching own copy aside when you say so** (#1639). A retry over a failed
+  backup whose own copy doesn't match a source that is still on the host is refused with
+  `RETRY_OWN_COPY_MISMATCH` (#1611), and the way out was moving the file by hand. `retnd retry
+  --move-copy-aside`, `move_copy_aside` on `POST .../retry` and the Recovery card's "Move the copy
+  aside and retry…" dialog do it for you: the copy and its sidecar move into `.aside/` in the set's
+  own directory, each with a UTC timestamp added to its name, an `own_copy_moved_aside` warn event
+  names where they went, and the ordinary retry fetches the backup again on the next cycle, checked
+  against the size recorded at discovery, so a source object that changed size since then still
+  fails. It only
+  counts where the answer would otherwise be `RETRY_OWN_COPY_MISMATCH`: a copy whose source is gone
+  is never moved, a retry that couldn't compare moves nothing, and a rename that fails leaves
+  everything where it was. Agents can't send it. Retention and the capacity guard don't track the
+  moved files and nothing sweeps them: `retnd backups aside list` and `GET
+  /backup-sets/{source}/{set}/aside` show them, and `retnd backups aside remove ... --acknowledge`
+  or `DELETE .../aside/{name}` (behind the destructive gate) delete one. The contract change is
+  additive (an optional request field, the retry's 409 body with an optional `overridable_with`,
+  two new routes, one new code). No migration.
 
 ### Changed
 
+- **Define a repository domain no longer preselects Shared** (#1703). The route has no default for
+  isolation and the terminal refuses without `--isolation`, so the page opens with neither
+  choice ticked and Create disabled, with the reason as text. An engine that is switched off is
+  now said as somebody's choice ("Incremental backup is turned off in this deployment", then the
+  server's own sentence) instead of as a reminder to switch it on.
 - **The fast tier shares the gate library's lock and stall watchdog** (#1561). `scripts/ci-fast.sh` no longer carries its own lock loop and watchdog: its queue is `gate_lock_acquire ci-fast` and its steps run under the library's stall watchdog, with the library's `==> ci-local: FAILED (STALLED: ...)` verdict. A link whose holder directory is gone is now reclaimed by the library's lock for every name. `RETND_GATE_STALL_MIN`, `RETND_GATE_STEP_CAP_MIN` (30 in the fast tier) and `GATE_STALL_GRACE` are the knobs; `CI_FAST_STALL_MIN`, `CI_FAST_CAP_MIN` and `CI_FAST_KILL_GRACE` still work as aliases for one more release.
 - **merge-gate skips the fast-tier queue, and the reference names its knobs** (#1562). `scripts/merge-gate.sh` runs exactly one fast tier, so it now sets `CI_FAST_LOCK=0` instead of queuing on `ci-fast.lock` behind commits. `docs/reference/local-gate.md` describes the queue and has a row for each `CI_FAST_*` knob, and `scripts/tests/local-gate-reference.test.sh` now reads `CI_FAST_*` names too, so the next one cannot go unnamed.
 - **The release gate's browser shard is four slices and a self-test** (#1672). `ui-browser` is now

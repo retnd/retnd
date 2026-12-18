@@ -37,7 +37,7 @@ const (
 // hashes api/v1/openapi.json and compares. The full byte-for-byte
 // comparison still lives in scripts/api/check-contract-drift.sh, which is
 // the only thing that can also catch a hand edit to the body of this file.
-const ContractSHA256 = "256820e47b3e2ee07884aadef4f4d4d12ff6b1f9917caf7753fbdcc2f93f67f0"
+const ContractSHA256 = "43a9ed2d9e0dea1b6b3f9f3999b4eb6abff95c104c4fb1c60ba9c8c1e3c71a9c"
 
 // ErrorCode is a stable, machine-readable failure token. The human-readable
 // message beside it on the wire MAY change without notice; this may not.
@@ -110,6 +110,7 @@ const (
 	ErrorCodeSSHKeyCandidateNotFound                ErrorCode = "SSH_KEY_CANDIDATE_NOT_FOUND"
 	ErrorCodeBackupSetConnectionNotProven           ErrorCode = "BACKUP_SET_CONNECTION_NOT_PROVEN"
 	ErrorCodeBackupSetSourceNotWritable             ErrorCode = "BACKUP_SET_SOURCE_NOT_WRITABLE"
+	ErrorCodeBackupSetTwinSourceNotWalkable         ErrorCode = "BACKUP_SET_TWIN_SOURCE_NOT_WALKABLE"
 	ErrorCodeMediumConnectionNotProven              ErrorCode = "MEDIUM_CONNECTION_NOT_PROVEN"
 	ErrorCodeSnapshotNotFound                       ErrorCode = "SNAPSHOT_NOT_FOUND"
 	ErrorCodeSnapshotHoldNotFound                   ErrorCode = "SNAPSHOT_HOLD_NOT_FOUND"
@@ -196,6 +197,7 @@ const (
 	ErrorCodeRetryOwnCopyUnverified                 ErrorCode = "RETRY_OWN_COPY_UNVERIFIED"
 	ErrorCodeRetryOwnCopyMismatch                   ErrorCode = "RETRY_OWN_COPY_MISMATCH"
 	ErrorCodeEditHoldGone                           ErrorCode = "EDIT_HOLD_GONE"
+	ErrorCodeAsideFileNotFound                      ErrorCode = "ASIDE_FILE_NOT_FOUND"
 )
 
 // WireErrorCodes is codes a server may put on the wire. Every one of these is emitted by real handler code, and apps/common/webhost's TestContract_EveryWireErrorCodeIsRegistered holds that both ways.
@@ -253,6 +255,7 @@ var WireErrorCodes = []ErrorCode{
 	ErrorCodeSSHKeyCandidateNotFound,
 	ErrorCodeBackupSetConnectionNotProven,
 	ErrorCodeBackupSetSourceNotWritable,
+	ErrorCodeBackupSetTwinSourceNotWalkable,
 	ErrorCodeMediumConnectionNotProven,
 	ErrorCodeSnapshotNotFound,
 	ErrorCodeSnapshotHoldNotFound,
@@ -339,6 +342,7 @@ var WireErrorCodes = []ErrorCode{
 	ErrorCodeRetryOwnCopyUnverified,
 	ErrorCodeRetryOwnCopyMismatch,
 	ErrorCodeEditHoldGone,
+	ErrorCodeAsideFileNotFound,
 }
 
 // UIErrorCodes is the shared UI's own presentation vocabulary. No endpoint emits these; they are registered here so there is one registry rather than a second hand-maintained list in ui/shared.
@@ -420,6 +424,7 @@ var ErrorCodes = []ErrorCode{
 	ErrorCodeSSHKeyCandidateNotFound,
 	ErrorCodeBackupSetConnectionNotProven,
 	ErrorCodeBackupSetSourceNotWritable,
+	ErrorCodeBackupSetTwinSourceNotWalkable,
 	ErrorCodeMediumConnectionNotProven,
 	ErrorCodeSnapshotNotFound,
 	ErrorCodeSnapshotHoldNotFound,
@@ -506,6 +511,7 @@ var ErrorCodes = []ErrorCode{
 	ErrorCodeRetryOwnCopyUnverified,
 	ErrorCodeRetryOwnCopyMismatch,
 	ErrorCodeEditHoldGone,
+	ErrorCodeAsideFileNotFound,
 }
 
 // ErrorClasses groups codes by the refusal they represent, so a caller (or
@@ -513,9 +519,9 @@ var ErrorCodes = []ErrorCode{
 var ErrorClasses = map[string][]ErrorCode{
 	"authentication": {ErrorCodeUnauthenticated, ErrorCodeBootstrapTokenInvalid, ErrorCodeResetTokenInvalid, ErrorCodeVerifyTokenInvalid, ErrorCodeAgentTokenInvalid},
 	"authorization":  {ErrorCodeEnrollmentClosed, ErrorCodeDestructiveOperationsDisabled, ErrorCodeCSRFTokenMissing, ErrorCodeCSRFTokenMismatch, ErrorCodeRecoveryGrantSessionEnded, ErrorCodeStepUpRequired, ErrorCodeStepUpFailed, ErrorCodeInsecureTransportAckRequired, ErrorCodeAgentScopeInsufficient, ErrorCodeAgentRouteDenied, ErrorCodeAgentHttpTransportOff, ErrorCodeAgentRetireAckRefused},
-	"conflict":       {ErrorCodeRetentionPlanStale, ErrorCodeRetentionApplyBusy, ErrorCodeOperationAlreadyRunning, ErrorCodeBackupSetHeldForEditing, ErrorCodeIdempotencyKeyConflict, ErrorCodeConfigRevisionStale, ErrorCodeAlreadyConfigured, ErrorCodeArtifactNotQuarantined, ErrorCodeArtifactIrrecoverable, ErrorCodeReinstatementRefused, ErrorCodeBackupSetRepointNotAcknowledged, ErrorCodeBackupSetHistoryRepointNotAcknowledged, ErrorCodeBackupSetHostKeyChangeNotAcknowledged, ErrorCodeArtifactNotFailed, ErrorCodeBackupSetConnectionNotProven, ErrorCodeBackupSetSourceNotWritable, ErrorCodeMediumIsDefault, ErrorCodeMediumConnectionNotProven, ErrorCodeSnapshotNotHoldable, ErrorCodeIncrementalEngineDisabled, ErrorCodeRepositoryDomainExists, ErrorCodeRepositoryDomainMaintainedElsewhere, ErrorCodeRepositorySecretsDirectoryUnsafe, ErrorCodeRepositoryPassphraseExists, ErrorCodeRepositoryPassphraseNotGenerated, ErrorCodeRepositoryPassphraseNotExported, ErrorCodeWorkflowsNotConfigured, ErrorCodeWorkflowScriptRejected, ErrorCodeRecoveryCostNotAcknowledged, ErrorCodeRecoveryNoCopy, ErrorCodeRecoveryNotReadable, ErrorCodeRecoveryNoDigest, ErrorCodeRecoveryGrantUsed, ErrorCodeRecoveryGrantExpired, ErrorCodeRecoveryTargetExists, ErrorCodeRecoveryUseSnapshotRestore, ErrorCodeRecoveryBusy, ErrorCodeDirectoryNotReadable, ErrorCodeRestoreTargetNotAcknowledged, ErrorCodeSnapshotHoldReleaseNotAcknowledged, ErrorCodeRecoverySourceHostUnavailable, ErrorCodeRecoverySourceHostReadOnly, ErrorCodeRecoverySourceHostNotAcknowledged, ErrorCodeRecoverySourceHostProbeLeftFile, ErrorCodeValidatorExists, ErrorCodeValidatorPatternConflict, ErrorCodeValidatorLimitReached, ErrorCodeValidatorScriptChanged, ErrorCodeEncryptionKeyInUse, ErrorCodeEncryptionKeyState, ErrorCodeEncryptionKeyUnresolvable, ErrorCodeAgentConfirmationRequired, ErrorCodeAgentConfirmationExpired, ErrorCodeAgentConfirmationDecided, ErrorCodeAgentConfirmationTokenEnded, ErrorCodeRetireOwnCopyAtFinalName, ErrorCodeRetireSourcePresent, ErrorCodeRetireSourceUnconfirmed, ErrorCodeRetireNoSuccessor, ErrorCodeRetireSuccessorInvalid, ErrorCodeRetryOwnCopyUnverified, ErrorCodeRetryOwnCopyMismatch, ErrorCodeEditHoldGone},
+	"conflict":       {ErrorCodeRetentionPlanStale, ErrorCodeRetentionApplyBusy, ErrorCodeOperationAlreadyRunning, ErrorCodeBackupSetHeldForEditing, ErrorCodeIdempotencyKeyConflict, ErrorCodeConfigRevisionStale, ErrorCodeAlreadyConfigured, ErrorCodeArtifactNotQuarantined, ErrorCodeArtifactIrrecoverable, ErrorCodeReinstatementRefused, ErrorCodeBackupSetRepointNotAcknowledged, ErrorCodeBackupSetHistoryRepointNotAcknowledged, ErrorCodeBackupSetHostKeyChangeNotAcknowledged, ErrorCodeArtifactNotFailed, ErrorCodeBackupSetConnectionNotProven, ErrorCodeBackupSetSourceNotWritable, ErrorCodeBackupSetTwinSourceNotWalkable, ErrorCodeMediumIsDefault, ErrorCodeMediumConnectionNotProven, ErrorCodeSnapshotNotHoldable, ErrorCodeIncrementalEngineDisabled, ErrorCodeRepositoryDomainExists, ErrorCodeRepositoryDomainMaintainedElsewhere, ErrorCodeRepositorySecretsDirectoryUnsafe, ErrorCodeRepositoryPassphraseExists, ErrorCodeRepositoryPassphraseNotGenerated, ErrorCodeRepositoryPassphraseNotExported, ErrorCodeWorkflowsNotConfigured, ErrorCodeWorkflowScriptRejected, ErrorCodeRecoveryCostNotAcknowledged, ErrorCodeRecoveryNoCopy, ErrorCodeRecoveryNotReadable, ErrorCodeRecoveryNoDigest, ErrorCodeRecoveryGrantUsed, ErrorCodeRecoveryGrantExpired, ErrorCodeRecoveryTargetExists, ErrorCodeRecoveryUseSnapshotRestore, ErrorCodeRecoveryBusy, ErrorCodeDirectoryNotReadable, ErrorCodeRestoreTargetNotAcknowledged, ErrorCodeSnapshotHoldReleaseNotAcknowledged, ErrorCodeRecoverySourceHostUnavailable, ErrorCodeRecoverySourceHostReadOnly, ErrorCodeRecoverySourceHostNotAcknowledged, ErrorCodeRecoverySourceHostProbeLeftFile, ErrorCodeValidatorExists, ErrorCodeValidatorPatternConflict, ErrorCodeValidatorLimitReached, ErrorCodeValidatorScriptChanged, ErrorCodeEncryptionKeyInUse, ErrorCodeEncryptionKeyState, ErrorCodeEncryptionKeyUnresolvable, ErrorCodeAgentConfirmationRequired, ErrorCodeAgentConfirmationExpired, ErrorCodeAgentConfirmationDecided, ErrorCodeAgentConfirmationTokenEnded, ErrorCodeRetireOwnCopyAtFinalName, ErrorCodeRetireSourcePresent, ErrorCodeRetireSourceUnconfirmed, ErrorCodeRetireNoSuccessor, ErrorCodeRetireSuccessorInvalid, ErrorCodeRetryOwnCopyUnverified, ErrorCodeRetryOwnCopyMismatch, ErrorCodeEditHoldGone},
 	"internal":       {ErrorCodeInternal, ErrorCodeInternalError, ErrorCodeAgentAuditUnavailable, ErrorCodeRecoveryLocalCopyCorrupt, ErrorCodeRecoveryRemoteCopyCorrupt, ErrorCodeRecoveryNoSpace, ErrorCodeRecoveryBelowReserve, ErrorCodeRecoveryFailed, ErrorCodeRecoverySourceHostNoSpace},
-	"not-found":      {ErrorCodeBackupSetNotFound, ErrorCodeOperationNotFound, ErrorCodeRetentionPlanNotFound, ErrorCodeArtifactNotFound, ErrorCodeMediumNotFound, ErrorCodeSnapshotNotFound, ErrorCodeSnapshotHoldNotFound, ErrorCodeRepositoryDomainNotFound, ErrorCodeWorkflowEnvNotFound, ErrorCodeWorkflowRunNotFound, ErrorCodeWorkflowStepNotFound, ErrorCodeRecoveryCopyNotFound, ErrorCodeRecoveryGrantUnknown, ErrorCodeDirectoryNotFound, ErrorCodeValidatorNotFound, ErrorCodeEncryptionKeyNotFound, ErrorCodeAgentTokenNotFound, ErrorCodeAgentConfirmationNotFound},
+	"not-found":      {ErrorCodeBackupSetNotFound, ErrorCodeOperationNotFound, ErrorCodeRetentionPlanNotFound, ErrorCodeArtifactNotFound, ErrorCodeMediumNotFound, ErrorCodeSnapshotNotFound, ErrorCodeSnapshotHoldNotFound, ErrorCodeRepositoryDomainNotFound, ErrorCodeWorkflowEnvNotFound, ErrorCodeWorkflowRunNotFound, ErrorCodeWorkflowStepNotFound, ErrorCodeRecoveryCopyNotFound, ErrorCodeRecoveryGrantUnknown, ErrorCodeDirectoryNotFound, ErrorCodeValidatorNotFound, ErrorCodeEncryptionKeyNotFound, ErrorCodeAgentTokenNotFound, ErrorCodeAgentConfirmationNotFound, ErrorCodeAsideFileNotFound},
 	"throttling":     {ErrorCodeRateLimited, ErrorCodeRecoveryTooManyGrants, ErrorCodeRecoveryReadsBusy, ErrorCodeRecoveryDestinationBusy, ErrorCodeRecoveryDownloadsBusy, ErrorCodeAgentConfirmationLimit, ErrorCodeAgentRateLimited},
 	"unavailable":    {ErrorCodeNotConfigured, ErrorCodeSmtpSendFailed, ErrorCodeWorkflowEngineUnavailable, ErrorCodeRecoveryUnavailable, ErrorCodeRecoveryInterrupted, ErrorCodeStepUpUnavailable, ErrorCodeRecoverySourceHostUnreachable, ErrorCodeValidatorsUnavailable, ErrorCodeEncryptionUnavailable},
 	"validation":     {ErrorCodeInvalidRequest, ErrorCodeInvalidEmail, ErrorCodeSSHKeyNotFound, ErrorCodeHostKeyProbeFailed, ErrorCodeMediumDisclosureRequired, ErrorCodeBackupSetNotIncremental, ErrorCodeWorkflowAcknowledgementReasonRequired, ErrorCodeRecoveryTargetInvalid, ErrorCodeAgentConfirmationBodySubstituted},
@@ -1058,6 +1064,30 @@ var Endpoints = []Endpoint{
 		},
 	},
 	{
+		ID: "listAsideFiles", Method: "GET", Path: "/backup-sets/{source}/{set}/aside",
+		Authenticated: true, CSRFRequired: false, IdempotencyKey: "none", DestructiveGate: false, InsecureTransportAck: false, Concurrency: "",
+		RequestSchema: "", ResponseSchema: "ListAsideFilesResponse", SuccessStatus: 200,
+		ErrorCodes: map[int][]ErrorCode{
+			401: {ErrorCodeUnauthenticated},
+			404: {ErrorCodeBackupSetNotFound},
+			500: {ErrorCodeInternal},
+			503: {ErrorCodeNotConfigured},
+		},
+	},
+	{
+		ID: "removeAsideFile", Method: "DELETE", Path: "/backup-sets/{source}/{set}/aside/{name}",
+		Authenticated: true, CSRFRequired: true, IdempotencyKey: "none", DestructiveGate: true, InsecureTransportAck: false, Concurrency: "",
+		RequestSchema: "", ResponseSchema: "", SuccessStatus: 204,
+		ErrorCodes: map[int][]ErrorCode{
+			400: {ErrorCodeInvalidRequest},
+			401: {ErrorCodeUnauthenticated},
+			403: {ErrorCodeCSRFTokenMissing, ErrorCodeCSRFTokenMismatch, ErrorCodeDestructiveOperationsDisabled},
+			404: {ErrorCodeBackupSetNotFound, ErrorCodeAsideFileNotFound},
+			500: {ErrorCodeInternal},
+			503: {ErrorCodeNotConfigured},
+		},
+	},
+	{
 		ID: "resetBackupSetAssurance", Method: "DELETE", Path: "/backup-sets/{source}/{set}/assurance",
 		Authenticated: true, CSRFRequired: true, IdempotencyKey: "none", DestructiveGate: false, InsecureTransportAck: false, Concurrency: "",
 		RequestSchema: "", ResponseSchema: "BackupSetAssurance", SuccessStatus: 200,
@@ -1374,6 +1404,20 @@ var Endpoints = []Endpoint{
 		},
 	},
 	{
+		ID: "twinBackupSet", Method: "POST", Path: "/backup-sets/{source}/{set}/twin",
+		Authenticated: true, CSRFRequired: true, IdempotencyKey: "none", DestructiveGate: false, InsecureTransportAck: false, Concurrency: "",
+		RequestSchema: "TwinBackupSetRequest", ResponseSchema: "BackupSetTwin", SuccessStatus: 200,
+		ErrorCodes: map[int][]ErrorCode{
+			400: {ErrorCodeInvalidRequest},
+			401: {ErrorCodeUnauthenticated},
+			403: {ErrorCodeCSRFTokenMissing, ErrorCodeCSRFTokenMismatch},
+			404: {ErrorCodeBackupSetNotFound},
+			409: {ErrorCodeBackupSetTwinSourceNotWalkable, ErrorCodeIncrementalEngineDisabled, ErrorCodeBackupSetConnectionNotProven, ErrorCodeBackupSetHistoryRepointNotAcknowledged},
+			500: {ErrorCodeInternal},
+			503: {ErrorCodeNotConfigured},
+		},
+	},
+	{
 		ID: "getBackupSetWorkflow", Method: "GET", Path: "/backup-sets/{source}/{set}/workflow",
 		Authenticated: true, CSRFRequired: false, IdempotencyKey: "none", DestructiveGate: false, InsecureTransportAck: false, Concurrency: "",
 		RequestSchema: "", ResponseSchema: "BackupSetWorkflowResponse", SuccessStatus: 200,
@@ -1512,7 +1556,7 @@ var Endpoints = []Endpoint{
 		RequestSchema: "RetryFailedRequest", ResponseSchema: "", SuccessStatus: 204,
 		ErrorCodes: map[int][]ErrorCode{
 			401: {ErrorCodeUnauthenticated},
-			403: {ErrorCodeCSRFTokenMissing, ErrorCodeCSRFTokenMismatch},
+			403: {ErrorCodeCSRFTokenMissing, ErrorCodeCSRFTokenMismatch, ErrorCodeAgentRetireAckRefused},
 			404: {ErrorCodeArtifactNotFound, ErrorCodeBackupSetNotFound},
 			409: {ErrorCodeArtifactNotFailed, ErrorCodeRetryOwnCopyUnverified, ErrorCodeRetryOwnCopyMismatch},
 			500: {ErrorCodeInternal},
@@ -2682,6 +2726,15 @@ type ArtifactReinstateResponse struct {
 	State      string `json:"state,omitempty"`
 }
 
+// AsideFile is one file in a backup set's .aside directory: an own copy a retry
+// moved aside (issue #1639), or its sidecar.
+type AsideFile struct {
+	Bytes   int64  `json:"bytes"`
+	MovedAt string `json:"moved_at"`
+	Name    string `json:"name"`
+	Path    string `json:"path"`
+}
+
 // AssuranceDueItem is one copy's place in the scrub schedule.
 type AssuranceDueItem struct {
 	ArtifactID     string `json:"artifact_id"`
@@ -3024,6 +3077,27 @@ type BackupSetSpec struct {
 	VerificationLevel                    string   `json:"verification_level,omitempty"`
 	VerificationRestoreDrillEverySeconds *int64   `json:"verification_restore_drill_every_seconds,omitempty"`
 	VerificationSamplePercent            *int     `json:"verification_sample_percent,omitempty"`
+}
+
+// BackupSetTwin is A twin plan, and with it the created set when the twin was
+// applied.
+type BackupSetTwin struct {
+	Applied          bool                `json:"applied"`
+	ArtifactsStaying int                 `json:"artifacts_staying"`
+	CannotCarry      []BackupSetTwinItem `json:"cannot_carry"`
+	Carries          []BackupSetTwinItem `json:"carries"`
+	Created          *BackupSet          `json:"created,omitempty"`
+	FirstRun         string              `json:"first_run"`
+	RepositoryDomain string              `json:"repository_domain"`
+	SourceID         string              `json:"source_id"`
+	TwinID           string              `json:"twin_id"`
+}
+
+// BackupSetTwinItem is one line of a twin plan: a key of the artifact set, and what
+// happens to it.
+type BackupSetTwinItem struct {
+	Detail string `json:"detail"`
+	Key    string `json:"key"`
 }
 
 // BackupSetWorkflowResponse is one backup set's workflow configuration, resolved against the
@@ -3695,6 +3769,10 @@ type ListAgentTokensResponse struct {
 type ListArtifactsResponse struct {
 	Artifacts  []Artifact `json:"artifacts"`
 	NextCursor *string    `json:"next_cursor"`
+}
+
+type ListAsideFilesResponse struct {
+	Files []AsideFile `json:"files"`
 }
 
 // ListBackendsResponse is GET /backends. Read-only by design, for Validator's reason one
@@ -4956,14 +5034,30 @@ type RetirementSuccessor struct {
 	State        string `json:"state"`
 }
 
-// RetryFailedRequest is POST /backups/{source}/{set}/{name}/retry's optional body.
-// Everything about the retry is decided by the backup's own recorded
-// state, so there is nothing here that changes what happens: the
+// RetryFailedRequest is POST /backups/{source}/{set}/{name}/retry's optional body. The
 // note is recorded alongside the transition so a later failure of
-// the same backup carries the context of what was tried last time,
-// rather than only that something was.
+// the same backup carries the context of what was tried last time.
+// move_copy_aside is issue #1639's acknowledgement, and it is the
+// one field that changes what a retry does.
 type RetryFailedRequest struct {
-	Note string `json:"note,omitempty"`
+	MoveCopyAside bool   `json:"move_copy_aside,omitempty"`
+	Note          string `json:"note,omitempty"`
+}
+
+// RetryRefusalBody is the error body of a refused retry. It is ErrorBody plus
+// overridable_with, which names the acknowledgement that would let
+// the retry go ahead when there is one (issue #1639), the way a
+// retirement preview's refusal names its own.
+type RetryRefusalBody struct {
+	Code            ErrorCode `json:"code"`
+	Message         string    `json:"message"`
+	OverridableWith string    `json:"overridable_with,omitempty"`
+}
+
+// RetryRefusedResponse is the error envelope POST /backups/{source}/{set}/{name}/retry
+// answers a 409 with.
+type RetryRefusedResponse struct {
+	Error RetryRefusalBody `json:"error"`
 }
 
 // RotatePasswordRequest is POST /auth/password. Requires an already-authenticated session AND
@@ -5674,6 +5768,13 @@ type TrustedHostKey struct {
 	Fingerprint string `json:"fingerprint"`
 }
 
+// TwinBackupSetRequest is POST /backup-sets/{source}/{set}/twin.
+type TwinBackupSetRequest struct {
+	Apply            bool   `json:"apply"`
+	Name             string `json:"name"`
+	RepositoryDomain string `json:"repository_domain"`
+}
+
 // UnregisteredBackend is A transport this build's storage layer understands but which NO
 // manifest declares, so no instance of it can exist. Reported rather
 // than hidden: hiding it answers an operator worse, because somebody
@@ -6259,6 +6360,7 @@ var SchemaTypes = map[string]any{
 	"Artifact":                           Artifact{},
 	"ArtifactCheckResponse":              ArtifactCheckResponse{},
 	"ArtifactReinstateResponse":          ArtifactReinstateResponse{},
+	"AsideFile":                          AsideFile{},
 	"AssuranceDueItem":                   AssuranceDueItem{},
 	"AssuranceDueResponse":               AssuranceDueResponse{},
 	"AssuranceHostKnob":                  AssuranceHostKnob{},
@@ -6281,6 +6383,8 @@ var SchemaTypes = map[string]any{
 	"BackupSetHealth":                    BackupSetHealth{},
 	"BackupSetRetention":                 BackupSetRetention{},
 	"BackupSetSpec":                      BackupSetSpec{},
+	"BackupSetTwin":                      BackupSetTwin{},
+	"BackupSetTwinItem":                  BackupSetTwinItem{},
 	"BackupSetWorkflowResponse":          BackupSetWorkflowResponse{},
 	"CapabilitiesResponse":               CapabilitiesResponse{},
 	"CapacitySettings":                   CapacitySettings{},
@@ -6342,6 +6446,7 @@ var SchemaTypes = map[string]any{
 	"ListAgentConfirmationsResponse":     ListAgentConfirmationsResponse{},
 	"ListAgentTokensResponse":            ListAgentTokensResponse{},
 	"ListArtifactsResponse":              ListArtifactsResponse{},
+	"ListAsideFilesResponse":             ListAsideFilesResponse{},
 	"ListBackendsResponse":               ListBackendsResponse{},
 	"ListBackupSetsResponse":             ListBackupSetsResponse{},
 	"ListCustomValidatorsResponse":       ListCustomValidatorsResponse{},
@@ -6434,6 +6539,8 @@ var SchemaTypes = map[string]any{
 	"RetirementRefusal":                  RetirementRefusal{},
 	"RetirementSuccessor":                RetirementSuccessor{},
 	"RetryFailedRequest":                 RetryFailedRequest{},
+	"RetryRefusalBody":                   RetryRefusalBody{},
+	"RetryRefusedResponse":               RetryRefusedResponse{},
 	"RotatePasswordRequest":              RotatePasswordRequest{},
 	"RunRepositoryMaintenanceRequest":    RunRepositoryMaintenanceRequest{},
 	"RunningWork":                        RunningWork{},
@@ -6488,6 +6595,7 @@ var SchemaTypes = map[string]any{
 	"TestConnectionRequest":              TestConnectionRequest{},
 	"TestConnectionResponse":             TestConnectionResponse{},
 	"TrustedHostKey":                     TrustedHostKey{},
+	"TwinBackupSetRequest":               TwinBackupSetRequest{},
 	"UnregisteredBackend":                UnregisteredBackend{},
 	"UpdateAssuranceSettingsRequest":     UpdateAssuranceSettingsRequest{},
 	"UpdateBackupSetAssuranceRequest":    UpdateBackupSetAssuranceRequest{},

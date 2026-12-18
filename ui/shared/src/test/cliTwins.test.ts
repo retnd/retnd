@@ -319,6 +319,11 @@ cases("hooks/runCommands", [
   ["noticeCommand", "any other outcome, every set", "unknown", { kind: "all" }]
 ]);
 
+cases("pages/retryCommands", [
+  ["retryMoveAsideCommand", "one backup", ARTIFACT],
+  ["retryMoveAsideCommand", "hostile id", HOSTILE_ARTIFACT]
+]);
+
 cases("pages/snapshotCommands", [
   ["snapshotVerifyCommand", "newest", SET],
   ["snapshotVerifyCommand", "one run", SET, "run_1"],
@@ -333,8 +338,61 @@ cases("pages/snapshotCommands", [
     { setId: SET, targetPath: "/srv/restored here", snapshotId: "k1234", sourcePath: "var/lib/pg", conflict: "skip" }
   ],
   ["retentionApplyCommand", "a set", SET],
+  ["snapshotRetentionApplyCommand", "a set", SET],
+  ["snapshotRetentionApplyCommand", "a hostile set id", HOSTILE_SET],
   ["snapshotRestoreShapeCommand", "a set", SET],
   ["snapshotRestoreShapeCommand", "a hostile set id", HOSTILE_SET]
+]);
+
+cases("pages/repositoryCommands", [
+  ["repositoryMaintenanceRunCommand", "a quick window", "production-vault", false],
+  ["repositoryMaintenanceRunCommand", "a full window", "production-vault", true],
+  ["repositoryMaintenanceRunCommand", "a hostile domain", HOSTILE, true],
+  ["repositoryCreateCommand", "a generated passphrase", { domain: "vault", isolation: "isolated", passphrase: { kind: "generate" } }],
+  ["repositoryCreateCommand", "a passphrase file", { domain: "offsite-b2", isolation: "shared", description: "Second copy, off site", location: "/mnt/offsite", owner: "another-instance", passphrase: { kind: "file", value: "/etc/retnd/offsite-b2.passphrase" } }],
+  ["repositoryCreateCommand", "a passphrase variable", { domain: "production", isolation: "shared", passphrase: { kind: "env", value: "RETND_PRODUCTION_PASSPHRASE" } }],
+  ["repositoryCreateCommand", "a hostile domain", { domain: HOSTILE, isolation: "isolated", passphrase: { kind: "generate" } }],
+  ["passphraseExportCommand", "a path", "vault", "/config/exports/vault.passphrase"],
+  ["passphraseExportCommand", "no path yet", "vault", ""],
+  ["passphraseExportCommand", "a hostile path", "vault", HOSTILE],
+  ["passphraseConfirmExportCommand", "a domain", "vault"],
+  ["passphraseConfirmExportCommand", "a hostile domain", HOSTILE]
+]);
+
+cases("pages/backupSetCommands", [
+  [
+    "backupSetCreateCommand",
+    "a directory on this machine",
+    { name: "photos", remoteType: "local", remotePath: "/srv/photos", localPath: "/data/backups/photos", engine: "kopia", repositoryDomain: "primary-nas" }
+  ],
+  [
+    "backupSetCreateCommand",
+    "a directory, every verification budget",
+    {
+      name: "photos", remoteType: "local", remotePath: "/srv/photos", localPath: "/data/backups/photos", include: ["*.jpg", "*.raw"],
+      completionStrategy: "marker", engine: "kopia", repositoryDomain: "primary-nas", sourceConsistency: "live_best_effort",
+      verificationLevel: "content_sample", verificationSamplePercent: 5, verificationFullEverySeconds: 604800,
+      verificationRestoreDrillEverySeconds: 2592000, disabled: true, readOnly: true, run: true
+    }
+  ],
+  [
+    "backupSetCreateCommand",
+    "another machine over SSH",
+    {
+      sourceName: "api-server", name: "var-backups", remoteType: "sftp", remotePath: "/var/backups", localPath: "/data/backups",
+      host: "10.0.0.14", port: 22, user: "backups", sshKeyId: "key_1", knownHostsLine: "10.0.0.14 ssh-ed25519 AAAAC3Nz", completionStrategy: "stable", engine: "artifact"
+    }
+  ],
+  [
+    "backupSetCreateCommand",
+    "a budget of never",
+    { name: "photos", remoteType: "local", remotePath: "/srv/photos", localPath: "/data/backups/photos", engine: "kopia", repositoryDomain: "primary-nas", verificationFullEverySeconds: 0 }
+  ],
+  [
+    "backupSetCreateCommand",
+    "hostile values",
+    { name: HOSTILE, remoteType: "local", remotePath: HOSTILE, localPath: HOSTILE, repositoryDomain: HOSTILE }
+  ]
 ]);
 
 cases("pages/storageDestinationCommands", [

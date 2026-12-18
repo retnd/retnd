@@ -148,6 +148,22 @@ CONTROLS = [
             "\t\tif notQuarantined || errors.Is(err, ErrNotQuarantined) || errors.Is(err, state.ErrStateMismatch) {\n",
             "\t\tif notQuarantined && false || errors.Is(err, state.ErrStateMismatch) {\n",
             "core", "./internal/app/", "TestALosingRetryOfAnOwnCopyIsNotStuckNotAnInternalError_1594"),
+    Control("RV.26", "core/internal/app/quarantineactions.go",
+            "\tcase refused && refusal.mismatch != nil && opts.MoveCopyAside:\n",
+            "\tcase refused && refusal.mismatch != nil:\n",
+            "core", "./internal/app/", "TestTheMoveIsOnlyMadeWithTheAcknowledgement_1639"),
+    Control("RV.27", "core/internal/app/aside.go",
+            "\tif _, err := os.Lstat(sidecar); err == nil {\n",
+            "\tif _, err := os.Lstat(sidecar); err == nil && false {\n",
+            "core", "./internal/app/", "TestRetryMovesAMismatchedCopyAsideWhenTheOperatorSaysSo_1639"),
+    Control("RV.28", "apps/common/webhost/handlers_artifacts.go",
+            "if _, ok := agentReplayFrom(r.Context()); ok && req.MoveCopyAside {",
+            "if _, ok := agentReplayFrom(r.Context()); ok && false {",
+            "apps/common", "./webhost/", "TestAReplayedAgentRetryCannotCarryTheMoveAside_1639"),
+    Control("RV.29", "core/agenttools/tools.go",
+            "AgentMayNotSet: []string{\"move_copy_aside\"},",
+            "AgentMayNotSet: []string{},",
+            "core", "./agenttools/", "TestAnAgentMayNotMoveACopyAside_1639"),
 ]
 
 

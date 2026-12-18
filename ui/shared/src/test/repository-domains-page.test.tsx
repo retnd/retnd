@@ -115,10 +115,10 @@ describe("the domains table", () => {
   it("names the maintenance owner each domain's own sub-resource reports", async () => {
     await renderDomains();
 
-    expect(within(domainRow("primary-nas")).getByText("Owned by nas-01")).toBeTruthy();
+    expect(within(domainRow("primary-nas")).getByText("Owned by 9c0f4a7e51d24b88a3e6f1027bd95c34")).toBeTruthy();
     // The one owned by another instance, which is the answer that decides
     // whether anything here could be pressed.
-    expect(within(domainRow("vault-isolated")).getByText("Owned by nas-02")).toBeTruthy();
+    expect(within(domainRow("vault-isolated")).getByText("Owned by 7c2e9d01a4f3485b9d6e12f0a8b35c47")).toBeTruthy();
   });
 
   it("reports a maintenance read that failed as a failure, not as an unowned domain", async () => {
@@ -145,7 +145,7 @@ describe("the domains table", () => {
     expect(within(domainRow("offsite-b2")).queryByText(/Nobody has claimed it/)).toBeNull();
     // And the rest of the fleet is still on screen: one failed sub-read
     // does not take three working domains off the page.
-    expect(within(domainRow("primary-nas")).getByText("Owned by nas-01")).toBeTruthy();
+    expect(within(domainRow("primary-nas")).getByText("Owned by 9c0f4a7e51d24b88a3e6f1027bd95c34")).toBeTruthy();
   });
 });
 
@@ -220,7 +220,7 @@ describe("what the page says when there is nothing to say", () => {
       </MemoryRouter>
     );
 
-    expect(await screen.findByText(/Incremental backup is not turned on/i)).toBeTruthy();
+    expect(await screen.findByText(/Incremental backup is turned off in this deployment/i)).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByText(/could not be read/)).toBeNull();
   });
@@ -364,6 +364,7 @@ describe("declaring a domain", () => {
       screen.getByLabelText("Passphrase environment variable"),
       "RETND_OFFSITE_C3_PASSPHRASE"
     );
+    await user.click(screen.getByRole("radio", { name: /Shared/ }));
     await user.click(screen.getByRole("button", { name: "Create domain" }));
 
     await waitFor(() => expect(sent).not.toBeNull());
@@ -385,13 +386,14 @@ describe("declaring a domain", () => {
     renderDefine(api);
 
     await fillIdentity(user);
+    await user.click(screen.getByRole("radio", { name: /Isolated/ }));
     await user.click(screen.getByRole("button", { name: "Create domain" }));
 
     // The refusal's own sentence, which is the one place the operator is
     // told which key to set. A generic "could not save" would leave them
     // editing a form that is already correct.
     expect(await screen.findByText(/incremental_engine.enabled: true/)).toBeTruthy();
-    expect(screen.getByText(/does not run the incremental engine/i)).toBeTruthy();
+    expect(screen.getByText(/Incremental backup is turned off in this deployment/i)).toBeTruthy();
     // And nothing navigated: the deployment refused, the form is intact.
     expect(screen.queryByText("the repository domains page")).toBeNull();
     expect(screen.getByLabelText("Domain id")).toHaveValue("offsite-c2");
@@ -404,6 +406,7 @@ describe("declaring a domain", () => {
     // primary-nas is a domain the fixture already declares, and the mock
     // refuses the second declaration exactly as the route does.
     await fillIdentity(user, "primary-nas");
+    await user.click(screen.getByRole("radio", { name: /Isolated/ }));
     await user.click(screen.getByRole("button", { name: "Create domain" }));
 
     expect(await screen.findByText(/already declares a repository domain of that id/)).toBeTruthy();
@@ -418,6 +421,9 @@ describe("declaring a domain", () => {
     await user.type(screen.getByLabelText("Domain id"), "offsite-c2");
     expect(screen.getByRole("button", { name: "Create domain" })).toBeDisabled();
     await user.type(screen.getByLabelText("Passphrase file on this NAS"), "/etc/retnd/p");
+    expect(screen.getByRole("button", { name: "Create domain" })).toBeDisabled();
+    expect(screen.getByText(/Choose Shared or Isolated/)).toBeTruthy();
+    await user.click(screen.getByRole("radio", { name: /Shared/ }));
     expect(screen.getByRole("button", { name: "Create domain" })).toBeEnabled();
   });
 
@@ -425,8 +431,8 @@ describe("declaring a domain", () => {
     const user = userEvent.setup();
     renderDefine();
 
-    // Shared is the default, and the six boundaries are stated as what is
-    // shared rather than as a warning nobody can act on.
+    expect(screen.queryByText(/share all six of these/i)).toBeNull();
+    await user.click(screen.getByRole("radio", { name: /Shared/ }));
     expect(screen.getByText(/share all six of these/i)).toBeTruthy();
     expect(screen.getByText("One encryption key")).toBeTruthy();
     expect(screen.getByText("One corruption blast radius")).toBeTruthy();
@@ -476,7 +482,8 @@ describe("the probe and skew readings themselves", () => {
     lastVerificationAt: null,
     lastVerificationStatus: "",
     backupSets: [],
-    detail: ""
+    detail: "",
+    passphraseCustody: "reference"
   };
 
   it("reports nothing for a domain passing every probe", () => {

@@ -503,6 +503,13 @@ export const FIELD_HELP = {
       "Used to probe and verify the host's SSH fingerprint on the next step, then to actually connect and transfer files once saved. If you already trusted a fingerprint for this host on the Connection test step, changing this and leaving the field revokes that trust, since it no longer matches what was trusted, and you'll need to fetch and trust the new address's fingerprint before you can save."
   },
 
+  repositoryPassphraseExportPath: {
+    what: "Where on the engine's own machine to write the generated passphrase, as an absolute file path.",
+    example: "/config/exports/vault.passphrase",
+    effect:
+      "The engine creates that file once, readable only by its own account, and refuses to write over a file or link already there. The passphrase is never returned to this page, so retnd cannot hand the file to a browser: you copy it off that machine yourself."
+  },
+
   wizardSshPort: {
     what: "The TCP port the remote server's SSH/SFTP service listens on.",
     example: "22",

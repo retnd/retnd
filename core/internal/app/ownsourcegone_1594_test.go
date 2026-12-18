@@ -95,7 +95,7 @@ func TestRetryKeepsAVerifiedOwnCopyOnceTheSourceIsGone_1594(t *testing.T) {
 		t.Fatalf("precondition: the set is %s (%s), want FAILING", h.State, h.Reason)
 	}
 
-	if err := fx.svc.RetryFailedIngestion(ctx, fx.artifact, "issue #1594"); err != nil {
+	if err := fx.svc.RetryFailedIngestion(ctx, fx.artifact, "issue #1594", RetryOptions{}); err != nil {
 		t.Fatalf("RetryFailedIngestion: %v", err)
 	}
 	got := lifecycle.State(stateOf662(t, fx.journal, fx.artifact))
@@ -131,7 +131,7 @@ func TestRetryRefusesAnOwnCopyItCannotVerifyOnceTheSourceIsGone_1594(t *testing.
 	rows := transitionRows(t, fx.journal)
 	before := fileHash1594(t, fx.final)
 
-	err := fx.svc.RetryFailedIngestion(ctx, fx.artifact, "issue #1594")
+	err := fx.svc.RetryFailedIngestion(ctx, fx.artifact, "issue #1594", RetryOptions{})
 	if err == nil {
 		t.Fatalf("retry accepted %s (now %s) although its source is gone and its own copy does not match the hash recorded "+
 			"at verification; the only thing an ordinary retry can do from here is meet the collision guard again", fx.artifact,
@@ -176,7 +176,7 @@ func TestRetryRefusesAnOwnCopyWithNothingToVerifyItAgainst_1594(t *testing.T) {
 	}
 	rows := transitionRows(t, fx.journal)
 
-	err := fx.svc.RetryFailedIngestion(ctx, fx.artifact, "issue #1594")
+	err := fx.svc.RetryFailedIngestion(ctx, fx.artifact, "issue #1594", RetryOptions{})
 	if r, ok := AsRetryRefusal(err); !ok || r.Code != RefusalRetryOwnCopyUnverified {
 		t.Fatalf("retry = %v, want a %s refusal: a copy with nothing to check it against is not evidence", err, RefusalRetryOwnCopyUnverified)
 	}

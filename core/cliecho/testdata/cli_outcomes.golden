@@ -16,6 +16,10 @@ DELETE /backup-sets/{source}/{set}
 	example: command
 	body that isn't JSON: command
 
+DELETE /backup-sets/{source}/{set}/aside/{name}
+	example: command
+	body that isn't JSON: command
+
 DELETE /backup-sets/{source}/{set}/assurance
 	example: command
 	body that isn't JSON: command
@@ -111,6 +115,9 @@ GET /backup-sets/*
 
 GET /backup-sets/defaults
 	no command: there is no verb that lists the defaults a new backup set starts from; a create without --engine prints the engine it chose and why, and the verification budget it was given
+
+GET /backup-sets/{source}/{set}/aside
+	example: command
 
 GET /backup-sets/{source}/{set}/assurance
 	example: command
@@ -500,6 +507,12 @@ POST /backup-sets/{source}/{set}/source-host/write-check
 	example ?folder=retnd-recovered-20261015-101500-a1b2: command
 	body that isn't JSON: command
 
+POST /backup-sets/{source}/{set}/twin
+	corpus: command
+	example {"repository_domain":"production-vault"}: command
+	example {"repository_domain":"production-vault","name":"var-backups-incremental","apply":true}: command
+	body that isn't JSON: malformed: there is no verb that plans or creates a twin from a request body
+
 POST /backups/{source}/{set}/{name}/recovery
 	corpus target.kind=download: command
 	corpus target.kind=staging: command
@@ -525,6 +538,7 @@ POST /backups/{source}/{set}/{name}/retry
 	corpus: command
 	example: command
 	example {"note":"the NAS came back"}: command
+	example {"move_copy_aside":true}: command
 	body that isn't JSON: command
 
 POST /catalog/rebuild
