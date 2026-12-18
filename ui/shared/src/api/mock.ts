@@ -67,7 +67,7 @@ import {
   additionalSnapshotSlots,
   selectionRefusal
 } from "./mockRetentionAdditional";
-import type { BackupArtifact, BackupSet, RetentionPlan } from "@shared/types/backup";
+import type { BackupArtifact, BackupSet, BackupSetTwin, RetentionPlan, TwinItem } from "@shared/types/backup";
 import type {
   PassphraseCustodyState,
   RepositoryHealth,
@@ -107,6 +107,9 @@ import type { DeploymentActivity, SetActivity, SetActivityEvent } from "@shared/
  *  URL allow-list are both read off this list, so they cannot disagree. */
 export const SCENARIOS = [
   "default",
+  "twin-local",
+  "twin-local-read-only",
+  "twin-local-read-only-unstated",
   // Issue #1189: a deployment with a workflow root and NO deployment-wide
   // stages, so a set with no block of its own runs nothing at all and its
   // Workflow card is the one-sentence quiet state.
@@ -1405,6 +1408,90 @@ function engineOffRefusal(): Promise<never> {
   return Promise.reject(
     new RetndError({ code: "INCREMENTAL_ENGINE_DISABLED", message: ENGINE_OFF_SENTENCE, correlationId: "cid_mockengineoff" })
   );
+}
+
+const TWIN_SFTP_SENTENCE =
+  'service: a twin needs a source the incremental engine can walk: backend: this backend cannot list a directory in bounded memory: "sftp". Back this source up from an explicit path list instead. Mount the tree on this machine (NFS, SMB or a bind mount into the container) and point a new set at the mount, or keep the artifact engine, which is the right engine for a source reached over SSH';
+
+function goDuration(seconds: number): string {
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const s = seconds % 60;
+  return (h > 0 ? h + "h" : "") + (h > 0 || m > 0 ? m + "m" : "") + s + "s";
+}
+
+function mockTwinPlan(original: BackupSet, domain: string, name: string, artifactsStaying: number): BackupSetTwin {
+  const sourceSet = original.source;
+  const staying =
+    artifactsStaying === 1
+      ? "The 1 artifact the old set holds stays where it is"
+      : "The " + artifactsStaying + " artifacts the old set holds stay where they are";
+  const carries: TwinItem[] = [
+    { key: "source", detail: original.remoteFolder + " on this machine, walked as a tree rather than watched for finished files" },
+    {
+      key: "schedule",
+      detail:
+        original.pollIntervalSeconds !== null
+          ? "every " + goDuration(original.pollIntervalSeconds) + ", this set's own poll_interval"
+          : "every " + goDuration(original.effectivePollIntervalSeconds) + ", inherited from the deployment, so the twin inherits it too"
+    },
+    {
+      key: "retention",
+      detail: original.retentionIsOverride ? "this set's own override, as written" : "inherited from the deployment, so the twin inherits it too"
+    },
+    {
+      key: "workflow",
+      detail:
+        "the hook directories, the script timeout and the environment, as written. The hooks run around each set's own pass, so while both sets are enabled they run twice a cycle"
+    }
+  ];
+  if (original.readOnly) carries.push({ key: "read_only", detail: "declared read-only" });
+  const cannotCarry: TwinItem[] = [
+    {
+      key: "include",
+      detail:
+        original.includePatterns.length > 0
+          ? "the patterns " + original.includePatterns.join(", ") + " pick finished files by name, and the incremental engine reads the whole tree"
+          : "none written, and the incremental engine reads the whole tree"
+    },
+    {
+      key: "completion",
+      detail:
+        "the \"" + original.completionMethod + "\" strategy recognises a finished file, and the incremental engine has no finished file to recognise"
+    },
+    {
+      key: "validation",
+      detail: "validation runs against a local copy of one file, and the incremental engine makes none; verification_level covers it"
+    },
+    { key: "local_path", detail: original.destination + " holds the artifact set's copies and stays with it" },
+    {
+      key: "overrides",
+      detail:
+        "an assurance or retained-copy encryption override on the old set is not copied; the twin starts on the deployment's policy, and backup-set assurance sets its own"
+    }
+  ];
+  if (!original.readOnly) {
+    cannotCarry.push({
+      key: "delete_from_source",
+      detail:
+        original.id + " deletes each file it has copied from " + original.remoteFolder +
+        ", and the twin never deletes anything, so while both run the twin only snapshots what the old set has not removed yet. Turn the old set read-only first (backup-set read-only " +
+        original.id + " on) if the twin should see every file; once the old set is retired, nothing removes them"
+    });
+  }
+  return {
+    sourceId: original.id,
+    twinId: sourceSet + "/" + name,
+    repositoryDomain: domain,
+    applied: false,
+    carries,
+    cannotCarry,
+    artifactsStaying,
+    firstRun:
+      "the first run reads all of " + original.remoteFolder + " and stores a full copy of it in repository domain " + domain +
+      ", because a new lineage has nothing to reuse; every later run reads the whole tree again and stores only what changed. " +
+      staying + ", so storage holds both until you retire the old set"
+  };
 }
 
 function mockRefusal(code: ConstructorParameters<typeof RetndError>[0]["code"], message: string, correlationId = "cid_mockrefusal"): Promise<never> {
@@ -4406,6 +4493,19 @@ export function createMockApi(
   if (scenario.startsWith("assurance-set-") || scenario.startsWith("source-") || scenario === "backups-many-artifact-sets") {
     for (const s of SETS) { s.engine = "artifact"; s.incremental = null; }
   }
+  if (scenario === "twin-local" || scenario === "twin-local-read-only" || scenario === "twin-local-read-only-unstated") {
+    const artifactSet = SETS.find((s) => s.id === "production/auth-config");
+    if (artifactSet) {
+      artifactSet.host = "";
+      artifactSet.port = 0;
+      artifactSet.username = "";
+      artifactSet.remoteFolder = "/srv/auth-config";
+      artifactSet.haltReason = undefined;
+      artifactSet.state = "healthy";
+      artifactSet.stateNote = "Last backup passed its checks.";
+      artifactSet.readOnly = scenario !== "twin-local";
+    }
+  }
   // What a finished scrub or recovery test writes onto a copy, which the
   // production composer reads off the placement. The mock's own assurance
   // seam keeps its verdicts itself, so only the wire flavour needs it.
@@ -5451,6 +5551,60 @@ export function createMockApi(
       const doomed = plan.verdicts.filter((v) => v.action === "DELETE");
       for (const verdict of doomed) deletedRuns.add(verdict.runId);
       return delay({ ...plan, deleteCount: doomed.length, operationId: "op_snapret_" + snapshotPlanTick });
+    },
+    twinBackupSet: async (source, set, req) => {
+      if (engineOff) return engineOffRefusal();
+      const original = SETS.find((s) => s.id === source + "/" + set);
+      if (!original) return mockRefusal("BACKUP_SET_NOT_FOUND", "no such backup set", "cid_mock404");
+      if (original.engine === "kopia")
+        return mockRefusal(
+          "INVALID_REQUEST",
+          original.id + " already runs the incremental engine, and a twin is how an artifact set gets one",
+          "cid_mocktwin"
+        );
+      if (original.host !== "") return mockRefusal("BACKUP_SET_TWIN_SOURCE_NOT_WALKABLE", TWIN_SFTP_SENTENCE, "cid_mocktwin");
+      if (!MOCK_REPOSITORIES.some((r) => r.domain === req.repositoryDomain))
+        return mockRefusal(
+          "INVALID_REQUEST",
+          "repository domain \"" + req.repositoryDomain + "\" is not declared in this deployment's configuration",
+          "cid_mocktwin"
+        );
+      const name = req.name || original.set + "-incremental";
+      if (SETS.some((s) => s.id === original.source + "/" + name))
+        return mockRefusal(
+          "INVALID_REQUEST",
+          original.source + "/" + name + " is already a backup set; pick another name with name (--name)",
+          "cid_mocktwin"
+        );
+      const planned = mockTwinPlan(original, req.repositoryDomain, name, artifacts.filter((a) => a.setId === original.id).length);
+      const unstated = (item: TwinItem) => scenario !== "twin-local-read-only-unstated" || (item.key !== "read_only" && item.key !== "delete_from_source");
+      const plan = { ...planned, carries: planned.carries.filter(unstated), cannotCarry: planned.cannotCarry.filter(unstated) };
+      if (!req.apply) return delay(plan);
+      SETS.push({
+        ...original,
+        id: original.source + "/" + name,
+        set: name,
+        name,
+        engine: "kopia",
+        incremental: {
+          repositoryDomain: req.repositoryDomain,
+          sourceConsistency: "live_best_effort",
+          verificationLevel: "content_sample",
+          verificationSamplePercent: 5,
+          verificationFullEverySeconds: 7 * 86_400,
+          verificationRestoreDrillEverySeconds: 30 * 86_400
+        },
+        includePatterns: [],
+        validations: [],
+        state: "healthy",
+        stateNote: "Created just now; no runs yet.",
+        newestKnownGoodAt: null,
+        lastRunAt: null,
+        retainedCount: 0,
+        retainedBytes: 0,
+        haltReason: undefined
+      });
+      return delay({ ...plan, applied: true, createdUuid: crypto.randomUUID() });
     },
     getNewBackupSetDefaults: () =>
       delay(

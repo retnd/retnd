@@ -23,6 +23,7 @@ scripts/ci-docker.sh --host ssh://user@host   # the same, on another machine's D
 scripts/release/record-local-gate.sh      # a full run, then provenance/local-gate.json
 scripts/release/record-local-gate.sh --preflight [--shards ...]   # only the checks a record run makes first
 scripts/release/record-local-gate.sh --status                     # which shards are signed and reusable for HEAD
+scripts/release/record-local-gate.sh --shards --open-pr [--issue N]   # and open the record PR (never merges it)
 ```
 
 The gate takes a while (the recorder prints the wall time). Start it and go
@@ -150,11 +151,13 @@ image with `docker build -q`.
 | `CI_DOCKER_REMOTE_DIR` | `/work/nas-work` for `devshell@` hosts, else `$HOME/workspace/nas-work` there | the parent of the one scratch directory a remote run uses |
 | `CI_DOCKER_MIN_FREE_MB` | `20480` | a remote run refuses, before sending anything, when the scratch parent has less free space than this |
 | `CI_DOCKER_KEEP_CACHE` | `0` | `1` keeps the toolchain image and the cache volumes on the remote after the run, for a faster next one. By default a remote run removes what it created |
+| `CI_DOCKER_CACHE_SCOPE` | unset | a run's own name for the image and cache volumes: `retnd-ci:<dockerfile>-u<uid>-<scope>` and `rcm-ci-u<uid>-<scope>-*` instead of the names every session on the host shares. Lowercase letters, digits and dashes. `--cache-snapshot` and `--cache-remove-new` need one and only look at that scope's names. `record-local-gate.sh --shards` sets `rec-<UTC time>-<pid>` |
 | `CI_DOCKER_SYNC` | `rsync` | `tar` copies the tree with tar over ssh, for a host that has no rsync. The default tries rsync first and falls back to tar, with a message, when the receiver refuses it (the UGREEN NAS answers `cannot stat destination ... (in home)`: its receiver reads `/home/rom/...` as a path under the home module, where `/home/rom/rom` is a file) |
 | `CI_DOCKER_MEMORY` | `12g` | memory limit of the gate container; memory-swap is set to the same value, so it gets no swap. Clamped to the daemon's total memory (#1373). `run-gate-shard.sh` asks for `3g` and 2 cpus for each `ui-browser-*` shard (#1588, #1672) unless you name a fence |
 | `CI_DOCKER_CPUS` | `6` | CPU quota of the gate container. Clamped to the daemon's CPU count, because Docker refuses more (#1373). The container also gets `--pids-limit 4096`. A daemon that cannot limit swap gets one `ci-docker: WARNING` line and the run carries on |
 | `RETND_PW_LOCK` | `/Users/rom/workspace/xdg-pw-lock.sh` | the Playwright lock the browser gate runs through on a Mac. When nothing executable is there the gate runs without it and prints `browser gate running without the Playwright lock` |
 | `RETND_GATE_KEY` | `~/.ssh/retnd-release-attest` | the private key the recorder signs the record with |
+| `RETND_GATE_KEY_WAIT_MIN` | `30` | minutes `record-local-gate.sh --shards` waits for the signing key (a passed shard that cannot be signed, or a shard about to start with the key gone) before the shard ends INCOMPLETE. It prints "key not available, run ssh-add, waiting" and retries every `RETND_GATE_KEY_POLL_S` seconds (`15`). Fractions are fine |
 | `RETND_GATE_SHARD_RUNNER` | `scripts/release/run-gate-shard.sh` of the recorded tree | the script `record-local-gate.sh --shards` runs once per shard: `<runner> <shard> [--host H]`, its output is the shard's log, its last verdict must be `==> ci-local: ok (shard <name>)`. Shards come from `scripts/release/gate-shards.txt`; each passing one is signed on the Mac and the aggregate is schema `retnd.local-gate/2` (#1455) |
 | `RETND_TRUST_REF` | `origin/main` | the reference whose `provenance/allowed_signers` the verifier compares the commit's copy with. The recorder's preflight reads the release key from the same place |
 | `CI_DOCKER_SHARE_HOST` | `auto` | `1` runs the `scripts/ci-docker.sh` container with `--network host` and the daemon host's `/tmp` mounted at `/tmp`; `0` runs it on the default bridge with a private `/tmp`. `auto` picks `0` when `docker info` says Docker Desktop and `1` for any other daemon (below) |
@@ -188,7 +191,21 @@ holding a failure (`trace.zip`, `test-failed-*.png`, `error-context.md`).
 `--keep-max-mb` caps it (1024 by default) and names what it leaves out, a
 failed copy is a warning, and the exit status stays the command's. A green
 run keeps nothing. `scripts/release-e2e.sh` passes `--keep-on-failure
-.e2e-gate` and prints the kept directory on a red run (#1451). When the
+.e2e-gate` and prints the kept directory on a red run (#1451). A record run keeps
+the image and caches for its own length instead (#1672 P1.8): `record-local-gate.sh --shards`
+names the run with a `CI_DOCKER_CACHE_SCOPE` of its own, asks each remote host what it has
+under that scope with `ci-docker.sh --host <target>` and its `--cache-snapshot` mode (it writes
+the scope's image and cache volumes that exist to a file, ships and runs nothing), sets
+`CI_DOCKER_KEEP_CACHE=1` and the scope for the shards, so the image is built and the npm trees are
+installed once per host, and when the shards are done, and on every exit path (a failed shard, INT,
+TERM), runs its `--cache-remove-new` mode once per host, which removes only what carries the
+scope and the snapshot did not have. The scope is what keeps it off everything else: the e2e run
+beside the record, or any other session, uses the shared names, and the cleanup never looks at
+those. A cleanup that fails prints `CLEANUP FAILED on <host>` with the command to run by hand.
+A host that cannot be read keeps nothing, and a tree with no `gate-hosts.txt` keeps nothing.
+The Go build and module caches are content-addressed and the image comes from the same pins, so I
+see no way for the shared cache to change a verdict, but it is shared state between the shards of
+one tree. When the
 remote's non-interactive `PATH` has no `docker` but `/usr/local/bin`,
 `/opt/homebrew/bin`, `/usr/bin` or `/snap/bin` does (MERCURY: Homebrew and
 colima), a stand-in `ssh` on this machine's `PATH` calls it by that path for
@@ -441,6 +458,17 @@ signed shards, it names that tree's head and prints `git diff --stat` from
 there, which is what moved the gate tree. This is the way to ask: `git
 rev-parse HEAD^{tree}` is not the gate tree. A `--shards` run prints the same
 table before it starts.
+
+While a shard runs, its output lands in `<shards dir>/<shard>.running.log` as it
+arrives (#1672 P0.7), and `--status` shows that shard as `running, last output
+<n>s ago: <its last line>`. The file is the raw output, so it is readable by its
+owner only, and `--status` scrubs the line it shows the way the log is scrubbed
+and withholds one that looks like a secret. The file is removed when the shard
+ends. One left by a recorder that was killed shows as `interrupted` instead of
+`running`. The signed
+`log_sha256` is still over the scrubbed bytes of the complete output, taken after
+the runner exits, and a running log is never an input to a later run: a leftover
+from a killed run is overwritten by the next attempt.
 
 **The JS workspaces** (`ui/shared`, `apps/common/tests`,
 `apps/ugos/frontend/upk-proof`) are installed with `npm ci` in the record's

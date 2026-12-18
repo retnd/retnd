@@ -390,6 +390,7 @@ describe("every request the shared client makes is a declared operation", () => 
       ["getSnapshotRetention", () => httpApi.getSnapshotRetention("src", "set-1")],
       ["applySnapshotRetention", () => httpApi.applySnapshotRetention("src", "set-1", "snapplan_1")],
       ["getNewBackupSetDefaults", () => httpApi.getNewBackupSetDefaults()],
+      ["twinBackupSet", () => httpApi.twinBackupSet("src", "set-1", { repositoryDomain: "primary-nas", apply: false })],
       ["runRepositoryMaintenance", () => httpApi.runRepositoryMaintenance("primary-nas", true)],
       ["exportRepositoryPassphrase", () => httpApi.exportRepositoryPassphrase("vault", "/config/exports/vault.passphrase")],
       ["confirmRepositoryPassphraseExport", () => httpApi.confirmRepositoryPassphraseExport("vault")],
@@ -768,7 +769,6 @@ describe("every request the shared client makes is a declared operation", () => 
     "postAgentMcp",
     "removeAsideFile",
     "startEncryptExisting",
-    "twinBackupSet"
     //
     // EPIC T's suite listing (#1315) landed its route and verb before any
     // screen and was pinned here; the Settings suite choice (#1318) calls

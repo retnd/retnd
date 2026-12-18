@@ -8,6 +8,18 @@ function goSeconds(value: number): string {
   return (hours > 0 ? hours + "h" : "") + (minutes > 0 ? minutes + "m" : "") + (seconds > 0 ? seconds + "s" : "");
 }
 
+export function backupSetTwinCommand(args: {
+  setId: string;
+  repositoryDomain: string;
+  name?: string;
+  apply?: boolean;
+}): string {
+  const words = ["retnd", "backup-set", "twin", shellQuote(args.setId), "--repository-domain", shellQuote(args.repositoryDomain)];
+  if (args.name) words.push("--name", shellQuote(args.name));
+  if (args.apply) words.push("--apply");
+  return words.join(" ");
+}
+
 export function backupSetCreateCommand(args: {
   sourceName?: string;
   name: string;

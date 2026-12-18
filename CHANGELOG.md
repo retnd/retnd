@@ -193,7 +193,13 @@ Worth reading before you upgrade:
   exit code 1 on both routes, with the advice runbook 1 gives. retnd still never converts a set, and a
   configuration write that would change the engine of a set that exists is now refused too. The contract change is
   additive (a new route and one new error code), and `docs/incremental-runbooks.md` runbook 1 is rewritten around the
-  verb. The set page's flow comes in a later stage.
+  verb.
+  The browser has the same flow now (#1704): an artifact set's page gains Twin as incremental, which asks for the
+  repository domain and an optional name, shows the plan (what carries over, what cannot, the line that says the old
+  set keeps deleting from its source and names `backup-set read-only <id> on`, the hooks running twice, and what the
+  first run costs), confirms before it creates (drawn as a destructive action when the old set is not read-only),
+  shows the SFTP refusal sentence as the engine words it, and ends on a link to the twin with both sets' last runs
+  side by side. Every step shows its `retnd backup-set twin` line.
 
 - **Retry can move a mismatching own copy aside when you say so** (#1639). A retry over a failed
   backup whose own copy doesn't match a source that is still on the host is refused with
@@ -233,6 +239,27 @@ Worth reading before you upgrade:
 - **`scripts/e2e/ui-burn-in.sh` burns in the browser specs a branch changed** (#1672). It runs just those
   specs ten times at 2 cpus in the lane and fails on any test that failed in any repeat, so a spec that is red
   one run in ten is caught on the pull request and not an hour into a gate shard. Gate tooling only.
+- **A shard that passed waits for the signing key instead of being dropped** (#1672 P0.6). When
+  `ssh-keygen` cannot sign a passed shard, the recorder keeps the result, prints "key not available, run
+  ssh-add, waiting", rings the bell and retries every 15 seconds for up to `RETND_GATE_KEY_WAIT_MIN` (30)
+  minutes. The scheduler also tests the key before it starts each shard. On timeout the shard ends INCOMPLETE
+  (exit 3) with its log kept as an attempt log, and the next run runs it again. Gate tooling only.
+- **A shard's log can be read while it runs** (#1672 P0.7). The recorder writes each shard's output to
+  `<shard>.running.log` in the shards directory as it arrives, and `record-local-gate.sh --status` shows the
+  last line and its age for a shard that is still going. The signed log hash is still over the complete,
+  scrubbed output after the runner exits. Gate tooling only.
+- **`record-local-gate.sh --shards --open-pr [--issue N]` opens the record PR** (#1672 P2.4). After the
+  record is signed and accepted it commits the three provenance files on `gate-record/<head12>` in a separate
+  worktree, pushes only that branch and runs one `gh pr create`, with a body that has the gate tree, the shard
+  table and every retried test by name. `--issue N` adds `Closes #N`. It never merges. Gate tooling only.
+- **A record run keeps the remote toolchain image and caches for its own length** (#1672 P1.8).
+  `record-local-gate.sh --shards` snapshots what each remote host has, sets `CI_DOCKER_KEEP_CACHE=1` for the
+  shards so the image is built and the npm trees installed once per host, and removes only what the snapshot
+  did not have when the shards are done and on every exit path, a failed shard and a signal included. The kept
+  image and volumes are named for the run (`CI_DOCKER_CACHE_SCOPE`), so the cleanup never touches the shared
+  ones the e2e run beside it or any other session uses. A cleanup
+  that fails says `CLEANUP FAILED on <host>` and prints the command. `ci-docker.sh` gets `--cache-snapshot`
+  and `--cache-remove-new` for it. Gate tooling only.
 
 ### Changed
 
