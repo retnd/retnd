@@ -131,3 +131,41 @@ test.describe("#1703 the gate", () => {
     await expect(page.getByTestId("apply-result")).toContainText("1 snapshot deleted");
   });
 });
+
+test.describe("#1703 a plan id is never sent again after its answer", () => {
+  test("Apply plan is disabled while the apply is pending", async ({ page }) => {
+    await open(page, SET, "insecure-transport");
+    await apply(page).click();
+    await dialog(page).getByRole("checkbox").check();
+    await dialog(page).getByRole("button", { name: "Apply plan", exact: true }).click();
+    await expect(page.getByRole("dialog", { name: "This connection is not encrypted" })).toBeVisible();
+    await expect(apply(page)).toBeDisabled();
+  });
+
+  test("a stale plan closed with Cancel cannot be applied again until it is previewed again", async ({ page }) => {
+    await open(page, SET, "retention-apply-stale");
+    const refused = await page.getByTestId("plan-id").textContent();
+    await apply(page).click();
+    await dialog(page).getByRole("checkbox").check();
+    await dialog(page).getByRole("button", { name: "Apply plan", exact: true }).click();
+    await expect(dialog(page).getByTestId("apply-stale")).toBeVisible();
+    await dialog(page).getByRole("button", { name: "Cancel" }).click();
+    await expect(apply(page)).toBeDisabled();
+    await expect(page.getByTestId("apply-disabled-reason")).toHaveText("This plan was refused, preview again");
+    await page.getByRole("button", { name: "Preview again" }).click();
+    await expect(page.getByTestId("plan-id")).not.toHaveText(refused ?? "");
+    await expect(apply(page)).toBeEnabled();
+  });
+
+  test("a busy refusal closed with Escape cannot be applied again until it is previewed again", async ({ page }) => {
+    await open(page, SET, "retention-apply-busy");
+    await apply(page).click();
+    await dialog(page).getByRole("checkbox").check();
+    await dialog(page).getByRole("button", { name: "Apply plan", exact: true }).click();
+    await expect(dialog(page).getByTestId("apply-busy")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(apply(page)).toBeDisabled();
+    await expect(page.getByTestId("apply-disabled-reason")).toHaveText("This plan was refused, preview again");
+  });
+});
