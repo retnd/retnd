@@ -53,7 +53,7 @@ func testConfig(t *testing.T, sources ...config.Source) *config.Config {
 	c := &config.Config{
 		Sources:           sources,
 		Retention:         testRetention(),
-		IncrementalEngine: config.IncrementalEngine{Enabled: true},
+		IncrementalEngine: config.IncrementalEngine{Enabled: new(true)},
 	}
 	// Issue #333: resolve each set's effective retention the way Validate
 	// does, for the same reason testRetention mirrors validateRetention's

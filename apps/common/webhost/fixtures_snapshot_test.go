@@ -39,6 +39,9 @@ type snapshotFixture struct {
 	lastMaintenanceRun  service.RunRepositoryMaintenanceRequest
 	errOnMaintenanceRun error
 
+	newSetDefaults      []service.NewSetDefaults
+	errOnNewSetDefaults error
+
 	// err, when set, is what every read in this fixture returns. One
 	// field rather than one per read: the tests that use it are about the
 	// mapping from a service refusal to a status code, and which read

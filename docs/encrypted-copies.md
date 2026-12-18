@@ -553,7 +553,12 @@ Things worth knowing before you run it:
 - **Nothing is re-encrypted by a rotation.** Moving old copies under the new key is
   [`reencrypt`](#re-encrypting-copies-under-the-active-suite), and only when you run it.
 - `key retire <id>` is refused for the active key and, naming the copies, while any active
-  copy still records the key. A key you retire is one you no longer need for any live copy.
+  copy still records the key. The refusal ends with `retnd encryption reencrypt --key <id> --dry-run`,
+  which says per copy whether it can move and what it would read and write. A key you retire is one
+  you no longer need for any live copy.
+- `key list` prints `N ACTIVE copies` for every key, zero included, and a footer naming that dry run
+  when a key that is no longer written under still has copies. After a routine rotation that is
+  normal: nothing re-encrypts on its own, so the count stays until you run `reencrypt`.
 
 ## If you lose the key
 

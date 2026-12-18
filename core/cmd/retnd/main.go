@@ -168,6 +168,7 @@ commands:
                     [--ssh-key-passphrase-stdin]
                     [--port N] [--acknowledge-repoint] [--state-database PATH]
                     [--uuid U] [--source-mount-prefix P]
+                    [--remote-type sftp|local]
                     [--no-verify]
                                                   create a backup set. Beside a serving engine this command has a
                                                   route to, that is POST /api/v1/backup-sets against the engine

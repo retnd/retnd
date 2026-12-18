@@ -567,6 +567,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		// read back with chi.URLParam(r, "*").
 		r.With(requireCSRF).Post("/backup-sets", h.createBackupSet)
 		r.Get("/backup-sets", h.listBackupSets)
+		r.Get("/backup-sets/defaults", h.getNewBackupSetDefaults)
 		r.With(requireCSRF).Post("/backup-sets/test-connection", h.testConnection)
 		// Issue #211: enabling and disabling a persisted set. Two named
 		// segments rather than the catch-all below, because this route
