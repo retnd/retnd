@@ -155,6 +155,7 @@ func TestReadingOneBackupsCopiesRunsEachCommandOnce_1513(t *testing.T) {
 func TestTheKeyListRunsNoCommand_1513(t *testing.T) {
 	f, rec, first, second := commandKeyFixture1513(t, 1)
 	ctx := context.Background()
+	restartCustody1513(f)
 
 	row := func() (apicontract.EncryptionKeyStatus, map[string]any) {
 		t.Helper()
@@ -187,8 +188,8 @@ func TestTheKeyListRunsNoCommand_1513(t *testing.T) {
 	if k.Resolvability != "not_checked" || k.Resolvable {
 		t.Fatalf("before any alert pass the external key reads %q (resolvable %v), want not_checked", k.Resolvability, k.Resolvable)
 	}
-	if k.Reason != "not checked yet; the next alert pass checks it, or run retnd encryption provider test" {
-		t.Errorf("the not_checked reason is %q, want the fixed sentence", k.Reason)
+	if k.Reason != notResolvedYet1513 {
+		t.Errorf("the not_checked reason is %q, want %q", k.Reason, notResolvedYet1513)
 	}
 	if _, ok := m["checked_at"]; ok {
 		t.Errorf("a key nobody checked carries checked_at: %v", m["checked_at"])
