@@ -690,6 +690,7 @@ shard="$1"; shift
 host=auto
 [ "${1:-}" = "--host" ] && host="$2"
 echo "$shard $host" >>"$STUB_DIR/calls"
+[ ! -e "$STUB_DIR/on-run" ] || bash "$STUB_DIR/on-run"
 [ -e "$STUB_DIR/nogo-$shard" ] || echo "==> toolchain: go go1.27.0 darwin/arm64"
 echo "==> toolchain: golangci-lint 2.15.0 built with go1.27.0"
 echo "==> toolchain: node v26.12.0"
@@ -1211,6 +1212,10 @@ case "$body" in
   *) fail "and every retried test by name" "$body" ;;
 esac
 case "$body" in *"Closes #1672"*) pass "and Closes #1672 because --issue was given" ;; *) fail "and Closes #1672 because --issue was given" "$body" ;; esac
+case "$body" in
+  *"$SANDBOX"*|*/Users/*|*/home/*|*/private/*|*/var/folders/*) fail "and names no path outside the repository" "$body" ;;
+  *) pass "and names no path outside the repository" ;;
+esac
 [ "$(git_in "$repo" rev-parse --abbrev-ref HEAD)" = main ] && [ "$(git_in "$repo" worktree list | wc -l | tr -d ' ')" = 1 ] \
   && pass "and leaves the checkout on its own branch with no extra worktree" \
   || fail "and leaves the checkout on its own branch with no extra worktree" "$(git_in "$repo" worktree list)"
@@ -1236,10 +1241,28 @@ run_shards pr-fail "--shards --jobs 1 --open-pr" STUB_GH_CREATE=fail
 expect "a failing gh pr create is exit 1 and names the pushed branch" 1 "gate-record/"
 
 repo="$(new_pr_repo pr-taken)"
-git -C "$SANDBOX/pr-taken-remote.git" fetch -q "$repo" HEAD:refs/heads/gate-record/$(git_in "$repo" rev-parse HEAD | cut -c1-12)
+git -C "$SANDBOX/pr-taken-remote.git" fetch -q "$repo" "HEAD:refs/heads/gate-record/$(git_in "$repo" rev-parse HEAD | cut -c1-12)"
 run_shards pr-taken "--shards --jobs 1 --open-pr"
 expect "a branch that already exists on origin is refused before any shard runs" 2 "gate-record/"
 [ ! -e "$SANDBOX/stub-pr-taken/calls" ] && pass "and no shard ran" || fail "and no shard ran" "$(cat "$SANDBOX/stub-pr-taken/calls")"
+
+repo="$(new_pr_repo pr-race)"
+head12="$(git_in "$repo" rev-parse HEAD | cut -c1-12)"
+other="$(git -C "$SANDBOX/pr-race-remote.git" -c user.name=t -c user.email=t@example.invalid commit-tree \
+  "$(git -C "$SANDBOX/pr-race-remote.git" mktree </dev/null)" -m "somebody else's branch")"
+printf 'git -C %q update-ref refs/heads/gate-record/%s %s\n' "$SANDBOX/pr-race-remote.git" "$head12" "$other" >"$SANDBOX/stub-pr-race/on-run"
+rm -f "$SANDBOX/gh-calls"
+run_shards pr-race "--shards --jobs 1 --open-pr"
+expect "a branch that shows up on origin during the run is not overwritten: the push fails, exit 1" 1 "the push failed"
+[ "$(git -C "$SANDBOX/pr-race-remote.git" rev-parse "refs/heads/gate-record/$head12")" = "$other" ] && ! grep -q '^gh pr' "$SANDBOX/gh-calls" 2>/dev/null \
+  && pass "and origin keeps that branch as it was, and no PR is opened" \
+  || fail "and origin keeps that branch as it was, and no PR is opened" "$(git -C "$SANDBOX/pr-race-remote.git" log --oneline "gate-record/$head12") $(cat "$SANDBOX/gh-calls" 2>/dev/null)"
+
+repo="$(new_pr_repo pr-rehearse)"
+rm -f "$SANDBOX/gh-calls"
+run_shards pr-rehearse "--shards --rehearse --open-pr"
+[ "$STATUS" = 2 ] && [ -z "$(remote_branches pr-rehearse)" ] && ! grep -q '^gh pr' "$SANDBOX/gh-calls" 2>/dev/null \
+  && pass "a rehearsal never opens a record PR" || fail "a rehearsal never opens a record PR" "$STATUS $OUT"
 
 repo="$(new_pr_repo pr-opts)"
 run_shards pr-opts "--shards --issue 12"
