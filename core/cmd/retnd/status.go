@@ -81,12 +81,17 @@ func cmdStatus(args []string) int {
 	}
 	adoptEnginePendingUnreadable(&report, engine)
 
+	copyPath, copyProblem := engine.PreMigrationCopyPath, engine.PreMigrationCopyProblem
+
 	if *asJSON {
-		return printStatusJSON(report)
+		return printStatusJSON(report, copyPath, copyProblem)
 	}
 
 	fmt.Printf("process: "+cliecho.Binary+" %s (commit %s), go %s, rclone %s\n",
 		report.Process.BinaryVersion, commit, info.GoVersion, report.Process.RcloneVersion)
+	for _, line := range preMigrationCopyLines(copyPath, copyProblem) {
+		fmt.Println(line)
+	}
 
 	healthy := true
 	// A configuration with no backup set is the fresh install the engine
@@ -268,6 +273,16 @@ func cmdStatus(args []string) int {
 		return 1
 	}
 	return 0
+}
+
+func preMigrationCopyLines(path, problem string) []string {
+	switch {
+	case problem != "":
+		return []string{"pre-migration copy of the journal: not kept, " + problem}
+	case path != "":
+		return []string{"pre-migration copy of the journal: kept at " + path}
+	}
+	return nil
 }
 
 // ageOrUnknown is ageOrNever's counterpart for an age that is missing

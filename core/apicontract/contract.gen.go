@@ -37,7 +37,7 @@ const (
 // hashes api/v1/openapi.json and compares. The full byte-for-byte
 // comparison still lives in scripts/api/check-contract-drift.sh, which is
 // the only thing that can also catch a hand edit to the body of this file.
-const ContractSHA256 = "108a44e43a7163760cb29f25350099c9c430a935f643e0b303f17b1c823222ce"
+const ContractSHA256 = "28ff95250484a2561d30e89d7b48b870a13f564e921ea25cc6dd53284739ba4a"
 
 // ErrorCode is a stable, machine-readable failure token. The human-readable
 // message beside it on the wire MAY change without notice; this may not.
@@ -3563,9 +3563,11 @@ type ForgotPasswordRequest struct {
 // verdict, computed fresh on every call. Build and process facts are
 // GET /system/version's, deliberately not restated here.
 type HealthResponse struct {
-	BackupSets    []BackupSetHealth `json:"backup_sets"`
-	GeneratedAt   string            `json:"generated_at"`
-	RetainedCount int               `json:"retained_count"`
+	BackupSets              []BackupSetHealth `json:"backup_sets"`
+	GeneratedAt             string            `json:"generated_at"`
+	PreMigrationCopyPath    string            `json:"pre_migration_copy_path,omitempty"`
+	PreMigrationCopyProblem string            `json:"pre_migration_copy_problem,omitempty"`
+	RetainedCount           int               `json:"retained_count"`
 }
 
 // HostKeyProbeRequest is POST /ssh/host-key-probe. Opens a real outbound connection, trusts

@@ -575,8 +575,11 @@ worth knowing:
   backs up and from where, so treat it as you treat `state.db`.
 - It's a courtesy, not a promise. If the state directory's filesystem hasn't got room for it
   (room for the copy twice over, and at least 1 MiB) or the write fails, the engine logs a warning and the
-  migration goes ahead without one. Look for `pre-migration copy of the journal` in the log
-  after an upgrade if you're counting on it.
+  migration goes ahead without one. `retnd status` says so with a `pre-migration copy of the
+  journal: not kept, ...` line (and `kept at <path>` when it was), and `GET /api/v1/system/health` carries it as
+  `pre_migration_copy_problem` or `pre_migration_copy_path`. It's the running engine's own record of its last
+  start, so it's gone after a restart that migrates nothing; the log line `pre-migration copy of the
+  journal` stays.
 - It keeps the five newest. The sixth removes the oldest, by the time in the name, and logs
   the path it removed. It never removes the copy it just made, a directory without a `MANIFEST`,
   one it didn't name, or one for a schema newer than this build knows (a newer build made it).
