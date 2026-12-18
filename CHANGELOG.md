@@ -162,7 +162,9 @@ Worth reading before you upgrade:
   and `POST /backup-sets/{source}/{set}/twin` plan an incremental set beside an artifact one: the plan says what
   carries over (the source, the schedule, a retention override, the workflow hooks and environment), what cannot
   (`include`, `completion`, `validation` and `local_path`, which the incremental engine refuses) and what the first
-  run costs, and writes nothing. `--apply` creates the set, enabled, with a new `uuid` and the usual verification
+  run costs, and writes nothing. For an old set that is not read-only it also says that set keeps deleting from the
+  tree the twin reads and that the twin never deletes, and it says the workflow hooks run for both sets.
+  `--apply` creates the set, enabled, with a new `uuid` and the usual verification
   defaults, and leaves the artifact set's configuration entry and journal rows as they were. A set whose source
   cannot be walked in bounded memory (SFTP) is refused with `BACKUP_SET_TWIN_SOURCE_NOT_WALKABLE`, one sentence and
   exit code 1 on both routes, with the advice runbook 1 gives. retnd still never converts a set, and a

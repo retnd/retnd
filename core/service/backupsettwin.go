@@ -136,7 +136,7 @@ func planTwin(cfg *config.Config, req TwinBackupSetRequest, artifactsStaying int
 		RepositoryDomain: req.RepositoryDomain,
 		ArtifactsStaying: artifactsStaying,
 		Carries:          twinCarries(cfg, original),
-		CannotCarry:      twinCannotCarry(original),
+		CannotCarry:      twinCannotCarry(original, req.SourceID),
 		FirstRun: fmt.Sprintf("the first run reads all of %s and stores a full copy of it in repository domain %s, because a new lineage has nothing to reuse; every later run reads the whole tree again and stores only what changed. %s, so storage holds both until you retire the old set",
 			original.RemotePath, req.RepositoryDomain, staying),
 	}, original, nil
@@ -158,7 +158,7 @@ func twinCarries(cfg *config.Config, original config.BackupSet) []TwinItem {
 	}
 
 	if original.Workflow != nil || len(original.Environment) > 0 {
-		items = append(items, TwinItem{"workflow", "the hook directories, the script timeout and the environment, as written"})
+		items = append(items, TwinItem{"workflow", "the hook directories, the script timeout and the environment, as written. The hooks run around each set's own pass, so while both sets are enabled they run twice a cycle"})
 	}
 	if original.ReadOnly {
 		items = append(items, TwinItem{"read_only", "declared read-only"})
@@ -166,7 +166,7 @@ func twinCarries(cfg *config.Config, original config.BackupSet) []TwinItem {
 	return items
 }
 
-func twinCannotCarry(original config.BackupSet) []TwinItem {
+func twinCannotCarry(original config.BackupSet, id string) []TwinItem {
 	include := "none written, and the incremental engine reads the whole tree"
 	if len(original.Include) > 0 {
 		include = fmt.Sprintf("the patterns %s pick finished files by name, and the incremental engine reads the whole tree", strings.Join(original.Include, ", "))
@@ -178,6 +178,10 @@ func twinCannotCarry(original config.BackupSet) []TwinItem {
 		{"local_path", fmt.Sprintf("%s holds the artifact set's copies and stays with it", original.LocalPath)},
 	}
 	items = append(items, TwinItem{"overrides", "an assurance or retained-copy encryption override on the old set is not copied; the twin starts on the deployment's policy, and backup-set assurance sets its own"})
+	if !original.ReadOnly {
+		items = append(items, TwinItem{"delete_from_source", fmt.Sprintf("%s deletes each file it has copied from %s, and the twin never deletes anything, so while both run the twin only snapshots what the old set has not removed yet. Turn the old set read-only first (backup-set read-only %s on) if the twin should see every file; once the old set is retired, nothing removes them",
+			id, original.RemotePath, id)})
+	}
 	return items
 }
 

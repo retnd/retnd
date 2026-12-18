@@ -791,7 +791,9 @@ name followed by `-incremental`) and `apply`. Without `apply` it answers a
 a retention override, the workflow hooks), `cannot_carry` (`include`,
 `completion`, `validation` and `local_path`, which the incremental engine
 refuses, and one `overrides` line saying an assurance or encryption override
-is not copied),
+is not copied, plus a `delete_from_source` line when the old set is not
+read-only: it keeps deleting from the tree the twin reads, and the twin never
+deletes),
 `first_run` and `artifacts_staying`. With `apply: true` it creates the set,
 enabled, and answers the same object with `applied: true` and the set in
 `created`. The artifact set's configuration entry and its journal rows are not

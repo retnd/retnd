@@ -195,6 +195,7 @@ cannot carry over:
   validation: validation runs against a local copy of one file, and the incremental engine makes none; verification_level covers it
   local_path: /backups/uploads holds the artifact set's copies and stays with it
   overrides: an assurance or retained-copy encryption override on the old set is not copied; the twin starts on the deployment's policy, and backup-set assurance sets its own
+  delete_from_source: production/uploads deletes each file it has copied from /srv/uploads, and the twin never deletes anything, so while both run the twin only snapshots what the old set has not removed yet. Turn the old set read-only first (backup-set read-only production/uploads on) if the twin should see every file; once the old set is retired, nothing removes them
 first run: the first run reads all of /srv/uploads and stores a full copy of it in repository domain production, because a new lineage has nothing to reuse; every later run reads the whole tree again and stores only what changed. The 41 artifacts the old set holds stay where they are, so storage holds both until you retire the old set
 nothing was written; run again with --apply to create production/uploads-incremental
 ```
@@ -208,6 +209,22 @@ retained-copy encryption override on the old set is not copied, so the twin
 starts on the deployment's policy and you set its own if you want one. `--name` picks the twin's name (the default is the old name
 followed by `-incremental`). `--json` prints the API's `BackupSetTwin`
 object.
+
+Two things change while both sets run, and the plan says both. The
+workflow hooks run around each set's own pass, so a hook that dumps a
+database runs twice a cycle. And an artifact set that is not read-only
+deletes each file it has copied from the source the twin reads, so the twin
+only ever snapshots what the old set has not removed yet. The twin never
+deletes anything itself. If it should see every file, turn the old set
+read-only first:
+
+```bash
+retnd backup-set read-only production/uploads on
+```
+
+Once the old set is retired, nothing removes those files from the source
+any more, so whatever writes them needs to clean up after itself or the
+tree keeps growing.
 
 When the plan reads right, run it again with `--apply`:
 
@@ -319,7 +336,9 @@ replacing anything already at the destination.
 ### Step 7 — run both sets until you believe it, then retire the old one
 
 Keep the artifact set running for at least one full retention window, so
-there is a period where both mechanisms hold the same data. When you are
+there is a period where both mechanisms hold the same data. That holds
+only if the old set is read-only (step 4): one that deletes from its source
+takes each file away before the twin's pass sees it. When you are
 satisfied:
 
 ```bash
