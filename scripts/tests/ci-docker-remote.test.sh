@@ -732,7 +732,7 @@ if [ -n "$kd" ] && [ ! -e "$kd/web-ui-artifacts/test-results/shell-ok-chromium" 
 else
   fail "R19b only failed tests' directories are kept" "$(find "$kd" -type d 2>/dev/null | head -8 | tr '\n' ' ')"
 fi
-if grep -qE 'docker run .*rm -rf -- /ws/ci-docker-' "$log/docker" && [ -n "$kd" ] && grep -qF -- "$kd" "$work/out"; then
+if grep -qE 'docker run .*rm -rf -- /ws/ci-docker-' "$log/docker" && [ -n "$kd" ] && grep -qF -- "/ci-docker-kept/${kd##*/}" "$work/out"; then
   pass "R19c the scratch copy is still removed, and the output names where the artifacts were kept"
 else
   fail "R19c scratch removed and the kept path named" "$(grep -c 'rm -rf' "$log/docker") $(tail -c 300 "$work/out")"
