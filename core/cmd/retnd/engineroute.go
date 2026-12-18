@@ -232,13 +232,20 @@ func backupSetSpecToWire(req service.CreateBackupSetRequest) (apicontract.Backup
 	if err != nil {
 		return apicontract.BackupSetSpec{}, err
 	}
-	verificationFullEvery, err := wireSeconds(req.VerificationFullEvery, "--verification-full-every")
-	if err != nil {
-		return apicontract.BackupSetSpec{}, err
+	var verificationFullEvery, verificationRestoreDrill *int64
+	if req.VerificationFullEvery != nil {
+		seconds, err := wireSeconds(*req.VerificationFullEvery, "--verification-full-every")
+		if err != nil {
+			return apicontract.BackupSetSpec{}, err
+		}
+		verificationFullEvery = new(int64(seconds))
 	}
-	verificationRestoreDrill, err := wireSeconds(req.VerificationRestoreDrillEvery, "--verification-restore-drill-every")
-	if err != nil {
-		return apicontract.BackupSetSpec{}, err
+	if req.VerificationRestoreDrillEvery != nil {
+		seconds, err := wireSeconds(*req.VerificationRestoreDrillEvery, "--verification-restore-drill-every")
+		if err != nil {
+			return apicontract.BackupSetSpec{}, err
+		}
+		verificationRestoreDrill = new(int64(seconds))
 	}
 
 	return apicontract.BackupSetSpec{
@@ -285,8 +292,9 @@ func backupSetSpecToWire(req service.CreateBackupSetRequest) (apicontract.Backup
 		SourceConsistency:                    req.SourceConsistency,
 		VerificationLevel:                    req.VerificationLevel,
 		VerificationSamplePercent:            req.VerificationSamplePercent,
-		VerificationFullEverySeconds:         int64(verificationFullEvery),
-		VerificationRestoreDrillEverySeconds: int64(verificationRestoreDrill),
+		VerificationFullEverySeconds:         verificationFullEvery,
+		VerificationRestoreDrillEverySeconds: verificationRestoreDrill,
+		RemoteType:                           req.RemoteType,
 	}, nil
 }
 

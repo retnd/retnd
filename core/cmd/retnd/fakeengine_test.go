@@ -524,8 +524,9 @@ func (e *fakeEngine) createBackupSet(w http.ResponseWriter, r *http.Request) {
 		SourceConsistency:             body.SourceConsistency,
 		VerificationLevel:             body.VerificationLevel,
 		VerificationSamplePercent:     body.VerificationSamplePercent,
-		VerificationFullEvery:         time.Duration(body.VerificationFullEverySeconds) * time.Second,
-		VerificationRestoreDrillEvery: time.Duration(body.VerificationRestoreDrillEverySeconds) * time.Second,
+		VerificationFullEvery:         wireDurationPointer(body.VerificationFullEverySeconds),
+		VerificationRestoreDrillEvery: wireDurationPointer(body.VerificationRestoreDrillEverySeconds),
+		RemoteType:                    body.RemoteType,
 	}
 	result, err := e.svc.CreateBackupSet(r.Context(), req)
 	if err != nil {
@@ -1422,4 +1423,11 @@ func (e *fakeEngine) handleUnauthenticated(route string, h http.HandlerFunc) {
 		e.unauthenticated = map[string]http.HandlerFunc{}
 	}
 	e.unauthenticated[route] = h
+}
+
+func wireDurationPointer(seconds *int64) *time.Duration {
+	if seconds == nil {
+		return nil
+	}
+	return new(time.Duration(*seconds) * time.Second)
 }

@@ -10,7 +10,6 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -756,7 +755,8 @@ const wholeSpecCreateBody = `{
 	"verification_sample_percent": 17,
 	"verification_full_every_seconds": 604800,
 	"verification_restore_drill_every_seconds": 2592000,
-	"source_mount_prefix": "/srv/snap-47"
+	"source_mount_prefix": "/srv/snap-47",
+	"remote_type": "sftp"
 }`
 
 // firstRunSpecCarriage is every field of backupSetSpec, paired with what
@@ -801,14 +801,15 @@ var firstRunSpecCarriage = []struct {
 	{"RepositoryDomain", func(r service.CreateBackupSetRequest) any { return r.RepositoryDomain }, func(s backupSetSpec) any { return s.RepositoryDomain }},
 	{"SourceConsistency", func(r service.CreateBackupSetRequest) any { return r.SourceConsistency }, func(s backupSetSpec) any { return s.SourceConsistency }},
 	{"VerificationLevel", func(r service.CreateBackupSetRequest) any { return r.VerificationLevel }, func(s backupSetSpec) any { return s.VerificationLevel }},
-	{"VerificationSamplePercent", func(r service.CreateBackupSetRequest) any { return r.VerificationSamplePercent }, func(s backupSetSpec) any { return s.VerificationSamplePercent }},
-	{"VerificationFullEverySeconds", func(r service.CreateBackupSetRequest) any { return r.VerificationFullEvery }, func(s backupSetSpec) any {
-		return time.Duration(s.VerificationFullEverySeconds) * time.Second
+	{"VerificationSamplePercent", func(r service.CreateBackupSetRequest) any { return *r.VerificationSamplePercent }, func(s backupSetSpec) any { return *s.VerificationSamplePercent }},
+	{"VerificationFullEverySeconds", func(r service.CreateBackupSetRequest) any { return *r.VerificationFullEvery }, func(s backupSetSpec) any {
+		return *secondsPointerToDurationFromInt64(s.VerificationFullEverySeconds)
 	}},
-	{"VerificationRestoreDrillEverySeconds", func(r service.CreateBackupSetRequest) any { return r.VerificationRestoreDrillEvery }, func(s backupSetSpec) any {
-		return time.Duration(s.VerificationRestoreDrillEverySeconds) * time.Second
+	{"VerificationRestoreDrillEverySeconds", func(r service.CreateBackupSetRequest) any { return *r.VerificationRestoreDrillEvery }, func(s backupSetSpec) any {
+		return *secondsPointerToDurationFromInt64(s.VerificationRestoreDrillEverySeconds)
 	}},
 	{"SourceMountPrefix", func(r service.CreateBackupSetRequest) any { return r.SourceMountPrefix }, func(s backupSetSpec) any { return s.SourceMountPrefix }},
+	{"RemoteType", func(r service.CreateBackupSetRequest) any { return r.RemoteType }, func(s backupSetSpec) any { return s.RemoteType }},
 }
 
 // TestCompleteFirstRun_CarriesEveryFieldOfTheSpecItWasGiven is the whole

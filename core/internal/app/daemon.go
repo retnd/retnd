@@ -90,8 +90,11 @@ func (s *Service) Daemon(ctx context.Context) error {
 		return fmt.Errorf("app: daemon needs a positive poll_interval, got %s", interval)
 	}
 
+	incremental, incrementalFrom := s.Config.IncrementalEngineResolution()
 	s.logger().Event(ctx, obs.LevelInfo, "daemon_start", "daemon starting",
-		slog.Duration("poll_interval", interval))
+		slog.Duration("poll_interval", interval),
+		slog.Bool("incremental_engine_enabled", incremental),
+		slog.String("incremental_engine_from", string(incrementalFrom)))
 
 	// Work Package 3.5's alerting pass also runs on its own timer, beside
 	// the cycle loop rather than inside it (see AlertTick). A cycle that

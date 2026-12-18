@@ -479,7 +479,7 @@ var refusalRows = join(
 		"GET /repositories", "GET /repositories/{domain}/maintenance",
 		"GET /backup-sets/{source}/{set}/retention", "GET /backup-sets/{source}/{set}/edit-hold",
 		"GET /backup-sets/{source}/{set}/source-host", "GET /storage-mediums/{id}",
-		"GET /validators", "GET /backends", "GET /settings", "GET /settings/workflow",
+		"GET /validators", "GET /backends", "GET /backup-sets/defaults", "GET /settings", "GET /settings/workflow",
 		"GET /backup-sets/{source}/{set}/workflow", "GET /backup-sets/{source}/{set}/workflow/validation",
 		"GET /settings/assurance", "GET /settings/observability", "GET /backup-sets/{source}/{set}/recovery-test/output",
 		"GET /encryption/suites", "GET /encryption/encrypt-existing", "GET /encryption/reencrypt",

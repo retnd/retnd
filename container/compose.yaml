@@ -291,6 +291,7 @@ services:
       # backup host down. See docs/deployment.md's "Turning on
       # diagnostics" for the browser's own half of this.
       LOG_LEVEL: ${LOG_LEVEL:-info}
+      RETND_INCREMENTAL_ENGINE: ${RETND_INCREMENTAL_ENGINE:-}
 
       # Retention is evaluated against calendar boundaries (FR-18's
       # daily/weekly/monthly tiers), so the timezone is not cosmetic: left

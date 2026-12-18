@@ -49,39 +49,40 @@ wire contract is `api/v1/openapi.json` and
 
 ## The production gate
 
-The incremental engine is **off by default** and has to be turned on
-deliberately. One block in `config.yaml`:
+The incremental engine is **on by default** (#1702, ADR 0037). A
+`config.yaml` with no `incremental_engine` block runs it, and one line
+turns it off:
 
 ```yaml
 incremental_engine:
-  enabled: true
+  enabled: false
 ```
 
-An absent block is disabled. One environment variable overrides the file,
-in **both** directions — `RETND_INCREMENTAL_ENGINE=1|true|yes|on`
-enables it even where the file says otherwise, and `0|false|no|off`
-disables it even where the file enables it:
+One environment variable overrides the file, in **both** directions:
+`RETND_INCREMENTAL_ENGINE=1|true|yes|on` enables it even where the file
+turns it off, and `0|false|no|off` disables it even where the file says
+nothing or enables it:
 
 ```bash
-RETND_INCREMENTAL_ENGINE=1 retnd run
+RETND_INCREMENTAL_ENGINE=0 retnd run
 ```
 
 Unset or empty defers to the file. A value that is neither spelling is
 **refused when the configuration is validated**, naming the variable and
-the spellings it accepts, rather than being quietly read as "off": a typo
-in the thing that decides whether backups happen must not resolve to the
-answer that means they do not.
+the spellings it accepts, rather than being quietly read either way.
+
+The daemon says once, on its `daemon_start` line, what the gate resolved
+to (`incremental_engine_enabled`) and where from
+(`incremental_engine_from`: `default`, `config_file` or `environment`).
 
 One function resolves it, `config.Config.IncrementalEngineEnabled()`, and
 nothing else re-derives it.
 
-The variable is read by the **engine** process — the one that runs the
-cycle — and not by the web host, so it only has to be set where `retnd`
-itself runs. On the standard container deployment that means it is a tool
-for a command you launch (`docker compose exec -e …`), a CLI-only install,
-or a systemd unit; `container/compose.yaml` declares the environment it
-passes through by name and does not pass this one, so the place to enable
-the engine on a compose or appliance deployment is `config.yaml`. See
+The variable is read by the **engine** process, the one that runs the
+cycle, and not by the web host. `container/compose.yaml` passes it through
+to the engine service by name, so on a compose deployment
+`RETND_INCREMENTAL_ENGINE=0` in `container/.env` and a restart is the kill
+switch, with no edit to `config.yaml`. See
 [`docs/deployment.md`](deployment.md#the-incremental-engines-gate-and-where-to-set-it-in-a-container-deployment).
 
 ### What the gate stops, and what it deliberately does not
@@ -101,10 +102,11 @@ The refusal is one sentence, from one place
 (`config.IncrementalEngineDisabledMessage()`):
 
 ```text
-the incremental (kopia) backup engine is disabled in this deployment: set
-incremental_engine.enabled: true in config.yaml, or
-RETND_INCREMENTAL_ENGINE=1 in the environment, to enable it; existing
-artifact backup sets are unaffected
+the incremental (kopia) backup engine is turned off in this deployment, by
+incremental_engine.enabled: false in config.yaml or RETND_INCREMENTAL_ENGINE=0
+in the environment: to turn it back on, set incremental_engine.enabled: true
+(or remove the line) and unset RETND_INCREMENTAL_ENGINE or set it to 1;
+existing artifact backup sets are unaffected
 ```
 
 It reaches a caller as `config.ErrIncrementalEngineDisabled`, an HTTP
@@ -973,7 +975,7 @@ Deployment level:
 
 ```yaml
 incremental_engine:
-  enabled: true                    # default false. RETND_INCREMENTAL_ENGINE overrides, both ways
+  enabled: false                   # default true. RETND_INCREMENTAL_ENGINE overrides, both ways
 
 repository_domains:
   - id: production

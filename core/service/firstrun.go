@@ -339,13 +339,20 @@ func (f *FirstRun) CreateInitialConfig(ctx context.Context, req CreateBackupSetR
 	if err := CheckJournalIsFresh(ctx, f.defaults.StateDatabase); err != nil {
 		return BackupSet{}, err
 	}
+	if _, err := ApplyNewSetDefaults(nil, &req); err != nil {
+		return BackupSet{}, err
+	}
 	if err := validateCreateRequest(req); err != nil {
 		return BackupSet{}, fmt.Errorf("%w: %v", ErrInvalidRequest, err)
 	}
 
-	keyFile, err := resolveSSHKeyFileIn(f.defaults.ConfigPath, req.SSHKeyID)
-	if err != nil {
-		return BackupSet{}, err
+	var keyFile string
+	if req.RemoteType != remoteTypeLocal {
+		resolved, err := resolveSSHKeyFileIn(f.defaults.ConfigPath, req.SSHKeyID)
+		if err != nil {
+			return BackupSet{}, err
+		}
+		keyFile = resolved
 	}
 
 	// Issue #624, on the first configuration too, and for the same reason
@@ -366,7 +373,11 @@ func (f *FirstRun) CreateInitialConfig(ctx context.Context, req CreateBackupSetR
 	// waiting on, and a second submission parked behind a ten-second
 	// check is a second submission that would have been refused as
 	// already configured anyway.
-	if !req.SkipConnectionCheck {
+	if !req.SkipConnectionCheck && req.RemoteType == remoteTypeLocal {
+		if err := proveLocalSource(req); err != nil {
+			return BackupSet{}, err
+		}
+	} else if !req.SkipConnectionCheck {
 		result, err := f.TestConnection(ctx, candidateConnectionFor(req))
 		if err != nil {
 			return BackupSet{}, err

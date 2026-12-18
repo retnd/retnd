@@ -439,9 +439,11 @@ type CreateBackupSetRequest struct {
 	// leaving a field out.
 	SourceConsistency             string
 	VerificationLevel             string
-	VerificationSamplePercent     int
-	VerificationFullEvery         time.Duration
-	VerificationRestoreDrillEvery time.Duration
+	VerificationSamplePercent     *int
+	VerificationFullEvery         *time.Duration
+	VerificationRestoreDrillEvery *time.Duration
+
+	RemoteType string
 
 	// SourceMountPrefix is the leading part of RemotePath that is how
 	// THIS deployment reaches the source rather than part of the
@@ -524,12 +526,11 @@ func newBackupSetFor(configPath, sourceName, keyFile string, req CreateBackupSet
 	newSet := config.BackupSet{
 		Name: req.Name,
 		Remote: config.Remote{
-			Type:       "sftp",
-			Host:       req.Host,
-			Port:       req.Port,
-			User:       req.User,
-			Key:        config.Key{File: keyFile},
-			KnownHosts: "", // filled in below, once the known_hosts file exists
+			Type: remoteTypeSFTP,
+			Host: req.Host,
+			Port: req.Port,
+			User: req.User,
+			Key:  config.Key{File: keyFile},
 		},
 		RemotePath: req.RemotePath,
 		LocalPath:  req.LocalPath,
@@ -576,15 +577,24 @@ func newBackupSetFor(configPath, sourceName, keyFile string, req CreateBackupSet
 		// is what every configuration written before EPIC K says and
 		// what keeps this file loadable by a build that predates it
 		// (omitempty on every key).
-		EngineConfig:                    req.Engine,
-		UUID:                            req.UUID,
-		RepositoryDomainConfig:          req.RepositoryDomain,
-		ConsistencyConfig:               req.SourceConsistency,
-		VerificationLevelConfig:         req.VerificationLevel,
-		VerificationSamplePercentConfig: req.VerificationSamplePercent,
-		VerificationFullEvery:           config.Duration(req.VerificationFullEvery),
-		VerificationRestoreDrillEvery:   config.Duration(req.VerificationRestoreDrillEvery),
-		SourceMountPrefix:               req.SourceMountPrefix,
+		EngineConfig:            req.Engine,
+		UUID:                    req.UUID,
+		RepositoryDomainConfig:  req.RepositoryDomain,
+		ConsistencyConfig:       req.SourceConsistency,
+		VerificationLevelConfig: req.VerificationLevel,
+		SourceMountPrefix:       req.SourceMountPrefix,
+	}
+	if req.RemoteType == remoteTypeLocal {
+		newSet.Remote = config.Remote{Type: remoteTypeLocal}
+	}
+	if req.VerificationSamplePercent != nil {
+		newSet.VerificationSamplePercentConfig = *req.VerificationSamplePercent
+	}
+	if req.VerificationFullEvery != nil {
+		newSet.VerificationFullEvery = config.Duration(*req.VerificationFullEvery)
+	}
+	if req.VerificationRestoreDrillEvery != nil {
+		newSet.VerificationRestoreDrillEvery = config.Duration(*req.VerificationRestoreDrillEvery)
 	}
 	// A pointer to a fresh local, never &req.ReadOnly: req is this
 	// function's own by-value parameter, so its address is safe to persist
@@ -618,6 +628,9 @@ func newBackupSetFor(configPath, sourceName, keyFile string, req CreateBackupSet
 		newSet.UUID = uuid.New().String()
 	}
 
+	if req.RemoteType == remoteTypeLocal {
+		return newSet, nil
+	}
 	knownHostsPath, err := writeKnownHostsIn(configPath, sourceName, req.Name, req.KnownHostsLine)
 	if err != nil {
 		return config.BackupSet{}, fmt.Errorf("service: persisting known_hosts: %w", err)
@@ -634,13 +647,20 @@ func (b *BackupService) CreateBackupSet(ctx context.Context, req CreateBackupSet
 	if b.configPath == "" {
 		return CreateBackupSetResult{}, ErrConfigNotFileBacked
 	}
+	if _, err := ApplyNewSetDefaults(b.state.Load().inner.Config, &req); err != nil {
+		return CreateBackupSetResult{}, err
+	}
 	if err := validateCreateRequest(req); err != nil {
 		return CreateBackupSetResult{}, fmt.Errorf("%w: %v", ErrInvalidRequest, err)
 	}
 
-	keyFile, err := b.resolveSSHKeyFile(req.SSHKeyID)
-	if err != nil {
-		return CreateBackupSetResult{}, err
+	var keyFile string
+	if req.RemoteType != remoteTypeLocal {
+		resolved, err := b.resolveSSHKeyFile(req.SSHKeyID)
+		if err != nil {
+			return CreateBackupSetResult{}, err
+		}
+		keyFile = resolved
 	}
 
 	// Issue #624: the connection this set declares is proven before it
@@ -675,7 +695,11 @@ func (b *BackupService) CreateBackupSet(ctx context.Context, req CreateBackupSet
 	// it, and it is a few hundred milliseconds against a host that
 	// answers; against one that does not, the caller's own check refuses
 	// first and this one never runs.
-	if !req.SkipConnectionCheck {
+	if !req.SkipConnectionCheck && req.RemoteType == remoteTypeLocal {
+		if err := proveLocalSource(req); err != nil {
+			return CreateBackupSetResult{}, err
+		}
+	} else if !req.SkipConnectionCheck {
 		result, err := b.TestConnection(ctx, candidateConnectionFor(req))
 		if err != nil {
 			return CreateBackupSetResult{}, err
@@ -1017,13 +1041,19 @@ func validateCreateRequest(req CreateBackupSetRequest) error {
 			problems = append(problems, err.Error())
 		}
 	}
-	problems = appendProblem(problems, requiredFieldProblem("host", req.Host))
-	problems = appendProblem(problems, requiredFieldProblem("user", req.User))
-	if req.SSHKeyID == "" {
-		problems = append(problems, "ssh_key_id is required (import an SSH key first)")
-	}
-	if req.KnownHostsLine == "" {
-		problems = append(problems, "known_hosts_line is required (probe and trust the host key first)")
+	if req.RemoteType == remoteTypeLocal {
+		if req.Host != "" || req.Port != 0 || req.User != "" || req.SSHKeyID != "" || req.KnownHostsLine != "" {
+			problems = append(problems, "host, port, user, ssh_key_id and known_hosts_line are for an sftp source; a local source is the directory remote_path names on this machine")
+		}
+	} else {
+		problems = appendProblem(problems, requiredFieldProblem("host", req.Host))
+		problems = appendProblem(problems, requiredFieldProblem("user", req.User))
+		if req.SSHKeyID == "" {
+			problems = append(problems, "ssh_key_id is required (import an SSH key first)")
+		}
+		if req.KnownHostsLine == "" {
+			problems = append(problems, "known_hosts_line is required (probe and trust the host key first)")
+		}
 	}
 	problems = appendProblem(problems, requiredFieldProblem("remote_path", req.RemotePath))
 	// EPIC K (#788). local_path and a completion strategy are the

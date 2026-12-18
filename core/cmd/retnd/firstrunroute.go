@@ -243,7 +243,7 @@ func createFirstConfigOnEngine(ctx context.Context, route *firstRunEngineRoute, 
 	if err := resolveKeyAndTrust(ctx, route, keyFile, keyPassphrase, trustHostKey, &req); err != nil {
 		return fail(err)
 	}
-	if code := proveSourceConnection(ctx, route, noVerify, connectionTestFor(req), cliecho.Binary+" backup-set test-connection "+req.SourceName+"/"+req.Name); code != 0 {
+	if code := proveCreateSource(ctx, route, noVerify, req); code != 0 {
 		return code
 	}
 	created, restartRequired, err := route.CompleteFirstRun(ctx, req)
