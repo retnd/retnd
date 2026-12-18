@@ -37,6 +37,23 @@ section says so instead of describing the plan.
 | A copy that was already on a medium in plaintext before you turned this on | **Not until you ask.** Turning the policy on does not touch existing copies, and the retention cycle never does. `retnd encryption encrypt-existing` is the one thing that encrypts them ([below](#encrypting-copies-that-already-exist)). |
 | An incremental (`kopia`) set | Not by this feature. Its repository is already encrypted by its own format under the repository passphrase, and `required` on it layers nothing on top (ADR 0028). The policy answers `satisfied_by: "repository"` for such a set (`GET /encryption/policy`, `retnd encryption policy show`), and key-custody health and the metrics gauge do not count it. |
 
+### A generated repository passphrase
+
+An incremental set's repository domain can have its passphrase generated rather than
+referenced: `retnd repository create <domain> --isolation shared|isolated --generate-passphrase`,
+or `generate_passphrase: true` on `POST /repositories` (#1701). I draw 32 bytes from
+`crypto/rand` and write them once, hex encoded, to `repository_passphrases/<domain>.passphrase`
+beside `config.yaml`, a 0600 file in a 0700 directory, never under the backup root. The domain
+declares that file as its `passphrase.file`. `key_encryption` is not used for it (ADR 0037 says
+why), and the passphrase never shows up in a response, a log line, a metric, an event or an error.
+
+A key that only lives on the machine it protects dies with that machine, so the domain reads
+`DEGRADED` until you run `retnd repository passphrase export <domain> --to <file>` (or
+`POST /repositories/{domain}/passphrase/export`, behind the same gate and password as a
+recovery bundle export), keep that file somewhere else, and run
+`retnd repository passphrase confirm-export <domain>`. The custody record sits beside the
+passphrase as `<domain>.custody.json` and holds three timestamps and nothing else...
+
 ### Object names are visible, and that matters when you choose a destination
 
 Whoever holds the bucket can list it. With encryption on they can read the source name,

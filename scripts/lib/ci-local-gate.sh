@@ -388,7 +388,7 @@ gate_recheck_docker() {
 gate_docker_step() {
   gate_announce "$1"
   gate_watchdog_pause "$1"
-  gate_lock_acquire
+  gate_lock_acquire ci-local
   gate_watchdog_step "$@"
   gate_recheck_docker "$1"
 }
@@ -455,7 +455,7 @@ gate_bounded() {
 # CI_LOCAL_LOCK=0 turns it off. GATE_LOCK_POLL is the wait between
 # probes, in seconds.
 
-gate_lock_held=0
+gate_lock_names=""
 
 # How old a lock with no judgeable holder (no pid file, a pid that is not
 # a number, a pid from another host or boot) has to be before it is
@@ -466,16 +466,31 @@ gate_lock_held=0
 GATE_LOCK_STALE_AFTER="${GATE_LOCK_STALE_AFTER:-600}"
 GATE_LOCK_TIMEOUT="${GATE_LOCK_TIMEOUT:-7200}"
 
-# gate_lock_path -> the lock directory for this checkout, or nothing when
-# this is not a git checkout and no override was given.
+gate_lock_key() {
+  printf '%s' "$1" | tr -c 'A-Za-z0-9' '_'
+}
+
+gate_lock_get() {
+  eval "printf '%s' \"\${gate_lock_$(gate_lock_key "$1")_$2:-}\""
+}
+
+gate_lock_set() {
+  eval "gate_lock_$(gate_lock_key "$1")_$2=\$3"
+}
+
+gate_lock_is_held() {
+  [ "$(gate_lock_get "${1:-ci-local}" held)" = 1 ]
+}
+
 gate_lock_path() {
-  if [ -n "${CI_LOCAL_LOCK_DIR:-}" ]; then
+  glp_name="${1:-ci-local}"
+  if [ "$glp_name" = ci-local ] && [ -n "${CI_LOCAL_LOCK_DIR:-}" ]; then
     echo "$CI_LOCAL_LOCK_DIR"
     return 0
   fi
   gate_lock_common="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || return 0
   [ -n "$gate_lock_common" ] || return 0
-  echo "$gate_lock_common/ci-local.lock"
+  echo "$gate_lock_common/$glp_name.lock"
 }
 
 # gate_boot_id -> something that changes when this machine reboots, so a
@@ -564,23 +579,17 @@ gate_lock_dead() {
 # renaming it away. The symlink shape never recreates a plain directory,
 # so a winner that finds a symlink there has lost to a fresh holder and
 # backs off.
-gate_lock_mine=""
-
 # gate_lock_identity -> what makes this process's lock directory unique.
 gate_lock_identity() {
   echo "$$.$(printf '%s %s' "$(hostname)" "$(gate_boot_id)" | cksum | cut -d' ' -f1)"
 }
 
-# gate_lock_sweep_orphans <lock path>
-# A holder killed between writing its directory and creating the symlink
-# leaves a directory nobody points at. Remove the ones whose holder is
-# dead by the same rule as everything else; never the current target.
 gate_lock_sweep_orphans() {
   gate_lso_target="$(readlink "$1" 2>/dev/null || true)"
   for gate_lso_dir in "$1".*; do
     [ -d "$gate_lso_dir" ] || continue
     [ "$(basename "$gate_lso_dir")" != "$gate_lso_target" ] || continue
-    [ "$gate_lso_dir" != "$gate_lock_mine" ] || continue
+    [ "$gate_lso_dir" != "${2:-}" ] || continue
     case "$gate_lso_dir" in *.reclaimed.*|*.stale.*|*.deadlink.*) rm -rf "$gate_lso_dir"; continue ;; esac
     if gate_lock_dead "$gate_lso_dir"; then
       rm -rf "$gate_lso_dir"
@@ -604,106 +613,202 @@ gate_lock_try() {
 }
 
 gate_lock_acquire() {
-  [ "${CI_LOCAL_LOCK:-1}" != 0 ] || return 0
-  [ "$gate_lock_held" != 1 ] || return 0
-  gate_lock_dir="$(gate_lock_path)"
-  if [ -z "$gate_lock_dir" ]; then
-    echo "==> gate lock: not a git checkout, so the Docker-backed steps run unlocked"
+  gla_name=ci-local
+  case "${1:-}" in
+    "" | --*) ;;
+    *)
+      gla_name="$1"
+      shift
+      ;;
+  esac
+  gla_timeout="$GATE_LOCK_TIMEOUT"
+  gla_poll="${GATE_LOCK_POLL:-5}"
+  gla_unlocked=0
+  gla_say=0
+  gla_knob=GATE_LOCK_TIMEOUT
+  gla_why=""
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --timeout | --poll | --say-every | --knob | --why)
+        if [ "$#" -lt 2 ]; then
+          echo "==> gate lock: $1 needs a value" >&2
+          return 2
+        fi
+        case "$1" in
+          --timeout) gla_timeout="$2" ;;
+          --poll) gla_poll="$2" ;;
+          --say-every) gla_say="$2" ;;
+          --knob) gla_knob="$2" ;;
+          --why) gla_why="$2" ;;
+        esac
+        shift 2
+        ;;
+      --proceed-unlocked)
+        gla_unlocked=1
+        shift
+        ;;
+      *)
+        echo "==> gate lock: unknown option [$1]" >&2
+        return 2
+        ;;
+    esac
+  done
+  if [ "$gla_name" = ci-local ]; then
+    [ "${CI_LOCAL_LOCK:-1}" != 0 ] || return 0
+    gla_label="gate lock"
+    [ -n "$gla_why" ] || gla_why="the Docker-backed steps run one lane at a time (#1260)"
+  else
+    gla_label="$gla_name lock"
+    [ -n "$gla_why" ] || gla_why="one run holds it at a time"
+  fi
+  ! gate_lock_is_held "$gla_name" || return 0
+  gla_dir="$(gate_lock_path "$gla_name")"
+  if [ -z "$gla_dir" ]; then
+    if [ "$gla_name" = ci-local ]; then
+      echo "==> gate lock: not a git checkout, so the Docker-backed steps run unlocked"
+    else
+      echo "==> $gla_label: not a git checkout, so this run is not queued"
+    fi
     return 0
   fi
-  gate_lock_said=0
-  gate_lock_began="$(date +%s)"
-  gate_lock_mine="$gate_lock_dir.$(gate_lock_identity)"
-  rm -rf "$gate_lock_mine"
-  mkdir -p "$gate_lock_mine"
-  echo "$$" >"$gate_lock_mine/pid"
-  hostname >"$gate_lock_mine/host"
-  gate_boot_id >"$gate_lock_mine/boot"
-  pwd >"$gate_lock_mine/where"
-  gate_lock_sweep_orphans "$gate_lock_dir"
-  while ! gate_lock_try "$gate_lock_dir" "$(basename "$gate_lock_mine")"; do
-    gate_lock_holder_dir=""
-    if [ -L "$gate_lock_dir" ]; then
-      gate_lock_target="$(readlink "$gate_lock_dir" 2>/dev/null || true)"
-      case "$gate_lock_target" in
-        /*) gate_lock_holder_dir="$gate_lock_target" ;;
-        ?*) gate_lock_holder_dir="$(dirname "$gate_lock_dir")/$gate_lock_target" ;;
+  case " $gate_lock_names " in
+    *" $gla_name "*) ;;
+    *) gate_lock_names="$gate_lock_names $gla_name" ;;
+  esac
+  gla_began="$(date +%s)"
+  gla_mine="$gla_dir.$(gate_lock_identity)"
+  gate_lock_set "$gla_name" path "$gla_dir"
+  gate_lock_set "$gla_name" mine "$gla_mine"
+  rm -rf "$gla_mine"
+  mkdir -p "$gla_mine"
+  echo "$$" >"$gla_mine/pid"
+  hostname >"$gla_mine/host"
+  gate_boot_id >"$gla_mine/boot"
+  pwd >"$gla_mine/where"
+  gate_lock_sweep_orphans "$gla_dir" "$gla_mine"
+  gla_said=-1
+  gla_waited=0
+  gla_dangling=""
+  gla_dangling_polls=0
+  while ! gate_lock_try "$gla_dir" "$(basename "$gla_mine")"; do
+    gla_holder_dir=""
+    gla_target=""
+    if [ -L "$gla_dir" ]; then
+      gla_target="$(readlink "$gla_dir" 2>/dev/null || true)"
+      case "$gla_target" in
+        /*) gla_holder_dir="$gla_target" ;;
+        ?*) gla_holder_dir="$(dirname "$gla_dir")/$gla_target" ;;
       esac
-      if [ -n "$gate_lock_holder_dir" ] && [ -d "$gate_lock_holder_dir" ] && gate_lock_dead "$gate_lock_holder_dir"; then
-        gate_lock_stale="$gate_lock_holder_dir.reclaimed.$$"
-        if mv "$gate_lock_holder_dir" "$gate_lock_stale" 2>/dev/null; then
-          echo "==> gate lock: reclaiming $gate_lock_dir, left behind by pid $(cat "$gate_lock_stale/pid" 2>/dev/null || echo '?') on $(cat "$gate_lock_stale/host" 2>/dev/null || echo '?') ($(cat "$gate_lock_stale/where" 2>/dev/null || echo 'unknown worktree')), which no longer exists"
-          rm -rf "$gate_lock_stale"
-          gate_lock_deadlink="$gate_lock_dir.deadlink.$$"
-          mv "$gate_lock_dir" "$gate_lock_deadlink" 2>/dev/null && rm -f "$gate_lock_deadlink"
+      if [ -n "$gla_holder_dir" ] && [ ! -d "$gla_holder_dir" ]; then
+        if [ "$gla_target" = "$gla_dangling" ]; then
+          gla_dangling_polls=$((gla_dangling_polls + 1))
+        else
+          gla_dangling="$gla_target"
+          gla_dangling_polls=1
+        fi
+        if [ "$gla_dangling_polls" -ge 3 ] && mv "$gla_dir" "$gla_dir.deadlink.$$" 2>/dev/null; then
+          if [ "$(readlink "$gla_dir.deadlink.$$" 2>/dev/null)" = "$gla_target" ]; then
+            rm -f "$gla_dir.deadlink.$$"
+            echo "==> $gla_label: reclaiming $gla_dir, a link to $gla_target, which no longer exists (a run was killed while releasing or reclaiming it)"
+          else
+            mv -n "$gla_dir.deadlink.$$" "$gla_dir" 2>/dev/null || rm -f "$gla_dir.deadlink.$$"
+          fi
+          gla_dangling=""
+          gla_dangling_polls=0
+          continue
+        fi
+      else
+        gla_dangling=""
+        gla_dangling_polls=0
+      fi
+      if [ -n "$gla_holder_dir" ] && [ -d "$gla_holder_dir" ] && gate_lock_dead "$gla_holder_dir"; then
+        gla_stale="$gla_holder_dir.reclaimed.$$"
+        if mv "$gla_holder_dir" "$gla_stale" 2>/dev/null; then
+          echo "==> $gla_label: reclaiming $gla_dir, left behind by pid $(cat "$gla_stale/pid" 2>/dev/null || echo '?') on $(cat "$gla_stale/host" 2>/dev/null || echo '?') ($(cat "$gla_stale/where" 2>/dev/null || echo 'unknown worktree')), which no longer exists"
+          rm -rf "$gla_stale"
+          gla_deadlink="$gla_dir.deadlink.$$"
+          mv "$gla_dir" "$gla_deadlink" 2>/dev/null && rm -f "$gla_deadlink"
         fi
         continue
       fi
-    elif [ -d "$gate_lock_dir" ]; then
-      # The plain-directory shape of an older gate.
-      gate_lock_holder_dir="$gate_lock_dir"
-      if gate_lock_dead "$gate_lock_dir" && mkdir "$gate_lock_dir/reclaiming" 2>/dev/null; then
-        if [ ! -L "$gate_lock_dir" ]; then
-          gate_lock_stale="$gate_lock_dir.stale.$$"
-          if mv "$gate_lock_dir" "$gate_lock_stale" 2>/dev/null; then
-            echo "==> gate lock: reclaiming $gate_lock_dir, left behind by pid $(cat "$gate_lock_stale/pid" 2>/dev/null || echo '?') on $(cat "$gate_lock_stale/host" 2>/dev/null || echo '?') ($(cat "$gate_lock_stale/where" 2>/dev/null || echo 'unknown worktree')), which no longer exists"
-            rm -rf "$gate_lock_stale"
+    elif [ -d "$gla_dir" ]; then
+      gla_holder_dir="$gla_dir"
+      if gate_lock_dead "$gla_dir" && mkdir "$gla_dir/reclaiming" 2>/dev/null; then
+        if [ ! -L "$gla_dir" ]; then
+          gla_stale="$gla_dir.stale.$$"
+          if mv "$gla_dir" "$gla_stale" 2>/dev/null; then
+            echo "==> $gla_label: reclaiming $gla_dir, left behind by pid $(cat "$gla_stale/pid" 2>/dev/null || echo '?') on $(cat "$gla_stale/host" 2>/dev/null || echo '?') ($(cat "$gla_stale/where" 2>/dev/null || echo 'unknown worktree')), which no longer exists"
+            rm -rf "$gla_stale"
           fi
         else
-          rmdir "$gate_lock_dir/reclaiming" 2>/dev/null || true
+          rmdir "$gla_dir/reclaiming" 2>/dev/null || true
         fi
         continue
       fi
     else
-      # Nothing, or something mid-transition: go straight round again.
-      sleep "${GATE_LOCK_POLL:-5}"
+      sleep "$gla_poll"
       continue
     fi
-    gate_lock_holder="$(cat "$gate_lock_holder_dir/pid" 2>/dev/null || echo '?')"
-    gate_lock_where="$(cat "$gate_lock_holder_dir/where" 2>/dev/null || echo 'unknown worktree')"
-    if [ "$gate_lock_said" = 0 ]; then
-      gate_lock_said=1
-      echo "==> gate lock: waiting for $gate_lock_dir, held by pid $gate_lock_holder ($gate_lock_where); the Docker-backed steps run one lane at a time (#1260)"
+    gla_pid="$(cat "$gla_holder_dir/pid" 2>/dev/null || echo '?')"
+    if [ -d "$gla_holder_dir" ]; then
+      gla_where="$(cat "$gla_holder_dir/where" 2>/dev/null || echo 'unknown worktree')"
+    else
+      gla_where="no holder directory at ${gla_target:-?}"
     fi
-    # Elapsed wall time rather than a sum of polls, so a fractional
-    # GATE_LOCK_POLL (the self-test uses 0.2) needs no float arithmetic.
-    if [ $(( $(date +%s) - gate_lock_began )) -ge "$GATE_LOCK_TIMEOUT" ]; then
-      rm -rf "$gate_lock_mine"
-      gate_lock_mine=""
+    gla_waited=$(( $(date +%s) - gla_began ))
+    if [ "$gla_waited" -ge "$gla_timeout" ]; then
+      if [ "$gla_unlocked" = 1 ]; then
+        echo "==> $gla_label: still held by pid $gla_pid ($gla_where) after ${gla_waited}s; going ahead without the lock, because a hook that waits forever gets bypassed. $gla_knob=<seconds> changes the wait."
+        rm -rf "$gla_mine"
+        gate_lock_set "$gla_name" mine ""
+        return 0
+      fi
+      rm -rf "$gla_mine"
+      gate_lock_set "$gla_name" mine ""
       echo "" >&2
-      echo "==> ci-local: FAILED (gate lock). Waited ${GATE_LOCK_TIMEOUT}s for $gate_lock_dir, still held by pid $gate_lock_holder on $(cat "$gate_lock_holder_dir/host" 2>/dev/null || echo '?') ($gate_lock_where)." >&2
+      echo "==> ci-local: FAILED (gate lock). Waited ${gla_timeout}s for $gla_dir, still held by pid $gla_pid on $(cat "$gla_holder_dir/host" 2>/dev/null || echo '?') ($gla_where)." >&2
       echo "    A holder that long is a run that will never let go. If that process is really gone, break the lock" >&2
-      echo "    with: rm -r '$gate_lock_dir' '$gate_lock_dir'.*   and re-run. GATE_LOCK_TIMEOUT=<seconds> changes the wait." >&2
+      echo "    with: rm -r '$gla_dir' '$gla_dir'.*   and re-run. $gla_knob=<seconds> changes the wait." >&2
       gate_marked=1
       return 1
     fi
-    sleep "${GATE_LOCK_POLL:-5}"
+    if [ "$gla_said" -lt 0 ] || { [ "$gla_say" -gt 0 ] && [ $(( gla_waited - gla_said )) -ge "$gla_say" ]; }; then
+      gla_said="$gla_waited"
+      if [ "$gla_say" -gt 0 ]; then
+        echo "==> $gla_label: waiting for $gla_dir, held by pid $gla_pid ($gla_where); $gla_why. Waited ${gla_waited}s of at most ${gla_timeout}s."
+      else
+        echo "==> $gla_label: waiting for $gla_dir, held by pid $gla_pid ($gla_where); $gla_why"
+      fi
+    fi
+    sleep "$gla_poll"
   done
-  gate_lock_held=1
-  if [ "$gate_lock_said" = 1 ]; then
-    echo "==> gate lock: acquired after waiting"
+  gate_lock_set "$gla_name" held 1
+  if [ "$gla_said" -ge 0 ]; then
+    echo "==> $gla_label: acquired after waiting ${gla_waited}s"
+  elif [ "$gla_name" = ci-local ]; then
+    echo "==> gate lock: held for the Docker-backed steps ($gla_dir)"
   else
-    echo "==> gate lock: held for the Docker-backed steps ($gate_lock_dir)"
+    echo "==> $gla_label: held ($gla_dir)"
   fi
 }
 
-# gate_lock_release
-# Give the lock back. Idempotent and silent, and called from every exit
-# path there is, because a lock that outlives its run is thirty lanes
-# waiting on a process that is not there.
 gate_lock_release() {
-  [ "$gate_lock_held" = 1 ] || return 0
-  gate_lock_held=0
-  gate_lock_dir="$(gate_lock_path)"
-  [ -n "$gate_lock_dir" ] || return 0
-  # Only if it still points at us: a reclaim by age could, in principle,
-  # have taken a very old lock out from under a live holder, and that
-  # holder must not then remove the reclaimer's.
-  if [ -n "$gate_lock_mine" ] && [ "$(readlink "$gate_lock_dir" 2>/dev/null)" = "$(basename "$gate_lock_mine")" ]; then
-    rm -f "$gate_lock_dir"
+  glr_name="${1:-ci-local}"
+  glr_mine="$(gate_lock_get "$glr_name" mine)"
+  [ -n "$glr_mine" ] || return 0
+  glr_dir="$(gate_lock_get "$glr_name" path)"
+  gate_lock_set "$glr_name" held 0
+  gate_lock_set "$glr_name" mine ""
+  if [ -n "$glr_dir" ] && [ "$(readlink "$glr_dir" 2>/dev/null)" = "$(basename "$glr_mine")" ]; then
+    rm -f "$glr_dir"
   fi
-  [ -z "$gate_lock_mine" ] || rm -rf "$gate_lock_mine"
-  gate_lock_mine=""
+  rm -rf "$glr_mine"
+}
+
+gate_lock_release_all() {
+  for glr_each in $gate_lock_names; do
+    gate_lock_release "$glr_each"
+  done
 }
 
 # ------------------------------------------------------------- the hook
@@ -1016,7 +1121,7 @@ gate_watchdog_start() {
   gate_wd_owner="$(gate_watchdog_owner)"
   gate_wd_common="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
   gate_wd_host="$(gate_watchdog_host_id)"
-  if [ -n "$gate_wd_common" ] && [ -n "$gate_wd_host" ]; then
+  if [ "${GATE_WD_EXPLICIT_LIMITS:-0}" != 1 ] && [ -n "$gate_wd_common" ] && [ -n "$gate_wd_host" ]; then
     gate_wd_durations="$gate_wd_common/ci-local-step-durations.$gate_wd_host"
   fi
   gate_wd_gate=$$
@@ -1040,10 +1145,14 @@ gate_watchdog_start() {
   if [ "$gate_wd_cap_s" = 0 ]; then
     gws_what="$gws_what; the hard cap is off (RETND_GATE_STEP_CAP_MIN=0)"
   else
-    gws_what="$gws_what, or past its hard cap (1.5 times its longest recent duration, at least ${gate_wd_floor_s}s, else ${gate_wd_cap_s}s)"
+    if [ "${GATE_WD_EXPLICIT_LIMITS:-0}" = 1 ]; then
+      gws_what="$gws_what, or past ${gate_wd_cap_s}s (RETND_GATE_STEP_CAP_MIN); a step that prints nothing until it ends is given longer"
+    else
+      gws_what="$gws_what, or past its hard cap (1.5 times its longest recent duration, at least ${gate_wd_floor_s}s, else ${gate_wd_cap_s}s)"
+    fi
   fi
   echo "==> stall watchdog: a step is stopped and ledgered STALLED $gws_what (#1540)"
-  if [ -z "$gate_wd_durations" ]; then
+  if [ -z "$gate_wd_durations" ] && [ "${GATE_WD_EXPLICIT_LIMITS:-0}" != 1 ]; then
     echo "==> stall watchdog: no stable host id here (no git dir, or the hostname is a container's id), so step durations are not recorded; RETND_GATE_HOST_ID names one"
   fi
 }
@@ -1575,7 +1684,7 @@ gate_on_exit() {
     gate_watchdog_halt
   fi
   gate_stop_docker_sentinel
-  gate_lock_release
+  gate_lock_release_all
   if [ "$gate_on_exit_stalled" = 1 ]; then
     gate_clock_close >&2
     echo "==> ci-local: FAILED (STALLED: $gate_wd_stalled_step, $gate_wd_why${GATE_SHARD:+, shard $GATE_SHARD})" >&2
@@ -1605,7 +1714,7 @@ gate_on_stall() {
 gate_on_signal() {
   gate_marked=1
   gate_stop_docker_sentinel
-  gate_lock_release
+  gate_lock_release_all
   echo "" >&2
   gate_clock_close >&2
   echo "==> ci-local: FAILED ($gate_last_step, interrupted by SIG$1${GATE_SHARD:+, shard $GATE_SHARD})" >&2
