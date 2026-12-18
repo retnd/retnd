@@ -49,11 +49,10 @@ import (
 // cannot be read as consent -- and every other question this package
 // answers without a configuration already fails for the same reason.
 func (s *Service) incrementalEngineGate() error {
-	if s.Config != nil && s.Config.IncrementalEngineEnabled() {
-		return nil
+	if s.Config == nil {
+		return config.ErrIncrementalEngineDisabled
 	}
-
-	return config.ErrIncrementalEngineDisabled
+	return s.Config.IncrementalEngineRefusal()
 }
 
 // gatedSetRefusal is the gate's refusal as one backup set's cycle
@@ -68,8 +67,8 @@ func (s *Service) incrementalEngineGate() error {
 // sentence cannot know -- that nothing was read from the source and
 // nothing was written to any repository -- because the operator reading
 // it is deciding whether this pass did anything they need to undo.
-func gatedSetRefusal(bs config.BackupSet) error {
+func gatedSetRefusal(gate error, bs config.BackupSet) error {
 	return fmt.Errorf("%w. This set (%s) was not backed up in this pass: nothing was read from its source, "+
 		"no repository was opened, and nothing on the source was deleted",
-		config.ErrIncrementalEngineDisabled, bs.ID)
+		gate, bs.ID)
 }

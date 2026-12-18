@@ -135,7 +135,7 @@ func TestTheEncryptionGaugesReadZeroForAKopiaOnlyDeploymentUnderRequired_1296(t 
 func TestARequiredKopiaSetNeverAsksKeyCustody_1296(t *testing.T) {
 	kopia := kopiaSetUnderRequired(t)
 	cfg := testConfig(t, testSource("production", kopia))
-	cfg.IncrementalEngine.Enabled = false
+	cfg.IncrementalEngine.Enabled = new(false)
 
 	svc := New(cfg, openJournal(t), newFakeTransport(), nil)
 	svc.Now = fixedNow(epoch)

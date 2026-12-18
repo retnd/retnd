@@ -67,9 +67,9 @@ func TestSubmitSnapshotRestore_IsRefusedWhenTheIncrementalEngineIsGatedOff(t *te
 	if !errors.Is(err, ErrIncrementalEngineDisabled) {
 		t.Fatalf("SubmitSnapshotRestore on a gated deployment = %v, want ErrIncrementalEngineDisabled", err)
 	}
-	for _, want := range []string{"incremental_engine.enabled: true", config.IncrementalEngineEnvVar} {
+	for _, want := range []string{config.IncrementalEngineEnvVar + "=0", "set it to 1"} {
 		if !strings.Contains(err.Error(), want) {
-			t.Errorf("the refusal %q does not mention %q, so the operator is not told how to enable the engine", err, want)
+			t.Errorf("the refusal %q does not mention %q, so the operator is not told which setting to change", err, want)
 		}
 	}
 

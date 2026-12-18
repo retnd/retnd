@@ -245,8 +245,9 @@ func (e *fakeFirstRunEngine) completeFirstRun(w http.ResponseWriter, r *http.Req
 		SourceConsistency:             body.SourceConsistency,
 		VerificationLevel:             body.VerificationLevel,
 		VerificationSamplePercent:     body.VerificationSamplePercent,
-		VerificationFullEvery:         time.Duration(body.VerificationFullEverySeconds) * time.Second,
-		VerificationRestoreDrillEvery: time.Duration(body.VerificationRestoreDrillEverySeconds) * time.Second,
+		VerificationFullEvery:         wireDurationPointer(body.VerificationFullEverySeconds),
+		VerificationRestoreDrillEvery: wireDurationPointer(body.VerificationRestoreDrillEverySeconds),
+		RemoteType:                    body.RemoteType,
 		SourceMountPrefix:             body.SourceMountPrefix,
 		Actor:                         e.username,
 	})

@@ -89,7 +89,7 @@ func TestRunRepositoryMaintenance1700_RefusesAnUndeclaredDomainAndAShutGate(t *t
 		t.Errorf("err = %v, want ErrRepositoryDomainNotDeclared", err)
 	}
 
-	svc.Config.IncrementalEngine.Enabled = false
+	svc.Config.IncrementalEngine.Enabled = new(false)
 	t.Setenv(config.IncrementalEngineEnvVar, "false")
 	if _, err := svc.RunRepositoryMaintenance(context.Background(), domain.ID, true); !errors.Is(err, config.ErrIncrementalEngineDisabled) {
 		t.Errorf("err = %v, want the gate's refusal", err)

@@ -58,7 +58,8 @@ Exit statuses, so the gate does not parse prose:
 Knobs: RETND_UI_BROWSER_IMAGE (the pinned image), RETND_UI_BROWSER_CPUS (4),
 RETND_UI_BROWSER_MEMORY (4g), RETND_UI_BROWSER_TIMEOUT (14400 for `specs`,
 2700 for `run`), RETND_UI_BROWSER_STALL (600), RETND_UI_BROWSER_TEST_TIMEOUT
-(60, seconds per test, `specs` only), RETND_UI_BROWSER_PLATFORM (the daemon's
+(60, seconds per test, `specs` only), RETND_UI_BROWSER_SOAK (1 makes a `specs` run print one
+"soak-result" line per test from the report, for scripts/e2e/ui-soak.sh), RETND_UI_BROWSER_PLATFORM (the daemon's
 own by default; it goes on the pull and the run).
 """
 
@@ -176,6 +177,9 @@ done
 wait "$pid"
 status=$?
 wait "$tailer" 2>/dev/null
+if [ "$mode" = specs ] && [ -n "${LANE_SOAK:-}" ] && [ -f /tmp/pw-report.json ]; then
+  python3 "$w/scripts/bdtools/e2e/ui_soak.py" lines /tmp/pw-report.json || true
+fi
 if [ "$mode" = specs ] && [ "$status" = 0 ]; then
   python3 "$w/scripts/bdtools/e2e/ui_skips.py" /tmp/pw-report.json || exit 1
   if [ -n "${LANE_SLICE:-}" ]; then
@@ -230,6 +234,9 @@ def take_slice(root: Path, rest: list[str]) -> tuple[list[str], int | None]:
 def body(root: Path, argv: list[str], name: str) -> int:
     mode, rest = argv[0], argv[1:]
     slice_number: int | None = None
+    soak = os.environ.get("RETND_UI_BROWSER_SOAK", "")
+    if soak not in ("", "1"):
+        harness.die(f"RETND_UI_BROWSER_SOAK={soak!r} is not 1.")
     if mode == "specs":
         rest, slice_number = take_slice(root, rest)
     image = os.environ.get("RETND_UI_BROWSER_IMAGE", IMAGE)
@@ -275,6 +282,7 @@ def body(root: Path, argv: list[str], name: str) -> int:
         "-e", f"LANE_PW={version}", "-e", f"LANE_CAP={cap}", "-e", f"LANE_STALL={stall}",
         "-e", f"LANE_TEST_TIMEOUT={test_timeout}",
         *(["-e", f"LANE_SLICE={slice_number}"] if slice_number is not None else []),
+        *(["-e", "LANE_SOAK=1"] if soak == "1" and mode == "specs" else []),
         "-v", f"{tree}:{tree}:ro", "-w", "/tmp",
         image, "bash", "-c", INNER, "ui-browser-lane", tree, mode, *rest,
     ]  # fmt: skip
