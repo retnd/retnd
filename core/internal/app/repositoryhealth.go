@@ -212,7 +212,8 @@ func (s *Service) maintenanceState(ctx context.Context, declared config.Reposito
 		state.Overdue = maintenanceOverdue(*record, now)
 	}
 
-	if state.Disabled && state.Decision.Due {
+	maintainedElsewhere := state.Recorded && state.Metrics.Owner != s.MaintenanceOwner
+	if state.Disabled && state.Decision.Due && !maintainedElsewhere {
 		state.Overdue = true
 	}
 
@@ -287,7 +288,10 @@ func (s *Service) repositoryHealthOf(
 	if maintenance.Recorded {
 		out.LastMaintenanceResult = maintenanceResultWord(maintenance)
 	}
-	if maintenance.Disabled {
+	switch {
+	case maintenance.Disabled && maintenance.Recorded && maintenance.Metrics.Owner != s.MaintenanceOwner:
+		out.Detail = appendDetail(out.Detail, fmt.Sprintf("maintenance is turned off here (repository_maintenance.enabled) because %s maintains this repository, so reclaiming the storage freed by deleted snapshots is up to it. No restore point is affected.", maintenance.Metrics.Owner))
+	case maintenance.Disabled:
 		out.Detail = appendDetail(out.Detail, "maintenance is turned off for this repository (repository_maintenance.enabled), so storage freed by deleted snapshots is never reclaimed. No restore point is affected.")
 	}
 

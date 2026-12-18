@@ -851,9 +851,11 @@ setting, because storage freed by deleted snapshots is never reclaimed. A
 window run by hand still runs. `repository create --owner another-instance`
 (and `maintenance_owner: another-instance` on the route) declares the domain
 with its maintenance turned off, so this deployment never claims a store
-somebody else looks after. There is no setting for the cadence and none for
-the safety margins: an unknown key under either block is refused when the
-file loads.
+somebody else looks after. While the record names that other instance, its
+health follows the owner's progress instead, so the domain isn't overdue
+unless the owner goes 14 days without a full window. There is no setting
+for the cadence and none for the safety margins: an unknown key under
+either block is refused when the file loads.
 
 `repository health` is the other half, and it reports every probe
 separately rather than reducing them to one boolean, because the remedies
