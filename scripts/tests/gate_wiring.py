@@ -50,6 +50,7 @@ EXECUTOR = re.compile(
 NOT_A_RUN = ("--check-anchors", "--dry-run", "--list", "--only", "||")
 NOT_A_RUN_PREFIX = ("--only=", "--list=")
 GATE_FUNCTION = "gate_"
+SLICE_VALUE = re.compile(r"^(\d+|\$\{?\w+\}?)$")
 
 
 def not_a_run(arg: str) -> bool:
@@ -74,6 +75,14 @@ def guards(root: Path) -> list[str]:
     return sorted(found)
 
 
+def is_full_specs_run(rest: list[str]) -> bool:
+    if rest[:1] != ["specs"]:
+        return False
+    if len(rest) == 2:
+        return True
+    return len(rest) == 4 and rest[2] == "--slice" and bool(SLICE_VALUE.match(rest[3]))
+
+
 def runs(command: str) -> str:
     """The repository path a command line runs, or "" when it runs none."""
     m = EXECUTOR.match(command)
@@ -93,8 +102,7 @@ def runs(command: str) -> str:
         script = next((a for a in args if not a.startswith("-")), "")
         if script == LANE:
             rest = args[args.index(script) + 1:]
-            # `specs <config>` and nothing after it: a spec filter narrows the run.
-            if rest[:1] == ["specs"] and len(rest) == 2:
+            if is_full_specs_run(rest):
                 return rest[1]
             # A gate function (gate_pw_locked, gate_selftest_with_ledger) does
             # not exist inside the lane's container, so it never ran anything.
