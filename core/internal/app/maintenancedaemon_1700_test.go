@@ -216,7 +216,7 @@ func maintenanceService(t *testing.T, root string, owner string, clock *steppedC
 	cfg := &config.Config{
 		PollInterval:      config.Duration(time.Hour),
 		Capacity:          config.Capacity{BackupRoot: root},
-		IncrementalEngine: config.IncrementalEngine{Enabled: true},
+		IncrementalEngine: config.IncrementalEngine{Enabled: new(true)},
 		RepositoryDomains: domains,
 	}
 	engine := &maintainedEngine{clock: clock.Now, physical: 1 << 30}
@@ -464,7 +464,7 @@ func TestDaemon1700_AShutGateOpensNoRepositoryForMaintenance(t *testing.T) {
 	domain := maintenanceDomain(t)
 	clock := newSteppedClock(epoch)
 	svc, engine := maintenanceService(t, root, "instance-a", clock, domain)
-	svc.Config.IncrementalEngine.Enabled = false
+	svc.Config.IncrementalEngine.Enabled = new(false)
 	t.Setenv(config.IncrementalEngineEnvVar, "false")
 
 	runDaemonFor(t, svc, clock, 3*time.Hour)

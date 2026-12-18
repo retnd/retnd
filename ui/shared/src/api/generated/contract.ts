@@ -16,7 +16,7 @@ export const API_BASE_PATH = "/api/v1";
  *  A contract edited without regenerating changes this value, so the
  *  change is visible in review as well as to
  *  scripts/api/check-contract-drift.sh. */
-export const CONTRACT_SHA256 = "41bfcd2e31284b3e7fb40236e5ddfa2989099cc82187b672a77a4a02aa478350";
+export const CONTRACT_SHA256 = "108a44e43a7163760cb29f25350099c9c430a935f643e0b303f17b1c823222ce";
 
 /** Codes a server may actually put on the wire. */
 export const WIRE_ERROR_CODES = [
@@ -1188,6 +1188,25 @@ export const API_OPERATIONS: readonly ContractOperation[] = [
       401: ["UNAUTHENTICATED"],
       403: ["CSRF_TOKEN_MISSING", "CSRF_TOKEN_MISMATCH", "DESTRUCTIVE_OPERATIONS_DISABLED"],
       409: ["BACKUP_SET_HISTORY_REPOINT_NOT_ACKNOWLEDGED", "BACKUP_SET_CONNECTION_NOT_PROVEN", "BACKUP_SET_SOURCE_NOT_WRITABLE", "INCREMENTAL_ENGINE_DISABLED"],
+      500: ["INTERNAL"],
+      503: ["NOT_CONFIGURED"],
+    }
+  },
+  {
+    id: "getNewBackupSetDefaults",
+    method: "GET",
+    path: "/backup-sets/defaults",
+    authenticated: true,
+    csrfRequired: false,
+    idempotencyKey: "none",
+    destructiveGate: false,
+    insecureTransportAck: false,
+    concurrency: "",
+    requestSchema: "",
+    responseSchema: "NewBackupSetDefaultsResponse",
+    successStatus: 200,
+    errorCodes: {
+      401: ["UNAUTHENTICATED"],
       500: ["INTERNAL"],
       503: ["NOT_CONFIGURED"],
     }
@@ -4256,6 +4275,7 @@ export interface WireBackupSetSpec {
   port: number;
   read_only?: boolean;
   remote_path: string;
+  remote_type?: "sftp" | "local";
   repository_domain?: string;
   skip_connection_check?: boolean;
   source_consistency?: "live_best_effort" | "externally_quiesced" | "external_snapshot";
@@ -5319,6 +5339,29 @@ export interface WireMintedAgentToken {
 export interface WireMintedScrapeToken {
   scrape_token: WireScrapeTokenState;
   token: string;
+}
+
+/** What a new backup set on one kind of source starts from, decided
+ *  by the engine: the engine its source can use, and the verification
+ *  budget an incremental set is written with. A create that leaves a
+ *  field out gets exactly this, written out explicitly. */
+export interface WireNewBackupSetDefaults {
+  backend: string;
+  bounded_listing: boolean;
+  engine: "artifact" | "kopia";
+  engine_reason: string;
+  remote_type: "local" | "sftp";
+  source_consistency: "live_best_effort" | "externally_quiesced" | "external_snapshot";
+  verification_full_every_seconds: number;
+  verification_level: "structural" | "content_sample" | "content_full" | "restore_drill";
+  verification_restore_drill_every_seconds: number;
+  verification_sample_percent: number;
+}
+
+/** GET /backup-sets/defaults: one entry per source type a backup set
+ *  can be created on. */
+export interface WireNewBackupSetDefaultsResponse {
+  defaults: WireNewBackupSetDefaults[];
 }
 
 /** observability.alerts, resolved. */

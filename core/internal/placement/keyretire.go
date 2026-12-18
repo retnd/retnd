@@ -82,7 +82,7 @@ func (e *KeyInUseError) Error() string {
 	if more := len(e.Copies) - len(names); more > 0 {
 		msg += fmt.Sprintf(", and %d more", more)
 	}
-	return msg
+	return msg + fmt.Sprintf("; to move them under the active key, start with `retnd encryption reencrypt --key %s --dry-run`, which says per copy whether it can move and what it would read and write", e.KeyID)
 }
 
 // Is makes errors.Is(err, ErrKeyInUse) true.

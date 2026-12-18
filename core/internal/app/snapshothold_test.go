@@ -123,7 +123,7 @@ func holdService(t *testing.T) *Service {
 		// what a hold refuses on a deployment that runs the incremental
 		// engine, and the gate refuses every per-set incremental surface
 		// before it looks at the set at all.
-		IncrementalEngine: config.IncrementalEngine{Enabled: true},
+		IncrementalEngine: config.IncrementalEngine{Enabled: new(true)},
 		Sources:           []config.Source{{Name: "production", BackupSets: []config.BackupSet{bs}}},
 	}
 

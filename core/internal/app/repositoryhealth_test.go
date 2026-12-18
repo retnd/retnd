@@ -105,7 +105,7 @@ func probeService(t *testing.T, engine backupengine.Engine, now time.Time) *Serv
 		// about a deployment that runs the incremental engine, and the
 		// gate refuses the probe outright when it is shut (see
 		// TestRepositoryHealth_TheGateRefusesTheProbeItself).
-		IncrementalEngine: config.IncrementalEngine{Enabled: true},
+		IncrementalEngine: config.IncrementalEngine{Enabled: new(true)},
 		RepositoryDomains: []config.RepositoryDomainConfig{{
 			ID:            domain.String(),
 			Isolation:     string(model.RepositoryShared),

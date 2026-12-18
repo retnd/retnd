@@ -2775,7 +2775,7 @@
           },
           "engine": {
             "type": "string",
-            "description": "Which machinery produces this backup set's restore points: \"artifact\" (the file-at-a-time pipeline every configuration written before EPIC K uses) or \"kopia\" (the incremental engine, which snapshots a source TREE into a deduplicating repository). Omitted means artifact, which is what every configuration written before this key existed says. An unrecognised value is refused rather than defaulted in either direction: reading a typo as artifact silently ignores an operator who asked for snapshots, and reading it as incremental silently changes what a run does to a source tree.",
+            "description": "Which machinery produces this backup set's restore points: \"artifact\" (the file-at-a-time pipeline every configuration written before EPIC K uses) or \"kopia\" (the incremental engine, which snapshots a source TREE into a deduplicating repository). Omitted on a create takes the engine GET /backup-sets/defaults names for this remote_type, and the create writes it out, so the stored set always says which engine it runs. In a hand-written config.yaml an absent engine key still means artifact. An unrecognised value is refused rather than defaulted in either direction: reading a typo as artifact silently ignores an operator who asked for snapshots, and reading it as incremental silently changes what a run does to a source tree.",
             "enum": [
               "artifact",
               "kopia"
@@ -2804,7 +2804,7 @@
           },
           "verification_level": {
             "type": "string",
-            "description": "How far this set's restore points are verified. Omitted resolves to structural, the rung that costs nothing beyond the repository's own metadata; every stronger rung spends a deployment's I/O budget on a cadence, which is not this product's decision to make by default. This is not the artifact validator and the two must not be confused: validator_id checks a durable copy of one file, this is a statement about how hard a snapshot in a repository has been looked at.",
+            "description": "How far this set's restore points are verified. Omitted on an incremental create takes the level GET /backup-sets/defaults names, and the create writes it out. In a hand-written config.yaml an absent key resolves to structural. This is not the artifact validator and the two must not be confused: validator_id checks a durable copy of one file, this is a statement about how hard a snapshot in a repository has been looked at.",
             "enum": [
               "structural",
               "content_sample",
@@ -2815,24 +2815,36 @@
           },
           "verification_sample_percent": {
             "type": "integer",
-            "description": "How much of a snapshot's file content a sampled verification reads, 1 to 100. Omitted takes the engine's own default. A percentage of files rather than of bytes: damage arrives per file, and a byte-proportional sample spends its whole budget inside the largest one.",
-            "x-go-omitempty": true
+            "description": "How much of a snapshot's file content a sampled verification reads, 1 to 100. Omitted on an incremental create takes the share GET /backup-sets/defaults names. A percentage of files rather than of bytes: damage arrives per file, and a byte-proportional sample spends its whole budget inside the largest one.",
+            "x-go-omitempty": true,
+            "x-go-pointer": true
           },
           "verification_full_every_seconds": {
             "type": "integer",
             "format": "int64",
-            "description": "How often this set's restore points get a FULL content read regardless of the configured level. A cadence rather than a level, because the deep rungs cost a backup window and the honest shape of \"prove it properly sometimes\" is a period, not a level somebody sets and turns off again when the nightly window overruns. Omitted means never, which is the only safe default: nobody should acquire a nightly full read by leaving a key out.",
-            "x-go-omitempty": true
+            "description": "How often this set's restore points get a FULL content read regardless of the configured level, in seconds. On a create, leaving it out gives an incremental set the cadence GET /backup-sets/defaults names (7 days), and 0 asks for never; either way the create writes the value into config.yaml. In a hand-written config.yaml the key left out means never, so nobody acquires a nightly full read by leaving a key out of a file.",
+            "x-go-omitempty": true,
+            "x-go-pointer": true
           },
           "verification_restore_drill_every_seconds": {
             "type": "integer",
             "format": "int64",
-            "description": "How often one of this set's restore points gets an actual restore drill. Omitted means never, for verification_full_every_seconds' reason, restated for a cadence that restores the entire source.",
-            "x-go-omitempty": true
+            "description": "How often one of this set's restore points gets an actual restore drill, in seconds. On a create, leaving it out gives an incremental set the cadence GET /backup-sets/defaults names (30 days), and 0 asks for never; either way the create writes the value into config.yaml. In a hand-written config.yaml the key left out means never.",
+            "x-go-omitempty": true,
+            "x-go-pointer": true
           },
           "source_mount_prefix": {
             "type": "string",
             "description": "The leading part of remote_path that is how THIS DEPLOYMENT reaches the source rather than part of the source's own identity: a container bind mount, an install prefix, or the directory an externally-provided snapshot is mounted under for one run. It exists so that moving any of those does not fork the snapshot lineage. Empty is the ordinary case. Declared rather than detected, because nothing on this side can tell which leading segments of a path are the mount, and a heuristic here would be a guess deciding whether a deployment keeps its backup history.",
+            "x-go-omitempty": true
+          },
+          "remote_type": {
+            "type": "string",
+            "description": "How this set reaches its source: \"sftp\" is another machine over SSH, which is what every request written before this field meant, and \"local\" is a directory on this machine named by remote_path, with no host, port, user, key or known_hosts line. Omitted means sftp.",
+            "enum": [
+              "sftp",
+              "local"
+            ],
             "x-go-omitempty": true
           }
         },
@@ -11427,6 +11439,95 @@
           "state",
           "generated_at"
         ]
+      },
+      "NewBackupSetDefaults": {
+        "type": "object",
+        "description": "What a new backup set on one kind of source starts from, decided by the engine: the engine its source can use, and the verification budget an incremental set is written with. A create that leaves a field out gets exactly this, written out explicitly.",
+        "additionalProperties": false,
+        "properties": {
+          "remote_type": {
+            "type": "string",
+            "enum": [
+              "local",
+              "sftp"
+            ]
+          },
+          "backend": {
+            "type": "string",
+            "description": "The bundled backend manifest the source type resolves to, which is where its capabilities are declared."
+          },
+          "bounded_listing": {
+            "type": "boolean",
+            "description": "Whether this source can be walked in bounded memory, which is what the incremental engine needs."
+          },
+          "engine": {
+            "type": "string",
+            "enum": [
+              "artifact",
+              "kopia"
+            ]
+          },
+          "engine_reason": {
+            "type": "string",
+            "description": "One sentence for an operator saying why a new set on this source gets that engine."
+          },
+          "source_consistency": {
+            "type": "string",
+            "enum": [
+              "live_best_effort",
+              "externally_quiesced",
+              "external_snapshot"
+            ]
+          },
+          "verification_level": {
+            "type": "string",
+            "enum": [
+              "structural",
+              "content_sample",
+              "content_full",
+              "restore_drill"
+            ]
+          },
+          "verification_sample_percent": {
+            "type": "integer"
+          },
+          "verification_full_every_seconds": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "verification_restore_drill_every_seconds": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "remote_type",
+          "backend",
+          "bounded_listing",
+          "engine",
+          "engine_reason",
+          "source_consistency",
+          "verification_level",
+          "verification_sample_percent",
+          "verification_full_every_seconds",
+          "verification_restore_drill_every_seconds"
+        ]
+      },
+      "NewBackupSetDefaultsResponse": {
+        "type": "object",
+        "description": "GET /backup-sets/defaults: one entry per source type a backup set can be created on.",
+        "additionalProperties": false,
+        "properties": {
+          "defaults": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewBackupSetDefaults"
+            }
+          }
+        },
+        "required": [
+          "defaults"
+        ]
       }
     },
     "responses": {}
@@ -12396,6 +12497,76 @@
         "x-idempotency-key": "none",
         "x-optimistic-concurrency": null,
         "x-csrf-required": true,
+        "x-authenticated": true
+      }
+    },
+    "/backup-sets/defaults": {
+      "get": {
+        "operationId": "getNewBackupSetDefaults",
+        "summary": "What a new backup set starts from, per source type.",
+        "tags": [
+          "backup-sets"
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewBackupSetDefaultsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Refused: UNAUTHENTICATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "UNAUTHENTICATED"
+            ]
+          },
+          "500": {
+            "description": "Refused: INTERNAL.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "INTERNAL"
+            ]
+          },
+          "503": {
+            "description": "Refused: NOT_CONFIGURED. This deployment has no configuration yet and is serving the first-run setup flow instead of the application. Every operation outside that flow answers this until setup completes, so a client can send the operator to setup rather than interpret a bare 404.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "NOT_CONFIGURED"
+            ]
+          }
+        },
+        "x-destructive-gate": false,
+        "x-idempotency-key": "none",
+        "x-optimistic-concurrency": null,
+        "x-csrf-required": false,
         "x-authenticated": true
       }
     },
