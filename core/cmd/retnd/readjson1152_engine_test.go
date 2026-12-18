@@ -62,8 +62,6 @@ func TestVersionEngineJSON_IsTheVersionResponse_1152(t *testing.T) {
 	if !got.Ready || !got.Configured {
 		t.Errorf("ready=%v configured=%v for an engine that is serving a configuration", got.Ready, got.Configured)
 	}
-	// adopted_paths is an array on the contract even when the engine adopted
-	// nothing: one iterates and the other has to be guarded.
 	if !strings.Contains(strings.Join(strings.Fields(out), ""), `"adopted_paths":[]`) {
 		t.Errorf("adopted_paths is not an empty array on the wire:\n%s", out)
 	}

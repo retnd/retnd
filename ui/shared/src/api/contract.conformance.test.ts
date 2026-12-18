@@ -763,6 +763,7 @@ describe("every request the shared client makes is a declared operation", () => 
     "postAgentMcp",
     "runRepositoryMaintenance",
     "startEncryptExisting",
+    "supersedeEncryptionKey",
     "twinBackupSet"
     //
     // EPIC T's suite listing (#1315) landed its route and verb before any

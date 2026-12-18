@@ -260,9 +260,6 @@ func TestAnExternalKeyCopyIsRehomedUnderTheSameRecordedKey_1292(t *testing.T) {
 	}
 }
 
-// Rotating the external key moves new copies to the new row; the copy
-// written under the old row still verifies through it, because the old
-// reference is still declared.
 func TestARotatedExternalKeyKeepsTheOldCopyVerifiable_1292(t *testing.T) {
 	f, keys, ref, _ := newExternalFixture(t)
 	f.runCycle()
@@ -271,12 +268,15 @@ func TestARotatedExternalKeyKeepsTheOldCopyVerifiable_1292(t *testing.T) {
 
 	newRef, _ := externalKeyAt(t, "offsite-2.key")
 	keys.UseExternalRefs(func() []secretref.Ref { return []secretref.Ref{ref, newRef} })
-	next, err := keys.RotateExternal(f.ctx, old.ID, newRef, testNow2)
+	next, err := keys.RegisterExternal(f.ctx, newRef, testNow2)
 	if err != nil {
-		t.Fatalf("RotateExternal: %v", err)
+		t.Fatalf("registering the new key: %v", err)
 	}
 	if next.ID == old.ID {
-		t.Fatal("control: the rotation did not produce a different key")
+		t.Fatal("control: the new reference yields the old key")
+	}
+	if _, _, err := keys.SupersedeExternal(f.ctx, old.ID, []keycustody.Writer{{Name: "the set's key provider", Ref: newRef}}); err != nil {
+		t.Fatalf("SupersedeExternal: %v", err)
 	}
 	if err := keys.WithKey(f.ctx, old.ID, func([]byte) error { return nil }); err != nil {
 		t.Fatalf("the superseded external key no longer resolves: %v", err)

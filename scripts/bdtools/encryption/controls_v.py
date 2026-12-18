@@ -156,3 +156,113 @@ CONTROLS = [
         ["TestADR0036RecordsTheSevenDispositionsAndWhatHoldsThem_1513"],
     ),
 ]
+
+PLACEMENT_ENC_V = "core/internal/placement/encryption.go"
+KEYRETIRE_V = "core/internal/placement/keyretire.go"
+KC_REGISTRY_EXT_V = "core/internal/keycustody/externalregistry.go"
+KC_STORE_V = "core/internal/keycustody/store.go"
+SERVICE_CUSTODY_V = "core/service/keycustody.go"
+CLIECHO_ROUTES_V = "core/cliecho/routes.go"
+STATE_ENCRYPTION_V = "core/internal/state/encryption.go"
+
+CONTROLS += [
+    Control(
+        "V the retire refusal tells an external key to rotate",
+        ("V-10",),
+        [(KEYRETIRE_V, "\t\tif key.Provider == state.KeyProviderExternal {\n",
+          "\t\tif false && key.Provider == state.KeyProviderExternal { " + PLANT.strip() + "\n")],
+        "./internal/placement/",
+        ["TestRetiringAnActiveExternalKeyNamesSupersede_1514"],
+    ),
+    Control(
+        "V the retire refusal tells an external key to rotate, seen from the service",
+        ("V-10",),
+        [(KEYRETIRE_V, "\t\tif key.Provider == state.KeyProviderExternal {\n",
+          "\t\tif false && key.Provider == state.KeyProviderExternal { " + PLANT.strip() + "\n")],
+        "./service/",
+        ["TestTheOldExternalKeyCanBeRetiredOnceItsReferenceMoved_1514"],
+    ),
+    Control(
+        "V a superseded external key written under",
+        ("V-11",),
+        [(PLACEMENT_ENC_V, "\tif rec.Status != keycustody.StatusActive {\n",
+          "\tif false && rec.Status != keycustody.StatusActive { " + PLANT.strip() + "\n")],
+        "./internal/placement/",
+        ["TestNothingNewIsWrittenUnderASupersededExternalKey_1514"],
+    ),
+    Control(
+        "V supersede ignores the writers",
+        ("V-11",),
+        [(KC_REGISTRY_EXT_V, "\t\tif externalKeyID(recipient) == id {\n",
+          "\t\tif false && externalKeyID(recipient) == id { " + PLANT.strip() + "\n")],
+        "./service/",
+        ["TestSupersedeIsRefusedWhileAProviderStillYieldsTheKey_1514"],
+    ),
+    Control(
+        "V the alert misses a superseded provider key",
+        ("V-11",),
+        [(KC_STORE_V, "\t\tif rec, err := s.record(ctx, externalKeyID(recipient)); err == nil && rec.Status != StatusActive {\n",
+          "\t\tif rec, err := s.record(ctx, externalKeyID(recipient)); err == nil && rec.Status != StatusActive && false { " + PLANT.strip() + "\n")],
+        "./internal/app/",
+        ["TestASetWhoseProviderYieldsASupersededKeyRaisesTheAlert_1514"],
+    ),
+    Control(
+        "V kept references not declared for reading",
+        ("V-12",),
+        [(SERVICE_CUSTODY_V, "\treturn append(refs, cfg.RetainedCopyEncryption.PreviousExternalKeys...)\n",
+          "\treturn refs " + PLANT.strip() + "\n")],
+        "./service/",
+        ["TestACopyUnderASupersededExternalKeyOpensThroughAKeptReference_1514"],
+    ),
+    Control(
+        "V keep_previous ignored",
+        ("V-12",),
+        [(SERVICE_ENC_V, "\t\t\t\tblk.PreviousExternalKeys = keepReference(blk.PreviousExternalKeys, *blk.KeyProvider.External)\n",
+          "\t\t\t\t" + PLANT + "the replaced reference is dropped.\n")],
+        "./service/",
+        ["TestKeepPreviousMovesTheReplacedReferenceIntoTheList_1514"],
+    ),
+    Control(
+        "V forget strands copies",
+        ("V-13",),
+        [(SERVICE_ENC_V, "\t\tif len(copies) > 0 {\n\t\t\treturn nil, fmt.Errorf(\"%w: the reference at index",
+          "\t\tif false && len(copies) > 0 { " + PLANT.strip() + "\n\t\t\treturn nil, fmt.Errorf(\"%w: the reference at index")],
+        "./service/",
+        ["TestForgettingAReferenceThatStillOpensCopiesIsRefused_1514"],
+    ),
+    Control(
+        "V a superseded external key retired while copies record it",
+        ("V-13",),
+        [(KEYRETIRE_V, "\tif len(copies) > 0 {\n\t\treturn &KeyInUseError{KeyID: keyID, Copies: copies}\n\t}",
+          "\tif false && len(copies) > 0 { " + PLANT.strip() + "\n\t\treturn &KeyInUseError{KeyID: keyID, Copies: copies}\n\t}"),
+         (STATE_ENCRYPTION_V, "\tif len(copies) > 0 {\n\t\treturn fmt.Errorf(\"%w: %s is recorded by %d active copies, first %s\", ErrEncryptionKeyInUse, keyID, len(copies), copies[0])\n\t}",
+          "\tif false && len(copies) > 0 { " + PLANT.strip() + "\n\t\treturn fmt.Errorf(\"%w: %s is recorded by %d active copies, first %s\", ErrEncryptionKeyInUse, keyID, len(copies), copies[0])\n\t}")],
+        "./internal/placement/",
+        ["TestRetiringASupersededExternalKeyIsRefusedNamingTheCopiesThenSucceeds_1514/refused_while_an_ACTIVE_copy_records_it"],
+    ),
+    Control(
+        "V the supersede route dropped from the CLI echo table",
+        ("V-11",),
+        [(CLIECHO_ROUTES_V, "\tkey(\"POST\", \"/encryption/keys/{id}/supersede\"): {\n\t\tbuild: func(a Action) *cmd {\n\t\t\treturn newCmd(\"encryption\", \"key\", \"supersede\", a.Params[\"id\"])\n\t\t},\n\t\texamples: []Action{{Params: map[string]string{\"id\": \"x0123456789abcdef\"}}},\n\t},\n",
+          "\t" + PLANT + "the supersede route has no entry.\n")],
+        "./webhost/",
+        ["TestEveryAPIRouteNamesItsCLIEquivalentOrTheGap"],
+        module="apps/common",
+    ),
+    Control(
+        "V a superseded external key stops opening its copies",
+        ("V-12",),
+        [(KC_REGISTRY_EXT_V, "func (s *Store) withExternalRecord(ctx context.Context, rec KeyRecord, fn func(key []byte) error) error {\n",
+          "func (s *Store) withExternalRecord(ctx context.Context, rec KeyRecord, fn func(key []byte) error) error {\n\tif rec.Status != StatusActive { " + PLANT.strip() + "\n\t\treturn ErrExternalKeyUnresolvable\n\t}\n")],
+        "./internal/placement/",
+        ["TestACopyUnderASupersededExternalKeyDecryptVerifiesThroughAKeptReference_1514"],
+    ),
+    Control(
+        "V supersede resolves outside a resolution session",
+        ("V-11",),
+        [(SERVICE_ENC_V, "\tctx, end := keycustody.WithResolutionSession(ctx)\n\tdefer end()\n\tstore, err := b.keys.Store(ctx)\n\tif err != nil {\n\t\treturn apicontract.EncryptionKeyStatus{}, err\n\t}\n\tcfg := b.state.Load().inner.Config\n",
+          "\tend := func() {} " + PLANT.strip() + "\n\tdefer end()\n\tstore, err := b.keys.Store(ctx)\n\tif err != nil {\n\t\treturn apicontract.EncryptionKeyStatus{}, err\n\t}\n\tcfg := b.state.Load().inner.Config\n")],
+        "./service/",
+        ["TestSupersedeRunsAWritersCommandOncePerOperation_1514"],
+    ),
+]

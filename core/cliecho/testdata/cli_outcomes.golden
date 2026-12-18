@@ -314,6 +314,8 @@ PATCH /encryption/policy
 	example {"key_provider":{"external":{"file":"/run/secrets/retained-copy-key"}}}: command
 	example {"key_provider":{"external":{"command":["vault","kv","get"]}}}: command
 	example {"mode":"off"}: command
+	example {"key_provider":{"external":{"file":"/run/secrets/retained-copy-key-2027"}},"keep_previous":true}: command
+	example {"forget_previous":{"index":0,"source":"file /run/secrets/retained-copy-key"}}: command
 	body that isn't JSON: malformed: there is no verb that patches the encryption policy from a request body that does not decode
 
 PATCH /settings
@@ -566,6 +568,10 @@ POST /encryption/keys/{id}/export
 	body that isn't JSON: command
 
 POST /encryption/keys/{id}/retire
+	example: command
+	body that isn't JSON: command
+
+POST /encryption/keys/{id}/supersede
 	example: command
 	body that isn't JSON: command
 

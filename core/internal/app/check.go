@@ -6,7 +6,6 @@ import (
 
 	"github.com/retnd/retnd/core/internal/config"
 	"github.com/retnd/retnd/core/internal/state"
-	"github.com/retnd/retnd/core/legacypath"
 )
 
 // The one thing in this package that runs before a Service can exist.
@@ -56,49 +55,19 @@ import (
 // The returned *config.Config is the same up-to-date result LoadAndValidate
 // produced, so a caller (cmd/retnd's `check` command) can print a
 // summary of what was validated without loading the file a second time.
-//
-// The returned Preflight is FR-38's answer for this deployment: which of
-// the configuration directory and the state database, if either, is being
-// served from a pre-rename path. `check` is one of the three surfaces
-// FR-38 requires that answer on (the others are the startup log and the
-// deployment-check route), and it is the one an operator reaches for
-// months later, when the warning has long since scrolled away. It is
-// returned rather than printed here for the reason everything else in
-// this package is: this file produces facts and cmd/retnd prints them.
-func Check(ctx context.Context, configPath string) (*config.Config, legacypath.Preflight, error) {
-	// Before the load, not after: the whole failure FR-38 exists to stop
-	// is a resolved path that holds nothing being read as "not set up
-	// yet". `check` answers the same question `serve` does and has to
-	// answer it about the same directory, so it goes through the same
-	// pure decision rather than a second opinion.
-	cfgAdoption := legacypath.ForConfig(configPath)
-	if cfgAdoption.Outcome == legacypath.Ambiguous {
-		return nil, legacypath.Preflight{Config: cfgAdoption}, &legacypath.AmbiguousError{Adoption: cfgAdoption}
-	}
-
-	cfg, err := config.LoadAndValidate(cfgAdoption.Path)
+func Check(ctx context.Context, configPath string) (*config.Config, error) {
+	cfg, err := config.LoadAndValidate(config.ResolvePath(configPath))
 	if err != nil {
-		return nil, legacypath.Preflight{Config: cfgAdoption}, fmt.Errorf("config: %w", err)
+		return nil, fmt.Errorf("config: %w", err)
 	}
-
-	stateAdoption := legacypath.ForStateDatabase(cfg.State.Database)
-	pre := legacypath.Preflight{Config: cfgAdoption, State: stateAdoption}
-	if stateAdoption.Outcome == legacypath.Ambiguous {
-		return cfg, pre, &legacypath.AmbiguousError{Adoption: stateAdoption}
-	}
-	// Same reasoning as OpenConfigAndJournal's: everything that derives a
-	// location from this field has to name the directory the journal is
-	// really in, and `check` proving the wrong directory is writable is a
-	// pre-flight that passes for a deployment that cannot start.
-	cfg.State.Database = stateAdoption.Path
 
 	j, err := state.Open(ctx, cfg.State.Database)
 	if err != nil {
-		return cfg, pre, fmt.Errorf("state: %w", err)
+		return cfg, fmt.Errorf("state: %w", err)
 	}
 	if err := j.Close(); err != nil {
-		return cfg, pre, fmt.Errorf("state: closing %s: %w", cfg.State.Database, err)
+		return cfg, fmt.Errorf("state: closing %s: %w", cfg.State.Database, err)
 	}
 
-	return cfg, pre, nil
+	return cfg, nil
 }

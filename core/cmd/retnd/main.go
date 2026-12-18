@@ -495,6 +495,17 @@ commands:
                                                   show one set's own mode and what it resolves to; with --mode, give it a
                                                   block of its own, with --reset take it off so it follows the deployment.
                                                   Routed, PUT and DELETE /api/v1/backup-sets/{source}/{set}/encryption
+  encryption policy patch --external-file P | --external-env V | --external-command CMD --keep-previous [--json]
+                                                  point the provider at a new external key and keep the reference it
+                                                  replaces for reading only, so the copies under its key keep opening.
+                                                  Nothing is written under a kept reference. Routed, PATCH .../policy
+  encryption policy patch --forget-previous N [--json]
+                                                  drop the kept reference at index N, as encryption policy lists it.
+                                                  Refused while it still opens ACTIVE copies. Routed, PATCH .../policy
+  encryption backup-set <source/backup-set> --mode required --external-file P | --external-env V | --external-command CMD
+                        --keep-previous [--json]
+                                                  the same for a set's own external reference: the one it replaces is
+                                                  kept for reading in the deployment's list. Routed, PUT .../encryption
   encryption key list [--json]                    the managed keys: id, status, when created, whether each resolves now and
                                                   whether its recovery bundle is confirmed. Never bytes. GET .../keys
   encryption key create|rotate [--suite ID] [--json]
@@ -503,6 +514,10 @@ commands:
                                                   recorded against it. --suite names the suite (default: the policy's
                                                   pinned suite, else the active key's, else the build default); rotating
                                                   into another suite is one write. Routed, POST .../keys and .../keys/rotate
+  encryption key supersede <id> [--json]          take an external key out of service: nothing new is written under it and
+                                                  its copies keep opening. Refused while a key provider still yields it,
+                                                  and for a managed key, which key rotate supersedes. Routed, POST
+                                                  .../keys/{id}/supersede
   encryption key retire <id> [--json]             retire a key. Refused, naming the copies, while an ACTIVE copy records
                                                   it, and for the active key. Routed, POST .../keys/{id}/retire
   encryption key export <id> --out FILE [--json]  write the recovery bundle (key material, integrity data, clean-machine

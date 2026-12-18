@@ -280,6 +280,7 @@ var contractBindings = map[string]contractBinding{
 	"createEncryptionKey":      {nil, apicontract.EncryptionKeyStatus{}, "/api/v1/encryption/keys"},
 	"rotateEncryptionKey":      {nil, apicontract.EncryptionKeyStatus{}, "/api/v1/encryption/keys/rotate"},
 	"retireEncryptionKey":      {nil, apicontract.EncryptionKeyStatus{}, "/api/v1/encryption/keys/k0123456789abcdef/retire"},
+	"supersedeEncryptionKey":   {nil, apicontract.EncryptionKeyStatus{}, "/api/v1/encryption/keys/x0123456789abcdef/supersede"},
 	"exportRecoveryBundle":     {nil, apicontract.RecoveryBundle{}, "/api/v1/encryption/keys/k0123456789abcdef/export"},
 	"confirmRecoveryBundle":    {apicontract.ConfirmRecoveryBundleRequest{}, apicontract.EncryptionKeyStatus{}, "/api/v1/encryption/keys/k0123456789abcdef/confirm"},
 	"testEncryptionProvider":   {apicontract.EncryptionProviderTestRequest{}, apicontract.EncryptionProviderProbe{}, "/api/v1/encryption/providers/test"},

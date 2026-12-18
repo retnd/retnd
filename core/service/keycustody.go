@@ -89,7 +89,18 @@ func (c *KeyCustody) externalRefs() []secretref.Ref {
 			add(bs.RetainedCopyEncryption.KeyProvider)
 		}
 	}
-	return refs
+	return append(refs, cfg.RetainedCopyEncryption.PreviousExternalKeys...)
+}
+
+func (c *KeyCustody) lastExternalKeyID(ref secretref.Ref) string {
+	c.mu.Lock()
+	s := c.store
+	c.mu.Unlock()
+	if s == nil {
+		return ""
+	}
+	id, _ := s.LastExternalKeyID(ref)
+	return id
 }
 
 // LastExternalKeySuite is the suite of the key ref yielded the last time

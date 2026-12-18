@@ -60,29 +60,10 @@ updating; nothing else about those containers changed. The two data mounts,
 `/data/state` and `/data/backups`, carry no brand and did not move, and **nothing renames
 a directory on your NAS**: everything on the left of a `:` in `container/compose.yaml` is
 a host path you chose. A deployment still mounted at the pre-rename container paths is
-**adopted** rather than handed a first-run wizard, and warns on every start until it is
-moved — [Upgrading a deployment installed before the
-rename](install.md#upgrading-a-deployment-installed-before-the-rename) is the whole
-procedure. In short, and in the three shapes an upgrade actually takes:
-
-- **Through the installer**, `install_docker_host.py migrate-identity` stops the stack,
-  restages it so the mounts become `/etc/retnd/...`, rewrites the absolute container
-  paths in the persisted `config.yaml`, renames the three systemd units and brings the
-  stack back up, restoring `config.yaml` byte for byte if anything after the rewrite
-  fails. It is idempotent, and a deployment that has already moved is told so.
-- **With an unedited compose file you pinned yourself**, nothing is required of you for
-  one release: the old image reference resolves through the mirror, the image carries
-  `/retnd-web`, and the engine adopts the state and configuration it finds at the
-  pre-rename paths, warning on every start with the compose line to change and the
-  command that changes it. `config.yaml` is byte-identical either way — the pre-rename
-  paths are compiled-in constants and not a new configuration key — so a rollback to the
-  previous build is supported for that same release.
-- **The one refusal** is two *different* populated directories, one at each container
-  path: the engine refuses to start and names both, because choosing a journal silently
-  is the worst option available. Keep the one this deployment should serve, move the
-  other aside, start again. One host directory mounted at both paths — what
-  `migrate-identity` writes for the rollback window — is one device and one inode, and
-  starts normally.
+**refused** at startup rather than handed a first-run wizard: the refusal names the old
+path, the new one and the fix, and [Upgrading a deployment installed before the
+rename](install.md#upgrading-a-deployment-installed-before-the-rename) has the
+procedure.
 
 Two things are deliberately NOT renamed. The image reference is still
 `ghcr.io/retnd/retnd` until the repository coordinates move (#895), because

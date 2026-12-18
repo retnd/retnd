@@ -518,6 +518,7 @@ var destructiveGateExemptRoutes = map[string]bool{
 	"POST /api/v1/encryption/keys":                                 true,
 	"POST /api/v1/encryption/keys/rotate":                          true,
 	"POST /api/v1/encryption/keys/{id}/retire":                     true,
+	"POST /api/v1/encryption/keys/{id}/supersede":                  true,
 	"POST /api/v1/encryption/keys/{id}/confirm":                    true,
 	"POST /api/v1/repositories/{domain}/passphrase/confirm-export": true,
 	"POST /api/v1/encryption/providers/test":                       true,

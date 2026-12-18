@@ -362,9 +362,38 @@ configuration is a key this deployment can no longer read. If you do drop one wh
 record its key, the health section reads degraded and `ENCRYPTION_KEY_UNRESOLVABLE` is raised for each
 affected set, naming the key and the copies (never the reference or the key), and retiring that key is
 refused naming the copies. A verify of an old copy through a
-reference that now yields another key is refused and says so. There is no command that rotates an
-external key yet. There is no KMS or Vault provider: an external `command` reaches either, and
+reference that now yields another key is refused and says so. There is no KMS or Vault provider: an external `command` reaches either, and
 the next section works one through.
+
+## Moving an external key on, and retiring the old one
+
+An external key stays `active` until you say otherwise, and nothing stops a reference from
+yielding it again, so retiring one is a sequence of steps, each refused when it is done out of
+order and each safe to run twice:
+
+1. Point the provider at the new key and keep the old reference for reading:
+   `retnd encryption policy patch --external-file /etc/retnd/keys/age-2027.txt --keep-previous`
+   (or `--external-env`, `--external-command`; a set's own provider takes the same flag on
+   `retnd encryption backup-set`). The replaced reference moves into
+   `retained_copy_encryption.previous_external_keys` in the same configuration write. Nothing is
+   ever written under a kept reference; it is only there so the old copies keep opening, and
+   `retnd encryption policy` lists it with its index and the key it last yielded.
+2. Supersede the old key: `retnd encryption key supersede <id>`. From then on nothing new is
+   written under it: a set whose reference still yields it has its copies refused before anything
+   is staged, and `ENCRYPTION_KEY_UNRESOLVABLE` names the set. Supersede is refused while the
+   deployment's provider or any set's still yields the key, whatever the mode, and for a managed
+   key, which `key rotate` supersedes. There is no un-supersede: a key you superseded by mistake
+   stays superseded, and you point the reference at a new key instead.
+3. Move the old copies with `retnd encryption reencrypt --key <id> --dry-run`, then without
+   `--dry-run`.
+4. Retire the key: `retnd encryption key retire <id>`, refused naming the copies while any ACTIVE
+   copy still records it.
+5. Forget the kept reference: `retnd encryption policy patch --forget-previous <index>`, refused
+   while it still opens ACTIVE copies. A kept reference that no longer resolves can always go.
+
+`previous_external_keys` holds at most 16 entries, each exactly one source, and none may be a
+reference a key provider already uses. It is deployment-wide on purpose: a reference kept for
+reading belongs to a key, and any set's copy may be under any key.
 
 ## An external key from a secrets manager, worked through
 

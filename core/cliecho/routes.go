@@ -2044,7 +2044,14 @@ var routes = map[string]entry{
 				return nil
 			}
 			c := newCmd("encryption", "policy", "patch").flagIfSet("mode", req.Mode).flagIfSet("suite", req.Suite)
-			return providerFlags(c, req.KeyProvider)
+			c = providerFlags(c, req.KeyProvider)
+			if req.KeepPrevious {
+				c = c.bare("keep-previous")
+			}
+			if f := req.ForgetPrevious; f != nil {
+				c = c.flag("forget-previous", strconv.Itoa(f.Index))
+			}
+			return c
 		},
 		why: "there is no verb that patches the encryption policy from a request body that does not decode",
 		examples: []Action{
@@ -2053,6 +2060,8 @@ var routes = map[string]entry{
 			{Body: []byte(`{"key_provider":{"external":{"file":"/run/secrets/retained-copy-key"}}}`)},
 			{Body: []byte(`{"key_provider":{"external":{"command":["vault","kv","get"]}}}`)},
 			{Body: []byte(`{"mode":"off"}`)},
+			{Body: []byte(`{"key_provider":{"external":{"file":"/run/secrets/retained-copy-key-2027"}},"keep_previous":true}`)},
+			{Body: []byte(`{"forget_previous":{"index":0,"source":"file /run/secrets/retained-copy-key"}}`)},
 		},
 	},
 	key("POST", "/encryption/policy/reset"): {
@@ -2065,8 +2074,11 @@ var routes = map[string]entry{
 			if !decode(a.Body, &req) {
 				return nil
 			}
-			c := newCmd("encryption", "backup-set", setID(a)).flag("mode", req.Mode)
-			return providerFlags(c, req.KeyProvider)
+			c := providerFlags(newCmd("encryption", "backup-set", setID(a)).flag("mode", req.Mode), req.KeyProvider)
+			if req.KeepPrevious {
+				c = c.bare("keep-previous")
+			}
+			return c
 		},
 		why: "there is no verb that sets a backup set's encryption from a request body that does not decode",
 		examples: []Action{
@@ -2101,6 +2113,12 @@ var routes = map[string]entry{
 			return newCmd("encryption", "key", "retire", a.Params["id"])
 		},
 		examples: []Action{{Params: map[string]string{"id": "k0123456789abcdef"}}},
+	},
+	key("POST", "/encryption/keys/{id}/supersede"): {
+		build: func(a Action) *cmd {
+			return newCmd("encryption", "key", "supersede", a.Params["id"])
+		},
+		examples: []Action{{Params: map[string]string{"id": "x0123456789abcdef"}}},
 	},
 	key("POST", "/encryption/keys/{id}/export"): {
 		// The bundle goes to a file the operator names. It is never printed,
