@@ -491,3 +491,68 @@ func TestAnAsideThatIsNotADirectoryOfItsOwnIsRefused_1639(t *testing.T) {
 		t.Errorf("the file behind the link is gone: %v", err)
 	}
 }
+
+type remoteHashHook1639 struct {
+	transport.Transport
+	once func()
+}
+
+func (h *remoteHashHook1639) RemoteHash(ctx context.Context, source transport.Source, remotePath string, algorithm transport.HashAlgorithm) (string, error) {
+	if f := h.once; f != nil {
+		h.once = nil
+		f()
+	}
+	return h.Transport.RemoteHash(ctx, source, remotePath, algorithm)
+}
+
+func TestAStaleMoveAsideNeverTakesTheCopyACycleFetchedSince_1639(t *testing.T) {
+	fx := ownCopyMismatch1611(t, "copy-damaged")
+	withSidecar1639(t, fx)
+	ctx := context.Background()
+	old := fileHash1594(t, fx.final)
+	hook := &remoteHashHook1639{Transport: fx.svc.Transport}
+	fx.svc.Transport = hook
+	hook.once = func() {
+		if err := fx.svc.RetryFailedIngestion(ctx, fx.artifact, "the first click", moveAside1639()); err != nil {
+			t.Fatalf("the first retry: %v", err)
+		}
+		fx.svc.RunCycle(ctx)
+		if got := lifecycle.State(stateOf662(t, fx.journal, fx.artifact)); !durable(got) {
+			t.Fatalf("%s is %s after the first retry and a cycle, want the fresh copy durable", fx.artifact, got)
+		}
+	}
+
+	if err := fx.svc.RetryFailedIngestion(ctx, fx.artifact, "the second click", moveAside1639()); err == nil {
+		t.Errorf("the second retry, compared against the copy the first one moved, succeeded")
+	}
+
+	remote := mustRecord662(t, fx).RemotePath
+	if h, err := sha256File(fx.final); err != nil || !strings.EqualFold(h, fx.tr.hash(fx.tr.objects[remote])) {
+		t.Errorf("the fresh durable copy is no longer at %s (%v): the second retry moved it aside", fx.final, err)
+	}
+	for _, n := range asideEntries1639(t, fx) {
+		if strings.Contains(n, ".manifest.json.") {
+			continue
+		}
+		if h := fileHash1594(t, filepath.Join(asideDir1639(fx), n)); h != old {
+			t.Errorf(".aside holds %s, which is not the copy the operator moved aside", n)
+		}
+	}
+}
+
+func TestTheSourceChangedRefusalPromisesNoFreshCopy_1639(t *testing.T) {
+	for _, kind := range []string{"remote-rewritten", "copy-damaged"} {
+		t.Run(kind, func(t *testing.T) {
+			fx := ownCopyMismatch1611(t, kind)
+			sentence := r1611(fx.svc.RetryFailedIngestion(context.Background(), fx.artifact, "", RetryOptions{})).Sentence
+			promises := strings.Contains(sentence, "fetches a new copy") || strings.Contains(sentence, "fetches a fresh copy")
+			names := strings.Contains(sentence, "size recorded when it was discovered")
+			switch {
+			case kind == "remote-rewritten" && (promises || !names):
+				t.Errorf("the source changed after discovery, so the next attempt is checked against the size recorded then; the sentence has to say so and promise no fresh copy: %q", sentence)
+			case kind == "copy-damaged" && !promises:
+				t.Errorf("with the source unchanged the next attempt does fetch a new copy, and the sentence no longer says so: %q", sentence)
+			}
+		})
+	}
+}

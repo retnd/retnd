@@ -51,6 +51,8 @@ test.describe("#1639 a refused retry can move the mismatching copy aside when th
     await expect(dialog(page)).toContainText(ASIDE);
     await expect(dialog(page)).toContainText("retention and the capacity guard do not track");
     await expect(dialog(page)).toContainText("Nothing removes it on its own");
+    await expect(dialog(page)).not.toContainText("fetches a fresh copy");
+    await expect(dialog(page)).toContainText("size recorded when it was discovered");
     await expect(dialog(page)).toContainText("retnd retry " + WEEK34_ID + " --move-copy-aside");
     await expect(confirm(page)).toBeDisabled();
     await acknowledgement(page).check();
