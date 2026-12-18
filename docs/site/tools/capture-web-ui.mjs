@@ -14,13 +14,6 @@
 //
 // # What is on this page and what is not
 //
-// Eight clips are capabilities that shipped in 0.3.2 or 0.3.3 which a
-// still cannot show, and the ninth is the Observability card's. The terminal being pinned is a claim
-// about what happens when you scroll. A filter is a claim about what
-// disappears. A theme toggle is a claim about a whole window at once. A
-// run control is a claim about what a button does and what it says it
-// did.
-//
 // An earlier version of this file argued at length that a browser action
 // could not be shown reaching the GLOBAL terminal, because ActivityDock
 // did not read state/browserNotices at all. #650 wired it, so the run
