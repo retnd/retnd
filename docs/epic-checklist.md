@@ -27,7 +27,7 @@ these in it, and once at each phase exit gate.
   section, the way `docs/EPIC-E-alternative-storage.md` does. Deferred work
   becomes the next epic, not a third phase.
 - [ ] **An org-unique epic letter**, and sub-issues titled `<letter><phase>.<n>`
-  (`E1.2`, `E2.4`). *(Ungated.)* A, B, D, E, K and L are taken.
+  (`E1.2`, `E2.4`). *(Ungated.)* Letters A to W are taken.
 - [ ] **The spec lives at `docs/EPIC-<letter>-<slug>.md`** with the Status block
   the existing three carry: type, repository, parent epics, primary
   implementation root, tracker issue with its sub-issue range, and an explicit
@@ -35,13 +35,15 @@ these in it, and once at each phase exit gate.
   epic, in #817, which is how long an ungated item can go missing while every
   gated one stays green.
 - [ ] **FR numbers continue the global series and renumber nothing.** *(Ungated.)*
-  The next free number is **FR-105**. FR-1 to FR-24 are in `docs/EPIC.md`, FR-26 is
+  The next free number is **FR-116**. FR-1 to FR-24 are in `docs/EPIC.md`, FR-26 is
   the `version` command, FR-27 to FR-35 are EPIC E, FR-36 to FR-48 are EPIC L, FR-59
   to FR-66 are EPIC N (`docs/EPIC-N-encrypted-retained-copies.md`), FR-67 to FR-74
   are EPIC Q (EPIC O holds FR-99 to FR-104 in its open spec, renumbered from FR-45 to FR-50 because those collide with EPIC L's FR-45 to FR-48, and EPIC M holds FR-51 to FR-58), FR-75 to FR-82
   are reserved to EPIC P, FR-83 to FR-90 are EPIC T
-  (`docs/EPIC-T-encryption-suites.md`), and FR-91 to FR-98 are EPIC U
-  (`docs/EPIC-U-mcp-server.md`).
+  (`docs/EPIC-T-encryption-suites.md`), FR-91 to FR-98 are EPIC U
+  (`docs/EPIC-U-mcp-server.md`), FR-105 to FR-107 are EPIC V
+  (`docs/EPIC-V-encryption-residue.md`), and FR-108 to FR-115 are EPIC W
+  (`docs/EPIC-W-incremental-by-default.md`).
   FR-25 is an unclaimed hole: leave it alone rather than filling it, because
   anything citing "FR-25" today is citing nothing.
 - [ ] **A five-expert adversarial review section**, initial verdicts and consensus

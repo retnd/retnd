@@ -363,9 +363,10 @@ fi
 # A shard that has no Docker-backed step has no use for the daemon, so it
 # neither refuses without one nor keeps one awake (the sentinel below).
 gate_needs_docker=0
-if gate_shard_wants core-rest core-docker apps e2e ui-browser two-machine selftest-conformance structure; then
+if gate_shard_wants core-rest core-docker apps e2e two-machine selftest-conformance structure; then
   gate_needs_docker=1
 fi
+case "$GATE_SHARD" in ui-browser-*) gate_needs_docker=1 ;; esac
 
 if [ "$FAST" != "1" ] && [ "$gate_needs_docker" = 1 ]; then
   gate_require_docker
@@ -613,6 +614,12 @@ bash scripts/tests/tests-checkout.test.sh
 gate_step "the web-ui ratchet refuses a new failure, a listed pass, an expired or other-pin entry and a grown skip count (#1260)"
 bash scripts/tests/web-ui-ratchet.test.sh
 
+gate_step "the e2e drivers and the rig stamp every phase with the UTC clock and the length of the one before it, the selftests do not (#1446)"
+bash scripts/tests/step-clock.test.sh
+
+gate_step "core's tests run once in a tree without apps/, and the packages that read apps/ are exactly the ones listed (#1446)"
+bash scripts/tests/core-provider-readers.test.sh
+
 # The Chromium lane's own cases (#1532, #1537), against a stand-in docker:
 # the read-only mount, the fence, the cap and the stall limit it hands the
 # daemon, the container removed on every way out, and its three answers kept
@@ -620,6 +627,9 @@ bash scripts/tests/web-ui-ratchet.test.sh
 # 3, and a 3 from the command inside is a 1). No Docker, a second or two.
 gate_step "the Chromium lane hands the daemon a read-only tree and a fence, and tells a red run from a machine that cannot run it (#1532, #1537)"
 bash scripts/tests/ui-browser-lane.test.sh
+
+gate_step "the ui-browser slices hold every spec file exactly once, and a slice that ran other files than its own fails (#1672)"
+bash scripts/tests/ui-slices.test.sh
 
 # docs/reference/local-gate.md names every variable, trailer and exit
 # status this gate reads or writes; this reads the names out of the gate's
@@ -910,9 +920,18 @@ else
   # INCOMPLETE naming them, and a matrix with no BLOCKED row costs nothing.
   gate_github_ledger_open
   # --stall-min 50 for the reason given on the CI_LOCAL_FAST step above (#1540).
-  gate_docker_step "core/ go test -race ./... (excluding tests/crashmatrix + tests/sftpintegration + tests/sshexecintegration + tests/miniointegration + tests/conformance + tests/machinegate + tests/containerhooks and cmd/gotestwatch, all run next)" --stall-min 50
-  # shellcheck disable=SC2046  # the package list from `go list` is meant to split into one word each
-  (cd core && GOWORK=off go test -race -timeout 45m $(GOWORK=off go list ./... | grep -vE '/(tests/(crashmatrix|sftpintegration|sshexecintegration|miniointegration|conformance|machinegate|containerhooks)|cmd/gotestwatch)$' | gate_core_shard_filter))
+  gate_docker_step "core/ go test -race ./... (excluding tests/crashmatrix + tests/sftpintegration + tests/sshexecintegration + tests/miniointegration + tests/conformance + tests/machinegate + tests/containerhooks + tests/logpipeline and cmd/gotestwatch, all run next)" --stall-min 50
+  core_test_packages="$(cd core && GOWORK=off go list ./... | grep -vE '/(tests/(crashmatrix|sftpintegration|sshexecintegration|miniointegration|conformance|machinegate|containerhooks|logpipeline)|cmd/gotestwatch)$')" || true
+  set +e
+  # shellcheck disable=SC2086  # the package list is meant to split into one word each
+  bash scripts/architecture/run-core-tests.sh --shard "${GATE_SHARD:-}" -- $core_test_packages
+  core_tests_status=$?
+  set -e
+  case "$core_tests_status" in
+    0) ;;
+    3) gate_note_skip "core's tests ran in the working tree and not in a tree with apps/ deleted, because the tree has uncommitted changes (scripts/architecture/run-core-tests.sh). Commit and re-run for the run that counts." ;;
+    *) exit "$core_tests_status" ;;
+  esac
   gate_github_ledger_close
 fi
 }
@@ -963,8 +982,8 @@ if [ "$FAST" != "1" ]; then
   # took 223s with the Docker VM shared with other worktrees' gates, which
   # killed a healthy run at 4m0s three times running (#1260). The no-progress
   # window (45s here) still catches a stall; only the overall backstop moves.
-  gate_docker_step "core/ tests/crashmatrix + tests/sftpintegration + tests/sshexecintegration + tests/miniointegration + tests/conformance + tests/machinegate + tests/containerhooks under gotestwatch, -race (issue #256: no fixed go test -timeout)"
-  (cd core && GOWORK=off go run ./cmd/gotestwatch -overall-floor 12m -- -race -count=1 ./tests/crashmatrix/... ./tests/sftpintegration/... ./tests/sshexecintegration/... ./tests/miniointegration/... ./tests/conformance/... ./tests/machinegate/... ./tests/containerhooks/...)
+  gate_docker_step "core/ tests/crashmatrix + tests/sftpintegration + tests/sshexecintegration + tests/miniointegration + tests/conformance + tests/machinegate + tests/containerhooks + tests/logpipeline under gotestwatch, -race (issue #256: no fixed go test -timeout)"
+  (cd core && GOWORK=off go run ./cmd/gotestwatch -overall-floor 12m -- -race -count=1 ./tests/crashmatrix/... ./tests/sftpintegration/... ./tests/sshexecintegration/... ./tests/miniointegration/... ./tests/conformance/... ./tests/machinegate/... ./tests/containerhooks/... ./tests/logpipeline/...)
 
   # EPIC O's shipped log pipelines, executed rather than read (#900, #903,
   # matrix row O-08): the real Promtail 3.2.1 and Alloy 1.5.1 images run over a
@@ -1195,7 +1214,7 @@ gate_ui_browser() { # <what it runs, for the ledger> <command...>
   # exported in a Mac shell must not hide a native Mac run.
   if [ "$(uname -s)" = "Darwin" ] || [ "${RETND_GATE_HOST_OS:-}" = "Darwin" ]; then
     if [ "${RETND_UI_BROWSER_ALLOW_LOCAL:-0}" != "1" ]; then
-      gate_note_skip "$ui_what (#1532, #1537): not run on this Mac, where heavy steps do not run. Run the shard on MARS: bash scripts/release/run-gate-shard.sh ui-browser --host mars (RETND_UI_BROWSER_ALLOW_LOCAL=1 runs it here, through the Playwright lock)"
+      gate_note_skip "$ui_what (#1532, #1537): not run on this Mac, where heavy steps do not run. Run the shard on MARS: bash scripts/release/run-gate-shard.sh $ui_shard --host mars (RETND_UI_BROWSER_ALLOW_LOCAL=1 runs it here, through the Playwright lock)"
       return 0
     fi
     ui_lock="${RETND_PW_LOCK:-/Users/rom/workspace/xdg-pw-lock.sh}"
@@ -1277,40 +1296,29 @@ fi
 }
 
 gate_seg_ui_browser() {
-# The Chromium lane (#1532, #1537). The spec files in ui/shared/e2e (131 when
-# this landed) are
-# the proof the Dashboard, Settings, Agents and suite UI work landed with, and
-# EPIC Q's assurance UI self-test is what says the glyph and wording guards can
-# still go red. Neither ran anywhere before this but on somebody's Mac, so a
-# spec could go red on main and nothing would notice (#197's shape again).
-#
-# Both run in scripts/e2e/ui-browser.sh, which starts the Playwright image the
-# other browser steps pin, with this tree mounted read-only at its own path
-# (so it works from inside scripts/ci-docker.sh on a remote daemon too), makes
-# a linux install of ui/shared inside it, and runs the command there. Every
-# run carries a hard cap and a stall check (no output for ten minutes is a
-# stalled run, and it is killed), and the specs a per-test timeout; any of
-# those is a FAILED run, not a skip. Its 3 means the machine could not run the
-# lane at all, and is ledgered. CI_LOCAL_SKIP_UI_BROWSER=1 is the out-loud
-# opt-out, and ledgers too. Non-FAST only, about 56 minutes for the specs
-# at workers: 1, so it is a shard of its own, and one that does not run on a
-# Mac unless RETND_UI_BROWSER_ALLOW_LOCAL=1 says so (see gate_ui_browser).
 if [ "$FAST" != "1" ]; then
   if [ "${CI_LOCAL_SKIP_UI_BROWSER:-0}" = "1" ]; then
-    gate_note_skip "the ui/shared browser specs and the assurance UI mutation self-test, which are the only automated execution either of them gets (CI_LOCAL_SKIP_UI_BROWSER=1)"
+    gate_note_skip "the ui/shared browser specs, which are the only automated execution they get (CI_LOCAL_SKIP_UI_BROWSER=1)"
   else
-    # The lane has its own stall check (600s) and cap (14400s for the specs,
-    # 2700s for a run, plus 900s for the image and the install), and its
-    # verdict says which spec or control hung. The step's limits sit above
-    # those, so the lane always answers first (#1672): the record-based cap
-    # once fired 13s before the lane's own on MARS.
-    # scripts/tests/gate-step-limits.test.sh reads both sides.
-    gate_docker_step "ui/shared browser specs (ui/shared/e2e), every file, in the pinned Playwright image (#1537)" --stall-min 15 --cap-min 270
-    gate_ui_browser "the ui/shared browser specs" bash scripts/e2e/ui-browser.sh specs ui/shared/e2e/playwright.config.ts
+    ui_slices="${GATE_SHARD#ui-browser-}"
+    [ -n "$GATE_SHARD" ] || ui_slices="$(python3 scripts/bdtools/e2e/ui_slices.py numbers)"
+    while read -r ui_slice <&3; do
+      ui_shard="ui-browser-$ui_slice"
+      gate_docker_step "ui/shared browser specs (ui/shared/e2e), one slice of the files, in the pinned Playwright image (#1537)" --stall-min 15 --cap-min 270
+      gate_ui_browser "the ui/shared browser specs, slice $ui_slice" bash scripts/e2e/ui-browser.sh specs ui/shared/e2e/playwright.config.ts --slice "$ui_slice"
+    done 3<<EOF
+$ui_slices
+EOF
+  fi
+fi
+}
 
-    # Plants each of the assurance UI violations in a copy of ui/shared and
-    # needs the narrowed unit tests and specs to go red naming the promise.
-    # Its anchors are also checked statically by scripts/selftest/check-anchors.sh.
+gate_seg_ui_browser_selftest() {
+if [ "$FAST" != "1" ]; then
+  if [ "${CI_LOCAL_SKIP_UI_BROWSER:-0}" = "1" ]; then
+    gate_note_skip "the assurance UI mutation self-test, which is the only automated execution it gets (CI_LOCAL_SKIP_UI_BROWSER=1)"
+  else
+    ui_shard="ui-browser-selftest"
     gate_docker_step "the assurance UI guards can actually fail (browser mutation self-test, #1532)" --stall-min 15 --cap-min 65
     gate_ui_browser "the assurance UI mutation self-test" bash scripts/e2e/ui-browser.sh run bash scripts/assurance/ui-selftest.sh
   fi
@@ -1841,6 +1849,7 @@ gate_seg_structure() {
 if [ "$FAST" != "1" ]; then
   gate_step "repository-structure dependency rules (§7.1), by actual deletion"
   bash scripts/architecture/check-core-dependency-rule.sh
+  bash scripts/architecture/check-core-provider-readers.sh
   bash scripts/architecture/verify-core-without-apps.sh
   bash scripts/architecture/verify-core-without-distribution.sh
   bash scripts/architecture/verify-ui-shared-without-provider-sdks.sh
@@ -1882,7 +1891,8 @@ gate_run_segment "js" gate_seg_js_upk
 gate_run_segment "apps" gate_seg_apps_b
 gate_run_segment "js" gate_seg_js_a
 gate_run_segment "e2e" gate_seg_e2e
-gate_run_segment "ui-browser" gate_seg_ui_browser
+gate_run_segment "ui-browser-1 ui-browser-2 ui-browser-3 ui-browser-4" gate_seg_ui_browser
+gate_run_segment "ui-browser-selftest" gate_seg_ui_browser_selftest
 gate_run_segment "two-machine" gate_seg_two_machine
 gate_run_segment "static" gate_seg_static_b
 gate_run_segment "static" gate_seg_static_c

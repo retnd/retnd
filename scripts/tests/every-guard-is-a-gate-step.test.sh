@@ -225,6 +225,18 @@ mk "$work/c32" '  bash scripts/foo/selftest.sh --verbose --label "a;b" --only-fa
   bash scripts/tests/bar.test.sh'
 if [ -z "$(problems "$work/c32")" ]; then pass "control: a flag that only starts like --only, or a ; inside a word, is still a full run"; else fail "control: a flag that only starts like --only, or a ; inside a word, is still a full run" "$(problems "$work/c32")"; fi
 
+mk "$work/c33" '  gate_ui_browser "the specs" bash scripts/e2e/ui-browser.sh specs scripts/foo/selftest.sh --slice "$slice"
+  bash scripts/tests/bar.test.sh'
+if [ -z "$(problems "$work/c33")" ]; then pass "control: specs <config> --slice N is a slice of the full run and counts (#1672)"; else fail "control: specs <config> --slice N is a slice of the full run and counts (#1672)" "$(problems "$work/c33")"; fi
+
+mk "$work/c34" '  gate_ui_browser "the specs" bash scripts/e2e/ui-browser.sh specs scripts/foo/selftest.sh --slice "$slice" 1351-agents-card.spec.ts
+  bash scripts/tests/bar.test.sh'
+expect_unwired "a spec filter next to --slice narrows the slice, so it is not a run" "$work/c34"
+
+mk "$work/c35" '  gate_ui_browser "the specs" bash scripts/e2e/ui-browser.sh specs scripts/foo/selftest.sh --slice
+  bash scripts/tests/bar.test.sh'
+expect_unwired "--slice with no number is not a run" "$work/c35"
+
 mk "$work/c27" '  gate_ui_browser "the specs" bash scripts/e2e/ui-browser.sh specs scripts/foo/selftest.sh
   bash scripts/tests/bar.test.sh'
 if [ -z "$(problems "$work/c27")" ]; then pass "control: specs <config> with nothing after it counts"; else fail "control: specs <config> with nothing after it counts" "$(problems "$work/c27")"; fi

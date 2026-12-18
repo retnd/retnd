@@ -185,6 +185,7 @@ func RepositoryHealthWire(r RepositoryHealth) apicontract.RepositoryHealth {
 		LastVerificationStatus: r.LastVerificationStatus,
 		MaintenanceOverdue:     r.MaintenanceOverdue,
 		MayShare:               r.MayShare,
+		PassphraseCustody:      r.PassphraseCustody,
 		Reachable:              r.Reachable,
 		Readable:               r.Readable,
 		State:                  r.State,
@@ -226,6 +227,24 @@ func RepositoryMaintenanceWire(m RepositoryMaintenance) apicontract.RepositoryMa
 		Owner:          m.Owner,
 		ReclaimedBytes: m.ReclaimedBytes,
 		Runs:           m.Runs,
+		Scheduled:      m.Scheduled,
+	}
+}
+
+func RepositoryMaintenanceRunWire(run RepositoryMaintenanceRun) apicontract.RepositoryMaintenanceRun {
+	return apicontract.RepositoryMaintenanceRun{
+		Attempted:           run.Attempted,
+		Domain:              run.Domain,
+		DurationMs:          run.Duration.Milliseconds(),
+		Failed:              run.Failed,
+		Maintenance:         RepositoryMaintenanceWire(run.Maintenance),
+		Mode:                run.Mode,
+		PhysicalBytesAfter:  run.PhysicalBytesAfter,
+		PhysicalBytesBefore: run.PhysicalBytesBefore,
+		Ran:                 run.Ran,
+		Reason:              run.Reason,
+		ReclaimedBytes:      run.ReclaimedBytes,
+		StartedAt:           readWireTime(run.StartedAt),
 	}
 }
 

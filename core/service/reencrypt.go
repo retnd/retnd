@@ -11,6 +11,7 @@ import (
 
 	"github.com/retnd/retnd/core/apicontract"
 	"github.com/retnd/retnd/core/internal/copycrypt"
+	"github.com/retnd/retnd/core/internal/keycustody"
 	"github.com/retnd/retnd/core/internal/lifecycle"
 	"github.com/retnd/retnd/core/internal/model"
 	"github.com/retnd/retnd/core/internal/placement"
@@ -183,6 +184,8 @@ func (b *BackupService) prepareReencrypt(ctx context.Context, req apicontract.St
 // table and the run cannot disagree, and it plans nothing, reads no object
 // and writes nothing.
 func (b *BackupService) PlanReencrypt(ctx context.Context, req apicontract.StartReencryptRequest) (apicontract.ReencryptPlan, error) {
+	ctx, end := keycustody.WithResolutionSession(ctx)
+	defer end()
 	copies, err := b.prepareReencrypt(ctx, req, false)
 	if err != nil {
 		return apicontract.ReencryptPlan{}, err

@@ -4,12 +4,52 @@
 
 Worth reading before you upgrade:
 
+- Repository maintenance now runs on its own (#1700). The daemon of the deployment that owns a
+  repository domain runs quick maintenance hourly and full maintenance daily. A config that sets
+  the new `repository_maintenance` block, or `maintenance` under a repository domain, is
+  refused by 0.8.1 and older as an unknown key, so take it out before rolling back. A config
+  that doesn't set either is untouched.
+- A repository domain declared with `repository create --owner another-instance` (or
+  `maintenance_owner: another-instance` on the route) before this release has nothing in
+  `config.yaml` that says so, because that answer used to be written nowhere. Add
+  `maintenance: {enabled: false}` under that domain before you upgrade, or this deployment's
+  daemon can claim it before the instance that really looks after it does, and there's no verb
+  yet that moves a claim.
 - A config that sets the new `retention.selection` key is refused by 0.8.1 and older as an
   unknown key, so take the key out before rolling back. A config that doesn't set it is
   untouched.
 
 ### Added
 
+- **Repository maintenance runs** (#1700). The daemon runs `Runner.RunDue` for every repository
+  domain this deployment owns, on the engine's own cadence (quick hourly, full daily, 30 minutes
+  after a failed window) and at its own safety margins, which stay untouchable. `retnd repository
+  maintenance run <domain> [--full]` and `POST /repositories/{domain}/maintenance/run` run one
+  window now. A domain another instance owns is refused before its repository is opened.
+  `repository_maintenance.enabled` turns the schedule off for the deployment and
+  `repository_domains[].maintenance.enabled` for one domain; off means nothing runs and
+  `repository health` says `DEGRADED`, overdue. `repository create --owner another-instance`
+  now writes the domain with maintenance off, and its health then follows the owning instance's
+  record instead of reading overdue. Each window writes a `repository_maintenance` event,
+  and the scrape gains `retnd_repository_maintenance_overdue`, `_scheduled`,
+  `_last_full_timestamp_seconds` and `_reclaimed_bytes` per domain. A snapshot retention apply's
+  deletes and a full window never overlap inside one process. The contract change is additive
+  (one new route, `scheduled` on `RepositoryMaintenance`).
+- **A repository domain a fresh install can get without hand-editing secrets** (#1701).
+  `retnd repository create <domain> --isolation shared|isolated --generate-passphrase` and
+  `generate_passphrase` on `POST /repositories` draw 32 random bytes and keep them as a 0600 file
+  in a 0700 `repository_passphrases` directory beside `config.yaml`, declared as the domain's
+  `passphrase.file`. The isolation answer is still required, a directory another account can write
+  is refused (`REPOSITORY_SECRETS_DIRECTORY_UNSAFE`), and a passphrase file already there is never
+  written over (`REPOSITORY_PASSPHRASE_EXISTS`). The domain reads `DEGRADED` until
+  `retnd repository passphrase export <domain> --to <file>` (`POST /repositories/{domain}/passphrase/export`,
+  behind the key-export gate) and `retnd repository passphrase confirm-export <domain>` have both
+  happened, and `repository health` and `GET /repositories` say where it stands in the new
+  `passphrase_custody` field. A deleted or unreadable passphrase file now reads as invalid
+  credentials rather than as storage that can't be reached. The contract change is additive: one
+  optional request field, one response field, two routes and four error codes. An existing
+  deployment sees `passphrase_custody: reference` on every domain it already declares and nothing
+  else changes, and there's no migration.
 - **Snapshot retention can be applied** (#1699). `retnd snapshot retention apply <set>
   --acknowledge` and `POST /backup-sets/{source}/{set}/snapshot-retention/apply` delete the
   snapshots a confirmed plan names and no others, under the artifact apply's rules: the preview
@@ -46,6 +86,53 @@ Worth reading before you upgrade:
   the copies, on the CLI and in the browser alike. Nothing re-encrypts on its own: a source guard
   fails if anything outside the `reencrypt` verb and its route starts one. No contract change, no
   migration, no health field and no metric.
+- **ADR 0037 and the EPIC W conformance matrix** (#1698). The record of why incremental backups are going to
+  become the default, the table of what a deployment sees on the first start of that build in each of four
+  states, and the custody answer for a generated repository passphrase. Words only: nothing about the default
+  or any behaviour changes with this entry, and `docs/incremental-runbooks.md` runbook 1 step 2 now names
+  `retnd repository create`, which has declared a domain since #862.
+
+### Changed
+
+- **The fast tier shares the gate library's lock and stall watchdog** (#1561). `scripts/ci-fast.sh` no longer carries its own lock loop and watchdog: its queue is `gate_lock_acquire ci-fast` and its steps run under the library's stall watchdog, with the library's `==> ci-local: FAILED (STALLED: ...)` verdict. A link whose holder directory is gone is now reclaimed by the library's lock for every name. `RETND_GATE_STALL_MIN`, `RETND_GATE_STEP_CAP_MIN` (30 in the fast tier) and `GATE_STALL_GRACE` are the knobs; `CI_FAST_STALL_MIN`, `CI_FAST_CAP_MIN` and `CI_FAST_KILL_GRACE` still work as aliases for one more release.
+- **merge-gate skips the fast-tier queue, and the reference names its knobs** (#1562). `scripts/merge-gate.sh` runs exactly one fast tier, so it now sets `CI_FAST_LOCK=0` instead of queuing on `ci-fast.lock` behind commits. `docs/reference/local-gate.md` describes the queue and has a row for each `CI_FAST_*` knob, and `scripts/tests/local-gate-reference.test.sh` now reads `CI_FAST_*` names too, so the next one cannot go unnamed.
+- **The release gate's browser shard is four slices and a self-test** (#1672). `ui-browser` is now
+  `ui-browser-1` to `ui-browser-4`, each a share of the spec files in `ui/shared/e2e` that the lane picks
+  by sorted name, plus `ui-browser-selftest` for the assurance UI self-test. Each slice checks Playwright's
+  report and fails unless the files that ran are exactly its own, and each is signed on its own. Gate
+  tooling only, nothing in the product changes.
+
+### Changed
+
+- **A `command` key source runs once per operation, and its stderr stays on `provider test`** (#1513).
+  A cycle, an `encrypt-existing` or `reencrypt` run, a dry run, a scrub or verify and an alert
+  pass each run an external key's command once per reference, failures included, instead of about
+  ten times per re-encrypted copy. Listing the keys (`retnd encryption key list`,
+  `GET /encryption/keys`) runs no command any more: an external key reads what the last backup
+  cycle, dry run or alert pass found when it resolved the key, with a new `checked_at`, or the new
+  `resolvability` value `not_checked` (reason "not resolved yet: no backup cycle or alert pass has
+  used this key") until something has. It does not need alerting, which is off by default. The browser shows `not_checked` as unreachable until the keys card learns the word. A
+  command's stderr no longer reaches alerts, health, the activity feed, logs or the engine's
+  refusals; `retnd encryption provider test` still shows it, with any key printed there withheld.
+  The contract change is additive. ADR 0036 records the encryption cut list's seven dispositions,
+  and [`docs/encrypted-copies.md`](docs/encrypted-copies.md#an-external-key-from-a-secrets-manager-worked-through)
+  works a Vault and a KMS resolver through.
+
+### Fixed
+
+- **The Actions button on the Backups page keeps the same margin as the row checkbox** (#1652).
+  In the retained backups table the button sat about 3.5px closer to the card's right edge than
+  the checkbox does to its left edge. The Actions column now has the same gutter on the right
+  that the select column has on the left. Nothing else on the page moves, and no colour changes.
+
+### Fixed
+
+- **An alert that resolves and then recurs straight away is no longer closed by the old resolve**
+  (#1635). When a resolve was waiting on a delivery or refresh still in flight and another
+  evaluation pass saw the same condition again, the recurrence's first delivery could reach the
+  receiver before the resolve did, and the resolve then closed the alert the recurrence had just
+  opened. A recurrence now waits for its predecessor's pending resolve before its first delivery,
+  for that one condition only.
 
 ## [0.8.1] - 2026-11-22
 

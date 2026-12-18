@@ -15,13 +15,13 @@ format. In short:
 ```
 host  mars devshell@192.168.0.100
 shard core-rest   exclusive  mars,nas      est_min=18
-shard ui-browser* light      mars,nas      est_min=65
+shard ui-browser* light      mars,nas      est_min=17
 ```
 
 - A shard line lists the hosts the shard may run on, in the order it prefers
   them. A host left off the line is never used for that shard.
-- `ui-browser*` is a prefix line: it covers `ui-browser` and every slice the
-  shard is split into. An exact line wins over a prefix.
+- `ui-browser*` is a prefix line: it covers the four spec slices
+  (`ui-browser-1` to `ui-browser-4`) and `ui-browser-selftest`. An exact line wins over a prefix.
 - `exclusive` marks the Docker-heavy shards (their suites publish containers on
   the daemon's loopback). `est_min` is the usual wall time from the recorded
   runs. Both are for the scheduler; neither changes what a record means.

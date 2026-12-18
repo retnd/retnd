@@ -49,6 +49,7 @@ var eventNameCases = []struct {
 	{"EventRetention", EventRetention, "retention"},
 	{"EventRetentionHold", EventRetentionHold, "retention_hold"},
 	{"EventSnapshotRetentionApply", EventSnapshotRetentionApply, "snapshot_retention_apply"},
+	{"EventRepositoryMaintenance", EventRepositoryMaintenance, "repository_maintenance"},
 	{"EventRetry", EventRetry, "retry"},
 	{"EventStaleBackup", EventStaleBackup, "stale_backup"},
 	{"EventDiskPressure", EventDiskPressure, "disk_pressure"},
@@ -365,6 +366,36 @@ func TestSnapshotRetentionApplyEventStatesItsOutcome(t *testing.T) {
 			}
 			if got["backup_set"] != "prod/photos" || got["plan_id"] != "snapplan_1" || got["operation_id"] != "op_1" || got["actor"] != "alice" || got["deleted"] != float64(3) || got["refused"] != float64(1) || got["reason"] != "a hold" {
 				t.Errorf("got %#v, want the set, plan, operation, actor, counts and reason", got)
+			}
+		})
+	}
+}
+
+func TestRepositoryMaintenanceEventStatesItsOutcome_1700(t *testing.T) {
+	cases := []struct {
+		outcome string
+		level   string
+		result  string
+	}{
+		{RepositoryMaintenanceRan, "INFO", "success"},
+		{RepositoryMaintenanceFailed, "ERROR", "error"},
+		{RepositoryMaintenanceRefused, "WARN", "warn"},
+	}
+	for _, c := range cases {
+		t.Run(c.outcome, func(t *testing.T) {
+			l, buf := newRecorder(t)
+			l.RepositoryMaintenance(context.Background(), "production-vault", "schedule", "full", c.outcome, "due", 4096, 1500*time.Millisecond)
+
+			lines := decodeLines(t, buf)
+			if len(lines) != 1 {
+				t.Fatalf("got %d lines, want 1", len(lines))
+			}
+			got := lines[0]
+			if got["event"] != EventRepositoryMaintenance || got["level"] != c.level || got["result"] != c.result || got["outcome"] != c.outcome {
+				t.Errorf("got %#v, want level %s, result %s, outcome %s", got, c.level, c.result, c.outcome)
+			}
+			if got["repository_domain"] != "production-vault" || got["trigger"] != "schedule" || got["mode"] != "full" || got["reclaimed_bytes"] != float64(4096) || got["duration_ms"] != float64(1500) || got["reason"] != "due" {
+				t.Errorf("got %#v, want the domain, trigger, mode, reclaimed bytes, duration and reason", got)
 			}
 		})
 	}

@@ -125,7 +125,7 @@ def proof_argv(proof: str, args: Sequence[str]) -> list[str]:
 
 
 def main(argv: Sequence[str]) -> int:
-    harness.set_program("two-machine-ci")
+    harness.set_program("two-machine-ci", step_clock=True)
     repo_root = harness.repo_root(Path(__file__).resolve())
     proof = os.environ.get(
         "TWO_MACHINE_PROOF",

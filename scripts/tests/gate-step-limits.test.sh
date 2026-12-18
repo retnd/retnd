@@ -50,7 +50,7 @@ step_opt() {
 
 # has_step <ci-local.sh> <heading> -> 0 when a gate_step line has that heading.
 has_step() {
-  grep -qE '^[[:space:]]*gate_(docker_)?step "' "$1" && grep -F -- "step \"$2\"" "$1" | grep -qE '^[[:space:]]*gate_(docker_)?step "'
+  grep -qE '^[[:space:]]*gate_(docker_)?step "' "$1" && grep -F -- "step \"$2\"" "$1" | grep -E '^[[:space:]]*gate_(docker_)?step "' >/dev/null
 }
 
 # max_control_timeout <driver dir> -> the longest per-control go test -timeout,
@@ -83,7 +83,7 @@ ENC="the encryption and suite guards can actually fail (mutation self-test, #153
 AGENTS="the agent (MCP) guards can actually fail (mutation self-test, #1530)"
 RECOVERY="the recovery guards can actually fail (mutation self-test, #976)"
 API="the /api/v1 contract gates can actually fail (mutation self-test)"
-SPECS="ui/shared browser specs (ui/shared/e2e), every file, in the pinned Playwright image (#1537)"
+SPECS="ui/shared browser specs (ui/shared/e2e), one slice of the files, in the pinned Playwright image (#1537)"
 UISELF="the assurance UI guards can actually fail (browser mutation self-test, #1532)"
 
 # above <label> <have minutes or empty> <inner seconds> -> one problem line
