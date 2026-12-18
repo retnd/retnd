@@ -56,7 +56,7 @@ func (b *BackupService) RunRepositoryMaintenance(ctx context.Context, req RunRep
 		PhysicalBytesBefore: run.Result.PhysicalBytesBefore,
 		PhysicalBytesAfter:  run.Result.PhysicalBytesAfter,
 		ReclaimedBytes:      run.Result.Reclaimed,
-		Maintenance:         toRepositoryMaintenance(req.Domain, run.State),
+		Maintenance:         toRepositoryMaintenance(b.state.Load().inner.Config, req.Domain, run.State),
 	}
 	if err != nil {
 		out.Failed = true

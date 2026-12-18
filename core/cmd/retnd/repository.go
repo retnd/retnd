@@ -85,6 +85,7 @@ func repositoryCreate(args []string) int {
 	passphraseEnv := fs.String("passphrase-env", "", "name of an environment variable holding this repository's passphrase")
 	var passphraseCommand stringList
 	fs.Var(&passphraseCommand, "passphrase-command", "a command whose stdout is this repository's passphrase; repeat the flag once per argv word")
+	medium := fs.String("medium", "", "a declared s3 storage medium to store the repository in, instead of under this deployment's backup root. Fixed once the domain holds a snapshot")
 	generate := fs.Bool("generate-passphrase", false, "generate the passphrase here: 32 random bytes in a 0600 file beside config.yaml, never printed. Export it with `repository passphrase export` and confirm that with `repository passphrase confirm-export`")
 
 	operands, err := parseFlagsAroundOperands(fs, args)
@@ -135,6 +136,7 @@ func repositoryCreate(args []string) int {
 		Location:           *location,
 		MaintenanceOwner:   *owner,
 		GeneratePassphrase: *generate,
+		Medium:             *medium,
 	})
 	if err != nil {
 		return fail(err)
@@ -427,6 +429,12 @@ func repositoryMaintenanceRun(cfgPath, domain string, full, asJSON bool) int {
 	}
 	defer cleanup()
 
+	if !asJSON {
+		if before, err := svc.RepositoryMaintenanceState(ctx, domain); err == nil && before.BucketRequests != "" {
+			fmt.Printf("%s: %s\n", domain, before.BucketRequests)
+		}
+	}
+
 	run, err := svc.RunRepositoryMaintenance(ctx, service.RunRepositoryMaintenanceRequest{Domain: domain, Full: full})
 	if err != nil {
 		return fail(err)
@@ -470,6 +478,9 @@ func printRepositoryMaintenance(state service.RepositoryMaintenance) {
 	fmt.Printf("  reclaimed:     %d bytes\n", state.ReclaimedBytes)
 	if state.Failing {
 		fmt.Printf("  the most recent maintenance window failed. No snapshot was deleted and no restore point was affected; storage freed by deleted snapshots stays occupied until a window succeeds\n")
+	}
+	if state.BucketRequests != "" {
+		fmt.Printf("  bucket:        %s\n", state.BucketRequests)
 	}
 }
 

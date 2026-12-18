@@ -504,6 +504,9 @@ func (b *BackupService) UpdateBackupSet(ctx context.Context, id string, req Upda
 	if err != nil {
 		return BackupSet{}, err
 	}
+	if err := b.refuseMovedRepositoryLocations(ctx, cfg); err != nil {
+		return BackupSet{}, err
+	}
 
 	if err := writeConfigBytesAtomically(b.configPath, encoded); err != nil {
 		return BackupSet{}, fmt.Errorf("service: persisting configuration: %w", err)

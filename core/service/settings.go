@@ -624,6 +624,9 @@ func (b *BackupService) UpdateSettings(_ context.Context, req UpdateSettingsRequ
 	if err != nil {
 		return Settings{}, err
 	}
+	if err := b.refuseMovedRepositoryLocations(context.Background(), cfg); err != nil {
+		return Settings{}, err
+	}
 
 	if err := writeConfigBytesAtomically(b.configPath, encoded); err != nil {
 		return Settings{}, fmt.Errorf("service: persisting configuration: %w", err)

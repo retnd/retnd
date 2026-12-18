@@ -452,6 +452,13 @@ func (b *BackupService) RemoveStorageMedium(ctx context.Context, id string) erro
 		return fmt.Errorf("service: re-reading configuration: %w", err)
 	}
 
+	for _, d := range cfg.RepositoryDomains {
+		if d.Medium == id {
+			return fmt.Errorf(
+				"%w: repository domain %s stores its repository in storage medium %q. Removing the declaration would leave this deployment with no bucket, no endpoint and no credential to reach that repository, so every snapshot in it would read as unreachable",
+				ErrStorageMediumInUse, d.ID, id)
+		}
+	}
 	// Against the file as it actually is right now rather than against
 	// this process's loaded copy, for the reason UpdateSettings asks its
 	// own consent question that way: the default this removal is refused
@@ -597,6 +604,13 @@ func (b *BackupService) writeStorageMedium(ctx context.Context, spec StorageMedi
 			// administrator changed by hand since this service started.
 			medium.Credentials = cfg.StorageMediums[at].Credentials
 		}
+		kept := cfg.StorageMediums[at]
+		cfg.StorageMediums[at] = medium
+		moved := b.refuseMovedRepositoryLocations(ctx, cfg)
+		cfg.StorageMediums[at] = kept
+		if moved != nil {
+			return StorageMediumSummary{}, moved
+		}
 		// Issue #636's edit check, and the mark it settles.
 		//
 		// It runs with configMu held, which means a slow check delays
@@ -674,6 +688,9 @@ func (b *BackupService) persistConfig(cfg *config.Config) error {
 		// a submitted value; a credential is not, and there is no field
 		// here one could have arrived in.
 		return fmt.Errorf("%w: %v", ErrInvalidRequest, err)
+	}
+	if err := b.refuseMovedRepositoryLocations(context.Background(), cfg); err != nil {
+		return err
 	}
 	applyValidators, err := planValidatorCatalog(cfg)
 	if err != nil {

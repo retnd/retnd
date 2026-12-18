@@ -16,7 +16,7 @@ export const API_BASE_PATH = "/api/v1";
  *  A contract edited without regenerating changes this value, so the
  *  change is visible in review as well as to
  *  scripts/api/check-contract-drift.sh. */
-export const CONTRACT_SHA256 = "580a574c60ca8b5cf99832cba635b1445a7a6e97c5c8b839fc22f1fd676edd05";
+export const CONTRACT_SHA256 = "afd90b90f198580604566f112db6dd67df5ae431a30bffe81cb8943b40cd30b2";
 
 /** Codes a server may actually put on the wire. */
 export const WIRE_ERROR_CODES = [
@@ -4480,6 +4480,7 @@ export interface WireCreateRepositoryDomainRequest {
   isolation: "shared" | "isolated";
   location?: string;
   maintenance_owner?: "this" | "another-instance";
+  medium?: string;
   passphrase?: WireRepositoryPassphraseReference;
 }
 
@@ -5948,6 +5949,7 @@ export interface WireRepositoryHealth {
  *  needs to know whether that is because nobody owns it or because
  *  the owner is somebody else. */
 export interface WireRepositoryMaintenance {
+  bucket_requests?: string;
   domain: string;
   due: boolean;
   due_mode?: string;

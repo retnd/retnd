@@ -37,7 +37,7 @@ const (
 // hashes api/v1/openapi.json and compares. The full byte-for-byte
 // comparison still lives in scripts/api/check-contract-drift.sh, which is
 // the only thing that can also catch a hand edit to the body of this file.
-const ContractSHA256 = "580a574c60ca8b5cf99832cba635b1445a7a6e97c5c8b839fc22f1fd676edd05"
+const ContractSHA256 = "afd90b90f198580604566f112db6dd67df5ae431a30bffe81cb8943b40cd30b2"
 
 // ErrorCode is a stable, machine-readable failure token. The human-readable
 // message beside it on the wire MAY change without notice; this may not.
@@ -3195,6 +3195,7 @@ type CreateRepositoryDomainRequest struct {
 	Isolation          string                        `json:"isolation"`
 	Location           string                        `json:"location"`
 	MaintenanceOwner   string                        `json:"maintenance_owner"`
+	Medium             string                        `json:"medium"`
 	Passphrase         RepositoryPassphraseReference `json:"passphrase"`
 }
 
@@ -4663,6 +4664,7 @@ type RepositoryHealth struct {
 // needs to know whether that is because nobody owns it or because
 // the owner is somebody else.
 type RepositoryMaintenance struct {
+	BucketRequests string `json:"bucket_requests,omitempty"`
 	Domain         string `json:"domain"`
 	Due            bool   `json:"due"`
 	DueMode        string `json:"due_mode,omitempty"`
