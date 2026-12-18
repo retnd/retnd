@@ -436,3 +436,32 @@ func TestRun_BackupSetRetentionRefusesAFirstMediumMappingUntilAcknowledged(t *te
 		}
 	}
 }
+
+// TestRun_BackupSetRetentionPolicyFileRefusesSelection is the CLI half of
+// TestParseRetentionOverride_RefusesSelectionUntilItIsCarried: a policy
+// file asking for selection: additional is refused, and nothing reaches
+// the config, rather than being written as a chain that keeps something
+// else.
+func TestRun_BackupSetRetentionPolicyFileRefusesSelection(t *testing.T) {
+	configPath := writeTestConfigWithDeploymentPolicy(t)
+	path := filepath.Join(t.TempDir(), "selection.yaml")
+	body := "selection: additional\ntiers:\n  - name: fallbackdaily\n    granularity: day\n    keep: 7\n"
+	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+	stderr := captureStderr(t, func() {
+		if got := run(retentionArgs(configPath, "--policy-file", path)); got == 0 {
+			t.Fatalf("run(--policy-file with selection) = 0, want a refusal")
+		}
+	})
+	if !strings.Contains(stderr, "selection") {
+		t.Errorf("the refusal does not name selection:\n%s", stderr)
+	}
+	out, err := os.ReadFile(configPath)
+	if err != nil {
+		t.Fatalf("ReadFile: %v", err)
+	}
+	if strings.Contains(string(out), "fallbackdaily") {
+		t.Fatalf("a refused policy file still reached the config:\n%s", out)
+	}
+}
