@@ -54,14 +54,14 @@
   },
   "checksums": {
     "path": "provenance/checksums.txt",
-    "sha256": "bf6aa3de8fa2eef060a2a0b5115f1a7ad8973e77ce12334fd191f4d6b25469f6",
+    "sha256": "3d5d47bb15bbf4644118bb63cdd7fce750e1be4a4407fed724bfb02941d44780",
     "format": "sha256sum"
   },
   "artifacts": [
     {
       "target": "casaos",
       "path": "apps/casaos/compose/retnd.yml",
-      "sha256": "1bfd02e8aed78f44997e0f76040075b1cfa62225373fdb7049de968a2b0ac4fe"
+      "sha256": "5371cb9d66e02eb231a56e8031d92fa6c7c31356f7db7c8ea1872ae5815bcb69"
     },
     {
       "target": "casaos",
@@ -81,12 +81,12 @@
     {
       "target": "portainer",
       "path": "apps/portainer/compose/retnd.env",
-      "sha256": "fc90847e2d2440243f470338112a5bc6483ae6cd0b07c484afa8fc0f19028be9"
+      "sha256": "64a0899f35f3df79f80d41a7297d0f23e2d632276251e7fc7f6069c97c735332"
     },
     {
       "target": "portainer",
       "path": "apps/portainer/compose/retnd.yml",
-      "sha256": "24a55d5ad681a6de9a92a5a06c9803c5e98f2fc931b763348da3093a6ab2333e"
+      "sha256": "68d57fc3e48fc56cf7067b908c3cdcc7ca175aec7402d74416f9c12b15b1ee73"
     },
     {
       "target": "portainer",
@@ -96,7 +96,7 @@
     {
       "target": "portainer",
       "path": "apps/portainer/templates.json",
-      "sha256": "26d55911f2a55b13c9ed0c5fce887b2352b9769d22ff7808d8de4a5760688e84"
+      "sha256": "04aae609b95afd3960ee00a065c0264dc3584c7f65c8d34c395826be883ea532"
     },
     {
       "target": "proxmox",
@@ -146,7 +146,7 @@
     {
       "target": "zimaos",
       "path": "apps/zimaos/compose/retnd.yml",
-      "sha256": "cb881638a731cf5e5d17e593e5fa2adc69c45b8c16e98b18366910a17a820bb2"
+      "sha256": "faafd906ab4494a44f6d3f89e0c2848f859c3103e41a9117ea5cb197dbd8feb7"
     },
     {
       "target": "zimaos",
@@ -166,7 +166,7 @@
     {
       "target": "generic",
       "path": "container/compose.yaml",
-      "sha256": "e8c7789d2677ccc040bd7a13153226d598927a5618ab320d38708e84f3d23429"
+      "sha256": "cef1bb2b3927a8572057d3e5b77ecb7b2077c6cda04e9d0d65048f7b5e2db80b"
     }
   ],
   "unbuiltTargets": [
