@@ -80,11 +80,10 @@ const RefusalRetryOwnCopyUnverified = "RETRY_OWN_COPY_UNVERIFIED"
 // code.
 const RefusalRetryOwnCopyMismatch = "RETRY_OWN_COPY_MISMATCH"
 
-// RetryRefusal is a named reason a retry was not made. Code is the wire code;
-// Sentence is what an operator reads and names the way out.
 type RetryRefusal struct {
-	Code     string
-	Sentence string
+	Code            string
+	Sentence        string
+	OverridableWith string
 }
 
 func (r *RetryRefusal) Error() string { return "app: retry refused (" + r.Code + "): " + r.Sentence }
@@ -257,7 +256,7 @@ func (s *Service) RetryQuarantinedIngestion(ctx context.Context, id model.Artifa
 // previous failure back at them, so the retry proceeds with an empty
 // RecoveringFrom and the row simply carries nothing where it would have
 // carried the old sentence.
-func (s *Service) RetryFailedIngestion(ctx context.Context, id model.ArtifactID, note string) error {
+func (s *Service) RetryFailedIngestion(ctx context.Context, id model.ArtifactID, note string, opts RetryOptions) error {
 	rec, err := s.Journal.Get(ctx, id)
 	if err != nil {
 		return fmt.Errorf("app: retry failed ingestion: %w", err)

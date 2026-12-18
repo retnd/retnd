@@ -56,7 +56,7 @@ func cmdRetry(args []string) int {
 
 	logStartup(ctx, svc.Logger, app.BuildVersionInfo(version, commit))
 
-	if err := svc.RetryFailedIngestion(ctx, id, *note); err != nil {
+	if err := svc.RetryFailedIngestion(ctx, id, *note, app.RetryOptions{}); err != nil {
 		// Issue #1594: a refusal the engine names says what to do instead,
 		// so it is printed as the engine says it, like retire's refusals.
 		if r, ok := app.AsRetryRefusal(err); ok {

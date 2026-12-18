@@ -455,18 +455,15 @@ func (b *BackupService) RevalidateArtifact(ctx context.Context, id string) (Arti
 // reachable only before COMMITTED, so the remote delete has never been
 // issued and the source is presumptively still there to re-fetch from,
 // which is what makes the edge safe from every lineage that reaches it.
-func (b *BackupService) RetryFailedArtifact(ctx context.Context, id, note string) error {
+func (b *BackupService) RetryFailedArtifact(ctx context.Context, id, note string, moveCopyAside bool) error {
 	artifactID, err := app.ParseArtifactID(id)
 	if err != nil {
 		return fmt.Errorf("%w: %s", ErrArtifactNotFound, id)
 	}
 
-	err = b.state.Load().inner.RetryFailedIngestion(ctx, artifactID, note)
+	err = b.state.Load().inner.RetryFailedIngestion(ctx, artifactID, note, app.RetryOptions{})
 	if r, ok := app.AsRetryRefusal(err); ok {
-		// Issue #1594: a refusal the engine names, with a sentence built
-		// from its own fixed text and its own measurement of the local
-		// copy, never from a remote string.
-		return &RetryRefusal{Code: r.Code, Sentence: r.Sentence}
+		return &RetryRefusal{Code: r.Code, Sentence: r.Sentence, OverridableWith: r.OverridableWith}
 	}
 	switch {
 	case errors.Is(err, state.ErrArtifactNotFound):

@@ -452,7 +452,7 @@ func (h *handlers) retryFailedIngestion(w http.ResponseWriter, r *http.Request) 
 		writeDecodeError(w, err, maxRetryFailedBodyBytes)
 		return
 	}
-	if err := h.backend.RetryFailedArtifact(r.Context(), artifactIDFrom(r), req.Note); err != nil {
+	if err := h.backend.RetryFailedArtifact(r.Context(), artifactIDFrom(r), req.Note, false); err != nil {
 		// Issue #1594: the engine refuses a retry that has nothing to
 		// fetch and a copy it cannot verify, and (#1611) one whose copy does
 		// not match the source that is still there, by name and with its own
