@@ -235,7 +235,7 @@ hasnt "T1 --slice itself is not handed to Playwright" "$run_line" "[--slice]"
 has "T1 the container still gets the mode and the config" "$run_line" "[specs] [$config]"
 has "T1 and proves the slice's ran set from the report" "$run_line" "ui_slices.py"
 lane_run -- specs "$config"
-hasnt "T2 a run with no --slice hands the container no slice" "$calls" "LANE_SLICE"
+hasnt "T2 a run with no --slice hands the container no slice" "$calls" "[LANE_SLICE="
 for bad in 0 5 x -1 ""; do
   lane_run -- specs "$config" --slice "$bad"
   is "T3 --slice '$bad' is refused" 1 "$status" "$out"
@@ -250,7 +250,7 @@ hasnt "T4 and starts nothing" "$calls" "docker [run]"
 lane_run -- run bash scripts/assurance/ui-selftest.sh --slice 2
 is "T5 run mode hands --slice to its command untouched" 0 "$status" "$out"
 has "T5 as an argument" "$calls" "[--slice] [2]"
-hasnt "T5 and sets no slice" "$calls" "LANE_SLICE"
+hasnt "T5 and sets no slice" "$calls" "[LANE_SLICE="
 
 echo "ui-browser-lane: $((checks - failures))/$checks passed"
 [ "$failures" -eq 0 ]

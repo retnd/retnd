@@ -80,9 +80,8 @@ still valid for `HEAD` (read-only, it changes nothing).
 
 Not built yet, so not in these steps: a rehearsal through the recorder
 (`gate_shards.py run --rehearse` exists, but `record-local-gate.sh` refuses any
-option it doesn't know, #1672 P2.1), the browser soak `ui-soak.sh` (P2.3), the
-record PR automation `--open-pr` (P2.4) and the ui-browser slices (P1.1, the
-manifest still has one `ui-browser` shard).
+option it doesn't know, #1672 P2.1), the browser soak `ui-soak.sh` (P2.3)
+and the record PR automation `--open-pr` (P2.4).
 
 ### Freeze to release PR
 

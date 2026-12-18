@@ -38,6 +38,14 @@ Worth reading before you upgrade:
   keeps the selection that is already there. See
   [`docs/incremental-engine.md`](docs/incremental-engine.md#snapshot-retention-holds-and-the-restore-point).
 
+### Changed
+
+- **The release gate's browser shard is four slices and a self-test** (#1672). `ui-browser` is now
+  `ui-browser-1` to `ui-browser-4`, each a share of the spec files in `ui/shared/e2e` that the lane picks
+  by sorted name, plus `ui-browser-selftest` for the assurance UI self-test. Each slice checks Playwright's
+  report and fails unless the files that ran are exactly its own, and each is signed on its own. Gate
+  tooling only, nothing in the product changes.
+
 ## [0.8.1] - 2026-11-22
 
 Worth reading before you upgrade:

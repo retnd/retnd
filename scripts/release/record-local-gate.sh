@@ -437,7 +437,7 @@ if [ "$mode" = shards ]; then
   case "$host" in
     mars|nas) mac_placed=0; remote_hosts="$host" ;;
     "")
-      if [ "$only" = ui-browser ]; then
+      if [[ "$only" == ui-browser-* ]]; then
         mac_placed=0; remote_hosts=mars
       elif [ -z "$only" ] && grep -q '^ui-browser' < <(git show HEAD:scripts/release/gate-shards.txt 2>/dev/null); then
         remote_hosts=mars
@@ -448,7 +448,7 @@ fi
 if [ "$mac_placed" = 1 ] && [ "${RETND_UI_BROWSER_ALLOW_LOCAL:-0}" = 1 ]; then
   if [ "$mode" = serial ]; then
     browser_on_mac=1
-  elif [ "$host" = mac ] && { [ -z "$only" ] || [ "$only" = ui-browser ]; }; then
+  elif [ "$host" = mac ] && { [ -z "$only" ] || [[ "$only" == ui-browser-* ]]; }; then
     browser_on_mac=1
   fi
 fi

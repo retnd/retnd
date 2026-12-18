@@ -30,10 +30,22 @@ and do something else.
 
 A full `scripts/ci-local.sh` on a Mac ends INCOMPLETE unless it is asked to
 run the Chromium lane there (`RETND_UI_BROWSER_ALLOW_LOCAL=1`, through the
-Playwright lock): heavy steps stay off the Mac, so the `ui-browser` shard's two
-steps are ledgered with the command that runs them on MARS
-(`scripts/release/run-gate-shard.sh ui-browser --host mars`, which is also
-where the runner sends that shard when no host is given).
+Playwright lock): heavy steps stay off the Mac, so the `ui-browser-*` shards are
+ledgered with the command that runs them on MARS
+(`scripts/release/run-gate-shard.sh ui-browser-2 --host mars`, which is also
+where the runner sends those shards when no host is given).
+
+The browser specs in `ui/shared/e2e` are split into the shards `ui-browser-1`
+to `ui-browser-4`, and the assurance UI self-test is the shard
+`ui-browser-selftest`. The lane lists the spec files by name and gives slice
+`i` of `n` the files at positions `i`, `i+n`, `i+2n` and so on
+(`scripts/bdtools/e2e/ui_slices.py`), where `n` is the number of
+`ui-browser-<number>` lines in `scripts/release/gate-shards.txt`. After a
+green slice the lane reads Playwright's report and fails the slice unless the
+spec files that reported a test are exactly its assigned files, so a slice that
+ran fewer files, or someone else's, is a FAILED shard. The verifier needs every
+manifest shard signed for the tree, so the signed slices together are every
+spec file. A serial run walks the slices in order.
 
 ## Verdicts and exit statuses
 
@@ -95,11 +107,11 @@ image with `docker build -q`.
 | `CI_LOCAL_SKIP_JS` | `0` | `1` skips the JS workspaces (lint, typecheck, unit tests, builds). INCOMPLETE |
 | `CI_LOCAL_SKIP_E2E` | `0` | `1` skips the browser suite and the CLI smoke slice from retnd-tests. INCOMPLETE |
 | `CI_LOCAL_SKIP_TWO_MACHINE` | `0` | `1` skips the two-machine end-to-end backup proof (#356). INCOMPLETE |
-| `CI_LOCAL_SKIP_UI_BROWSER` | `0` | `1` skips the Chromium lane: the browser spec files in `ui/shared/e2e` and the assurance UI mutation self-test (#1532, #1537). INCOMPLETE |
+| `CI_LOCAL_SKIP_UI_BROWSER` | `0` | `1` skips the Chromium lane: the browser spec slices in `ui/shared/e2e` and the assurance UI mutation self-test (#1532, #1537). INCOMPLETE |
 | `RETND_UI_BROWSER_CPUS`, `RETND_UI_BROWSER_MEMORY` | `4`, `4g` | the Chromium lane's container fence (`scripts/e2e/ui-browser.sh`) |
 | `RETND_UI_BROWSER_TIMEOUT`, `RETND_UI_BROWSER_STALL`, `RETND_UI_BROWSER_TEST_TIMEOUT` | `14400` for the specs and `2700` for the self-test, `600`, `60` | the lane's hard cap, the seconds without output after which a run counts as stalled and is killed, and the per-test timeout for the specs. Hitting any of them is a FAILED run. A green specs run also fails when it skipped anything but the `E2E_VIDEO` recordings (`scripts/bdtools/e2e/ui_skips.py`, #1588) |
 | `RETND_UI_BROWSER_PLATFORM` | the daemon's own (`docker info` Architecture) | the platform named on the lane's pull and run, so a shared host's tag is never swapped for the other architecture |
-| `RETND_UI_BROWSER_ALLOW_LOCAL` | `0` | `1` lets the Chromium lane run on a Mac, and then only through the Playwright lock. Unset, a Mac ledgers both steps and names `run-gate-shard.sh ui-browser --host mars`, which is also where `run-gate-shard.sh` sends the `ui-browser` shard when no host is given |
+| `RETND_UI_BROWSER_ALLOW_LOCAL` | `0` | `1` lets the Chromium lane run on a Mac, and then only through the Playwright lock. Unset, a Mac ledgers the step and names `run-gate-shard.sh <shard> --host mars` for the slice or self-test shard it was asked for, which is also where `run-gate-shard.sh` sends the `ui-browser-*` shards when no host is given |
 | `RETND_UI_BROWSER_IMAGE` | the pinned `mcr.microsoft.com/playwright` digest | the image the lane runs in; its `vX.Y.Z` tag picks the `@playwright/test` it installs |
 | `CI_LOCAL_SENTINEL` | `1` | `0` does not start the sentinel container the Docker steps use to prove the daemon is really serving |
 | `CI_LOCAL_SENTINEL_IMAGE` | `alpine:3.20` | the image the sentinel runs |

@@ -952,7 +952,7 @@ echo "==> C. the success line has exactly one source"
 
 # Comments are exempt: the header explains the rule and has to be able to
 # quote the string. Only a line that can actually print counts.
-emits_success_line() { grep -v '^[[:space:]]*#' "$1" | grep -q 'ci-local: ok'; }
+emits_success_line() { grep -v '^[[:space:]]*#' "$1" | grep 'ci-local: ok' >/dev/null; }
 
 if emits_success_line "$SCRIPTS_DIR/ci-local.sh"; then
   fail "C1 ci-local.sh prints no success line of its own (it must go through gate_summary)"
@@ -3119,7 +3119,7 @@ done <<<"$manifest_names"
 missing=""
 while IFS= read -r line; do
   [ -n "$line" ] || continue
-  printf '%s\n' "$shard_union" | grep -qxF -- "$line" || missing="$missing
+  grep -qxF -- "$line" <<<"$shard_union" || missing="$missing
 $line"
 done <<<"$serial_steps"
 assert_eq "W6 every step of a serial run belongs to a shard" "" "$missing"
@@ -3200,7 +3200,7 @@ run_gate "$tree" RETND_PW_LOCK=/nonexistent/xdg-pw-lock.sh
 assert_contains "Z1 a complete run invokes the browser specs step" 'ui/shared/e2e)' "$out"
 assert_contains "Z1 through the lane, on the specs' own Playwright config" "$UI_BROWSER_STUB specs $SPECS_CFG" "$out"
 assert_eq "Z1 every slice runs once, in order, so a serial run still runs every spec file" "1 2 3 4 " "$(slice_calls "$out")"
-assert_eq "Z1 and no other specs run is left, so four runs in all" "4" "$(printf '%s\n' "$out" | grep -c "^$UI_BROWSER_STUB specs")"
+assert_eq "Z1 and no other specs run is left, so four runs in all" "4" "$(printf '%s\n' "$out" | grep -c "$UI_BROWSER_STUB specs")"
 assert_contains "Z1 a complete run invokes the assurance UI self-test step" 'the assurance UI guards can actually fail (browser mutation self-test, #1532)' "$out"
 assert_contains "Z1 through the lane" "$UI_BROWSER_STUB run bash scripts/assurance/ui-selftest.sh" "$out"
 assert_contains "Z1 a complete run still reports success" 'ci-local: ok' "$out"
