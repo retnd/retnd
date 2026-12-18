@@ -30,6 +30,10 @@ exit "$status"
 """
 
 HELPER_IMPORT = 'import { open } from "./helpers";\n'
+FAKE_MAC = (
+    "import platform, runpy, sys; platform.system = lambda: 'Darwin'; "
+    "sys.argv = sys.argv[1:]; runpy.run_path(sys.argv[0], run_name='__main__')"
+)
 
 
 def git(repo: Path, *args: str) -> None:
@@ -68,7 +72,13 @@ def make_repo(root: Path) -> Path:
 
 
 def burn(
-    root: Path, repo: Path, plan: str, *args: str, env: dict[str, str] | None = None, code: int | None = None
+    root: Path,
+    repo: Path,
+    plan: str,
+    *args: str,
+    env: dict[str, str] | None = None,
+    code: int | None = None,
+    mac: bool = False,
 ) -> tuple[str, int, list[str]]:
     stand = root / "stand-in"
     stand.mkdir(exist_ok=True)
@@ -82,8 +92,9 @@ def burn(
     lane.chmod(0o755)
     merged = {k: v for k, v in os.environ.items() if not k.startswith("RETND_")}
     merged.update({"BURN_STAND_IN": str(stand), "RETND_GATE_HOST_OS": "Linux", **(env or {})})
+    interpreter = [sys.executable, "-c", FAKE_MAC] if mac else [sys.executable]
     out, status = testkit.run(
-        [sys.executable, str(TOOL), "--root", str(repo), "run", "--lane", str(lane), *args], env=merged, timeout=120
+        [*interpreter, str(TOOL), "--root", str(repo), "run", "--lane", str(lane), *args], env=merged, timeout=120
     )
     calls_file = stand / "calls"
     return out, status, calls_file.read_text().splitlines() if calls_file.exists() else []
@@ -205,6 +216,15 @@ def run_cases(suite: testkit.Suite, root: Path, repo: Path) -> None:
         out,
     )
 
+    clean = repeats("a.spec.ts", "t", ["expected"] * 10) + repeats("b.spec.ts", "t", ["expected"] * 10)
+    out, status, calls = burn(root, repo, clean + repeats("d.spec.ts", "t", ["expected"] * 10), code=1)
+    suite.check(
+        status == 1 and "the lane exited 1 with no failed test" in out,
+        "D4 a lane that went red with a clean report is a failure, not a pass",
+        "D4 a red lane with a clean report passed",
+        out,
+    )
+
     out, status, calls = burn(root, repo, "", "--repeat", "5", "--cpus", "3", "--max-specs", "5", "b.spec.ts")
     suite.check(
         len(calls) == 1 and calls[0] == f"specs {CONFIG} /b\\.spec\\.ts$ --repeat-each 5|cpus=3|soak=1",
@@ -235,6 +255,13 @@ def run_cases(suite: testkit.Suite, root: Path, repo: Path) -> None:
         status == 2 and not calls and "MARS" in out,
         "G1 a Mac is refused, naming MARS, and nothing runs",
         "G1 the burn-in ran on a Mac",
+        out,
+    )
+    out, status, calls = burn(root, repo, "", env={"RETND_GATE_HOST_OS": "Linux"}, mac=True)
+    suite.check(
+        status == 2 and not calls,
+        "G2 a native Mac with a stale RETND_GATE_HOST_OS=Linux is still refused, nothing runs",
+        "G2 a stale RETND_GATE_HOST_OS=Linux let the burn-in run on a Mac",
         out,
     )
 
