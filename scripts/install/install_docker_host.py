@@ -104,7 +104,6 @@ Usage:
     python3 install_docker_host.py uninstall  [options]
     python3 install_docker_host.py network-doctor   [options]
     python3 install_docker_host.py network-undo     [options]
-    python3 install_docker_host.py migrate-identity [options]
 
 Run --help for the full flag list.
 """
@@ -159,17 +158,6 @@ EXIT_EXISTING_INSTALL = 20
 # and a caller scripting an upgrade wants to tell the two apart.
 EXIT_DOWNGRADE_REFUSED = 21
 
-# A host half way through #890's unit rename: an old-name unit and its
-# new-name counterpart both enabled at once (FR-39). Its own code rather
-# than a generic existing-install refusal because it is the one state in
-# this block that neither a flag nor a re-run resolves. Both units are
-# armed and both will fire, so two copies of the same oneshot re-assert
-# the same firewall rules, or two runners answer for the same socket, and
-# which one wins depends on which systemd started last. The remedy is a
-# `systemctl disable` an operator has to run, or `migrate-identity`, and
-# a wrapper scripting an upgrade needs to tell that apart from "an
-# install is already here", which it resolves by passing --mode.
-EXIT_HALF_MIGRATED_UNITS = 22
 EXIT_RUNTIME = 30
 EXIT_VERIFY = 31
 
@@ -224,18 +212,8 @@ SUPPORTED_ARCH = {
 # product's name, which is why #890 moves it and leaves /data/state and
 # /data/backups exactly where they are: there is no brand in them, so
 # moving them would be churn that costs an operator a mount.
-#
-# LEGACY_CONTAINER_ETC_DIR is the pre-rename spelling. It is not a path
-# this installer mounts anything at any more; it is the path an
-# already-installed deployment's config.yaml still names and the path a
-# rolled-back image still looks in, so the rollback-window override
-# (render_rollback_override) and the config rewriter
-# (rewrite_container_paths) both have to be able to name it. #895 deletes
-# both of them together with the override.
 CONTAINER_ETC_DIR = "/etc/retnd"
-LEGACY_CONTAINER_ETC_DIR = "/etc/retnd"
 CONTAINER_CONFIG_DIR = CONTAINER_ETC_DIR + "/config"
-LEGACY_CONTAINER_CONFIG_DIR = LEGACY_CONTAINER_ETC_DIR + "/config"
 CONTAINER_STATE_DIR = "/data/state"
 CONTAINER_BACKUP_DIR = "/data/backups"
 
@@ -245,14 +223,7 @@ CONTAINER_BACKUP_DIR = "/data/backups"
 # retained.
 ENGINE_BINARY = "/retnd"
 
-# What the CLI wrapper under <prefix>/bin is called, and what an install
-# made before #890 called it. The legacy name is never created any more,
-# and it is rewritten rather than orphaned where it already exists: it
-# execs ENGINE_BINARY like the new one, so `retnd status` keeps working
-# for one release on a host that has been upgraded. #895 stops rewriting
-# it and removes it.
 CLI_WRAPPER_NAME = "retnd"
-LEGACY_CLI_WRAPPER_NAME = "retnd"
 
 # Minimum free space on the filesystem holding the backup directory. Not
 # a guess about how big a backup is: it is the floor below which a first
@@ -562,17 +533,11 @@ class Preflight:
         before the pull, so an operator sees which reference is about to
         arrive before a multi-gigabyte download rather than after it.
 
-        The unit-rename check sits with the tool checks rather than with
-        the ones about this run's own inputs, because that is what it is:
-        a question about the state of THIS HOST's service manager, like
-        check_docker. A host half way through #890's rename cannot be
-        installed onto whatever the rest of the flags say.
         """
         self.check_python()
         self.check_arch()
         self.check_docker()
         self.check_compose()
-        self.check_unit_rename_is_not_half_done()
         self.check_payload()
         self.check_paths()
         self.check_credentials()
@@ -1392,69 +1357,6 @@ class Preflight:
             )
         self.note(f"uid {uid} can reach the Docker daemon, so local hooks can run in containers")
 
-    # -- the rename in flight (#890) -----------------------------------
-
-    @staticmethod
-    def unit_is_enabled(systemctl: str, unit: str) -> bool:
-        """Whether systemd will start `unit` at boot.
-
-        `is-enabled` and not `is-active`, and the difference is the whole
-        check: a half-migrated host is one where two units will BOTH come
-        back after a reboot, which is a claim about the enablement
-        symlinks rather than about what happens to be running right now.
-        A oneshot that has already fired is `inactive` and still enabled.
-
-        Anything other than enabled/enabled-runtime is a no, including
-        the `not-found` a renamed-away unit answers with, so a host that
-        finished the migration reads as cleanly as one that never had the
-        old unit.
-        """
-        got = run([systemctl, "is-enabled", unit], check=False, timeout=30)
-        return got.stdout.strip() in ("enabled", "enabled-runtime")
-
-    def check_unit_rename_is_not_half_done(self) -> None:
-        """Refuse a host where both spellings of a renamed unit are
-        enabled (FR-39).
-
-        #890 renames three units, and the rename is one step precisely so
-        that this state is never reached deliberately. It is reachable by
-        accident in one way that matters: an operator who copied the new
-        unit file onto the host by hand, or who ran the migration and then
-        re-enabled the old unit from a saved command line, ends up with
-        two units armed for the same job. Tolerating it is worse than
-        refusing, because both fire: two oneshots re-assert the same four
-        firewall rules against each other, and two runners answer for the
-        same socket, so which one an operator is debugging depends on
-        which systemd started last.
-
-        A host with no systemctl has no units to be half-renamed, which is
-        a real state on this product's platforms (DSM, a container host
-        with a different supervisor) rather than an unknown: the installer
-        stages the unit file and prints the commands there, so there is
-        nothing enabled either way.
-        """
-        systemctl = find_tool("systemctl")
-        if systemctl is None:
-            self.note("no systemctl on this host, so no unit can be half-renamed")
-            return
-        both = [(old, new) for old, new in renamed_units()
-                if self.unit_is_enabled(systemctl, old) and self.unit_is_enabled(systemctl, new)]
-        if not both:
-            self.note("no unit is enabled under both its pre-rename and its current name")
-            return
-        pairs = "\n".join(f"  {old}  and  {new}" for old, new in both)
-        disable = "\n".join(f"  sudo systemctl disable --now {old}" for old, _new in both)
-        raise Refusal(
-            EXIT_HALF_MIGRATED_UNITS,
-            "this host is half way through the unit rename: both names of the same unit are "
-            f"enabled, and both will start at boot:\n{pairs}",
-            "Two units doing one job is a deployment whose behaviour depends on which one "
-            "systemd started last, so this refuses rather than install over it. Either finish "
-            "the rename with `install_docker_host.py migrate-identity`, which stops, disables, "
-            "renames and re-enables in one step, or disable the pre-rename unit yourself:\n"
-            f"{disable}",
-        )
-
 
 # ---------------------------------------------------------------------
 # The install itself
@@ -1569,12 +1471,6 @@ def render_cli_wrapper(args) -> str:
     there is no argv that reproduces that through compose, so the wrapper
     says it itself and exits the same 2 rather than letting the
     fall-through happen.
-
-    The wrapper the installer WRITES is CLI_WRAPPER_NAME; stage_payload
-    rewrites a pre-rename `retnd` wrapper with this same text where one
-    already exists, so the old name keeps working for one release rather
-    than being left execing an entrypoint the image no longer has (#895
-    removes it).
 
     Rewritten on every run of the installer, like everything else it
     stages, which is why it says so at the top rather than inviting edits.
@@ -3712,34 +3608,15 @@ CONTAINER_RUNNER_TOKEN = CONTAINER_ETC_DIR + "/workflow-runner.token"
 
 # WORKFLOW_RUNNER_UNIT is the systemd unit's name, and the name of the
 # file staged under the prefix on a host with no systemd.
-#
-# LEGACY_WORKFLOW_RUNNER_UNIT is what an install made before #890 called
-# the same unit. Nothing creates it any more; every place that LOOKS for
-# the unit or removes it names both, because a rename that only teaches
-# the installer the new name leaves the old unit enabled on every host
-# that already had one -- which is a runner still answering the socket
-# after an uninstall said it was gone. #895 drops the legacy spelling.
 WORKFLOW_RUNNER_UNIT = "retnd-workflow-runner.service"
-LEGACY_WORKFLOW_RUNNER_UNIT = "retnd-workflow-runner.service"
 
 # The runner binary's names under <prefix>/bin: the stable name the unit
 # points at, and the prefix the version-stamped copies beside it carry
 # (extract_runner_binary writes retnd-<tag> and points retnd-workflow-
-# runner at it). Both have a pre-rename spelling for the same reason the
-# unit does, and for one more: the versioned copies are what make a
-# rollback a symlink move rather than a re-download, so they are found
-# and removed under both names rather than left behind as a bin
-# directory full of binaries nothing references. #895 drops these two.
+# runner at it).
 RUNNER_BINARY_NAME = "retnd-workflow-runner"
-LEGACY_RUNNER_BINARY_NAME = "retnd-workflow-runner"
 RUNNER_BINARY_VERSIONED_PREFIX = "retnd-"
-LEGACY_RUNNER_BINARY_VERSIONED_PREFIX = "retnd-"
 
-# Where a systemd unit goes on this host. One constant rather than the
-# literal in four places: #890 renames three units, and every path that
-# writes, enables, reads back or deletes one has to be looking in the
-# same directory as the others or a migration reports a rename it did
-# not perform.
 SYSTEMD_UNIT_DIR = "/etc/systemd/system"
 
 # WORKFLOW_RUNNER_TOKEN is the installation-scoped credential's file
@@ -4420,32 +4297,13 @@ def retire_unit(unit_name: str) -> bool:
     return True
 
 
-def remove_runner_binaries(args, *, legacy_only: bool = False) -> None:
+def remove_runner_binaries(args) -> None:
     """Delete the runner binary and every version-stamped copy."""
-    if legacy_only and (
-        LEGACY_RUNNER_BINARY_NAME == RUNNER_BINARY_NAME
-        and LEGACY_RUNNER_BINARY_VERSIONED_PREFIX == RUNNER_BINARY_VERSIONED_PREFIX
-    ):
-        return
     bindir = args.prefix / "bin"
     if not bindir.is_dir():
         return
-    stable = (
-        {LEGACY_RUNNER_BINARY_NAME}
-        if legacy_only
-        else {RUNNER_BINARY_NAME, LEGACY_RUNNER_BINARY_NAME}
-    )
-    versioned = tuple(
-        dict.fromkeys(
-            (LEGACY_RUNNER_BINARY_VERSIONED_PREFIX,)
-            if legacy_only
-            else (RUNNER_BINARY_VERSIONED_PREFIX, LEGACY_RUNNER_BINARY_VERSIONED_PREFIX)
-        )
-    )
     for entry in sorted(bindir.iterdir()):
-        if entry.name in stable or entry.name.startswith(versioned):
-            # is_symlink first: the stable name is a symlink, and a
-            # dangling one answers False to exists().
+        if entry.name == RUNNER_BINARY_NAME or entry.name.startswith(RUNNER_BINARY_VERSIONED_PREFIX):
             if entry.is_symlink() or entry.exists():
                 entry.unlink()
                 say(f"removed {entry}")
@@ -4466,12 +4324,11 @@ def remove_workflow_runner(args) -> None:
     for the state and backup directories.
     """
 
-    for unit_name in dict.fromkeys((WORKFLOW_RUNNER_UNIT, LEGACY_WORKFLOW_RUNNER_UNIT)):
-        retire_unit(unit_name)
-        staged = args.prefix / unit_name
-        if staged.exists():
-            staged.unlink()
-            say(f"removed {staged}")
+    retire_unit(WORKFLOW_RUNNER_UNIT)
+    staged = args.prefix / WORKFLOW_RUNNER_UNIT
+    if staged.exists():
+        staged.unlink()
+        say(f"removed {staged}")
 
     remove_runner_binaries(args)
     if args.runtime_dir.exists():
@@ -5514,27 +5371,6 @@ PRIVILEGED_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 # comment). Nothing else in the ruleset is ever touched.
 RULE_TAG = "retnd-bridge"
 
-# The pre-rename spelling of that comment, and why renaming a tag is not
-# the same kind of edit as renaming a constant (#890).
-#
-# This string is not written into a file. It is written into LIVE KERNEL
-# RULES, by an earlier release, on hosts that are already installed. Every
-# rule such a host is carrying says `retnd-bridge`, and nothing that
-# looks for `retnd-bridge` can see any of them: `network-undo` would
-# report success having deleted nothing, `uninstall` would print a remedy
-# that removes nothing, and the rules would stay in that firewall until
-# somebody found them by hand.
-#
-# So NEW rules carry RULE_TAG, and every SEARCH -- the delete, and the
-# report of what was removed -- covers both. The insert deliberately does
-# not: re-tagging a rule that is already doing its job would mean
-# deleting and re-inserting a firewall rule for a cosmetic reason, and
-# the legacy rule is found and deleted by the same undo either way.
-# #895 drops the legacy tag, by which time the release that inserted it
-# is two releases behind.
-LEGACY_RULE_TAG = "retnd-bridge"
-RULE_TAGS = tuple(dict.fromkeys((RULE_TAG, LEGACY_RULE_TAG)))
-
 # docker0 is the default bridge's interface, unconditionally: it is a
 # hardcoded name in the Docker daemon rather than something derived from a
 # network's id, so nothing enumerated below ever needs to produce it.
@@ -6023,7 +5859,7 @@ class BridgeDoctor:
 
     # -- remediation ---------------------------------------------------
 
-    def rule_specs(self, tag: str = RULE_TAG):
+    def rule_specs(self):
         """Every rule this installer would add, as argv tails.
 
         Two families, one per chain the measurement can implicate.
@@ -6043,30 +5879,13 @@ class BridgeDoctor:
         as seen from outside. What it restores is the posture a stock
         Docker host already has, where INPUT's policy is ACCEPT and a
         container may talk to its own gateway.
-
-        `tag` is the comment the rules carry, defaulting to the one this
-        release inserts. all_rule_specs() below asks for the pre-rename
-        one as well, which is the only caller that passes anything.
         """
         specs = []
         ifaces = self.bridge_interfaces()
         for iface in ifaces:
-            specs.append(("DOCKER-USER", ["-i", iface, "-m", "comment", "--comment", tag, "-j", "RETURN"]))
+            specs.append(("DOCKER-USER", ["-i", iface, "-m", "comment", "--comment", RULE_TAG, "-j", "RETURN"]))
         for iface in ifaces:
-            specs.append(("INPUT", ["-i", iface, "-m", "comment", "--comment", tag, "-j", "ACCEPT"]))
-        return specs
-
-    def all_rule_specs(self):
-        """Every rule spelling a host may be carrying: this release's tag
-        and the pre-rename one (#890).
-
-        What the DELETE has to work from. An undo that only knew the
-        current tag would leave every rule an earlier release inserted in
-        the firewall while reporting that it had removed them.
-        """
-        specs = []
-        for tag in RULE_TAGS:
-            specs.extend(self.rule_specs(tag))
+            specs.append(("INPUT", ["-i", iface, "-m", "comment", "--comment", RULE_TAG, "-j", "ACCEPT"]))
         return specs
 
     def insert_script(self) -> str:
@@ -6093,14 +5912,10 @@ class BridgeDoctor:
         has to succeed on a half-repaired host, and on a host that rebooted
         since the insert, or it is an undo people stop trusting. The rules
         are named from the same rule_specs() the insert uses, which is what
-        keeps the two from drifting into deleting something else -- and
-        from all_rule_specs(), so the pre-rename tag is deleted too
-        (#890): a host installed before the rename is carrying rules under
-        the old comment and nothing else on this machine will ever look
-        for them again.
+        keeps the two from drifting into deleting something else.
         """
         lines = []
-        for chain, spec in self.all_rule_specs():
+        for chain, spec in self.rule_specs():
             tail = " ".join(spec)
             lines.append(f"{self.iptables} -w 5 -C {chain} {tail} 2>/dev/null && "
                          f"{self.iptables} -w 5 -D {chain} {tail} || true")
@@ -6157,14 +5972,6 @@ class BridgeDoctor:
     SERVICE_UNIT = "retnd-bridge.service"
     TIMER_UNIT = "retnd-bridge.timer"
 
-    # What an install made before #890 called the same two units. Nothing
-    # writes them any more: unit_install_script disables and deletes them
-    # BEFORE writing the current pair, so the rename is one step and an
-    # upgrade never leaves both enabled (which is what Preflight refuses
-    # over), and unit_remove_script takes both away so an undo works on a
-    # host that predates the rename. #895 drops these two.
-    LEGACY_SERVICE_UNIT = "retnd-bridge.service"
-    LEGACY_TIMER_UNIT = "retnd-bridge.timer"
     UNIT_DIR = SYSTEMD_UNIT_DIR
 
     # Two minutes, chosen rather than inherited. The work is four
@@ -6262,16 +6069,9 @@ class BridgeDoctor:
         systemctl = find_tool("systemctl") or "/bin/systemctl"
         service = f"{self.UNIT_DIR}/{self.SERVICE_UNIT}"
         timer = f"{self.UNIT_DIR}/{self.TIMER_UNIT}"
-        retire_legacy = (
-            self.legacy_unit_remove_script()
-            if (self.LEGACY_SERVICE_UNIT, self.LEGACY_TIMER_UNIT)
-            != (self.SERVICE_UNIT, self.TIMER_UNIT)
-            else ""
-        )
         return (
             "set -e\n"
-            + retire_legacy
-            + f"cat > {service} <<'RETND_UNIT'\n{self.unit_service_text()}RETND_UNIT\n"
+            f"cat > {service} <<'RETND_UNIT'\n{self.unit_service_text()}RETND_UNIT\n"
             f"cat > {timer} <<'RETND_UNIT'\n{self.unit_timer_text()}RETND_UNIT\n"
             f"{systemctl} daemon-reload\n"
             f"{systemctl} enable {self.SERVICE_UNIT}\n"
@@ -6279,14 +6079,16 @@ class BridgeDoctor:
             f"{systemctl} start {self.SERVICE_UNIT}\n"
         )
 
-    def _unit_remove_lines(self, service: str, timer: str) -> str:
-        """Disable, delete and forget one service-and-timer pair.
+    def unit_remove_script(self) -> str:
+        """Take the units away and leave nothing behind.
 
         The timer first, then the service: disabling the service while a
         timer still points at it leaves systemd able to start it again
         between the two commands.
         """
         systemctl = find_tool("systemctl") or "/bin/systemctl"
+        service = self.SERVICE_UNIT
+        timer = self.TIMER_UNIT
         return (
             f"{systemctl} disable --now {timer} 2>/dev/null || true\n"
             f"{systemctl} disable --now {service} 2>/dev/null || true\n"
@@ -6294,27 +6096,6 @@ class BridgeDoctor:
             f"{systemctl} daemon-reload\n"
             f"{systemctl} reset-failed {service} 2>/dev/null || true\n"
         )
-
-    def legacy_unit_remove_script(self) -> str:
-        """The pre-rename pair, removed and forgotten (#890).
-
-        Its own method because it has two callers with different jobs:
-        unit_install_script runs it as the first half of the rename, and
-        unit_remove_script runs it because an undo on a host installed
-        before the rename has nothing else that will ever name those
-        units again. #895 deletes it.
-        """
-        return self._unit_remove_lines(self.LEGACY_SERVICE_UNIT, self.LEGACY_TIMER_UNIT)
-
-    def unit_remove_script(self) -> str:
-        """Take the units away and leave nothing behind."""
-        current = self._unit_remove_lines(self.SERVICE_UNIT, self.TIMER_UNIT)
-        if (self.LEGACY_SERVICE_UNIT, self.LEGACY_TIMER_UNIT) == (
-            self.SERVICE_UNIT,
-            self.TIMER_UNIT,
-        ):
-            return current
-        return current + self.legacy_unit_remove_script()
 
     def restart_docker_script(self) -> str:
         """Restart the Docker daemon, as a script for the one sudo call.
@@ -6560,16 +6341,6 @@ def persistence_complaints(service_unit, service_state, service_active,
     return complaints
 
 
-def renamed_units():
-    """Return distinct pre-rename/current systemd unit pairs."""
-    pairs = (
-        (BridgeDoctor.LEGACY_SERVICE_UNIT, BridgeDoctor.SERVICE_UNIT),
-        (BridgeDoctor.LEGACY_TIMER_UNIT, BridgeDoctor.TIMER_UNIT),
-        (LEGACY_WORKFLOW_RUNNER_UNIT, WORKFLOW_RUNNER_UNIT),
-    )
-    return tuple((old, new) for old, new in pairs if old != new)
-
-
 def install_persistence(doctor, args) -> None:
     """Install the unit and the timer, then read back what systemd thinks,
     and refuse rather than merely report if either did not arm as expected.
@@ -6632,9 +6403,7 @@ def cmd_network_undo(args) -> int:
     Reversibility is what makes the repair defensible: it escalates to
     root and touches a firewall on a machine reachable only through the
     SSH session running it. Every rule it inserts carries a tag, so
-    this can delete exactly those and never flush a chain -- under both
-    spellings of the tag (#890), because a host repaired before the
-    rename is carrying rules nothing else will ever look for again.
+    this can delete exactly those and never flush a chain.
     """
     doctor = BridgeDoctor(args)
     if doctor.iptables is None:
@@ -6648,7 +6417,7 @@ def cmd_network_undo(args) -> int:
                                    "and only those")
     say("")
     say(f"==> Removed {doctor.SERVICE_UNIT}, {doctor.TIMER_UNIT}, and every rule carrying "
-        f"one of these comments: {', '.join(RULE_TAGS)}. Nothing else was touched.")
+        f"the comment {RULE_TAG}. Nothing else was touched.")
     return EXIT_OK
 
 
@@ -6887,18 +6656,10 @@ def cmd_uninstall(args) -> int:
             p.unlink()
             say(f"removed {p}")
 
-    # The CLI wrapper, under both names (#890). It is this installer's own
-    # file and it is a `docker compose run` against a project that stopped
-    # existing four lines ago; the pre-rename name is here for the reason
-    # every other legacy spelling in this file is, that the host may have
-    # been installed before the rename and an uninstall which left a
-    # runnable command pointing at a deleted deployment did not do what it
-    # said. #895 drops the legacy name.
-    for name in dict.fromkeys((CLI_WRAPPER_NAME, LEGACY_CLI_WRAPPER_NAME)):
-        wrapper = args.prefix / "bin" / name
-        if wrapper.exists():
-            wrapper.unlink()
-            say(f"removed {wrapper}")
+    wrapper = args.prefix / "bin" / CLI_WRAPPER_NAME
+    if wrapper.exists():
+        wrapper.unlink()
+        say(f"removed {wrapper}")
 
     # EPIC L (#809). The unit, the socket and the transient run directory
     # are this installer's and go with it; the hook scripts are the
@@ -6921,460 +6682,6 @@ def cmd_uninstall(args) -> int:
     say("  python3 install_docker_host.py network-undo")
     return EXIT_OK
 
-
-# ---------------------------------------------------------------------
-# The deployment-identity migration (#890, FR-38 and FR-39)
-# ---------------------------------------------------------------------
-
-# The container paths a config.yaml written before #890 can name, and
-# what each becomes. DIRECTORY prefixes rather than whole values,
-# because the engine's own settings name files UNDER these directories
-# (known_hosts.d/<host>, ssh_keys/<id>, the runner token), so the
-# directory is the unit that moves and everything below it comes along.
-#
-# /data/state and /data/backups are deliberately absent. They carry no
-# brand, they do not move, and a rewriter that touched them would be
-# relocating an operator's catalog for no reason at all --
-# core/service's DefaultStateDatabase is still /data/state/state.db on
-# both sides of this rename.
-#
-# /var/lib/retnd is here because a hand-written config.yaml can name
-# it: it is not a compiled default anywhere, but it is the path the
-# earlier documentation used for a bind-mounted state directory, so a
-# `state.database` under it is a real value on a real host and it has to
-# move with everything else.
-CONTAINER_PATH_MOVES = tuple(
-    (old, new)
-    for old, new in (
-        (LEGACY_CONTAINER_ETC_DIR, CONTAINER_ETC_DIR),
-        ("/var/lib/retnd", "/var/lib/retnd"),
-    )
-    if old != new
-)
-
-# One `key: value` line whose value is an absolute path: a mapping key,
-# a scalar, optionally quoted, optionally followed by a comment.
-#
-# A regex over lines, in read_env_file's own style, and NOT a YAML parse,
-# for two reasons. This file is standard library only, on purpose (a NAS
-# may not let anything be installed), so there is no YAML library to
-# parse with; and a reparse-and-redump would rewrite an operator's
-# comments, quoting and key order as a side effect of moving one path,
-# which is a diff nobody asked for in the one file they hand-edit.
-CONFIG_PATH_LINE = re.compile(
-    r"^(?P<indent>[ \t]*)(?P<key>[A-Za-z0-9_.\-]+):[ \t]+"
-    r"(?P<quote>['\"]?)(?P<value>/[^'\"#\s]*)(?P=quote)[ \t]*(?P<comment>#.*)?$"
-)
-
-
-def moved_container_path(value: str) -> str:
-    """`value` with its pre-rename container directory substituted, or ""
-    when nothing in it moves.
-
-    The boundary is the point: /etc/retnd and
-    /etc/retnd/known_hosts.d/nas both move, and /etc/retndx -- which
-    starts with the same characters and is somebody else's directory --
-    does not.
-    """
-    for old, new in CONTAINER_PATH_MOVES:
-        if value == old:
-            return new
-        if value.startswith(old + "/"):
-            return new + value[len(old):]
-    return ""
-
-
-def rewrite_container_paths(text: str):
-    """A persisted config.yaml with every pre-rename container path
-    moved, as (new text, one description per change) (FR-39).
-
-    Line oriented and targeted: only a scalar whose value is a path being
-    moved is touched, and a comment that names one is substituted too --
-    left alone, it would be stale documentation inside the operator's own
-    file AND would make the verification below refuse a migration that is
-    actually complete.
-
-    A line that names a moved path in a shape this does not understand is
-    a REFUSAL, never a skip. Skipping it is the failure mode that matters:
-    the mount has moved by the time this runs, so a surviving
-    /etc/retnd value is an engine that starts, reports healthy, and
-    cannot read its own known_hosts -- which is discovered at the first
-    backup cycle rather than here. An operator can edit one line and
-    re-run; nobody can debug a green deployment that does not work.
-    """
-    out, changes = [], []
-    for number, raw in enumerate(text.splitlines(keepends=True), start=1):
-        body = raw.rstrip("\n")
-        if not any(old in body for old, _new in CONTAINER_PATH_MOVES):
-            out.append(raw)
-            continue
-        ending = raw[len(body):]
-        if body.lstrip().startswith("#"):
-            moved_body = body
-            for old, new in CONTAINER_PATH_MOVES:
-                moved_body = moved_body.replace(old, new)
-            out.append(moved_body + ending)
-            changes.append(f"line {number}: comment now names {CONTAINER_ETC_DIR}")
-            continue
-        match = CONFIG_PATH_LINE.match(body)
-        moved = moved_container_path(match.group("value")) if match else ""
-        if not moved:
-            raise Refusal(
-                EXIT_EXISTING_INSTALL,
-                f"line {number} of the installed config.yaml names a pre-rename container path "
-                f"in a shape this installer will not rewrite:\n  {body.strip()}",
-                "The migration moves the configuration mount, so every absolute path in this file "
-                "that points inside it has to move with it, and this one is not a plain "
-                "`key: /path` scalar -- a list entry, a flow mapping or a multi-line scalar, none "
-                f"of which this rewrites blind. Change it to name {CONTAINER_ETC_DIR} by hand and "
-                "re-run `migrate-identity`. Nothing has been changed.",
-            )
-        line = (f"{match.group('indent')}{match.group('key')}: "
-                f"{match.group('quote')}{moved}{match.group('quote')}")
-        if match.group("comment"):
-            line += f" {match.group('comment')}"
-        out.append(line + ending)
-        changes.append(f"line {number}: {match.group('key')} {match.group('value')} -> {moved}")
-    return "".join(out), changes
-
-
-def config_path_complaints(text: str) -> list:
-    """Every pre-rename container path still named in a config.yaml.
-
-    The read-back half of the rewrite, and the reason it is a separate
-    function from the rewrite itself: "I rewrote it" and "nothing
-    pre-rename is left in it" are different claims, and only the second
-    one is what the deployment actually depends on. Read from the file on
-    disk rather than from the string that was written, so a rewrite that
-    was computed correctly and not persisted reads as the failure it is.
-    """
-    complaints = []
-    for number, line in enumerate(text.splitlines(), start=1):
-        for old, _new in CONTAINER_PATH_MOVES:
-            if old in line:
-                complaints.append(f"line {number} still names {old}: {line.strip()}")
-                break
-    return complaints
-
-
-def rewrite_persisted_config(args):
-    """Move the absolute container paths in the installed config.yaml,
-    atomically (FR-39, through #196's discipline).
-
-    Returns (the original text, the changes made). The caller keeps the
-    original until the whole transaction has succeeded: this is the only
-    step that edits a file an operator owns, so it is the only one worth
-    being able to put back.
-    """
-    path = args.config_dir / "config.yaml"
-    if not path.is_file():
-        say(f"==> No {path}, so there is no persisted path to move. A deployment whose first run "
-            "has not happened yet has nothing here.")
-        return "", []
-    original = path.read_text(encoding="utf-8")
-    rewritten, changes = rewrite_container_paths(original)
-    if not changes:
-        say(f"==> {path} names no pre-rename container path.")
-        return original, []
-    say(f"==> Rewriting {path}")
-    for change in changes:
-        say(f"     {change}")
-    replace_file_atomically(path, rewritten, mode=path.stat().st_mode & 0o777)
-    return original, changes
-
-
-def rename_runner_binaries(args) -> list:
-    """Move the runner binary and its version-stamped copies onto the
-    current names, by renaming the FILES (#890).
-
-    Renamed rather than re-extracted out of the image, and that is the
-    whole point: these exact bytes are the ones the running engine will
-    accept, because it refuses a runner whose version is not exactly its
-    own (core/internal/hostrunner's Hello). Re-extracting would make the
-    migration depend on which image reference this invocation happens to
-    name, which on a host running something other than the carried
-    release is a version mismatch introduced by a rename. A rename cannot
-    change a version.
-
-    The stable name is a symlink, so it is recreated rather than moved:
-    its TARGET moves too, and a symlink carrying the old target would
-    point at a file this function has just renamed away. Recreated
-    through the same tmp-and-os.replace as extract_runner_binary, so
-    there is no instant in which the name a unit points at is absent.
-
-    Returns one description per rename, for the migration to report.
-    """
-    if (
-        LEGACY_RUNNER_BINARY_NAME == RUNNER_BINARY_NAME
-        and LEGACY_RUNNER_BINARY_VERSIONED_PREFIX == RUNNER_BINARY_VERSIONED_PREFIX
-    ):
-        return []
-    bindir = args.prefix / "bin"
-    if not bindir.is_dir():
-        return []
-    moved = []
-    for entry in sorted(bindir.iterdir()):
-        if entry.is_symlink() or not entry.name.startswith(LEGACY_RUNNER_BINARY_VERSIONED_PREFIX):
-            continue
-        target = bindir / (RUNNER_BINARY_VERSIONED_PREFIX
-                           + entry.name[len(LEGACY_RUNNER_BINARY_VERSIONED_PREFIX):])
-        os.replace(entry, target)
-        moved.append(f"{entry.name} -> {target.name}")
-
-    legacy_stable = bindir / LEGACY_RUNNER_BINARY_NAME
-    if legacy_stable.is_symlink():
-        was = os.readlink(legacy_stable)
-        now = (RUNNER_BINARY_VERSIONED_PREFIX + was[len(LEGACY_RUNNER_BINARY_VERSIONED_PREFIX):]
-               if was.startswith(LEGACY_RUNNER_BINARY_VERSIONED_PREFIX) else was)
-        tmp = bindir / f".{RUNNER_BINARY_NAME}.incoming"
-        if tmp.is_symlink() or tmp.exists():
-            tmp.unlink()
-        os.symlink(now, tmp)
-        os.replace(tmp, bindir / RUNNER_BINARY_NAME)
-        legacy_stable.unlink()
-        moved.append(f"{LEGACY_RUNNER_BINARY_NAME} -> {RUNNER_BINARY_NAME} (pointing at {now})")
-    for description in moved:
-        say(f"     {description}")
-    return moved
-
-
-def migrate_units(args) -> list:
-    """Stop, disable, rename and re-enable the three units, in one step
-    (FR-39).
-
-    Through the two mechanisms `install` already uses and no third one:
-    install_persistence for the bridge pair (Sudo.run_script over
-    unit_install_script, which removes the pre-rename pair before writing
-    the current one, and then reads the state back through
-    persistence_complaints), and supervise_workflow_runner for the runner
-    (which retires the pre-rename unit first, for the same reason). A
-    second way to talk to systemd would be a second set of bugs and a
-    second thing to keep in step with the unit texts.
-
-    Each half runs only where there is something to rename: a host that
-    never installed bridge persistence has no pair to move, and a
-    deployment with no local hooks has no runner. Both are read from the
-    unit FILE as well as from `is-enabled`, because a unit file that was
-    copied in and never enabled is still a file the next `systemctl
-    enable` by the old name would arm.
-
-    The runner's BINARY is renamed before its unit is written, because
-    the unit names the binary by absolute path: the other order enables a
-    unit pointing at a file that does not exist yet.
-
-    A host with no systemctl still has a rename to perform. The unit file
-    staged under the prefix IS the deliverable there -- the installer
-    writes it and prints the three commands -- so a pre-rename staged
-    file is restaged under the current name rather than left beside a
-    binary it no longer matches.
-    """
-    systemctl = find_tool("systemctl")
-    staged_legacy = args.prefix / LEGACY_WORKFLOW_RUNNER_UNIT
-    if systemctl is None:
-        if not staged_legacy.exists():
-            say("==> No systemctl on this host and no pre-rename unit staged under the prefix, "
-                "so there is no unit to rename.")
-            return []
-        say(f"==> No systemctl on this host. Restaging the unit staged at {staged_legacy} as "
-            f"{WORKFLOW_RUNNER_UNIT}")
-        rename_runner_binaries(args)
-        supervise_workflow_runner(args)
-        remove_runner_binaries(args, legacy_only=True)
-        return [WORKFLOW_RUNNER_UNIT]
-    unit_dir = Path(SYSTEMD_UNIT_DIR)
-
-    def installed(unit: str) -> bool:
-        return (unit_dir / unit).exists() or Preflight.unit_is_enabled(systemctl, unit)
-
-    renamed = []
-    bridge = [u for u in (BridgeDoctor.LEGACY_SERVICE_UNIT, BridgeDoctor.LEGACY_TIMER_UNIT)
-              if installed(u)]
-    if bridge:
-        say(f"==> Renaming {', '.join(bridge)} to {BridgeDoctor.SERVICE_UNIT} and "
-            f"{BridgeDoctor.TIMER_UNIT}")
-        # Refuses by itself when the read-back disagrees
-        # (EXIT_PERSISTENCE_UNVERIFIED), which is the whole reason this
-        # goes through it rather than around it.
-        install_persistence(BridgeDoctor(args), args)
-        renamed += [BridgeDoctor.SERVICE_UNIT, BridgeDoctor.TIMER_UNIT]
-
-    if installed(LEGACY_WORKFLOW_RUNNER_UNIT) or staged_legacy.exists():
-        say(f"==> Renaming {LEGACY_WORKFLOW_RUNNER_UNIT} to {WORKFLOW_RUNNER_UNIT}")
-        # The binary first: the unit names it by absolute path, so
-        # enabling the unit before the file is under its current name
-        # arms a unit pointing at nothing.
-        rename_runner_binaries(args)
-        state = supervise_workflow_runner(args)
-        if state == "failed":
-            raise Refusal(
-                EXIT_PERSISTENCE_UNVERIFIED,
-                f"{WORKFLOW_RUNNER_UNIT} was installed and systemd would not start it, so the "
-                "runner half of this migration did not complete.",
-                f"The unit's own reason is in `systemctl status {WORKFLOW_RUNNER_UNIT}` and "
-                f"`journalctl -u {WORKFLOW_RUNNER_UNIT}`. The mounts and config.yaml have "
-                "already moved and the stack is up; re-run `migrate-identity` once the unit "
-                "starts.",
-            )
-        if state == "running" and not Preflight.unit_is_enabled(systemctl, WORKFLOW_RUNNER_UNIT):
-            raise Refusal(
-                EXIT_PERSISTENCE_UNVERIFIED,
-                f"systemctl enable --now {WORKFLOW_RUNNER_UNIT} reported success and reading "
-                "is-enabled back does not say 'enabled'.",
-                "enable succeeding says the symlink was made, not that the unit is valid. Check "
-                f"`systemctl status {WORKFLOW_RUNNER_UNIT}` on the host directly.",
-            )
-        if Preflight.unit_is_enabled(systemctl, LEGACY_WORKFLOW_RUNNER_UNIT):
-            raise Refusal(
-                EXIT_HALF_MIGRATED_UNITS,
-                f"{LEGACY_WORKFLOW_RUNNER_UNIT} is still enabled after the rename, so this host "
-                f"would boot with both it and {WORKFLOW_RUNNER_UNIT} armed.",
-                f"Disable it by hand: sudo systemctl disable --now "
-                f"{LEGACY_WORKFLOW_RUNNER_UNIT}. Everything else has already moved.",
-            )
-        renamed.append(WORKFLOW_RUNNER_UNIT)
-        # Anything still under the pre-rename name in <prefix>/bin is now
-        # referenced by nothing: the unit names the current spelling.
-        remove_runner_binaries(args, legacy_only=True)
-
-    if not renamed:
-        say("==> No pre-rename unit is installed on this host, so there is none to rename.")
-    return renamed
-
-
-def cmd_migrate_identity(args) -> int:
-    """Move an installed deployment onto the retnd identity, as one
-    transaction (#890, FR-39).
-
-    Three things move, and "together" is the whole command: the compose
-    MOUNTS (/etc/retnd/... becomes /etc/retnd/...), the persisted
-    config.yaml's absolute container PATHS, and the three systemd UNITS.
-    Any one of them alone is a deployment that does not work. New mounts
-    with an old config.yaml is an engine whose known_hosts path is not
-    mounted at all; an old compose file with a rewritten config.yaml is
-    the same failure from the other end; and renamed units beside an old
-    compose file is a runner pointing at a binary under a name nothing
-    writes any more.
-
-    THE ORDER, AND WHY IT IS TRANSACTIONAL
-
-      1. Take the stack DOWN. Everything below edits files the engine has
-         open, and stop_stack exists because copying or moving a live
-         SQLite database is not a copy.
-      2. Stage the payload: the compose file with the new mounts, the
-         image override, the ROLLBACK-WINDOW override, and .env. Every
-         file here is one this installer owns and rewrites on every run.
-      3. Rewrite config.yaml, keeping the original.
-      4. Rename the units.
-      5. Bring the stack back up.
-
-    The mounts move BEFORE the config.yaml is rewritten, which is the
-    opposite of the intuitive order, and the rollback-window override is
-    the reason. After step 2 the ONE host config directory is mounted at
-    both /etc/retnd/config and /etc/retnd/config, so the old,
-    un-rewritten config.yaml still resolves every path it names: the
-    intermediate state starts. Rewriting config.yaml first would create
-    the opposite window -- a config naming /etc/retnd paths under a
-    compose file that mounts nothing there -- and that one does not
-    start, so a host that lost power inside it would come back broken
-    rather than merely un-migrated.
-
-    Everything after step 3 restores config.yaml from the original on any
-    failure, and every step before it is idempotent, so the promise is
-    literal: whatever fails, the deployment that comes back up is one
-    whose compose file and config.yaml agree. `up` is attempted even
-    after a restore, so the operator is left with something running.
-
-    Idempotent by construction, and worth being: a re-run after a
-    corrected unit finds nothing pre-rename to move, rewrites the same
-    files with the same bytes, and says so.
-    """
-    payload, containers, installed_env = detect_existing(args)
-    if not payload and not containers:
-        say("nothing to migrate: no payload and no containers for project " + args.project)
-        say("A deployment that is not installed here has no identity to move; `install` writes "
-            "the current one from the start.")
-        return EXIT_OK
-
-    # The same adoption install does, and for the same reason: every path
-    # this command restages has to be the one the deployment is really
-    # using, not this invocation's computed default.
-    adopt_installed_credentials(args, installed_env)
-    adopt_installed_shape(args, installed_env)
-    check_layout_matches(args, installed_env)
-
-    say(f"==> Migrating the deployment under {args.prefix} onto the {CONTAINER_ETC_DIR} identity")
-    stop_stack(args, remove=False)
-
-    say(f"==> Restaging the deployment under {args.prefix}, so the mounts move")
-    stage_payload(args)
-
-    original_config, changes = rewrite_persisted_config(args)
-    config_path = args.config_dir / "config.yaml"
-
-    def restore_config() -> None:
-        """Put the operator's file back exactly as it was."""
-        if changes and original_config:
-            replace_file_atomically(config_path, original_config,
-                                    mode=config_path.stat().st_mode & 0o777)
-            say(f"==> Restored {config_path} to what it was before this run.")
-
-    try:
-        # UNCONDITIONALLY, and not only when the rewriter reported
-        # changes. The mount has moved by the time this runs, so the
-        # question is not "did the rewrite do what it said" but "does the
-        # file on disk still name a path nothing is mounted at any more",
-        # and those are different questions with one honest answer.
-        # Gating this on the rewriter having reported work is how a
-        # migration that moved the mounts and skipped the rewrite -- a
-        # rewriter that silently did nothing, an exception swallowed
-        # somewhere below it -- would pass its own verification.
-        #
-        # Read from DISK rather than from the string that was written, for
-        # the same reason: "the new text was computed" and "the host's own
-        # file no longer names a pre-rename path" are different claims,
-        # and only the second is what the engine depends on.
-        if config_path.is_file():
-            complaints = config_path_complaints(config_path.read_text(encoding="utf-8"))
-            if complaints:
-                raise Refusal(
-                    EXIT_VERIFY,
-                    "the configuration mount has moved and the persisted config.yaml still names "
-                    "pre-rename container paths:\n  " + "\n  ".join(complaints),
-                    "This deployment would start, report healthy, and fail at the first backup "
-                    "cycle on a path nothing is mounted at, so the migration refuses instead. "
-                    f"config.yaml is as it was; correct those lines to name "
-                    f"{CONTAINER_ETC_DIR} and re-run `migrate-identity`.",
-                )
-        renamed = migrate_units(args)
-    except BaseException:
-        restore_config()
-        say("==> Bringing the stack back up on the pre-migration configuration.")
-        run([*compose_argv(args), "up", "-d", "--no-build"], check=False, timeout=1800,
-            cwd=str(args.prefix))
-        raise
-
-    say("==> docker compose up -d")
-    up = run([*compose_argv(args), "up", "-d", "--no-build"], check=False, timeout=1800,
-             cwd=str(args.prefix))
-    if up.returncode != 0:
-        raise Refusal(
-            EXIT_RUNTIME,
-            "the migration completed and docker compose up failed:\n"
-            f"--- stdout ---\n{up.stdout.rstrip()}\n--- stderr ---\n{up.stderr.rstrip()}",
-            "The mounts, config.yaml and the units have all moved, so this is a start failure "
-            "rather than a half-migrated host: read it with\n"
-            f"  {' '.join(compose_argv(args))} logs --tail=100",
-        )
-
-    say("")
-    say("==> Migrated.")
-    say(f"    Mounts:     {CONTAINER_ETC_DIR}/... (the host directories did not move)")
-    say(f"    config.yaml: {len(changes)} path(s) rewritten")
-    say(f"    Units:      {', '.join(renamed) if renamed else 'none installed on this host'}")
-    say(f"    Compose:    {' '.join(compose_argv(args))}")
-    say(f"    The previous container paths stay mounted for one release "
-        f"({ROLLBACK_OVERRIDE_NAME}), so rolling the image back still finds its configuration.")
-    return EXIT_OK
 
 # ---------------------------------------------------------------------
 # Arguments
@@ -7742,37 +7049,6 @@ def build_parser() -> argparse.ArgumentParser:
         help="Remove exactly the firewall rules and persistence unit this installer added, and nothing else.")
     _add_shared_groups(sp_undo)
 
-    sp_migrate = subparsers.add_parser(
-        "migrate-identity", formatter_class=_HelpFormatter,
-        help="Move an already-installed deployment onto the current container paths and unit "
-             "names, as one transaction.",
-        epilog=(
-            "Issue #890. An install made before the rename mounts its configuration at\n"
-            "/etc/retnd/config, has absolute /etc/retnd paths persisted in its own\n"
-            "config.yaml, and has its units enabled as retnd-bridge.service,\n"
-            "retnd-bridge.timer and retnd-workflow-runner.service. This moves all three\n"
-            "together: the mounts, the persisted paths, and the units.\n"
-            "\n"
-            "Together, because each one alone is a deployment that does not work. It takes the\n"
-            "stack down, restages it, rewrites config.yaml, renames the units and brings it\n"
-            "back up, and on any failure it puts config.yaml back and starts the deployment\n"
-            "again on what it had before.\n"
-            "\n"
-            "The previous container paths stay mounted, at the same host directory, for one\n"
-            "release: rolling the image back to the previous build still finds its\n"
-            "configuration. It is safe to re-run; a deployment with nothing left to move says\n"
-            "so and changes nothing.\n"
-        ),
-    )
-    _add_shared_groups(sp_migrate)
-    # The same prerequisite flags preflight and install declare, because
-    # this command RESTAGES the payload: it writes compose.yaml, the two
-    # overrides and .env, and render_env needs every value those hold.
-    # Nothing has to be passed on a re-run -- the installed .env is
-    # adopted first, the same way install adopts it -- and that is the
-    # point of declaring them rather than of needing them.
-    _add_install_prereq_groups(sp_migrate)
-
     return parser
 
 
@@ -8059,7 +7335,6 @@ def main(argv) -> int:
         "enroll-link": cmd_enroll_link,
         "network-doctor": cmd_network_doctor,
         "network-undo": cmd_network_undo,
-        "migrate-identity": cmd_migrate_identity,
     }
     try:
         # Parsing is inside the contract now. _IfInstalledRemoved refuses

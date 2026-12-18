@@ -13,7 +13,6 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/retnd/retnd/core/internal/config"
-	"github.com/retnd/retnd/core/legacypath"
 )
 
 // This file is the writer of a fresh install's default configuration
@@ -41,8 +40,8 @@ const DefaultConfigHeader = "# Written by retnd on first start. Edit it in the w
 
 // ErrDefaultConfigSkipped is what EnsureDefaultConfig returns, wrapped, when
 // it deliberately wrote nothing and the caller should carry on as before.
-// It is not a failure; it is the answer for a path this release must not
-// decide on its own (an ambiguous legacy location).
+// It is not a failure; it is the answer for a state directory this process
+// cannot use.
 var ErrDefaultConfigSkipped = errors.New("service: default configuration not written")
 
 // DefaultConfigYAML returns the bytes of the default configuration for
@@ -107,15 +106,6 @@ func DefaultConfigYAML(defaults FirstRunDefaults) ([]byte, error) {
 // regresses.
 func EnsureDefaultConfig(defaults FirstRunDefaults) (wrote bool, path string, err error) {
 	path = config.ResolvePath(defaults.ConfigPath)
-
-	// The same preflight Open runs, before the same stat: a configuration
-	// that exists under a path this release adopts, or that is ambiguous,
-	// must not be answered with a second, fresh one.
-	adoption := legacypath.ForConfig(defaults.ConfigPath)
-	switch adoption.Outcome {
-	case legacypath.Ambiguous, legacypath.AdoptLegacy:
-		return false, path, fmt.Errorf("%w: %s resolves through the legacy path preflight", ErrDefaultConfigSkipped, path)
-	}
 
 	if _, statErr := os.Stat(path); statErr == nil {
 		return false, path, nil

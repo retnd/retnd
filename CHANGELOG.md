@@ -208,6 +208,26 @@ Worth reading before you upgrade:
   for that one condition only.
 - **The site shows the Observability card** (#1615). `docs/site/tools/capture-web-ui.mjs` gains the step #903 left out, a `ui-observability` clip of Settings recorded against the mock API with the clock pinned, and `docs/site/web-ui.html` embeds it with a short section. The clip never mints a scrape token.
 
+### Fixed
+
+- **`retnd status` and the health report say when the pre-migration journal copy was not kept**
+  (#1637). The copy is best effort, so when there was no room or the write failed the only trace
+  was a warning in the engine's log. `retnd status` now prints `pre-migration copy of the journal:
+  not kept, <why>` (or `kept at <path>`), and `GET /system/health` carries it as the optional
+  `pre_migration_copy_problem` and `pre_migration_copy_path`. A backup set's verdict and the exit
+  status don't change, and the fields are absent on any start that migrated nothing. The contract
+  change is additive.
+
+### Removed
+
+- **The rename leftovers that did nothing** (#1547). `install_docker_host.py migrate-identity` is gone, with the installer's
+  `LEGACY_*` names, the half-renamed-units refusal (exit 22) and the second firewall-rule tag, because the pre-rename
+  spellings they handled had become the current ones. A deployment still mounted at the pre-rename paths is refused at
+  startup as before (#1546). `core/legacypath` and packaging's `renameoverlap.go` with `retainedBinaries` are deleted too.
+  `retnd check` and `retnd version --engine` no longer print adopted paths, since nothing has been adopted since the
+  window closed. `GET /system/version` still returns `adopted_paths`, always as an empty array, and its contract
+  description now says it is deprecated: removing a field is an `/api/v2` change, so it comes out there and not before.
+
 ## [0.8.1] - 2026-11-22
 
 Worth reading before you upgrade:

@@ -428,13 +428,9 @@ func CheckArgv(rel string, argv []string) []Violation {
 	if len(argv) == 0 {
 		return []Violation{{rel, RuleNonCanonicalCommand, "empty command"}}
 	}
-	// KnowsBinary, not a lookup in Binaries alone: the image also
-	// answers to the one pre-rename entrypoint canonical.json retains
-	// (renameoverlap.go, #890, removed by #895), and a pinned compose
-	// file naming it is running a command the image really does have.
-	if !canonical.KnowsBinary(argv[0]) {
+	if !contains(canonical.Binaries, argv[0]) {
 		return []Violation{{rel, RuleNonCanonicalCommand,
-			fmt.Sprintf("%q is not one of the canonical image's binaries %v", argv[0], canonical.BinarySpellings())}}
+			fmt.Sprintf("%q is not one of the canonical image's binaries %v", argv[0], canonical.Binaries)}}
 	}
 	for _, arg := range argv {
 		for _, meta := range shellMetacharacters {

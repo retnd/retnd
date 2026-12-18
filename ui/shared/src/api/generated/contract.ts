@@ -16,7 +16,7 @@ export const API_BASE_PATH = "/api/v1";
  *  A contract edited without regenerating changes this value, so the
  *  change is visible in review as well as to
  *  scripts/api/check-contract-drift.sh. */
-export const CONTRACT_SHA256 = "afd90b90f198580604566f112db6dd67df5ae431a30bffe81cb8943b40cd30b2";
+export const CONTRACT_SHA256 = "256820e47b3e2ee07884aadef4f4d4d12ff6b1f9917caf7753fbdcc2f93f67f0";
 
 /** Codes a server may actually put on the wire. */
 export const WIRE_ERROR_CODES = [
@@ -3767,12 +3767,9 @@ export interface WireActivityEvent {
   to: string;
 }
 
-/** One of this deployment's locations that is being served from a
- *  pre-rename path, and the renamed path it would otherwise have
- *  used. A location is adopted only when the renamed path holds
- *  nothing and the pre-rename path holds the data; two populated
- *  locations that are different directories make the runtime refuse
- *  to start instead, and are therefore never reported here. */
+/** The entry shape of VersionResponse.adopted_paths, which is
+ *  deprecated and always empty (#1547). Kept so that field's items
+ *  still name a schema. */
 export interface WireAdoptedPath {
   renamed: string;
   serving: string;
@@ -4886,6 +4883,8 @@ export interface WireForgotPasswordRequest {
 export interface WireHealthResponse {
   backup_sets: WireBackupSetHealth[];
   generated_at: string;
+  pre_migration_copy_path?: string;
+  pre_migration_copy_problem?: string;
   retained_count: number;
 }
 
