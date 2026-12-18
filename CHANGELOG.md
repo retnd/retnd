@@ -38,6 +38,15 @@ Worth reading before you upgrade:
   keeps the selection that is already there. See
   [`docs/incremental-engine.md`](docs/incremental-engine.md#snapshot-retention-holds-and-the-restore-point).
 
+### Fixed
+
+- **An alert that resolves and then recurs straight away is no longer closed by the old resolve**
+  (#1635). When a resolve was waiting on a delivery or refresh still in flight and another
+  evaluation pass saw the same condition again, the recurrence's first delivery could reach the
+  receiver before the resolve did, and the resolve then closed the alert the recurrence had just
+  opened. A recurrence now waits for its predecessor's pending resolve before its first delivery,
+  for that one condition only.
+
 ## [0.8.1] - 2026-11-22
 
 Worth reading before you upgrade:
