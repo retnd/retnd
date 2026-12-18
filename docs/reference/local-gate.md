@@ -158,7 +158,16 @@ about (tracked, plus untracked that are not ignored, minus `.env*`, `.npmrc`,
 hooks) into one scratch directory, runs the unchanged gate there as the remote
 user, streams the output and returns the gate's exit status. Afterwards it
 removes the scratch directory, the toolchain image if the run built it, and
-the cache volumes it created (`CI_DOCKER_KEEP_CACHE=1` keeps them). When the
+the cache volumes it created (`CI_DOCKER_KEEP_CACHE=1` keeps them). With
+`--keep-on-failure` (`--keep-on-failure <path>`, right after `--host`), a run that exits non-zero
+first copies what it left under `<path>` in the scratch copy back into
+`<git common dir>/ci-docker-kept/<scratch name>/`: the `*.json` reports two
+levels down, the rig's `validate-*.txt` and every `test-results` directory
+holding a failure (`trace.zip`, `test-failed-*.png`, `error-context.md`).
+`--keep-max-mb` caps it (1024 by default) and names what it leaves out, a
+failed copy is a warning, and the exit status stays the command's. A green
+run keeps nothing. `scripts/release-e2e.sh` passes `--keep-on-failure
+.e2e-gate` and prints the kept directory on a red run (#1451). When the
 remote's non-interactive `PATH` has no `docker` but `/usr/local/bin`,
 `/opt/homebrew/bin`, `/usr/bin` or `/snap/bin` does (MERCURY: Homebrew and
 colima), a stand-in `ssh` on this machine's `PATH` calls it by that path for

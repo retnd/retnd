@@ -17,7 +17,9 @@
 #      through scripts/ci-docker.sh --host, which ships the tree to a scratch
 #      directory on that host, runs the fenced container, and removes the
 #      scratch directory, image and cache volumes on every exit path
-#      (its own EXIT/INT/TERM trap);
+#      (its own EXIT/INT/TERM trap). On a red run --keep-on-failure .e2e-gate
+#      first brings the lane's reports, traces and screenshots back into
+#      $(git rev-parse --git-common-dir)/ci-docker-kept/ (#1451);
 #   4. only on a green exit, writes $(git rev-parse --git-common-dir)/release-e2e/<tree>.stamp
 #      (tree, command, host, time), atomically. Red or interrupted: no stamp.
 #
@@ -94,14 +96,20 @@ else
   export CI_DOCKER_CPUS="${RELEASE_E2E_CPUS:-$cpus}"
   echo "==> release-e2e: $host ($target), memory $CI_DOCKER_MEMORY, no swap, cpus $CI_DOCKER_CPUS, tree $tree" >&2
   set +e
-  bash "$ci_docker" --host "$target" --deps bash -c "$cmd" 2>&1 | tee "$log"
+  bash "$ci_docker" --host "$target" --keep-on-failure .e2e-gate --deps bash -c "$cmd" 2>&1 | tee "$log"
   status=${PIPESTATUS[0]}
   set -e
 fi
 
 if [ "$status" -ne 0 ]; then
   echo "release-e2e: RED (exit $status). No stamp written. Log: $log" >&2
-  if grep -qiE 'oom|out of memory|killed' "$log"; then
+  kept="$(sed -n "s/^==> ci-docker: kept the failed run's artifacts in //p" "$log" | tail -n 1)"
+  [ -z "$kept" ] || echo "release-e2e: the failed run's Playwright artifacts (reports, traces, screenshots) are in $kept" >&2
+  # Real OOM and kill signals only: exit 137 (SIGKILL), docker's OOMKilled, the
+  # kernel's "Out of memory: Killed process" and oom-kill lines, Go's "signal:
+  # killed" and bash's "Killed" job line. A bare "oom" matched Antonboom in a
+  # module download, and "memory" is in the fence's own lines.
+  if [ "$status" = 137 ] || grep -qE 'OOMKilled|(^|[^A-Za-z])OOM([^A-Za-z]|$)|[Oo]ut of memory|oom-kill|signal: killed|(^|[^A-Za-z])Killed( |$)' "$log"; then
     echo "release-e2e: the log mentions OOM or a kill. The fence did its job; report it, do not retry in a loop." >&2
   fi
   exit "$status"
