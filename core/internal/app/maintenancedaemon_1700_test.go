@@ -493,3 +493,43 @@ func TestMaintainRepositories1700_BothSchedulersReachIt(t *testing.T) {
 		}
 	}
 }
+
+func TestDaemon1700_ADomainAnotherInstanceMaintainsIsNotDegradedWhileItsOwnerKeepsUp(t *testing.T) {
+	root := t.TempDir()
+	domain := maintenanceDomain(t)
+
+	clockA := newSteppedClock(epoch)
+	owner, _ := maintenanceService(t, root, "instance-a", clockA, domain)
+	runDaemonFor(t, owner, clockA, 2*time.Hour)
+	if _, ok := maintenanceRecordAt(t, root, domain); !ok {
+		t.Fatalf("the owning instance recorded no maintenance, so there is nothing for the declaring instance to read")
+	}
+
+	off := false
+	elsewhere := domain
+	elsewhere.Maintenance = config.RepositoryMaintenance{Enabled: &off}
+	clockB := newSteppedClock(epoch.Add(4 * time.Hour))
+	declarer, _ := maintenanceService(t, root, "instance-b", clockB, elsewhere)
+
+	repos, err := declarer.RepositoryHealth(context.Background())
+	if err != nil || len(repos) != 1 {
+		t.Fatalf("RepositoryHealth: %d repositories, %v", len(repos), err)
+	}
+	if repos[0].State == health.Degraded || repos[0].MaintenanceOverdue {
+		t.Errorf("a domain declared as maintained by another instance, whose owner ran a full window four hours ago, reads %s, overdue=%v (%q); the owner is keeping up, so this deployment has nothing to report", repos[0].State, repos[0].MaintenanceOverdue, repos[0].Detail)
+	}
+	if strings.Contains(repos[0].Detail, "never reclaimed") {
+		t.Errorf("the health reason says storage is never reclaimed while instance-a reclaims it: %q", repos[0].Detail)
+	}
+
+	clockB.mu.Lock()
+	clockB.now = epoch.Add(16 * 24 * time.Hour)
+	clockB.mu.Unlock()
+	repos, err = declarer.RepositoryHealth(context.Background())
+	if err != nil || len(repos) != 1 {
+		t.Fatalf("RepositoryHealth: %d repositories, %v", len(repos), err)
+	}
+	if repos[0].State != health.Degraded || !repos[0].MaintenanceOverdue {
+		t.Errorf("the owner has run nothing for 16 days and the domain reads %s, overdue=%v; a store nobody is maintaining is still overdue", repos[0].State, repos[0].MaintenanceOverdue)
+	}
+}
