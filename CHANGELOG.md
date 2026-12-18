@@ -58,6 +58,10 @@ Worth reading before you upgrade:
   or any behaviour changes with this entry, and `docs/incremental-runbooks.md` runbook 1 step 2 now names
   `retnd repository create`, which has declared a domain since #862.
 
+### Changed
+
+- **The fast tier shares the gate library's lock and stall watchdog** (#1561). `scripts/ci-fast.sh` no longer carries its own lock loop and watchdog: its queue is `gate_lock_acquire ci-fast` and its steps run under the library's stall watchdog, with the library's `==> ci-local: FAILED (STALLED: ...)` verdict. A link whose holder directory is gone is now reclaimed by the library's lock for every name. `RETND_GATE_STALL_MIN`, `RETND_GATE_STEP_CAP_MIN` (30 in the fast tier) and `GATE_STALL_GRACE` are the knobs; `CI_FAST_STALL_MIN`, `CI_FAST_CAP_MIN` and `CI_FAST_KILL_GRACE` still work as aliases for one more release.
+
 ## [0.8.1] - 2026-11-22
 
 Worth reading before you upgrade:

@@ -114,7 +114,7 @@ image with `docker build -q`.
 | `GATE_LOCK_TIMEOUT` | `7200` | seconds a run waits for the lock before refusing (FAILED, with the holder's pid, host and worktree and the `rm -r` that breaks it) |
 | `GATE_LOCK_STALE_AFTER` | `600` | a lock whose holder cannot be judged (another host's pid, a lock from before a reboot, no pid file) is reclaimed once it is this old. A lock whose holder is a dead pid on this host and boot is reclaimed at once |
 | `RETND_GATE_STALL_MIN` | `10` | minutes a step may print nothing before the stall watchdog stops it and the run ends `FAILED (STALLED: ...)`. Fractions are fine; `0` turns the no-progress check off |
-| `RETND_GATE_STEP_CAP_MIN` | `180` | the hard cap, in minutes, of a step this host has no recorded duration for. `0` turns the hard cap off; both at `0` turn the watchdog off |
+| `RETND_GATE_STEP_CAP_MIN` | `180` (`30` in the fast tier) | the hard cap, in minutes, of a step this host has no recorded duration for (every step, in the fast tier). `0` turns the hard cap off; both at `0` turn the watchdog off |
 | `RETND_GATE_STEP_CAP_FLOOR_MIN` | `20` | the least hard cap a recorded step gets, in minutes: its cap is 1.5 times the longest of its last three records, or this, or two of the step's own stall windows, whichever is most. Turning the stall check off (`RETND_GATE_STALL_MIN=0`) does not lower it below this |
 | `RETND_GATE_HOST_ID` | the hostname | the name step durations are recorded under (`ci-local-step-durations.<id>` in the git common dir). Set it where the hostname changes from run to run; a hostname of twelve hex digits (a container's id) records nothing without it |
 | `RETND_GATE_HOST_OS` | `uname -s` | the OS the run started on. `scripts/ci-docker.sh` sets it (a local run says this machine's OS, a `--host` run says `Linux`) because `uname -s` inside its container is always `Linux`; the Mac rule for the Chromium lane keys on it, so a by-hand `ci-docker.sh` run on a Mac ledgers the lane like a native one. Either `uname -s` or this saying `Darwin` makes the run a Mac |
@@ -261,6 +261,16 @@ one waiter can; only the winner removes the dead symlink. A plain directory
 at the lock path is a lock an older gate left and is reclaimed by the same
 rules. A run releases the lock on every exit path, including a signal.
 
+The same code takes any named lock: `gate_lock_acquire NAME` links
+`NAME.lock` in the shared git dir, with its own holder directory and its own
+state, so the Docker lock a `gate_step` gives back and a lock the run holds
+across steps do not touch each other. The fast tier's queue is
+`gate_lock_acquire ci-fast`. A link whose holder directory is gone (a run
+killed between its two renames) is reclaimed after a few polls, for every
+name. The wait takes a timeout, a poll, a say-every and, for a queue that must
+never block a commit for good, `--proceed-unlocked`, which goes ahead without
+the lock at the timeout and says so.
+
 ## Tiers
 
 There are two, since #1361. The full gate took the better part of an hour,
@@ -284,6 +294,18 @@ INCOMPLETE (exit 3) when something that applied could not run: no
 `go.sum` change (it vets the module and ledgers the rest), a JS workspace
 skipped with `CI_LOCAL_SKIP_JS=1`. The hook commits on 3 and stamps
 `Local-Gate: incomplete <what>`; `scripts/merge-gate.sh` does not.
+
+The fast tier has no lock or watchdog of its own. Its queue is the library's
+named lock (`gate_lock_acquire ci-fast`, above) and every step runs under
+the library's stall watchdog, so a stalled step ends the run
+`==> ci-local: FAILED (STALLED: <step>, <why>)`, as in the full gate. The
+knobs are `RETND_GATE_STALL_MIN` (10), `RETND_GATE_STEP_CAP_MIN` (30 in the
+fast tier, 180 in the full gate) and `GATE_STALL_GRACE`. Go's `vet`,
+`golangci-lint` and `test` print nothing until they finish, so their quiet
+limit has a floor (20 minutes, 22 for `go test`, 47 for the Docker-backed
+packages, whose cap is at least 50). `CI_FAST_STALL_MIN`, `CI_FAST_CAP_MIN` and
+`CI_FAST_KILL_GRACE` still work as aliases of those three for one more release
+and then go; when both names are set the `RETND_`/`GATE_` one wins.
 
 `TestEveryBlockedRowCitesAnIssueThatIsStillOpen` (`core/tests/compat`) asks
 GitHub for live issue state, which is nothing a commit changes. #1310 was
