@@ -168,12 +168,13 @@ class Fixture:
         (self.stub / name).write_text(text)
 
     def run(self, manifest: Path, *extra: str, env: dict[str, str] | None = None, command: str = "run",
-            key: bool = True, terminal: bool = False) -> tuple[str, int | None]:
+            key: bool = True, terminal: bool = False) -> tuple[str, int]:
         argv = [sys.executable, str(GATE_SHARDS), command, "--manifest", str(manifest), "--manifest-sha", "m1",
                 "--dir", str(self.shards), "--gate-tree", "tree1", "--head", "h1", "--worktree", str(self.worktree),
                 "--signers", str(self.signers), "--runner", str(self.runner),
                 *(["--key", str(self.key)] if key else []), *extra]
-        full = dict(os.environ, STUB_DIR=str(self.stub), REAL_SSH_KEYGEN=shutil.which("ssh-keygen") or "", **(env or {}))
+        full = dict(os.environ, STUB_DIR=str(self.stub), REAL_SSH_KEYGEN=shutil.which("ssh-keygen") or "",
+                    **(env or {}))
         full["PATH"] = f"{self.stand_ins()}:{full.get('PATH', '')}"
         if terminal:
             return under_a_terminal(argv, full, 60)
@@ -197,7 +198,7 @@ class Fixture:
         return data
 
 
-def under_a_terminal(argv: list[str], env: dict[str, str], timeout: float) -> tuple[str, int | None]:
+def under_a_terminal(argv: list[str], env: dict[str, str], timeout: float) -> tuple[str, int]:
     env = {k: v for k, v in env.items() if k not in ("SSH_AUTH_SOCK", "DISPLAY", "SSH_ASKPASS", "SSH_ASKPASS_REQUIRE")}
     pid, fd = pty.fork()
     if pid == 0:
@@ -218,7 +219,7 @@ def under_a_terminal(argv: list[str], env: dict[str, str], timeout: float) -> tu
         os.killpg(pid, signal.SIGKILL)
         os.waitpid(pid, 0)
     os.close(fd)
-    return out.decode("utf-8", errors="replace"), status
+    return out.decode("utf-8", errors="replace"), -1 if status is None else status
 
 
 def overlap(calls: list[str], host: str | None = None, only: set[str] | None = None) -> int:
@@ -797,7 +798,8 @@ def key_cases(s: testkit.Suite, root: Path) -> None:
             and (p.shards / "static.attempt-1.log").is_file() and not (p.shards / "static.json").exists(),
             "K8 run from a terminal, a shard that passed and cannot be signed never stops at a passphrase prompt: "
             "it waits, then ends INCOMPLETE with its attempt log",
-            "K8 no passphrase prompt after a pass", f"rc={rc} files={sorted(x.name for x in p.shards.iterdir())}\n{out}")
+            "K8 no passphrase prompt after a pass",
+            f"rc={rc} files={sorted(x.name for x in p.shards.iterdir())}\n{out}")
 
 
 def main() -> int:
