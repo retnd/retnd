@@ -28,7 +28,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-func TestIncrementalEngineIsOffByDefault(t *testing.T) {
+func TestIncrementalEngineIsOnByDefault(t *testing.T) {
 	t.Setenv(IncrementalEngineEnvVar, "")
 
 	c := validConfig()
@@ -36,9 +36,9 @@ func TestIncrementalEngineIsOffByDefault(t *testing.T) {
 		t.Fatalf("Validate: %v", err)
 	}
 
-	if c.IncrementalEngineEnabled() {
-		t.Error("a configuration that never mentions incremental_engine reports the incremental engine enabled; " +
-			"the production gate's whole point is that it is off until somebody turns it on")
+	if enabled, from := c.IncrementalEngineResolution(); !enabled || from != IncrementalEngineFromDefault {
+		t.Errorf("a configuration that never mentions incremental_engine resolves to enabled=%v from %s, want enabled from %s",
+			enabled, from, IncrementalEngineFromDefault)
 	}
 }
 
@@ -46,7 +46,7 @@ func TestIncrementalEngineTurnsOnFromTheFile(t *testing.T) {
 	t.Setenv(IncrementalEngineEnvVar, "")
 
 	c := incrementalConfig()
-	c.IncrementalEngine.Enabled = true
+	c.IncrementalEngine.Enabled = new(true)
 	if err := c.Validate(); err != nil {
 		t.Fatalf("Validate: %v", err)
 	}
@@ -110,7 +110,7 @@ func TestIncrementalEngineEnvironmentOverridesTheFile(t *testing.T) {
 			t.Setenv(IncrementalEngineEnvVar, tc.env)
 
 			c := incrementalConfig()
-			c.IncrementalEngine.Enabled = tc.inFile
+			c.IncrementalEngine.Enabled = new(tc.inFile)
 			if err := c.Validate(); err != nil {
 				t.Fatalf("Validate: %v", err)
 			}
@@ -159,7 +159,7 @@ func TestIncrementalEngineOffStillValidatesAConfigWithIncrementalSets(t *testing
 	t.Setenv(IncrementalEngineEnvVar, "")
 
 	c := incrementalConfig()
-	c.IncrementalEngine.Enabled = false
+	c.IncrementalEngine.Enabled = new(false)
 
 	if err := c.Validate(); err != nil {
 		t.Fatalf("Validate refused a configuration whose incremental sets are merely gated off, which would stop the artifact sets in the same file from running: %v", err)
@@ -193,7 +193,7 @@ func TestIncrementalEngineIsNotInjectedIntoAFileThatNeverHadIt(t *testing.T) {
 	// And the environment override must not have been baked into the
 	// struct on the way past: resolution reads the variable, it never
 	// writes the answer into the file core/service is about to save.
-	if c.IncrementalEngine.Enabled {
+	if c.IncrementalEngine.Enabled != nil {
 		t.Error("the environment override was written into Config.IncrementalEngine.Enabled, " +
 			"so the next settings save would persist a gate the operator never wrote into their file")
 	}
@@ -226,6 +226,7 @@ func TestThePreviousNamesIncrementalEngineVariableHasNoEffect(t *testing.T) {
 	t.Setenv(strings.Join([]string{"BACK", "UPD"}, "")+"_INCREMENTAL_ENGINE", "1")
 
 	c := validConfig()
+	c.IncrementalEngine.Enabled = new(false)
 	if c.IncrementalEngineEnabled() {
 		t.Fatal("the gate opened because of a variable under the previous product name")
 	}

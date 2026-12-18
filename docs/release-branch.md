@@ -261,6 +261,50 @@ The list below is what each step is for.
    to the release page's "Latest" badge (`--latest` or `--latest=false`). Both come from
    `scripts/release/latest.sh`, and `scripts/tests/release-moves-latest.test.sh` drives it.
 
+### Release candidates
+
+A candidate is a build of a release tree that has not been published. It never goes
+near the registry or the `release` branch: it is built on the amd64 build host and goes
+onto a host through the installer's offline path, so the host gets the installer's
+archive and downgrade guard.
+
+1. **Name it `<x.y.z>-rc.N`**, with no leading `v`. That string is the image tag and
+   `VERSION`, and it is what the installer orders: `0.8.2-rc.10` is after `0.8.2-rc.2`
+   and both are before `0.8.2`, so a host can't be moved from the release back onto its
+   own candidate. The first candidate of a cut is `rc.1`.
+2. **Build it from the commit on `main`** on the amd64 build host (MARS), once
+   `scripts/release-env/probe.sh` says go, then save it:
+
+   ```
+   docker buildx build --platform linux/amd64 \
+     --build-arg VERSION=<x.y.z>-rc.N --build-arg COMMIT=$(git rev-parse HEAD) \
+     -f container/Dockerfile -t retnd:<x.y.z>-rc.N --load .
+   docker save retnd:<x.y.z>-rc.N -o ~/workspace/retnd-candidates/retnd-<x.y.z>-rc.N.tar
+   ```
+
+3. **Bring the tarball to the NAS** into `~/workspace/retnd-candidates/`. It lives under
+   `~/workspace/` so it can be cleared with the rest of the scratch once the final release
+   is on the box.
+4. **Upgrade with it**, from the installer that ships with that commit:
+
+   ```
+   python3 install_docker_host.py install --mode upgrade \
+     --image retnd:<x.y.z>-rc.N --image-archive ~/workspace/retnd-candidates/retnd-<x.y.z>-rc.N.tar
+   ```
+
+That is the whole path, and the installer takes the archive: it copies the engine's
+configuration and state database into `archive-<timestamp>` before it touches anything,
+which is what keeps a rollback possible when a candidate carries a migration. Expect a
+`!!` line saying the candidate has no recorded digest; compare the image id it prints
+after the load with the one the build host reports. An archive saved under a different
+tag is refused before the stack is stopped. The details are in
+[Taking a release candidate onto a host](install.md#taking-a-release-candidate-onto-a-host).
+
+The older route, a hand-written `compose.image.yaml` override with
+`pull_policy: never` and an image loaded by hand, takes no archive. It is only for a
+host that cannot run the installer path, and on it you take the archive yourself, between
+`stop` and `up`: [Taking the archive by hand](install.md#taking-the-archive-by-hand).
+
 ### Re-pointing `latest` without a release
 
 To move `latest` for a version that is already published (it is how a release cut

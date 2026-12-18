@@ -535,7 +535,8 @@ type Dispatcher struct {
 	// Condition.Key(). An entry is created by the first pass that
 	// observes the condition, and removed by the first pass that both
 	// fails to observe it and was able to tell.
-	firing map[string]*firingCondition
+	firing  map[string]*firingCondition
+	closing map[string]chan struct{}
 
 	// destination is the last state of the sink's destination this
 	// dispatcher reported (refresh.go's noteDestination), so a state is
@@ -583,6 +584,9 @@ type firingCondition struct {
 	gone     bool
 	flight   chan struct{}
 	failures int
+	key      string
+	after    <-chan struct{}
+	closing  chan struct{}
 }
 
 const (
@@ -633,7 +637,7 @@ func NewDispatcher(sink Sink, logger *obs.Logger) *Dispatcher {
 	if sink == nil {
 		return nil
 	}
-	return &Dispatcher{sink: sink, logger: logger, firing: map[string]*firingCondition{}}
+	return &Dispatcher{sink: sink, logger: logger, firing: map[string]*firingCondition{}, closing: map[string]chan struct{}{}}
 }
 
 // Observe is one evaluation pass.
@@ -678,11 +682,15 @@ func (d *Dispatcher) Observe(ctx context.Context, conditions []Condition, uneval
 			d.refreshOne(ctx, a, now)
 			return
 		}
-		// For a sink whose receiver is closed by a resolve, the first
-		// delivery is tracked like a refresh: checked for gone and registered
-		// as in flight under the lock the resolving pass takes, so the pass
-		// either sees the alert gone and never sends it, or waits for it and
-		// closes it afterwards (#1628).
+		if a.entry.after != nil {
+			select {
+			case <-a.entry.after:
+			case <-ctx.Done():
+				d.logger.Error(ctx, "alert-delivery",
+					fmt.Errorf("not delivering the %s alert for %s: stopped while the previous occurrence's resolve was still pending: %w", a.alert.Kind, a.alert.Scope, ctx.Err()))
+				return
+			}
+		}
 		var flight chan struct{}
 		if d.refreshes() {
 			d.mu.Lock()
@@ -757,7 +765,7 @@ func (d *Dispatcher) plan(conditions []Condition, unevaluated []Subject, now tim
 
 		entry, observed := d.firing[key]
 		if !observed {
-			entry = &firingCondition{alert: c.alert(now)}
+			entry = &firingCondition{alert: c.alert(now), key: key, after: d.closing[key]}
 			d.firing[key] = entry
 		}
 		entry.alert.Message = c.Detail
@@ -788,9 +796,9 @@ func (d *Dispatcher) plan(conditions []Condition, unevaluated []Subject, now tim
 		}
 		entry := d.firing[key]
 		entry.gone = true
-		// A first delivery still on its way counts: refreshAndResolve waits
-		// for it and closes the alert only if it landed (#1628).
 		if (entry.delivered || entry.flight != nil) && d.refreshes() {
+			entry.closing = make(chan struct{})
+			d.closing[key] = entry.closing
 			resolved = append(resolved, attempt{entry: entry, alert: entry.alert})
 		}
 		delete(d.firing, key)

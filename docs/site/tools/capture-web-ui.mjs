@@ -14,13 +14,6 @@
 //
 // # What is on this page and what is not
 //
-// Eight clips, and each one is a capability that shipped in 0.3.2 or
-// 0.3.3 which a still cannot show. The terminal being pinned is a claim
-// about what happens when you scroll. A filter is a claim about what
-// disappears. A theme toggle is a claim about a whole window at once. A
-// run control is a claim about what a button does and what it says it
-// did.
-//
 // An earlier version of this file argued at length that a browser action
 // could not be shown reaching the GLOBAL terminal, because ActivityDock
 // did not read state/browserNotices at all. #650 wired it, so the run
@@ -290,6 +283,38 @@ await withDevServer(async (app) => {
     await page.getByRole("button", { name: /CANCEL & EXIT EDIT MODE/i }).click();
     await settle(page, 900);
     await clip.frame(2.4);
+    clips.push(await clip.write());
+  }
+
+  {
+    const { page } = await openApp(app, { path: "/settings", viewport: { width: VIEWPORT.width, height: 1700 } });
+    await settle(page, 1200);
+    await page.getByRole("button", { name: "Hide terminal" }).click();
+    const card = page.locator("section[aria-label='Observability']");
+    await card.scrollIntoViewIfNeeded();
+    await page.locator("#obs-alert-delivery").selectOption("webhook");
+    await page.locator("#obs-alert-dialect").selectOption("alertmanager");
+    await settle(page, 500);
+    const tallest = Math.ceil((await card.boundingBox()).height);
+    await page.locator("#obs-alert-dialect").selectOption("generic");
+    await page.locator("#obs-alert-delivery").selectOption("platform");
+    await settle(page, 600);
+    const box = await card.boundingBox();
+    const region = { x: Math.max(0, box.x - 14), y: Math.max(0, box.y - 14), width: box.width + 28, height: tallest + 28 };
+    const clip = new Clip(page, "ui-observability", { clip: region, width: WIDTH });
+    await clip.frame(3.0);
+    await page.getByRole("checkbox", { name: "Serve the scrape endpoint" }).click();
+    await settle(page, 500);
+    await clip.frame(3.0);
+    await page.getByRole("combobox", { name: "Log level" }).selectOption("debug");
+    await settle(page, 500);
+    await clip.frame(2.6);
+    await page.locator("#obs-alert-delivery").selectOption("webhook");
+    await settle(page, 500);
+    await clip.frame(3.0);
+    await page.locator("#obs-alert-dialect").selectOption("alertmanager");
+    await settle(page, 500);
+    await clip.frame(3.4);
     clips.push(await clip.write());
   }
 });

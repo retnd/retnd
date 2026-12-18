@@ -14,6 +14,7 @@ import (
 	"github.com/retnd/retnd/core/cliecho"
 	"github.com/retnd/retnd/core/internal/app"
 	"github.com/retnd/retnd/core/internal/config"
+	"github.com/retnd/retnd/core/internal/model"
 	"github.com/retnd/retnd/core/prerename"
 	"github.com/retnd/retnd/core/service"
 )
@@ -398,6 +399,7 @@ type backupSetFlags struct {
 	// why service.UpdateBackupSetRequest carries neither.
 	engine           *string
 	repositoryDomain *string
+	remoteType       *string
 
 	// Shared by create and patch, and not a field of the backup set: it
 	// says what this invocation is allowed to skip (issue #624). Spelled
@@ -440,7 +442,7 @@ var (
 	// sense while a set is being brought into existence: its initial
 	// posture, whether to run it straight away, and the journal path a
 	// FIRST configuration names.
-	backupSetCreateOnlyFlags = []string{"disabled", "engine", "read-only", "repository-domain", "run", "source-mount-prefix", "state-database", "uuid"}
+	backupSetCreateOnlyFlags = []string{"disabled", "engine", "read-only", "remote-type", "repository-domain", "run", "source-mount-prefix", "state-database", "uuid"}
 
 	// Not empty since issue #572. The guard was kept through #411 with
 	// nothing in it precisely so that the next patch-only flag would
@@ -495,7 +497,8 @@ func declareBackupSetFlags() *backupSetFlags {
 	// settled by config.Validate rather than here: a CLI that had its
 	// own opinion about which engines exist would be a second list to
 	// keep in step with the one that decides.
-	f.engine = fs.String("engine", "", `create: which engine this set runs on, "artifact" (the default: whole files copied as they appear) or "kopia" (incremental snapshots of a source tree)`)
+	f.engine = fs.String("engine", "", `create: which engine this set runs on, "artifact" (whole files copied as they appear) or "kopia" (incremental snapshots of a source tree); unset takes the engine the source can use, kopia for a local source and artifact for sftp, and says which and why`)
+	f.remoteType = fs.String("remote-type", "", `create: how this set reaches its source, "sftp" (another machine over SSH, the default) or "local" (the directory --remote-path names on this machine, with no SSH flags)`)
 	f.repositoryDomain = fs.String("repository-domain", "", "create: the declared storage boundary this set's snapshots live in. Required for an incremental set and refused for an artifact one; it has no default, because which boundary a source's history is kept in is exactly the decision that has to be intentional")
 
 	f.sourceConsistency = fs.String("source-consistency", "", `create, patch: what the operator has arranged around this source while a run reads it, one of "live_best_effort" (the default and the weakest claim), "externally_quiesced" or "external_snapshot"`)
@@ -576,9 +579,16 @@ func (f *backupSetFlags) refuseEveryFlagBut(verb string, mine ...string) int {
 // answer, and for the first configuration, whose route is POST
 // /system/first-run and only ever leads to an engine still on its first run.
 func backupSetCreate(f *backupSetFlags, sourceName, name string) int {
-	// Both pairs below are alternatives, not a preference order. A caller
-	// who passed both has not said which one they meant, and picking one
-	// silently is how a set ends up trusting a key nobody looked at.
+	given := map[string]bool{}
+	f.fs.Visit(func(fl *flag.Flag) { given[fl.Name] = true })
+	if *f.remoteType == "local" {
+		for _, ssh := range []string{"host", "port", "user", "ssh-key-file", "ssh-key-id", "ssh-key-passphrase-stdin", "known-hosts-line", "trust-host-key"} {
+			if given[ssh] {
+				return usageError("backup-set create: --%s is for an sftp source; a local source is the directory --remote-path names on this machine", ssh)
+			}
+		}
+		return backupSetCreateRequest(f, given, sourceName, name)
+	}
 	if *f.keyFile != "" && *f.keyID != "" {
 		return usageError("backup-set create: --ssh-key-file and --ssh-key-id are alternatives; pass one")
 	}
@@ -594,7 +604,10 @@ func backupSetCreate(f *backupSetFlags, sourceName, name string) int {
 	if *f.knownHostsLine == "" && !*f.trustHostKey {
 		return usageError("backup-set create: settle the host key with --known-hosts-line (the line you already trust) or --trust-host-key (probe and trust whatever answers now)")
 	}
+	return backupSetCreateRequest(f, given, sourceName, name)
+}
 
+func backupSetCreateRequest(f *backupSetFlags, given map[string]bool, sourceName, name string) int {
 	req := service.CreateBackupSetRequest{
 		SourceName:         sourceName,
 		Name:               name,
@@ -633,15 +646,22 @@ func backupSetCreate(f *backupSetFlags, sourceName, name string) int {
 		// API route's body reaches, so a word this CLI does not
 		// recognise is refused by the rule rather than by a second copy
 		// of it.
-		Engine:                        *f.engine,
-		UUID:                          *f.uuid,
-		SourceMountPrefix:             *f.sourceMountPrefix,
-		RepositoryDomain:              *f.repositoryDomain,
-		SourceConsistency:             *f.sourceConsistency,
-		VerificationLevel:             *f.verificationLevel,
-		VerificationSamplePercent:     *f.verificationSamplePercent,
-		VerificationFullEvery:         *f.verificationFullEvery,
-		VerificationRestoreDrillEvery: *f.verificationRestoreDrillEvery,
+		Engine:            *f.engine,
+		UUID:              *f.uuid,
+		SourceMountPrefix: *f.sourceMountPrefix,
+		RepositoryDomain:  *f.repositoryDomain,
+		SourceConsistency: *f.sourceConsistency,
+		VerificationLevel: *f.verificationLevel,
+		RemoteType:        *f.remoteType,
+	}
+	if given["verification-sample-percent"] {
+		req.VerificationSamplePercent = new(*f.verificationSamplePercent)
+	}
+	if given["verification-full-every"] {
+		req.VerificationFullEvery = new(*f.verificationFullEvery)
+	}
+	if given["verification-restore-drill-every"] {
+		req.VerificationRestoreDrillEvery = new(*f.verificationRestoreDrillEvery)
 	}
 
 	// #1609: the pre-0.5.0 mount is asked before anything is read (the
@@ -922,6 +942,10 @@ func createIntoExistingConfig(ctx context.Context, configPath, keyFile, keyPassp
 
 	logStartup(ctx, logger(), app.BuildVersionInfo(version, commit))
 
+	if code := chooseNewSetDefaults(ctx, route, &req); code != 0 {
+		return code
+	}
+
 	if err := resolveKeyAndTrust(ctx, route, keyFile, keyPassphrase, trustHostKey, &req); err != nil {
 		return fail(err)
 	}
@@ -929,7 +953,7 @@ func createIntoExistingConfig(ctx context.Context, configPath, keyFile, keyPassp
 	// After the key and the trust anchor are settled and before anything
 	// is written, because those two are what the check needs and the write
 	// is what it is there to stop (issue #624).
-	if code := proveSourceConnection(ctx, route, noVerify, connectionTestFor(req), cliecho.Binary+" backup-set test-connection "+req.SourceName+"/"+req.Name); code != 0 {
+	if code := proveCreateSource(ctx, route, noVerify, req); code != 0 {
 		return code
 	}
 
@@ -1023,6 +1047,14 @@ func createFirstConfig(ctx context.Context, configFile, stateDatabase, keyFile, 
 		return usageError("backup-set create: --run cannot be honoured while writing the first configuration, because there is no running service to submit a cycle to yet. Create the set, then `" + cliecho.Binary + " run`")
 	}
 
+	localDefaults, err := service.NewSetDefaultsFor(nil, req.RemoteType)
+	if err != nil {
+		return fail(err)
+	}
+	if code := applyNewSetDefaults(localDefaults, &req); code != 0 {
+		return code
+	}
+
 	firstRun, err := service.NewFirstRun(service.FirstRunDefaults{
 		ConfigPath:    configFile,
 		StateDatabase: stateDatabase,
@@ -1040,7 +1072,7 @@ func createFirstConfig(ctx context.Context, configFile, stateDatabase, keyFile, 
 	// flow in a browser. Nothing is serving this deployment on this
 	// branch (a first-run engine took the route above), so this process
 	// is the only authority and this is the durable path.
-	if code := proveSourceConnection(ctx, firstRun, noVerify, connectionTestFor(req), cliecho.Binary+" backup-set test-connection "+req.SourceName+"/"+req.Name); code != 0 {
+	if code := proveCreateSource(ctx, firstRun, noVerify, req); code != 0 {
 		return code
 	}
 
@@ -1389,4 +1421,38 @@ func printBackupSet(s service.BackupSet) {
 	if s.ConnectionUnverified {
 		fmt.Println("  connection: not verified (nothing has proven this source; `" + cliecho.Binary + " backup-set test-connection " + s.ID + "` clears this)")
 	}
+}
+
+func chooseNewSetDefaults(ctx context.Context, route backupSetRoute, req *service.CreateBackupSetRequest) int {
+	answers, err := route.NewBackupSetDefaults(ctx)
+	if err != nil {
+		return fail(err)
+	}
+	defaults, err := service.PickNewSetDefaults(answers, req.RemoteType)
+	if err != nil {
+		return fail(err)
+	}
+	return applyNewSetDefaults(defaults, req)
+}
+
+func applyNewSetDefaults(defaults service.NewSetDefaults, req *service.CreateBackupSetRequest) int {
+	engineGiven := req.Engine != ""
+	if err := service.ApplyNewSetDefaultsFrom(defaults, req); err != nil {
+		return fail(err)
+	}
+	if !engineGiven {
+		fmt.Printf("engine: %s, chosen because %s\n", req.Engine, defaults.EngineReason)
+	}
+	if req.Engine == string(model.EngineKopia) {
+		fmt.Printf("verification: %s, %d%% of files sampled, a full read every %s, a restore drill every %s (left-out flags take these defaults)\n",
+			req.VerificationLevel, *req.VerificationSamplePercent, *req.VerificationFullEvery, *req.VerificationRestoreDrillEvery)
+	}
+	return 0
+}
+
+func proveCreateSource(ctx context.Context, svc sourceConnectionTester, noVerify bool, req service.CreateBackupSetRequest) int {
+	if req.RemoteType == "local" {
+		return 0
+	}
+	return proveSourceConnection(ctx, svc, noVerify, connectionTestFor(req), cliecho.Binary+" backup-set test-connection "+req.SourceName+"/"+req.Name)
 }

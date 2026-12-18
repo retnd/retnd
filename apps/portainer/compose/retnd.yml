@@ -81,6 +81,7 @@ services:
       # behave identically in the binary, so this costs nothing and says
       # which of the two it is.
       TRUSTED_UPSTREAM_CIDRS: ""
+      RETND_INCREMENTAL_ENGINE: "${RETND_INCREMENTAL_ENGINE:-}"
 
     # Every host path uses the ":?" form, never a ":-" default, exactly as
     # container/compose.yaml does. Portainer renders the App Template's

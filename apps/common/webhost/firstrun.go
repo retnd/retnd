@@ -437,9 +437,10 @@ func (h *handlers) completeFirstRun(w http.ResponseWriter, r *http.Request) {
 		SourceConsistency:             body.SourceConsistency,
 		VerificationLevel:             body.VerificationLevel,
 		VerificationSamplePercent:     body.VerificationSamplePercent,
-		VerificationFullEvery:         time.Duration(body.VerificationFullEverySeconds) * time.Second,
-		VerificationRestoreDrillEvery: time.Duration(body.VerificationRestoreDrillEverySeconds) * time.Second,
+		VerificationFullEvery:         secondsPointerToDurationFromInt64(body.VerificationFullEverySeconds),
+		VerificationRestoreDrillEvery: secondsPointerToDurationFromInt64(body.VerificationRestoreDrillEverySeconds),
 		SourceMountPrefix:             body.SourceMountPrefix,
+		RemoteType:                    body.RemoteType,
 		Actor:                         actorFromContext(r.Context()),
 	})
 	if err != nil {

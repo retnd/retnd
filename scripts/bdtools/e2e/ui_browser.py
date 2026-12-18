@@ -310,7 +310,7 @@ def body(root: Path, argv: list[str], name: str) -> int:
 
 
 def main(argv: list[str]) -> int:
-    harness.set_program(PROGRAM)
+    harness.set_program(PROGRAM, step_clock=True)
     usage = "usage: ui-browser.sh specs <playwright config> [--slice <n> | playwright args...] | run <command...>"
     if len(argv) < 2 or argv[0] not in ("specs", "run"):
         print(usage, file=sys.stderr)

@@ -44,6 +44,12 @@ func (c *Client) ListBackupSets(ctx context.Context) (apicontract.ListBackupSets
 	return out, err
 }
 
+func (c *Client) GetNewBackupSetDefaults(ctx context.Context) (apicontract.NewBackupSetDefaultsResponse, error) {
+	var out apicontract.NewBackupSetDefaultsResponse
+	err := c.call(ctx, "getNewBackupSetDefaults", nil, nil, &out)
+	return out, err
+}
+
 // GetBackupSet is GET /backup-sets/{source}/{set}.
 //
 // Two arguments rather than one composite id, because that is what the
@@ -547,6 +553,18 @@ func (c *Client) PreflightStorageMediumConfiguration(ctx context.Context, id str
 func (c *Client) CreateRepositoryDomain(ctx context.Context, req apicontract.CreateRepositoryDomainRequest) (apicontract.RepositoryHealth, error) {
 	var out apicontract.RepositoryHealth
 	err := c.call(ctx, "createRepositoryDomain", nil, req, &out)
+	return out, err
+}
+
+func (c *Client) ExportRepositoryPassphrase(ctx context.Context, domain string, req apicontract.ExportRepositoryPassphraseRequest) (apicontract.RepositoryPassphraseCustody, error) {
+	var out apicontract.RepositoryPassphraseCustody
+	err := c.call(ctx, "exportRepositoryPassphrase", []string{domain}, req, &out)
+	return out, err
+}
+
+func (c *Client) ConfirmRepositoryPassphraseExport(ctx context.Context, domain string) (apicontract.RepositoryPassphraseCustody, error) {
+	var out apicontract.RepositoryPassphraseCustody
+	err := c.call(ctx, "confirmRepositoryPassphraseExport", []string{domain}, nil, &out)
 	return out, err
 }
 

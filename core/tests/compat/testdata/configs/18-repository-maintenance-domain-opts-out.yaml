@@ -1,0 +1,25 @@
+poll_interval: 15m
+
+state:
+  database: /var/lib/retnd/state.db
+
+sources:
+  - id: production
+    backup_sets:
+      - id: postgres-primary
+        remote:
+          type: local
+        remote_path: /srv/exports/postgres
+        local_path: /backups/production/postgres
+        completion:
+          strategy: stable
+          stable_for: 10m
+        stale_after: 30h
+
+repository_domains:
+  - id: production
+    isolation: shared
+  - id: offsite
+    isolation: isolated
+    maintenance:
+      enabled: false

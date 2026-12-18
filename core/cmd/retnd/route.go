@@ -199,6 +199,7 @@ type backupSetRoute interface {
 
 	CreateBackupSet(ctx context.Context, req service.CreateBackupSetRequest) (service.CreateBackupSetResult, error)
 	UpdateBackupSet(ctx context.Context, id string, req service.UpdateBackupSetRequest) (service.BackupSet, error)
+	NewBackupSetDefaults(ctx context.Context) ([]service.NewSetDefaults, error)
 
 	// The two post-creation toggles (#788). They are here rather than
 	// left on the direct door for mediumRoute's reason restated for a
@@ -344,6 +345,8 @@ type mediumRoute interface {
 // property backupSetRoute's own doc asks every addition here to preserve.
 type repositoryRoute interface {
 	CreateRepositoryDomain(ctx context.Context, req service.CreateRepositoryDomainRequest) (service.RepositoryHealth, error)
+	ExportRepositoryPassphrase(ctx context.Context, domain, destination string) (service.RepositoryPassphraseCustody, error)
+	ConfirmRepositoryPassphraseExport(ctx context.Context, domain string) (service.RepositoryPassphraseCustody, error)
 }
 
 // assuranceRoute is the assurance policy's half of the same seam (EPIC Q,

@@ -628,20 +628,43 @@ func printEncryptionKey(k apicontract.EncryptionKeyStatus) {
 	if k.BundleConfirmed {
 		bundle = "recovery bundle confirmed " + k.BundleConfirmedAt
 	}
-	fmt.Printf("%s: %s, suite %s, created %s, %s, %s\n", k.ID, k.Status, k.Suite, k.CreatedAt, k.Resolvability, bundle)
+	fmt.Printf("%s: %s, suite %s, created %s, %s, %s, %s\n", k.ID, k.Status, k.Suite, k.CreatedAt, k.Resolvability, bundle, activeCopies(k.CopiesRecording))
 	if k.Reason != "" {
 		fmt.Printf("  %s\n", k.Reason)
 	}
 }
 
+func activeCopies(n int) string {
+	if n == 1 {
+		return "1 ACTIVE copy"
+	}
+	return fmt.Sprintf("%d ACTIVE copies", n)
+}
+
 func printEncryptionKeys(l apicontract.ListEncryptionKeysResponse) {
 	if len(l.Keys) == 0 {
-		fmt.Println("no managed keys")
+		fmt.Println("no keys")
 		return
 	}
+	var backlog []string
+	total := 0
 	for _, k := range l.Keys {
 		printEncryptionKey(k)
+		if k.Status != "active" && k.CopiesRecording > 0 {
+			backlog = append(backlog, fmt.Sprintf("%s: %d", k.ID, k.CopiesRecording))
+			total += k.CopiesRecording
+		}
 	}
+	if total == 0 {
+		return
+	}
+	verb := "are"
+	if total == 1 {
+		verb = "is"
+	}
+	fmt.Printf("%s %s still under keys that are no longer written under (%s).\n", activeCopies(total), verb, strings.Join(backlog, ", "))
+	fmt.Println("To see which can move under the active key, and what that would read and write:")
+	fmt.Printf("  %s encryption reencrypt --key <id> --dry-run\n", cliecho.Binary)
 }
 
 // cmdEncryptionEncryptExisting is `encryption encrypt-existing <source/set> --to

@@ -614,6 +614,12 @@ bash scripts/tests/tests-checkout.test.sh
 gate_step "the web-ui ratchet refuses a new failure, a listed pass, an expired or other-pin entry and a grown skip count (#1260)"
 bash scripts/tests/web-ui-ratchet.test.sh
 
+gate_step "the e2e drivers and the rig stamp every phase with the UTC clock and the length of the one before it, the selftests do not (#1446)"
+bash scripts/tests/step-clock.test.sh
+
+gate_step "core's tests run once in a tree without apps/, and the packages that read apps/ are exactly the ones listed (#1446)"
+bash scripts/tests/core-provider-readers.test.sh
+
 # The Chromium lane's own cases (#1532, #1537), against a stand-in docker:
 # the read-only mount, the fence, the cap and the stall limit it hands the
 # daemon, the container removed on every way out, and its three answers kept
@@ -920,9 +926,18 @@ else
   # INCOMPLETE naming them, and a matrix with no BLOCKED row costs nothing.
   gate_github_ledger_open
   # --stall-min 50 for the reason given on the CI_LOCAL_FAST step above (#1540).
-  gate_docker_step "core/ go test -race ./... (excluding tests/crashmatrix + tests/sftpintegration + tests/sshexecintegration + tests/miniointegration + tests/conformance + tests/machinegate + tests/containerhooks and cmd/gotestwatch, all run next)" --stall-min 50
-  # shellcheck disable=SC2046  # the package list from `go list` is meant to split into one word each
-  (cd core && GOWORK=off go test -race -timeout 45m $(GOWORK=off go list ./... | grep -vE '/(tests/(crashmatrix|sftpintegration|sshexecintegration|miniointegration|conformance|machinegate|containerhooks)|cmd/gotestwatch)$' | gate_core_shard_filter))
+  gate_docker_step "core/ go test -race ./... (excluding tests/crashmatrix + tests/sftpintegration + tests/sshexecintegration + tests/miniointegration + tests/conformance + tests/machinegate + tests/containerhooks + tests/logpipeline and cmd/gotestwatch, all run next)" --stall-min 50
+  core_test_packages="$(cd core && GOWORK=off go list ./... | grep -vE '/(tests/(crashmatrix|sftpintegration|sshexecintegration|miniointegration|conformance|machinegate|containerhooks|logpipeline)|cmd/gotestwatch)$')" || true
+  set +e
+  # shellcheck disable=SC2086  # the package list is meant to split into one word each
+  bash scripts/architecture/run-core-tests.sh --shard "${GATE_SHARD:-}" -- $core_test_packages
+  core_tests_status=$?
+  set -e
+  case "$core_tests_status" in
+    0) ;;
+    3) gate_note_skip "core's tests ran in the working tree and not in a tree with apps/ deleted, because the tree has uncommitted changes (scripts/architecture/run-core-tests.sh). Commit and re-run for the run that counts." ;;
+    *) exit "$core_tests_status" ;;
+  esac
   gate_github_ledger_close
 fi
 }
@@ -973,8 +988,8 @@ if [ "$FAST" != "1" ]; then
   # took 223s with the Docker VM shared with other worktrees' gates, which
   # killed a healthy run at 4m0s three times running (#1260). The no-progress
   # window (45s here) still catches a stall; only the overall backstop moves.
-  gate_docker_step "core/ tests/crashmatrix + tests/sftpintegration + tests/sshexecintegration + tests/miniointegration + tests/conformance + tests/machinegate + tests/containerhooks under gotestwatch, -race (issue #256: no fixed go test -timeout)"
-  (cd core && GOWORK=off go run ./cmd/gotestwatch -overall-floor 12m -- -race -count=1 ./tests/crashmatrix/... ./tests/sftpintegration/... ./tests/sshexecintegration/... ./tests/miniointegration/... ./tests/conformance/... ./tests/machinegate/... ./tests/containerhooks/...)
+  gate_docker_step "core/ tests/crashmatrix + tests/sftpintegration + tests/sshexecintegration + tests/miniointegration + tests/conformance + tests/machinegate + tests/containerhooks + tests/logpipeline under gotestwatch, -race (issue #256: no fixed go test -timeout)"
+  (cd core && GOWORK=off go run ./cmd/gotestwatch -overall-floor 12m -- -race -count=1 ./tests/crashmatrix/... ./tests/sftpintegration/... ./tests/sshexecintegration/... ./tests/miniointegration/... ./tests/conformance/... ./tests/machinegate/... ./tests/containerhooks/... ./tests/logpipeline/...)
 
   # EPIC O's shipped log pipelines, executed rather than read (#900, #903,
   # matrix row O-08): the real Promtail 3.2.1 and Alloy 1.5.1 images run over a
@@ -1840,6 +1855,7 @@ gate_seg_structure() {
 if [ "$FAST" != "1" ]; then
   gate_step "repository-structure dependency rules (§7.1), by actual deletion"
   bash scripts/architecture/check-core-dependency-rule.sh
+  bash scripts/architecture/check-core-provider-readers.sh
   bash scripts/architecture/verify-core-without-apps.sh
   bash scripts/architecture/verify-core-without-distribution.sh
   bash scripts/architecture/verify-ui-shared-without-provider-sdks.sh

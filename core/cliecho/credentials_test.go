@@ -242,6 +242,7 @@ var flagsThatEchoWhatTheRequestSaid = map[string]string{
 	"--host":                "the source host, which is what the set connects to",
 	"--user":                "the login name on that host; the key behind it is named by id and never printed",
 	"--remote-path":         "the directory on the source being collected",
+	"--remote-type":         "how the set reaches its source, sftp or local",
 	"--local-path":          "where the copies land on this deployment",
 	"--include":             "the filename patterns the set collects",
 	"--completion-strategy": "which rule decides a file is finished",
@@ -334,7 +335,7 @@ var flagsThatEchoWhatTheRequestSaid = map[string]string{
 	// restore that landed somewhere they cannot name is a restore they
 	// cannot find, and the durable operation row already records the
 	// destination for exactly that reason.
-	"--to":       "where a restore, a recovery, an encrypt-existing or a re-encrypt run writes, which the operator named and has to be able to find afterwards: a directory, a name under the staging root, or a destination id (and key)",
+	"--to":       "where a restore, a recovery, an encrypt-existing or a re-encrypt run writes, or the file a generated repository passphrase is exported to, which the operator named and has to be able to find afterwards: a directory, a file, a name under the staging root, or a destination id (and key)",
 	"--snapshot": "the engine's opaque manifest id, which is neither a path nor a secret",
 	"--path":     "one path INSIDE the snapshot, which is a path in the operator's own source tree and is what they asked to get back",
 	"--conflict": "what happens to a file already at the destination. The UI sends one of three words, but the builder prints whatever the request said and the engine refuses anything else",
@@ -460,6 +461,7 @@ var flagRoutes = map[string][]string{
 	"--recovery-test-validator":     {"PATCH /backup-sets/{source}/{set}/assurance", "PATCH /settings/assurance"},
 	"--region":                      {"POST /storage-mediums", "POST /storage-mediums/preflight", "PUT /storage-mediums/{id}"},
 	"--remote-path":                 {"PATCH /backup-sets/{source}/{set}", "POST /backup-sets", "POST /backup-sets/test-connection", "POST /system/first-run"},
+	"--remote-type":                 {"POST /backup-sets", "POST /system/first-run"},
 	"--repository-domain":           {"POST /backup-sets", "POST /system/first-run"},
 	"--root":                        {"PATCH /settings/workflow"},
 	"--run":                         {"POST /operations"},
@@ -476,7 +478,7 @@ var flagRoutes = map[string][]string{
 	"--storage-class":               {"POST /storage-mediums", "POST /storage-mediums/preflight", "PUT /storage-mediums/{id}"},
 	"--timezone":                    {"PATCH /settings", "PUT /backup-sets/{source}/{set}/retention"},
 	"--selection":                   {"PATCH /settings", "PUT /backup-sets/{source}/{set}/retention"},
-	"--to":                          {"POST /backups/{source}/{set}/{name}/recovery", "POST /encryption/encrypt-existing", "POST /encryption/reencrypt", "POST /operations", "POST /recoveries"},
+	"--to":                          {"POST /backups/{source}/{set}/{name}/recovery", "POST /encryption/encrypt-existing", "POST /encryption/reencrypt", "POST /operations", "POST /recoveries", "POST /repositories/{domain}/passphrase/export"},
 	"--type":                        {"POST /storage-mediums", "POST /storage-mediums/preflight", "PUT /storage-mediums/{id}"},
 	"--upload-verification":         {"POST /storage-mediums", "POST /storage-mediums/preflight", "PUT /storage-mediums/{id}"},
 	"--user":                        {"PATCH /backup-sets/{source}/{set}", "POST /backup-sets", "POST /backup-sets/test-connection", "POST /system/first-run"},

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/retnd/retnd/core/internal/config"
+	"github.com/retnd/retnd/core/internal/keycustody"
 	"github.com/retnd/retnd/core/internal/model"
 	"github.com/retnd/retnd/core/internal/obs"
 	"github.com/retnd/retnd/core/internal/placement"
@@ -168,6 +169,8 @@ func (m configMediums) MediumFor(id string) (transport.Medium, bool) {
 // hold the record, a set that is not configured, a cancelled context). A
 // copy that failed is a count in the summary, never an error.
 func (s *Service) Scrub(ctx context.Context, req ScrubRequest) (ScrubSummary, error) {
+	ctx, end := keycustody.WithResolutionSession(ctx)
+	defer end()
 	journal, ok := s.Journal.(scrubJournal)
 	if !ok {
 		return ScrubSummary{}, ErrScrubUnavailable

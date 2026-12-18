@@ -381,6 +381,10 @@ func (s *Service) SnapshotRetentionApply(ctx context.Context, sourceName, setNam
 	}
 	defer closeRepo()
 
+	if s.MaintenanceFence != nil {
+		pruner.Repository = s.MaintenanceFence.GuardSnapshots(bs.Repository.Domain, pruner.Repository)
+	}
+
 	return pruner.Apply(ctx, at, bs, confirmed)
 }
 

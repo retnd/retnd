@@ -1,0 +1,25 @@
+apicontract | vocabulary_test.go:114 walks or lists from a root outside core ("..")
+cmd/docguard | main.go:110 walks or lists from a root outside core (".git")
+cmd/retnd | argv0_test.go:66 walks or lists from a root outside core (".git")
+internal/alert | producers_test.go walks the repository root for alert producers and their callers
+internal/backupengine | boundary_test.go scans the whole repository, and skips without apps/
+internal/config | assurance_test.go and retainedcopyencryption_test.go walk core, apps and distribution for consumers of a config key
+internal/copycrypt | lifecycle_test.go:244 walks or lists from a root outside core ("..")
+internal/metrics | dashboards_902_test.go:301 walks or lists from a root outside core ("..")
+internal/placement | untrusted_test.go:96 walks or lists from a root outside core ("go.mod")
+internal/recovery/budget | consumers_test.go walks core and apps for uses of the budget package
+internal/retention | managedcompleteprose_test.go lists every tracked file in the repository with git ls-files
+internal/revalidate | importerguard_test.go:41 walks or lists from a root outside core (".git")
+internal/testtier | testtier.go:429 walks or lists from a root outside core ("go.mod")
+internal/transport | mediumdeletion_test.go:228 walks or lists from a root outside core ("go.mod")
+internal/transport/rclone | s3surface_test.go walks every Go file in the repository for direct cloud SDK imports, apps/ included
+service | validatorlayout_1246_test.go reads distribution/packaging/canonical.json
+tests/agentboundary | compares the canonical compose under apps/generic with the agent boundary, and skips without apps/
+tests/agentgate | matrix_test.go:191 walks or lists from a root outside core ("../../..")
+tests/assurancegate | the matrix check resolves its citations, and accepts the ones under apps/ without checking them when apps/ is gone
+tests/brandguard | scans apps/common and apps/generic/tests for the former name
+tests/deploymentdiff | digests the per-platform compose files, templates and catalog under apps/, and skips without them
+tests/encryptiongate | matrix_test.go:209 walks or lists from a root outside core ("../../..")
+tests/encryptionsuites | recovery_test.go:32 walks or lists from a root outside core ("..")
+tests/observabilitygate | matrix_test.go:284 walks or lists from a root outside core ("../../..")
+tests/workflowgate | the matrix check resolves its citations, and accepts the ones under apps/ without checking them when apps/ is gone
