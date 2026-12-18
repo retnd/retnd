@@ -1,6 +1,3 @@
-# EPIC V's controls (#1511): the planted violations its matrix rows cite. Exec'd by
-# selftest.py with Control and PLANT defined.
-
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
