@@ -234,6 +234,7 @@ has "T1 the slice number reaches the container" "$run_line" "[LANE_SLICE=2]"
 hasnt "T1 --slice itself is not handed to Playwright" "$run_line" "[--slice]"
 has "T1 the container still gets the mode and the config" "$run_line" "[specs] [$config]"
 has "T1 and proves the slice's ran set from the report" "$run_line" "ui_slices.py"
+has "T1 by running the ran-set check on the report of a green slice" "$run_line" "python3 \"\$slicer\" check /tmp/pw-report.json \"\$w/\${cfg%/*}\" \"\$LANE_SLICE\" || exit 1"
 lane_run -- specs "$config"
 hasnt "T2 a run with no --slice hands the container no slice" "$calls" "[LANE_SLICE="
 for bad in 0 5 x -1 ""; do
