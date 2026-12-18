@@ -282,7 +282,7 @@ Dependency order: this specification, then #1698, then {#1699, #1700, #1701}, th
 
 Tests come first and they have to fail before they pass. Three sub-issues start from a test that is red on `main` today (#1699, #1700, #1702), pushed with `CI_LOCAL_RED` into a draft PR ahead of the fix. Every guard below gets a mutation that must turn it red, and the matrix row is `PASS` only once somebody watched that happen.
 
-| Guard | The planted violation |
+| Guard | Planted violation |
 |---|---|
 | An absent `engine:` is `artifact` | Resolve an empty engine to `kopia` |
 | Off means off without meaning broken | Make a disabled gate fail configuration load |
