@@ -289,9 +289,9 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-Package-go-github.com-aws-aws-sdk-go-v2-credentials-v1.21.1",
+      "SPDXID": "SPDXRef-Package-go-github.com-aws-aws-sdk-go-v2-credentials-v1.21.3",
       "name": "github.com/aws/aws-sdk-go-v2/credentials",
-      "versionInfo": "v1.21.1",
+      "versionInfo": "v1.21.3",
       "downloadLocation": "NOASSERTION",
       "filesAnalyzed": false,
       "licenseConcluded": "Apache-2.0",
@@ -301,7 +301,7 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:golang/github.com/aws/aws-sdk-go-v2/credentials@v1.21.1"
+          "referenceLocator": "pkg:golang/github.com/aws/aws-sdk-go-v2/credentials@v1.21.3"
         }
       ],
       "checksums": [
@@ -542,9 +542,9 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-Package-go-github.com-aws-aws-sdk-go-v2-service-signin-v1.13.1",
+      "SPDXID": "SPDXRef-Package-go-github.com-aws-aws-sdk-go-v2-service-signin-v1.14.0",
       "name": "github.com/aws/aws-sdk-go-v2/service/signin",
-      "versionInfo": "v1.13.1",
+      "versionInfo": "v1.14.0",
       "downloadLocation": "NOASSERTION",
       "filesAnalyzed": false,
       "licenseConcluded": "Apache-2.0",
@@ -554,7 +554,7 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:golang/github.com/aws/aws-sdk-go-v2/service/signin@v1.13.1"
+          "referenceLocator": "pkg:golang/github.com/aws/aws-sdk-go-v2/service/signin@v1.14.0"
         }
       ],
       "checksums": [
@@ -611,9 +611,9 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-Package-go-github.com-aws-aws-sdk-go-v2-service-sts-v1.52.0",
+      "SPDXID": "SPDXRef-Package-go-github.com-aws-aws-sdk-go-v2-service-sts-v1.53.0",
       "name": "github.com/aws/aws-sdk-go-v2/service/sts",
-      "versionInfo": "v1.52.0",
+      "versionInfo": "v1.53.0",
       "downloadLocation": "NOASSERTION",
       "filesAnalyzed": false,
       "licenseConcluded": "Apache-2.0",
@@ -623,7 +623,7 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:golang/github.com/aws/aws-sdk-go-v2/service/sts@v1.52.0"
+          "referenceLocator": "pkg:golang/github.com/aws/aws-sdk-go-v2/service/sts@v1.53.0"
         }
       ],
       "checksums": [
@@ -3335,7 +3335,7 @@
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
-      "relatedSpdxElement": "SPDXRef-Package-go-github.com-aws-aws-sdk-go-v2-credentials-v1.21.1"
+      "relatedSpdxElement": "SPDXRef-Package-go-github.com-aws-aws-sdk-go-v2-credentials-v1.21.3"
     },
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
@@ -3390,7 +3390,7 @@
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
-      "relatedSpdxElement": "SPDXRef-Package-go-github.com-aws-aws-sdk-go-v2-service-signin-v1.13.1"
+      "relatedSpdxElement": "SPDXRef-Package-go-github.com-aws-aws-sdk-go-v2-service-signin-v1.14.0"
     },
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
@@ -3405,7 +3405,7 @@
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
-      "relatedSpdxElement": "SPDXRef-Package-go-github.com-aws-aws-sdk-go-v2-service-sts-v1.52.0"
+      "relatedSpdxElement": "SPDXRef-Package-go-github.com-aws-aws-sdk-go-v2-service-sts-v1.53.0"
     },
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
