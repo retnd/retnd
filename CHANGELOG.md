@@ -107,6 +107,15 @@ Worth reading before you upgrade:
   comes in a later stage; until then saving a set's retention card or the retention settings
   keeps the selection that is already there. See
   [`docs/incremental-engine.md`](docs/incremental-engine.md#snapshot-retention-holds-and-the-restore-point).
+- **The rotation backlog is readable, and the retire refusal says what to do** (#1515).
+  `retnd encryption key list` now ends every key's line with its count (`4 ACTIVE copies`, `0`
+  included, per key and not per suite) and, when a key that is no longer written under still has
+  copies, a footer that names `retnd encryption reencrypt --key <id> --dry-run`. An empty list
+  says `no keys` instead of `no managed keys`, since external keys are in it too. `--json` is
+  unchanged. `key retire` refuses a key that copies still record with the same dry run named after
+  the copies, on the CLI and in the browser alike. Nothing re-encrypts on its own: a source guard
+  fails if anything outside the `reencrypt` verb and its route starts one. No contract change, no
+  migration, no health field and no metric.
 - **ADR 0037 and the EPIC W conformance matrix** (#1698). The record of why incremental backups are going to
   become the default, the table of what a deployment sees on the first start of that build in each of four
   states, and the custody answer for a generated repository passphrase. Words only: nothing about the default
