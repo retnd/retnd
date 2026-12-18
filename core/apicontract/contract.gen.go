@@ -37,7 +37,7 @@ const (
 // hashes api/v1/openapi.json and compares. The full byte-for-byte
 // comparison still lives in scripts/api/check-contract-drift.sh, which is
 // the only thing that can also catch a hand edit to the body of this file.
-const ContractSHA256 = "697d29a91f3f6fa80874c65e79cd5f6f79c49e54cf4ca8e55bdcc91a10dcc2e8"
+const ContractSHA256 = "90c0d9d6adf950ea66589cb210623c0056f78c820b2cd902e7e1dbe0af898809"
 
 // ErrorCode is a stable, machine-readable failure token. The human-readable
 // message beside it on the wire MAY change without notice; this may not.
@@ -996,6 +996,16 @@ var Endpoints = []Endpoint{
 			401: {ErrorCodeUnauthenticated},
 			403: {ErrorCodeCSRFTokenMissing, ErrorCodeCSRFTokenMismatch, ErrorCodeDestructiveOperationsDisabled},
 			409: {ErrorCodeBackupSetHistoryRepointNotAcknowledged, ErrorCodeBackupSetConnectionNotProven, ErrorCodeBackupSetSourceNotWritable, ErrorCodeIncrementalEngineDisabled},
+			500: {ErrorCodeInternal},
+			503: {ErrorCodeNotConfigured},
+		},
+	},
+	{
+		ID: "getNewBackupSetDefaults", Method: "GET", Path: "/backup-sets/defaults",
+		Authenticated: true, CSRFRequired: false, IdempotencyKey: "none", DestructiveGate: false, InsecureTransportAck: false, Concurrency: "",
+		RequestSchema: "", ResponseSchema: "NewBackupSetDefaultsResponse", SuccessStatus: 200,
+		ErrorCodes: map[int][]ErrorCode{
+			401: {ErrorCodeUnauthenticated},
 			500: {ErrorCodeInternal},
 			503: {ErrorCodeNotConfigured},
 		},
@@ -2987,6 +2997,7 @@ type BackupSetSpec struct {
 	Port                                 int      `json:"port"`
 	ReadOnly                             bool     `json:"read_only"`
 	RemotePath                           string   `json:"remote_path"`
+	RemoteType                           string   `json:"remote_type,omitempty"`
 	RepositoryDomain                     string   `json:"repository_domain,omitempty"`
 	SkipConnectionCheck                  bool     `json:"skip_connection_check"`
 	SourceConsistency                    string   `json:"source_consistency,omitempty"`
@@ -2998,10 +3009,10 @@ type BackupSetSpec struct {
 	User                                 string   `json:"user"`
 	Uuid                                 string   `json:"uuid,omitempty"`
 	ValidatorID                          string   `json:"validator_id"`
-	VerificationFullEverySeconds         int64    `json:"verification_full_every_seconds,omitempty"`
+	VerificationFullEverySeconds         *int64   `json:"verification_full_every_seconds,omitempty"`
 	VerificationLevel                    string   `json:"verification_level,omitempty"`
-	VerificationRestoreDrillEverySeconds int64    `json:"verification_restore_drill_every_seconds,omitempty"`
-	VerificationSamplePercent            int      `json:"verification_sample_percent,omitempty"`
+	VerificationRestoreDrillEverySeconds *int64   `json:"verification_restore_drill_every_seconds,omitempty"`
+	VerificationSamplePercent            *int     `json:"verification_sample_percent,omitempty"`
 }
 
 // BackupSetWorkflowResponse is one backup set's workflow configuration, resolved against the
@@ -4051,6 +4062,29 @@ type MintedAgentToken struct {
 type MintedScrapeToken struct {
 	ScrapeToken ScrapeTokenState `json:"scrape_token"`
 	Token       string           `json:"token"`
+}
+
+// NewBackupSetDefaults is what a new backup set on one kind of source starts from, decided
+// by the engine: the engine its source can use, and the verification
+// budget an incremental set is written with. A create that leaves a
+// field out gets exactly this, written out explicitly.
+type NewBackupSetDefaults struct {
+	Backend                              string `json:"backend"`
+	BoundedListing                       bool   `json:"bounded_listing"`
+	Engine                               string `json:"engine"`
+	EngineReason                         string `json:"engine_reason"`
+	RemoteType                           string `json:"remote_type"`
+	SourceConsistency                    string `json:"source_consistency"`
+	VerificationFullEverySeconds         int64  `json:"verification_full_every_seconds"`
+	VerificationLevel                    string `json:"verification_level"`
+	VerificationRestoreDrillEverySeconds int64  `json:"verification_restore_drill_every_seconds"`
+	VerificationSamplePercent            int    `json:"verification_sample_percent"`
+}
+
+// NewBackupSetDefaultsResponse is GET /backup-sets/defaults: one entry per source type a backup set
+// can be created on.
+type NewBackupSetDefaultsResponse struct {
+	Defaults []NewBackupSetDefaults `json:"defaults"`
 }
 
 // ObservabilityAlertsSettings is observability.alerts, resolved.
@@ -6302,6 +6336,8 @@ var SchemaTypes = map[string]any{
 	"MintAgentTokenRequest":              MintAgentTokenRequest{},
 	"MintedAgentToken":                   MintedAgentToken{},
 	"MintedScrapeToken":                  MintedScrapeToken{},
+	"NewBackupSetDefaults":               NewBackupSetDefaults{},
+	"NewBackupSetDefaultsResponse":       NewBackupSetDefaultsResponse{},
 	"ObservabilityAlertsSettings":        ObservabilityAlertsSettings{},
 	"ObservabilityLogsSettings":          ObservabilityLogsSettings{},
 	"ObservabilityMetricsSettings":       ObservabilityMetricsSettings{},

@@ -46,9 +46,8 @@ var ErrIncrementalEngineDisabled = config.ErrIncrementalEngineDisabled
 // internal/app's own gate gives: the answer lives in a config file, so
 // the absence of one cannot be read as consent.
 func refuseGatedIncrementalEngine(cfg *config.Config) error {
-	if cfg != nil && cfg.IncrementalEngineEnabled() {
-		return nil
+	if cfg == nil {
+		return ErrIncrementalEngineDisabled
 	}
-
-	return ErrIncrementalEngineDisabled
+	return cfg.IncrementalEngineRefusal()
 }

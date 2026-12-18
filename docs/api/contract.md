@@ -585,6 +585,28 @@ message the configured server would not accept. The second one is why enrollment
 can now fail after passing validation, and the contract says so on the operation
 rather than leaving a client to discover a 502 it did not expect.
 
+## Recorded decision: W1.5 adds one read and two create fields (#1702)
+
+`GET /backup-sets/defaults` answers `NewBackupSetDefaultsResponse`: for each
+source type a backup set can be created on (`local`, `sftp`), the engine a new
+set gets, the one-sentence reason, and the verification budget an incremental
+set is written with. The engine decides it, from the source's
+`bounded_listing` capability and the deployment's gate, and `POST
+/backup-sets` and `POST /system/first-run` apply the same answer to anything
+a create leaves out and write it into `config.yaml` explicitly. A
+hand-written file keeps its old meaning for a missing key (`artifact`,
+`structural`, never).
+
+Two additions to `BackupSetSpec`, both backward compatible:
+
+- `remote_type` (`sftp` or `local`, omitted means `sftp`). Before it every
+  create wrote an sftp remote, so no surface could create a set on a local
+  directory, which is the source the incremental engine can walk.
+- `verification_sample_percent` and the two cadences are pointers now
+  (`x-go-pointer`), so a create can tell "left out" (take the default) from
+  `0` ("never"). On the wire nothing changes: the same integers, still
+  optional.
+
 ## Recorded decision: EPIC K adds six reads and no mutating route
 
 The incremental engine's operator surface (#788) grows six **read** routes:

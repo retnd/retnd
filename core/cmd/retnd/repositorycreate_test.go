@@ -111,8 +111,8 @@ func TestRepositoryCreate_IsRefusedWhenTheIncrementalEngineIsGatedOff(t *testing
 	// And the one place an operator is told which key to set. A refusal
 	// that did not name it leaves them with a command that will not work
 	// and nothing to change.
-	if !strings.Contains(stderr, "incremental_engine.enabled") {
-		t.Errorf("the refusal does not name the flag that answers it:\n%s", stderr)
+	if !strings.Contains(stderr, "RETND_INCREMENTAL_ENGINE=0") {
+		t.Errorf("the refusal does not name the setting that turned the engine off:\n%s", stderr)
 	}
 
 	after, err := os.ReadFile(configPath) //nolint:gosec // a path this test created.

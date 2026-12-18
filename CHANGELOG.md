@@ -4,6 +4,27 @@
 
 Worth reading before you upgrade:
 
+- The incremental engine is on by default now (#1702, ADR 0037). What you see on the first start
+  depends on what your `config.yaml` says:
+  - No `incremental_engine` block and no `engine: kopia` set: the gate resolves on and nothing
+    else happens. No repository is opened, no probe runs, nothing new is written. The next set
+    you create on a local source is incremental.
+  - No block, and `engine: kopia` sets already declared: those sets start running. Until now
+    each cycle refused them. They take a first full read, a repository is created in each
+    declared domain, and maintenance starts for domains this instance owns. To keep today's
+    behaviour, add `incremental_engine: {enabled: false}` or set `RETND_INCREMENTAL_ENGINE=0`.
+  - `enabled: false` written down: exactly what you have today. Those sets refuse with one
+    sentence and the artifact sets beside them run. Check the line is really still there
+    first, because a settings save on 0.8.1 drops `enabled: false` from the file, and a file
+    that lost it reads as on.
+  - `RETND_INCREMENTAL_ENGINE` set: it still wins over the file both ways, and on compose it now
+    reaches the engine, because `container/compose.yaml` passes it through by name. That's the
+    one declared change to the canonical deployment in this release.
+
+  An absent `engine:` key still means `artifact`, and that won't change, so no existing artifact
+  set changes engine, artifacts or journal rows. The repository format didn't move, so 0.8.1
+  still opens what this release writes. Rolling back to 0.8.1 leaves artifact sets running and
+  incremental sets refusing unless the file enables them.
 - Repository maintenance now runs on its own (#1700). The daemon of the deployment that owns a
   repository domain runs quick maintenance hourly and full maintenance daily. A config that sets
   the new `repository_maintenance` block, or `maintenance` under a repository domain, is
@@ -21,6 +42,15 @@ Worth reading before you upgrade:
 
 ### Added
 
+- **A new set gets the engine its source can use** (#1702). `GET /backup-sets/defaults` says, for
+  a `local` and an `sftp` source, which engine a new set starts on and why, and the budget an
+  incremental set is written with (`content_sample` at 5 percent, a full read every 7 days, a
+  restore drill every 30). A create without an engine gets `kopia` on a local source and
+  `artifact` on sftp, and `backup-set create` prints the choice and the reason. Routed to a running engine, it takes the engine's own answer from that route rather than its own shell's. A local source that is, sits inside or holds the state directory, the configuration directory, a storage medium's path or another set's source or `local_path` is refused at create, on every route. Every create now
+  writes the engine and the budget into `config.yaml` explicitly, so the CLI, the API and the
+  wizard store the same set from the same answers. `backup-set create --remote-type local` and
+  `remote_type` on the API create a set on a directory on this machine, which no create surface
+  could do before. On a create, a left-out cadence takes the default and `0` still means never.
 - **Repository maintenance runs** (#1700). The daemon runs `Runner.RunDue` for every repository
   domain this deployment owns, on the engine's own cadence (quick hourly, full daily, 30 minutes
   after a failed window) and at its own safety margins, which stay untouchable. `retnd repository

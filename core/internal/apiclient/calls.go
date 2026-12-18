@@ -44,6 +44,12 @@ func (c *Client) ListBackupSets(ctx context.Context) (apicontract.ListBackupSets
 	return out, err
 }
 
+func (c *Client) GetNewBackupSetDefaults(ctx context.Context) (apicontract.NewBackupSetDefaultsResponse, error) {
+	var out apicontract.NewBackupSetDefaultsResponse
+	err := c.call(ctx, "getNewBackupSetDefaults", nil, nil, &out)
+	return out, err
+}
+
 // GetBackupSet is GET /backup-sets/{source}/{set}.
 //
 // Two arguments rather than one composite id, because that is what the
