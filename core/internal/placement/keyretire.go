@@ -59,6 +59,14 @@ var (
 	ErrKeyStillActive = errors.New("placement: the key is the active one; rotate to a new key before retiring it")
 )
 
+type externalStillActiveError string
+
+func (e externalStillActiveError) Error() string {
+	return fmt.Sprintf("placement: key %s is an external key that is still active; supersede it first: `retnd encryption key supersede %s`", string(e), string(e))
+}
+
+func (e externalStillActiveError) Is(target error) bool { return target == ErrKeyStillActive }
+
 // KeyInUseError is ErrKeyInUse with the copies that stand in the way.
 type KeyInUseError struct {
 	KeyID  string
@@ -109,6 +117,9 @@ func RetireKey(ctx context.Context, j KeyJournal, log *obs.Logger, keyID string,
 	case state.EncryptionKeyRetired:
 		return nil
 	case state.EncryptionKeyActive:
+		if key.Provider == state.KeyProviderExternal {
+			return externalStillActiveError(keyID)
+		}
 		return fmt.Errorf("%w: %s", ErrKeyStillActive, keyID)
 	}
 

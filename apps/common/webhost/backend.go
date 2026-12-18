@@ -327,13 +327,9 @@ type BackupServiceClient interface {
 	RevalidateArtifact(ctx context.Context, id string) (service.ArtifactCheck, error)
 	RetryArtifactIngestion(ctx context.Context, id string) error
 
-	// RetryFailedArtifact backs POST /api/v1/backups/{id}/retry (issue
-	// #419): the same re-entry into the pipeline RetryArtifactIngestion
-	// performs, one state along, for a backup that is FAILED rather than
-	// quarantined. FAILED declares that exit and nothing in this product
-	// had ever taken it, so a backup that reached it stopped being worked
-	// on permanently.
-	RetryFailedArtifact(ctx context.Context, id, note string) error
+	RetryFailedArtifact(ctx context.Context, id, note string, moveCopyAside bool) error
+	ListAsideFiles(ctx context.Context, setID string) ([]service.AsideFile, error)
+	RemoveAsideFile(ctx context.Context, setID, name string) error
 
 	// PreviewRetirement and RetireArtifact back GET and POST
 	// /api/v1/backups/{id}/retire (issue #1528): the second way out of
@@ -473,6 +469,8 @@ type BackupServiceClient interface {
 	RepositoryMaintenanceState(ctx context.Context, domain string) (service.RepositoryMaintenance, error)
 
 	RunRepositoryMaintenance(ctx context.Context, req service.RunRepositoryMaintenanceRequest) (service.RepositoryMaintenanceRun, error)
+
+	TwinBackupSet(ctx context.Context, req service.TwinBackupSetRequest) (service.BackupSetTwin, error)
 
 	// CreateRepositoryDomain backs POST /api/v1/repositories (#862): the
 	// write this surface did not have. It persists a DECLARATION into

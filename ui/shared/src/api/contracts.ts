@@ -231,6 +231,7 @@ export interface ApiError {
    * a readable refusal rather than an empty panel.
    */
   blockingScripts?: WorkflowBlockingScript[];
+  overridableWith?: string;
 }
 
 /** The typed envelope, thrown. It extends Error so an unprepared caller
@@ -3727,7 +3728,7 @@ export interface RetndApi {
    * ARTIFACT_NOT_FAILED when the backup is not stuck, which is what a
    * stale screen produces.
    */
-  retryFailedIngestion(artifactId: string, note?: string): Promise<void>;
+  retryFailedIngestion(artifactId: string, note?: string, options?: { moveCopyAside?: boolean }): Promise<void>;
 
   /**
    * What retiring a FAILED backup would do (issue #1528): whether its source

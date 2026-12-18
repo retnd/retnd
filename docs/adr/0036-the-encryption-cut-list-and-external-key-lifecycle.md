@@ -1,7 +1,7 @@
 # ADR 0036: The encryption cut list, closed, and how an external key is resolved and retired
 
-- Status: accepted. Dispositions 1 to 7, D1, D2 and D3 landed with V1.1 (#1513). D4 is recorded
-  here and built by V1.2 (#1514).
+- Status: accepted. Dispositions 1 to 7, D1, D2 and D3 landed with V1.1 (#1513). D4 landed with
+  V1.2 (#1514).
 - Date: 2026-12-18
 - Scope: EPIC V (#1512), FR-105 through FR-107, against `docs/EPIC-V-encryption-residue.md`
   sections 3 and 7 and `docs/design/EPIC-V-detailed-designs.md`.

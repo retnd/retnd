@@ -61,6 +61,19 @@ func writeError(w http.ResponseWriter, status int, code, message string) string 
 	return id
 }
 
+type overridableErrorResponse struct {
+	Error struct {
+		Code            string `json:"code"`
+		Message         string `json:"message"`
+		OverridableWith string `json:"overridable_with,omitempty"`
+	} `json:"error"`
+}
+
+func writeOverridableError(w http.ResponseWriter, status int, resp overridableErrorResponse) {
+	responseCorrelationID(w)
+	writeJSON(w, status, resp)
+}
+
 // correlationID is a short, opaque, per-response identifier an operator
 // could quote when asking for help; it carries no session or credential
 // material. Mirrors apps/common/auth/local's own correlationID
