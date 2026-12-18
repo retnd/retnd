@@ -170,6 +170,10 @@ For each open question: the consensus recommendation, which is what this specifi
 *Alternative 1:* time inside the gate. Rejected: a timing taken beside other load is not a number.
 *Alternative 2:* no baseline. Rejected by lens 5.
 
+**D13. What "7 daily, 5 weekly, 12 monthly" counts.** Distinct fallbacks, one tier each. I added this on 2026-12-18 after the owner said that 5 weekly literally means five weeks and 12 monthly means twelve additional backups, so that a backup can still be pulled up if some of the earlier ones get hacked or corrupted (the decision is recorded on #1699). A new optional `retention.selection: additional` walks the tiers fine to coarse (daily, weekly, monthly), and each keeps the newest verified backup of each calendar bucket (a day, a Monday-start week, a calendar month, in the policy's timezone), newest bucket first. A bucket whose newest is already held by a finer tier, or that has no valid backup, uses no slot, so 7/5/12 holds up to 24 restore points and the in-progress week and month never take one. Only a backup whose verification `passed` can hold a slot. Nothing is deleted because time passed, only because a newer verified backup took the slot, so a set that stops backing up keeps all of them. An absent `selection` means `overlapping`, today's union of look-back windows byte for byte: the legacy 7 days, 3 months, 12 months default and every existing set are untouched, and switching one is an operator edit behind the what-if preview. Artifact sets and snapshot sets use the same rule, since ADR 0015 keeps one engine.
+*Alternative 1:* the same tiers, counted in calendar windows (the weekly slots are the five weeks before the daily window and an empty week leaves its slot empty). Rejected: retention thins out when backups stop arriving, which is exactly when the fallbacks are needed, and verdicts depend on the clock again.
+*Alternative 2:* keep the overlapping union and write the chain as day 7, week 5, month 12. Rejected: one bad recent backup can be the daily, the weekly and the monthly at once, the set holds 20 to 22 instead of 24, and the 12 monthlies are not additional.
+
 ---
 
 # 5. Functional Requirements
@@ -185,6 +189,8 @@ One engine-owned source answers, for a source type, which engine a new set start
 ## FR-110, Snapshot retention can be applied
 
 A preview yields a plan. Applying it removes exactly that plan's `DELETE` verdicts and is refused when the plan is stale. A `REFUSE` verdict, a held snapshot and the last known good are never removed.
+
+The plan applies the counting rule of D13. Under `selection: additional` a `SUCCESS` run whose verification is not `passed` never holds a slot and never becomes a `DELETE` (it is `REFUSE`, retention does not decide about it), and the apply re-reads the backup that took a deleted snapshot's slot and refuses the delete when that backup is no longer `SUCCESS` and `passed`. Verdicts do not depend on the clock: a snapshot loses its slot only to a newer verified one. The engine for the rule lands in its own PR (Part of #1699) and the apply stacks on it.
 
 ## FR-111, Maintenance runs, owned and on a schedule
 
@@ -223,7 +229,7 @@ Dependency order: this specification, then #1698, then {#1699, #1700, #1701}, th
 
 ## Phase 1, the engine is complete and then it is the default (`W:phase-1`)
 
-- **W1.1 #1698, ADR 0037, the conformance matrix and the upgrade contract** (FR-108). The ADR supersedes ADR 0018's default and nothing else in it, records the twelve decisions, and carries the table of what a deployment sees on first start in each of four states. The matrix lands with every row `BLOCKED`, and the `W` pair joins `core/tests/compat/matrix_test.go`. It also settles how a generated passphrase is stored, after reading `keycustody` and `secretref`, and fixes runbook 1 step 2. Satisfies checklist sections 1, 9 and 12.
+- **W1.1 #1698, ADR 0037, the conformance matrix and the upgrade contract** (FR-108). The ADR supersedes ADR 0018's default and nothing else in it, records the thirteen decisions, and carries the table of what a deployment sees on first start in each of four states. The matrix lands with every row `BLOCKED`, and the `W` pair joins `core/tests/compat/matrix_test.go`. It also settles how a generated passphrase is stored, after reading `keycustody` and `secretref`, and fixes runbook 1 step 2. Satisfies checklist sections 1, 9 and 12.
 - **W1.2 #1699, snapshot retention can be applied** (FR-110). **Bug-like, red test first:** ten runs under a three-daily policy are still ten after every verb this binary ships. Then the apply with a plan id and a staleness refusal, CLI and API together, an event with a `Result`, the action listed as denied in `core/agenttools`, and crash cells for the delete path. Satisfies sections 3, 4, 6, 7 and 12.
 - **W1.3 #1700, repository maintenance runs** (FR-111). **Bug-like, red test first:** a daemon on a fake clock for 25 hours records no window. Then `Runner.RunDue` from the daemon for owned domains, `repository maintenance run`, the setting with its global and per-domain halves, events, per-repository metrics, fixtures `16` and `71`. Satisfies sections 2, 3, 4, 6, 9 and 12.
 - **W1.4 #1701, a repository domain a fresh install can get** (FR-112). `--generate-passphrase`, the export and its confirmation, `DEGRADED` until confirmed, a planted canary in the credential-absence corpus. Satisfies sections 3, 6, 7, 9, 11 and 12.
