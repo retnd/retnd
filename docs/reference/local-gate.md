@@ -151,6 +151,7 @@ image with `docker build -q`.
 | `CI_DOCKER_REMOTE_DIR` | `/work/nas-work` for `devshell@` hosts, else `$HOME/workspace/nas-work` there | the parent of the one scratch directory a remote run uses |
 | `CI_DOCKER_MIN_FREE_MB` | `20480` | a remote run refuses, before sending anything, when the scratch parent has less free space than this |
 | `CI_DOCKER_KEEP_CACHE` | `0` | `1` keeps the toolchain image and the cache volumes on the remote after the run, for a faster next one. By default a remote run removes what it created |
+| `CI_DOCKER_CACHE_SCOPE` | unset | a run's own name for the image and cache volumes: `retnd-ci:<dockerfile>-u<uid>-<scope>` and `rcm-ci-u<uid>-<scope>-*` instead of the names every session on the host shares. Lowercase letters, digits and dashes. `--cache-snapshot` and `--cache-remove-new` need one and only look at that scope's names. `record-local-gate.sh --shards` sets `rec-<UTC time>-<pid>` |
 | `CI_DOCKER_SYNC` | `rsync` | `tar` copies the tree with tar over ssh, for a host that has no rsync. The default tries rsync first and falls back to tar, with a message, when the receiver refuses it (the UGREEN NAS answers `cannot stat destination ... (in home)`: its receiver reads `/home/rom/...` as a path under the home module, where `/home/rom/rom` is a file) |
 | `CI_DOCKER_MEMORY` | `12g` | memory limit of the gate container; memory-swap is set to the same value, so it gets no swap. Clamped to the daemon's total memory (#1373). `run-gate-shard.sh` asks for `3g` and 2 cpus for each `ui-browser-*` shard (#1588, #1672) unless you name a fence |
 | `CI_DOCKER_CPUS` | `6` | CPU quota of the gate container. Clamped to the daemon's CPU count, because Docker refuses more (#1373). The container also gets `--pids-limit 4096`. A daemon that cannot limit swap gets one `ci-docker: WARNING` line and the run carries on |
@@ -190,7 +191,21 @@ holding a failure (`trace.zip`, `test-failed-*.png`, `error-context.md`).
 `--keep-max-mb` caps it (1024 by default) and names what it leaves out, a
 failed copy is a warning, and the exit status stays the command's. A green
 run keeps nothing. `scripts/release-e2e.sh` passes `--keep-on-failure
-.e2e-gate` and prints the kept directory on a red run (#1451). When the
+.e2e-gate` and prints the kept directory on a red run (#1451). A record run keeps
+the image and caches for its own length instead (#1672 P1.8): `record-local-gate.sh --shards`
+names the run with a `CI_DOCKER_CACHE_SCOPE` of its own, asks each remote host what it has
+under that scope with `ci-docker.sh --host <target>` and its `--cache-snapshot` mode (it writes
+the scope's image and cache volumes that exist to a file, ships and runs nothing), sets
+`CI_DOCKER_KEEP_CACHE=1` and the scope for the shards, so the image is built and the npm trees are
+installed once per host, and when the shards are done, and on every exit path (a failed shard, INT,
+TERM), runs its `--cache-remove-new` mode once per host, which removes only what carries the
+scope and the snapshot did not have. The scope is what keeps it off everything else: the e2e run
+beside the record, or any other session, uses the shared names, and the cleanup never looks at
+those. A cleanup that fails prints `CLEANUP FAILED on <host>` with the command to run by hand.
+A host that cannot be read keeps nothing, and a tree with no `gate-hosts.txt` keeps nothing.
+The Go build and module caches are content-addressed and the image comes from the same pins, so I
+see no way for the shared cache to change a verdict, but it is shared state between the shards of
+one tree. When the
 remote's non-interactive `PATH` has no `docker` but `/usr/local/bin`,
 `/opt/homebrew/bin`, `/usr/bin` or `/snap/bin` does (MERCURY: Homebrew and
 colima), a stand-in `ssh` on this machine's `PATH` calls it by that path for
