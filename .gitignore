@@ -38,6 +38,7 @@
 *.db-wal
 
 # Local config that may carry host keys or credentials
+/scripts/release-env/.env
 config.local.*
 *.local.yaml
 

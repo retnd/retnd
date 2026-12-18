@@ -35,7 +35,9 @@ A tree without the table (older than #1497) runs as before: every shard on
 ## Overrides
 
 The command line wins over the table, so losing a host never needs a commit.
-After `--`, the recorder passes these to `gate_shards.py run` unchanged.
+These are options of `gate_shards.py run` and `place`. The recorder does not
+pass them through yet (it refuses an option it doesn't know, #1672); of them it
+takes only `--host`.
 
 | Option | Effect |
 |---|---|
@@ -97,7 +99,7 @@ failure or another, is FAILED for good, and both attempts stay in the record.
 
 ## Rehearsal
 
-`gate_shards.py run --rehearse` (the recorder passes it through) is the same
+`gate_shards.py run --rehearse` (the recorder does not pass it through yet) is the same
 run with the same placement, scheduler and runner, without the key (#1672
 P2.1). It runs every shard, signed ones included, and writes each shard's
 result as schema `retnd.local-gate.rehearsal/1` (ok, failed, broken or
