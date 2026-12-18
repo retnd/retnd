@@ -163,12 +163,12 @@ class Fixture:
         parse time.
         """
         argv = [command, "--prefix", str(self.prefix)]
-        # --ssh-key/--known-hosts/--compose-file only exist on preflight,
-        # install and migrate-identity's own subparsers (issue #330, #890):
-        # only Preflight's checks and the two commands that STAGE a payload
-        # ever read a credential path or the canonical compose file, so the
-        # other commands no longer declare them.
-        if command in ("preflight", "install", "migrate-identity"):
+        # --ssh-key/--known-hosts/--compose-file only exist on preflight and
+        # install's own subparsers (issue #330): only Preflight's checks and
+        # the command that STAGES a payload ever read a credential path or
+        # the canonical compose file, so the other commands no longer
+        # declare them.
+        if command in ("preflight", "install"):
             argv += ["--ssh-key", str(self.key), "--known-hosts", str(self.known),
                     "--compose-file", str(CANONICAL_COMPOSE)]
         argv += list(extra)
@@ -2952,8 +2952,8 @@ class TestRemediationIsSafe(unittest.TestCase):
         d = self.doctor()
         for line in d.delete_script().splitlines():
             if "-D" in line:
-                self.assertTrue(any(tag in line for tag in installer.RULE_TAGS),
-                                f"a delete that does not name the tag can remove somebody else's rule: {line}")
+                self.assertIn(installer.RULE_TAG, line,
+                              f"a delete that does not name the tag can remove somebody else's rule: {line}")
 
     def test_insert_and_delete_describe_the_same_rules(self):
         """Anything the installer adds it has to be able to take back."""
@@ -7135,10 +7135,6 @@ class TestTheValidatorDirectoriesAreStaged(unittest.TestCase):
 
 
 class TestThePreRenameCompatibilityIsGone(unittest.TestCase):
-    """Issue #1547. The legacy spellings the installer carried for the
-    rename had become equal to the current ones, so nothing they guarded
-    could fire any more."""
-
     def test_migrate_identity_is_not_a_subcommand(self):
         with contextlib.redirect_stderr(io.StringIO()):
             with self.assertRaises(SystemExit) as raised:

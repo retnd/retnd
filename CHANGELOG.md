@@ -38,6 +38,16 @@ Worth reading before you upgrade:
   keeps the selection that is already there. See
   [`docs/incremental-engine.md`](docs/incremental-engine.md#snapshot-retention-holds-and-the-restore-point).
 
+### Removed
+
+- **The rename leftovers that did nothing** (#1547). `install_docker_host.py migrate-identity` is gone, with the installer's
+  `LEGACY_*` names, the half-renamed-units refusal (exit 22) and the second firewall-rule tag, because the pre-rename
+  spellings they handled had become the current ones. A deployment still mounted at the pre-rename paths is refused at
+  startup as before (#1546). `core/legacypath` and packaging's `renameoverlap.go` with `retainedBinaries` are deleted too.
+  `GET /system/version` no longer returns `adopted_paths`, and `retnd check` and `retnd version --engine` no longer print
+  adopted paths: nothing has been adopted since the window closed, so the field was always an empty array. This is a
+  contract removal, and a client that read the field has to stop.
+
 ## [0.8.1] - 2026-11-22
 
 Worth reading before you upgrade:

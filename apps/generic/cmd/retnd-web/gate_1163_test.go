@@ -35,7 +35,7 @@ func engineConfigFor(t *testing.T, id profile.ID) (state string, hasStepUp, hasS
 	if err != nil {
 		t.Fatalf("Adapter: %v", err)
 	}
-	cfg := newEngineConfig(p, adapter, authSvc, nil, false, nil, "test", "test")
+	cfg := newEngineConfig(p, adapter, authSvc, nil, false, "test", "test")
 	switch {
 	case cfg.Gate == nil:
 		state = "nil"

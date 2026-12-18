@@ -621,13 +621,6 @@
           "configured": {
             "type": "boolean",
             "description": "False on an instance listening with no configuration at all: it is serving the first-run setup flow, not the application, and every operation outside that flow refuses with 503 NOT_CONFIGURED. A different question from ready above, and both answers matter separately: an unconfigured instance is never ready, but a not-ready instance is not necessarily unconfigured. GET /system/first-run asks this and nothing else, for a client that does not already fetch this response."
-          },
-          "adopted_paths": {
-            "type": "array",
-            "description": "Which of this deployment's locations, if any, are being served from a pre-rename path. Empty on every deployment whose paths are the ones this release resolves, which is the normal case. A non-empty entry means the renamed path holds nothing and the pre-rename one holds the data, so the pre-rename one is what is live: this is the third of the three surfaces that report that (the others are `retnd check` and the startup log), and it is the one a client or a support transcript can read without a shell on the host. Each entry is reported rather than warned about because the warning is printed once per start and an operator asks the question months later.",
-            "items": {
-              "$ref": "#/components/schemas/AdoptedPath"
-            }
           }
         },
         "required": [
@@ -639,32 +632,7 @@
           "config_revision",
           "deployment_id",
           "ready",
-          "configured",
-          "adopted_paths"
-        ]
-      },
-      "AdoptedPath": {
-        "type": "object",
-        "description": "One of this deployment's locations that is being served from a pre-rename path, and the renamed path it would otherwise have used. A location is adopted only when the renamed path holds nothing and the pre-rename path holds the data; two populated locations that are different directories make the runtime refuse to start instead, and are therefore never reported here.",
-        "additionalProperties": false,
-        "properties": {
-          "what": {
-            "type": "string",
-            "description": "Which location this is, in the words the runtime uses for it: \"configuration\" or \"state database\". The two are resolved by different code and are reported separately, because a deployment can have adopted one and not the other."
-          },
-          "serving": {
-            "type": "string",
-            "description": "The absolute path actually in use: the pre-rename one."
-          },
-          "renamed": {
-            "type": "string",
-            "description": "The absolute path this release resolves, which holds nothing. This is the path an operator's compose file and persisted configuration should be moved to."
-          }
-        },
-        "required": [
-          "what",
-          "serving",
-          "renamed"
+          "configured"
         ]
       },
       "CapabilitiesResponse": {

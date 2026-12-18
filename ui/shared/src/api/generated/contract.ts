@@ -16,7 +16,7 @@ export const API_BASE_PATH = "/api/v1";
  *  A contract edited without regenerating changes this value, so the
  *  change is visible in review as well as to
  *  scripts/api/check-contract-drift.sh. */
-export const CONTRACT_SHA256 = "11df04f8cb7c14ff93b5ce75cc5d5d2fc9a001a6922f4ba4bb5c49582e333247";
+export const CONTRACT_SHA256 = "3c08acc3fce6f4ca86dc36088e3d0d660275c6045e9740679434b1c657c3c830";
 
 /** Codes a server may actually put on the wire. */
 export const WIRE_ERROR_CODES = [
@@ -3648,18 +3648,6 @@ export interface WireActivityEvent {
   to: string;
 }
 
-/** One of this deployment's locations that is being served from a
- *  pre-rename path, and the renamed path it would otherwise have
- *  used. A location is adopted only when the renamed path holds
- *  nothing and the pre-rename path holds the data; two populated
- *  locations that are different directories make the runtime refuse
- *  to start instead, and are therefore never reported here. */
-export interface WireAdoptedPath {
-  renamed: string;
-  serving: string;
-  what: string;
-}
-
 /** One row of the agent audit trail. arguments is what the call asked
  *  with, stored after the projection that strips key material and
  *  secrets, as JSON text and cut at 4096 bytes. token_id is empty for
@@ -6971,7 +6959,6 @@ export interface WireVerifyEmailRequest {
 /** GET /system/version. Nothing here names an implementation: no
  *  rclone, no SQLite, no filesystem path. */
 export interface WireVersionResponse {
-  adopted_paths: WireAdoptedPath[];
   api_version: string;
   commit: string;
   config_revision: string;

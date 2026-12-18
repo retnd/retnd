@@ -37,7 +37,7 @@ const (
 // hashes api/v1/openapi.json and compares. The full byte-for-byte
 // comparison still lives in scripts/api/check-contract-drift.sh, which is
 // the only thing that can also catch a hand edit to the body of this file.
-const ContractSHA256 = "11df04f8cb7c14ff93b5ce75cc5d5d2fc9a001a6922f4ba4bb5c49582e333247"
+const ContractSHA256 = "3c08acc3fce6f4ca86dc36088e3d0d660275c6045e9740679434b1c657c3c830"
 
 // ErrorCode is a stable, machine-readable failure token. The human-readable
 // message beside it on the wire MAY change without notice; this may not.
@@ -2399,18 +2399,6 @@ type ActivityEvent struct {
 	SetName      string `json:"set_name"`
 	SourceName   string `json:"source_name"`
 	To           string `json:"to"`
-}
-
-// AdoptedPath is one of this deployment's locations that is being served from a
-// pre-rename path, and the renamed path it would otherwise have
-// used. A location is adopted only when the renamed path holds
-// nothing and the pre-rename path holds the data; two populated
-// locations that are different directories make the runtime refuse
-// to start instead, and are therefore never reported here.
-type AdoptedPath struct {
-	Renamed string `json:"renamed"`
-	Serving string `json:"serving"`
-	What    string `json:"what"`
 }
 
 // AgentAuditEntry is one row of the agent audit trail. arguments is what the call asked
@@ -5727,16 +5715,15 @@ type VerifyEmailRequest struct {
 // VersionResponse is GET /system/version. Nothing here names an implementation: no
 // rclone, no SQLite, no filesystem path.
 type VersionResponse struct {
-	AdoptedPaths   []AdoptedPath `json:"adopted_paths"`
-	APIVersion     string        `json:"api_version"`
-	Commit         string        `json:"commit"`
-	ConfigRevision string        `json:"config_revision"`
-	Configured     bool          `json:"configured"`
-	CoreVersion    string        `json:"core_version"`
-	DeploymentID   string        `json:"deployment_id"`
-	EngineVersion  string        `json:"engine_version"`
-	GoVersion      string        `json:"go_version"`
-	Ready          bool          `json:"ready"`
+	APIVersion     string `json:"api_version"`
+	Commit         string `json:"commit"`
+	ConfigRevision string `json:"config_revision"`
+	Configured     bool   `json:"configured"`
+	CoreVersion    string `json:"core_version"`
+	DeploymentID   string `json:"deployment_id"`
+	EngineVersion  string `json:"engine_version"`
+	GoVersion      string `json:"go_version"`
+	Ready          bool   `json:"ready"`
 }
 
 // WorkflowAcknowledgementRequest is take responsibility, by hand, for a workflow run this product
@@ -6076,7 +6063,6 @@ type WorkflowValidationResponse struct {
 // added to the contract cannot quietly go unchecked.
 var SchemaTypes = map[string]any{
 	"ActivityEvent":                      ActivityEvent{},
-	"AdoptedPath":                        AdoptedPath{},
 	"AgentAuditEntry":                    AgentAuditEntry{},
 	"AgentConfirmation":                  AgentConfirmation{},
 	"AgentExecution":                     AgentExecution{},

@@ -207,7 +207,6 @@ func newEngineHandler(cfg EngineConfig, backend webhost.BackupServiceClient, onC
 		Logger:                cfg.Logger,
 		BinaryVersion:         cfg.BinaryVersion,
 		Commit:                cfg.Commit,
-		AdoptedPaths:          cfg.AdoptedPaths,
 	})
 
 	// The mounts are a list (mounts.go) so the route-to-verb guard's rule
