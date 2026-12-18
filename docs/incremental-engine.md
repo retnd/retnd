@@ -574,19 +574,33 @@ medium at all.
 
 **The location is fixed once the domain holds a snapshot.** A moved
 location looks exactly like an empty repository, and the next run would
-start a second history beside the first. So a write that would move it
-(`medium edit` changing the bucket, endpoint, region or prefix of the medium
-a domain names, or a repository or medium write that would persist a hand
-edit of `medium`) is refused with the domain named, on the CLI and on the
-API.
+start a second history beside the first. So a configuration write that would move it
+(`medium edit` changing the bucket, endpoint or prefix of the medium a
+domain names, or any write that would persist a hand edit of `medium`) is
+refused with the domain named, on the CLI and on the API. The guard anchors
+on where this deployment last opened the repository, which is the
+connection the engine keeps in `<backup_root>/.retnd/state/<domain>.config`
+and only rewrites after a successful connect. So after a restart over a
+hand edit that typed the wrong bucket, putting the bucket back is accepted,
+and a move anywhere else is refused naming the bucket the repository was
+last opened in. When there is no such record (nothing has opened the
+repository on this machine, or the engine dropped the record after a
+passphrase it could not open the repository with), the refusal names what
+the running configuration says and the bucket the write asks for, and says
+it can't tell which of the two holds the snapshots.
 Removing a medium a domain names is refused too, snapshots or not. Before
 the first snapshot a domain can still move, because there is nothing to
 lose track of. If a hand edit reaches the daemon anyway, the run refuses to
 create a repository over a history the journal remembers, which is the rule
 that was already there.
 
-An unreachable bucket is `FAILING` with `reachable: false`, and nothing is
-created in it: a store that does not answer is never read as an empty one.
+A bucket that doesn't answer, or refuses the credential, is `FAILING` with
+`reachable: false`. A bucket that answers 404, because the bucket doesn't
+exist or the prefix holds nothing, is `FAILING` with `reachable: true` and
+"the storage answered and holds no repository": the S3 client reports a
+missing bucket and a missing object with the same 404, so the adapter can't
+tell the two apart. Nothing is created in either case while the journal
+remembers snapshots in the domain.
 
 **A bucket bills per request.** A full maintenance pass lists every object
 under the repository's prefix, and a quick one skips that listing (ADR

@@ -30,9 +30,12 @@ Worth reading before you upgrade:
   declared s3 storage medium, and the domain's repository goes under `<prefix>/.retnd/repositories/
   <domain>/` in that medium's bucket, reached with the medium's own credential reference.
   `retnd repository create --medium` and `medium` on `POST /repositories` write it. The location
-  is fixed once the domain holds a snapshot: moving the medium's bucket, endpoint, region or prefix
-  is refused, and so is removing a medium a domain names, on the CLI and on the API. An unreachable
-  bucket reads `FAILING` with `reachable: false` and nothing is created in it. The maintenance
+  is fixed once the domain holds a snapshot: moving the medium's bucket, endpoint or prefix away
+  from where this deployment last opened the repository is refused on every config write, and so
+  is removing a medium a domain names, on the CLI and on the API. A bucket that doesn't answer or
+  refuses the credential reads `FAILING` with `reachable: false`; a bucket that doesn't exist reads
+  `FAILING` with `reachable: true` and "holds no repository", because S3 answers it with the same
+  404 as an empty prefix. Nothing is created in either. The maintenance
   read gains `bucket_requests`, which says a full pass lists the whole repository on a bucket that
   bills per request, and `repository maintenance run` prints it first. Proven against MinIO; no
   real provider's bucket was run. The contract change is additive (`medium` on

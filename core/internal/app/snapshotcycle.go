@@ -381,7 +381,39 @@ func (s *Service) repositoryLocation(bs config.BackupSet) (backupengine.Reposito
 }
 
 func (s *Service) declaredLocation(declared config.RepositoryDomainConfig) (backupengine.RepositoryLocation, error) {
-	root := s.Config.EffectiveBackupRoot()
+	return locationIn(s.Config, declared)
+}
+
+func (s *Service) RepositoryPlaceIn(cfg *config.Config, declared config.RepositoryDomainConfig) (backupengine.StoragePlace, error) {
+	record, ok := s.Repositories.(backupengine.ConnectionRecord)
+	if !ok {
+		return backupengine.StoragePlace{}, errors.New("app: this build's engine keeps no record of where a repository is")
+	}
+
+	loc, err := locationIn(cfg, declared)
+	if err != nil {
+		return backupengine.StoragePlace{}, err
+	}
+
+	return record.PlaceOf(loc)
+}
+
+func (s *Service) LastConnectedPlace(declared config.RepositoryDomainConfig) (backupengine.StoragePlace, bool) {
+	record, ok := s.Repositories.(backupengine.ConnectionRecord)
+	if !ok {
+		return backupengine.StoragePlace{}, false
+	}
+
+	loc, err := s.declaredLocation(declared)
+	if err != nil {
+		return backupengine.StoragePlace{}, false
+	}
+
+	return record.LastConnected(loc)
+}
+
+func locationIn(cfg *config.Config, declared config.RepositoryDomainConfig) (backupengine.RepositoryLocation, error) {
+	root := cfg.EffectiveBackupRoot()
 	if root == "" {
 		return backupengine.RepositoryLocation{}, ErrRepositoryStorageUnsupported
 	}
@@ -400,7 +432,7 @@ func (s *Service) declaredLocation(declared config.RepositoryDomainConfig) (back
 		return backupengine.RepositoryLocation{}, fmt.Errorf("app: %w", err)
 	}
 
-	for _, m := range s.Config.StorageMediums {
+	for _, m := range cfg.StorageMediums {
 		if m.ID != declared.Medium {
 			continue
 		}
