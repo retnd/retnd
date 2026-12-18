@@ -34,8 +34,27 @@ func TestTheEpicWBaselineDocSaysNothingIsMeasuredYet(t *testing.T) {
 		found := false
 
 		for line := range strings.SplitSeq(doc, "\n") {
-			if strings.HasPrefix(line, "|") && strings.Contains(strings.ToLower(line), metric) && strings.Contains(line, "not yet measured") {
-				found = true
+			if !strings.HasPrefix(line, "|") {
+				continue
+			}
+
+			cells := strings.Split(strings.Trim(strings.TrimSpace(line), "|"), "|")
+			if !strings.HasPrefix(strings.ToLower(strings.TrimSpace(cells[0])), metric) {
+				continue
+			}
+
+			found = true
+
+			if len(cells) != 5 {
+				t.Errorf("%s row for %q has %d cells; it has a metric, three workloads and a gated column", epicWDocPath, metric, len(cells))
+
+				continue
+			}
+
+			for i, name := range epicWFullNames {
+				if got := strings.TrimSpace(cells[i+1]); got != "not yet measured" {
+					t.Errorf("%s says %q for %q on %s; nothing is measured yet", epicWDocPath, got, metric, name)
+				}
 			}
 		}
 
