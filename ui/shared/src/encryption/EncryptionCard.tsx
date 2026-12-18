@@ -69,7 +69,7 @@ import { suiteWithoutKey } from "./encryptionState";
 import { ForgetDialog, SupersedeDialog } from "./KeyLifecycleDialogs";
 import { KeptReferences } from "./KeptReferences";
 import { KeysTable } from "./KeysTable";
-import { providerKeyOf, supersedable, keyUnresolvable } from "./keyStates";
+import { externalWriter, providerKeyOf, supersedable, keyUnresolvable } from "./keyStates";
 import { ReencryptDialog } from "./ReencryptDialog";
 import { readKeys, readPolicy, readSuites } from "./offered";
 import { SuiteChangeFlow, SuiteChoice } from "./SuiteControls";
@@ -174,7 +174,7 @@ export function EncryptionCard({ readOnly }: { readOnly: boolean }) {
   const unconfirmed = keyList.filter((k) => k.status !== "retired" && k.provider !== "external" && !k.bundleConfirmed);
   const unresolvable = keyList.filter(keyUnresolvable);
   const kept = p.previousExternalKeys ?? [];
-  const supersedableIds = new Set(supersedable(keyList, kept).map((k) => k.id));
+  const supersedableIds = new Set(supersedable(keyList, kept, externalWriter(p)).map((k) => k.id));
   const providerKey = p.keyProvider.kind === "external" ? providerKeyOf(keyList) : null;
   const owedSuite = suiteWithoutKey(p, keyList);
 
@@ -401,7 +401,7 @@ export function EncryptionCard({ readOnly }: { readOnly: boolean }) {
               const offered = new Set(supersedableIds);
               const [nextPolicy, nextKeys] = await Promise.all([readPolicy(api), readKeys(api)]).catch(() => [null, null] as const);
               if (!mountedRef.current) return;
-              const left = nextPolicy && nextKeys ? supersedable(nextKeys, nextPolicy.previousExternalKeys ?? []).find((k) => !offered.has(k.id)) : undefined;
+              const left = nextPolicy && nextKeys ? supersedable(nextKeys, nextPolicy.previousExternalKeys ?? [], externalWriter(nextPolicy)).find((k) => !offered.has(k.id)) : undefined;
               setFailure(null);
               setDialog(left ? { kind: "supersede", key: left } : null);
             })

@@ -80,10 +80,15 @@ function OpenDialog({
 
   const phraseSatisfied = confirmPhrase === undefined || typed === confirmPhrase;
 
-  // Focus lands on the SAFE action, never the destructive one.
+  const [opener] = useState(() => document.activeElement);
+
   useEffect(() => {
     cancelRef.current?.focus();
-  }, []);
+    return () => {
+      const at = document.activeElement;
+      if (opener instanceof HTMLElement && opener.isConnected && (at === null || at === document.body)) opener.focus();
+    };
+  }, [opener]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

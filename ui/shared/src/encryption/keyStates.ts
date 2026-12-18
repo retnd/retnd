@@ -1,4 +1,4 @@
-import type { EncryptionKey, KeptReference, KeyStatus, ReencryptPlan } from "@shared/types/encryption";
+import type { EncryptionKey, EncryptionPolicy, KeptReference, KeyStatus, ReencryptPlan } from "@shared/types/encryption";
 import { bytes } from "@shared/utilities/format";
 
 const STATE_WORDS: Record<KeyStatus, string> = { active: "Active", superseded: "Superseded", retired: "Retired" };
@@ -26,8 +26,12 @@ export function providerKeyOf(keys: readonly EncryptionKey[]): EncryptionKey | n
   return external.reduce((newest, k) => (k.createdAt > newest.createdAt ? k : newest));
 }
 
-export function supersedable(keys: readonly EncryptionKey[], kept: readonly KeptReference[]): EncryptionKey[] {
+export const externalWriter = (p: Pick<EncryptionPolicy, "keyProvider" | "sets">): boolean =>
+  p.keyProvider.kind === "external" || p.sets.some((s) => s.keyProvider.kind === "external" || s.effectiveKeyProvider.kind === "external");
+
+export function supersedable(keys: readonly EncryptionKey[], kept: readonly KeptReference[], writer = true): EncryptionKey[] {
   const external = activeExternal(keys);
+  if (!writer) return external;
   const newest = providerKeyOf(keys);
   const lastYielded = new Set(kept.map((r) => r.lastKeyId).filter((id): id is string => id !== null));
   return external.filter((k) => lastYielded.has(k.id) || (newest !== null && k.id !== newest.id && k.createdAt < newest.createdAt));

@@ -58,7 +58,8 @@ export const ENCRYPTION_SCENARIOS = [
   "encryption-external-rotation",
   "encryption-external-unchecked",
   "encryption-external-writer",
-  "encryption-external-replace"
+  "encryption-external-replace",
+  "encryption-external-orphan"
 ] as const;
 
 /** Scenarios whose key has a confirmed bundle. */
@@ -139,6 +140,7 @@ function externalKeys(scenario: string): EncryptionKey[] {
   }
   const old = externalKey(X_OLD, { createdAt: "2026-06-14T08:00:00Z", copiesRecording: 12 });
   if (scenario === "encryption-external-replace") return [old];
+  if (scenario === "encryption-external-orphan") return [keyOf("mk-2026-11-20-a", { createdAt: "2026-11-20T08:00:00Z", copiesRecording: 31 }), old];
   return [
     keyOf(M_RETIRED, { status: "retired", createdAt: "2026-02-11T08:00:00Z", retiredAt: "2026-10-30T08:00:00Z" }),
     externalKey(X_SUPERSEDED, { status: "superseded", createdAt: "2026-03-20T08:00:00Z" }),
@@ -180,13 +182,14 @@ const later = <T,>(v: T): Promise<T> => new Promise((r) => setTimeout(() => r(v)
 export function createMockEncryption(scenario: string, setIds: () => string[]) {
   const on = scenario.startsWith("encryption-");
   const ext = isExternalScenario(scenario);
+  const externalProvider = ext && scenario !== "encryption-external-orphan";
   let mode: EncryptionPolicy["mode"] = on ? "required" : "off";
   let provider: KeyProviderState = on
-    ? ext
+    ? externalProvider
       ? { kind: "external", source: scenario === "encryption-external-unchecked" ? "env: RETND_KEY_2027" : scenario === "encryption-external-replace" ? OLD_REFERENCE : CURRENT_REFERENCE }
       : MANAGED
     : NONE;
-  let providerKeyId: string | null = ext ? (scenario === "encryption-external-replace" ? X_OLD : scenario === "encryption-external-unchecked" ? X_UNCHECKED : X_NEW) : null;
+  let providerKeyId: string | null = externalProvider ? (scenario === "encryption-external-replace" ? X_OLD : scenario === "encryption-external-unchecked" ? X_UNCHECKED : X_NEW) : null;
   const previous: KeptReference[] = keptReferences(scenario);
   let suite = ext ? AGE : startingSuite(scenario);
   let suiteConfigured = scenario === "encryption-suite-change" ? AGE : "default";

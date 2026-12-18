@@ -40,7 +40,6 @@ export interface SetEncryption {
   satisfiedBy?: "repository";
 }
 
-/** One reference kept for reading under previous_external_keys, as its description. */
 export interface KeptReference {
   index: number;
   source: string;
