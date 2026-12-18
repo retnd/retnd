@@ -545,5 +545,16 @@ func ParseRetentionOverride(data []byte) (RetentionOverride, error) {
 		}
 		return RetentionOverride{}, fmt.Errorf("%w: %v", ErrInvalidRequest, err)
 	}
+	// Refused rather than dropped (#1699). config.Retention knows the key,
+	// so the strict decode above accepts it, and a RetentionOverride has no
+	// field to carry it into: dropping it would write a chain that decides
+	// under the overlapping union while the operator asked for distinct
+	// fallbacks, and report success. Every caller of this function (both
+	// --policy-file commands) gets this refusal. The stage that carries
+	// selection through the service replaces it with the real handling.
+	if r.Selection != "" {
+		return RetentionOverride{}, fmt.Errorf("%w: the policy names selection: %s, and a policy given here cannot set selection yet, so its chain would be written without it and counted the overlapping way; "+
+			"leave selection out of the file to keep the overlapping union, or set retention.selection in config.yaml", ErrInvalidRequest, r.Selection)
+	}
 	return toRetentionOverride(r), nil
 }
