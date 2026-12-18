@@ -202,8 +202,10 @@ fi
 export CI_LOCAL=1
 
 # And CI, which this gate had never set (#1259, #1260). vitest reads it to
-# pick its non-interactive reporter, Playwright reads it to refuse a
-# `.only` and to stop retrying, and core/tests/machines keys a refusal
+# pick its non-interactive reporter, Playwright reads it to stop retrying
+# (and to refuse a `.only` where a config sets forbidOnly from it, which
+# ui/shared/e2e's does; the Chromium lane passes --forbid-only as well), and
+# core/tests/machines keys a refusal
 # on it, so its comment about "a failure under CI" described a run nobody
 # ever made. The recorder sets it too; both, so
 # neither depends on the other being the version in the worktree.
@@ -244,6 +246,20 @@ FAST="${CI_LOCAL_FAST:-0}"
 # second EXIT trap later in this file would silently replace this one. See
 # gate_install_traps.
 gate_install_traps
+
+# The watchdog reads output as progress, and the self-test drivers are Python,
+# which writes stdout in 8 KiB blocks when it is not a terminal. The gate's
+# output is always a pipe or a file, so a driver's per-control lines reached the
+# log in bursts, or only when it was killed: a selftest-recovery rehearsal on
+# MARS sat 901s on thirteen finished controls and was ledgered STALLED (#1672).
+# Every Python this gate starts writes line by line.
+export PYTHONUNBUFFERED=1
+
+# Every step is watched for a stall from the first one on (#1540): no output
+# for RETND_GATE_STALL_MIN minutes, or past its hard cap, and the step is
+# stopped with its containers and the run ends FAILED (STALLED: ...). This
+# only checks the knobs; see the stall watchdog in lib/ci-local-gate.sh.
+gate_watchdog_arm
 
 # The hook cannot report its own absence, so the gate does, first thing
 # and every run (#1260). A warning rather than a refusal: a run by hand in
@@ -347,7 +363,7 @@ fi
 # A shard that has no Docker-backed step has no use for the daemon, so it
 # neither refuses without one nor keeps one awake (the sentinel below).
 gate_needs_docker=0
-if gate_shard_wants core-rest core-docker apps e2e two-machine selftest-conformance structure; then
+if gate_shard_wants core-rest core-docker apps e2e ui-browser two-machine selftest-conformance structure; then
   gate_needs_docker=1
 fi
 
@@ -374,7 +390,7 @@ if [ "$gate_needs_docker" = 1 ]; then
 fi
 
 if [ "$FAST" = "1" ]; then
-  gate_note_skip "core/ ./tests/... (the Docker-backed crash matrix, the SFTP integration tests, the MinIO integration tests and the composed conformance scenario), the cross-compiles, the upk-proof and ui/shared production builds, the apps/common/tests cross-provider conformance suite, the browser e2e suite and CLI smoke slice from retnd-tests, the repository-structure dependency rules and this gate's own self-test (CI_LOCAL_FAST=1)"
+  gate_note_skip "core/ ./tests/... (the Docker-backed crash matrix, the SFTP integration tests, the MinIO integration tests and the composed conformance scenario), the cross-compiles, the upk-proof and ui/shared production builds, the apps/common/tests cross-provider conformance suite, the browser e2e suite and CLI smoke slice from retnd-tests, the ui/shared browser specs and the assurance UI self-test, the repository-structure dependency rules and this gate's own self-test (CI_LOCAL_FAST=1)"
 fi
 
 gate_seg_static_a() {
@@ -581,6 +597,12 @@ bash scripts/tests/first-run-report.test.sh
 gate_step "a tests pin must be on retnd-tests main (#1074)"
 bash scripts/tests/pin-on-main.test.sh
 
+# The pinned retnd-tests checkout the encryption self-test shard hands its
+# three retnd-tests controls (#1548): the pin, the cache and the refusals, over
+# fixture repositories (no network).
+gate_step "the pinned retnd-tests checkout for the self-test shards (#1548)"
+bash scripts/tests/tests-checkout.test.sh
+
 # The web-ui ratchet's judge (#1260). The browser lane is judged by its
 # Playwright report against scripts/e2e/known-red.txt rather than by its
 # exit status, so the judge is the whole gate for the specs on that list.
@@ -590,6 +612,14 @@ bash scripts/tests/pin-on-main.test.sh
 # list to the real pin and to its ceiling. No Docker, under a second.
 gate_step "the web-ui ratchet refuses a new failure, a listed pass, an expired or other-pin entry and a grown skip count (#1260)"
 bash scripts/tests/web-ui-ratchet.test.sh
+
+# The Chromium lane's own cases (#1532, #1537), against a stand-in docker:
+# the read-only mount, the fence, the cap and the stall limit it hands the
+# daemon, the container removed on every way out, and its three answers kept
+# apart (a red, stalled or capped run is 1, a machine that cannot run it is
+# 3, and a 3 from the command inside is a 1). No Docker, a second or two.
+gate_step "the Chromium lane hands the daemon a read-only tree and a fence, and tells a red run from a machine that cannot run it (#1532, #1537)"
+bash scripts/tests/ui-browser-lane.test.sh
 
 # docs/reference/local-gate.md names every variable, trailer and exit
 # status this gate reads or writes; this reads the names out of the gate's
@@ -755,6 +785,40 @@ bash scripts/tests/epic-t-closure.test.sh
 gate_step "the closure checks and their self-tests never pipe into grep -q under pipefail (#1482)"
 bash scripts/tests/closure-no-pipe-grep-q.test.sh
 
+# Issue #1528's planted violations, anchors only: each mutation the
+# self-test plants still matches the product source it names, so a refactor
+# cannot turn a control into one that plants nothing. Builds nothing; the
+# planted runs themselves are the selftest-recovery shard's.
+gate_step "the retirement self-test's planted violations still anchor in the product source (#1528)"
+bash scripts/retire/selftest.sh --check-anchors
+
+# A self-test or guard script that is in the tree and in no step here runs
+# nowhere, and its PASS rows rest on one run (#1530, #1531, #1533). This names
+# the ones the gate does not run, and takes an exemption only with an issue.
+gate_step "every self-test and guard script is a step of this gate, or an exemption that names an issue (#1530, #1531, #1533)"
+bash scripts/tests/every-guard-is-a-gate-step.test.sh
+
+# Which self-test controls a host can run, and that the rest reach the skip
+# ledger (#1530, #1531): the lane plan and the pinned lanes.txt of each.
+gate_step "the self-tests run every control the host has a lane for and ledger the rest (#1530, #1531)"
+bash scripts/tests/selftest-lanes.test.sh
+
+# The long, quiet steps (the mutation self-tests that print once per control,
+# the browser lane) carry their own stall and cap limits, above the bounds
+# their commands set for themselves, so they run on a host no caller
+# environment reaches (#1672). Static, a second or two.
+gate_step "the long, quiet steps carry stall and cap limits above their own bounds (#1672)"
+bash scripts/tests/gate-step-limits.test.sh
+
+# The agents and encryption self-tests' controls used to hard-code paths on
+# the maintainer's Mac and a hand-built capture image, so the gate left about
+# twenty of them out wholesale (#1543). This lists every control that would
+# not run on a Linux gate host and refuses any without an allowed reason (only
+# the retnd-tests checkout, #1548). Static, a second or two: it imports the two
+# self-tests and reads their lanes.txt.
+gate_step "every agents and encryption self-test control runs on a Linux gate host, in the Chromium lane or where the driver runs, or skips for an allowed reason (#1543)"
+bash scripts/tests/selftest-linux-skips.test.sh
+
 # EPIC U's closing check (#1353), the same shape for the MCP server: the
 # canonical deployment is an empty diff against 9cd53e1f (an agent is a client of
 # /api/v1 and the engine runs exactly as before), the epic adds exactly one
@@ -767,6 +831,31 @@ bash scripts/tests/closure-no-pipe-grep-q.test.sh
 # runs in the retnd-tests lane at the pin. No containers, no browser, no network.
 gate_step "the EPIC U closing check refuses a moved canonical deployment, a migration other than 0022 or a BLOCKED row, and can still fail (#1353)"
 bash scripts/tests/epic-u-closure.test.sh
+
+# EPIC O's dashboards and rules name guard (#902, FR-102). A Grafana panel
+# querying a series retnd never emitted draws an empty line that reads like a
+# healthy one, and a rule over such a name never fires. This renders the real
+# exposition from a fully loaded health report and workflow counter set and
+# fails on any retnd_* name, label or closed-vocabulary value in
+# container/observability's dashboards and rules that the renderers do not
+# produce, on any Loki label or field the shipped pipeline and log schema do
+# not carry, and on any panel title that does not say what healthy looks like.
+# Its planted violations (PV4 and the rules-file variant) and positive controls
+# run in the same go test. No containers, no browser, no network.
+gate_step "every retnd_* name, label and Loki field a shipped dashboard or rule names is one retnd emits, and the guard can still fail (#902)"
+bash scripts/observability/check-dashboard-metrics.sh
+
+# EPIC O's closing check (#903), the same shape as N, T and U's: the canonical
+# deployment is an empty diff against 89af3d93 (/metrics is on the listener the
+# engine already had, and the bundle is an example), core/migrations has not
+# moved at all (EPIC O stores nothing in the journal), no row of
+# docs/conformance/epic-o-matrix.md is BLOCKED and every exit-gate box in the
+# spec is ticked. This drives the real script against throwaway repositories,
+# one planted violation per guard and four controls. The matrix half in closing
+# mode is core/tests/observabilitygate, which runs with the core suite below in
+# open mode and carries its own lie table. No containers, no browser, no network.
+gate_step "the EPIC O closing check refuses a moved canonical deployment, any migration, a BLOCKED row or an unticked exit-gate box, and can still fail (#903)"
+bash scripts/tests/epic-o-closure.test.sh
 }
 
 gate_seg_core_build() {
@@ -782,7 +871,11 @@ gate_lint core
 
 gate_seg_core_test() {
 if [ "$FAST" = "1" ]; then
-  gate_docker_step "core/ go test -race ./internal/... (CI_LOCAL_FAST=1: skipping ./tests/... Docker suites)"
+  # go test prints a package only when it finishes, in order, and kopia alone
+  # took 715s on the 0.8.0 run, so this step is quiet for longer than the
+  # stall watchdog's ten minutes on a healthy run. Its own -timeout 45m is the
+  # bound that names the test; the watchdog waits past it (#1540).
+  gate_docker_step "core/ go test -race ./internal/... (CI_LOCAL_FAST=1: skipping ./tests/... Docker suites)" --stall-min 50
   (cd core && GOWORK=off go test -race -timeout 45m ./internal/...)
 else
   # tests/crashmatrix, tests/sftpintegration, tests/sshexecintegration,
@@ -810,7 +903,8 @@ else
   # resolve into. Each one lands in the skip ledger, so the run ends
   # INCOMPLETE naming them, and a matrix with no BLOCKED row costs nothing.
   gate_github_ledger_open
-  gate_docker_step "core/ go test -race ./... (excluding tests/crashmatrix + tests/sftpintegration + tests/sshexecintegration + tests/miniointegration + tests/conformance + tests/machinegate + tests/containerhooks and cmd/gotestwatch, all run next)"
+  # --stall-min 50 for the reason given on the CI_LOCAL_FAST step above (#1540).
+  gate_docker_step "core/ go test -race ./... (excluding tests/crashmatrix + tests/sftpintegration + tests/sshexecintegration + tests/miniointegration + tests/conformance + tests/machinegate + tests/containerhooks and cmd/gotestwatch, all run next)" --stall-min 50
   # shellcheck disable=SC2046  # the package list from `go list` is meant to split into one word each
   (cd core && GOWORK=off go test -race -timeout 45m $(GOWORK=off go list ./... | grep -vE '/(tests/(crashmatrix|sftpintegration|sshexecintegration|miniointegration|conformance|machinegate|containerhooks)|cmd/gotestwatch)$' | gate_core_shard_filter))
   gate_github_ledger_close
@@ -865,6 +959,22 @@ if [ "$FAST" != "1" ]; then
   # window (45s here) still catches a stall; only the overall backstop moves.
   gate_docker_step "core/ tests/crashmatrix + tests/sftpintegration + tests/sshexecintegration + tests/miniointegration + tests/conformance + tests/machinegate + tests/containerhooks under gotestwatch, -race (issue #256: no fixed go test -timeout)"
   (cd core && GOWORK=off go run ./cmd/gotestwatch -overall-floor 12m -- -race -count=1 ./tests/crashmatrix/... ./tests/sftpintegration/... ./tests/sshexecintegration/... ./tests/miniointegration/... ./tests/conformance/... ./tests/machinegate/... ./tests/containerhooks/...)
+
+  # EPIC O's shipped log pipelines, executed rather than read (#900, #903,
+  # matrix row O-08): the real Promtail 3.2.1 and Alloy 1.5.1 images run over a
+  # log file the real logger wrote, and the label set they push has to be
+  # exactly job, instance, level and schema. Its control (a config promoting
+  # action_id) runs in the same go test. It needs this daemon, which is why it
+  # sits here with the other Docker-backed suites; it fails rather than skips
+  # without one.
+  gate_docker_step "the shipped Promtail and Alloy pipelines label exactly job, instance, level and schema (#903)"
+  bash scripts/observability/log-pipeline.sh
+
+  # The bundle's alerting rules, evaluated rather than read (#1595): promtool in the
+  # pinned Prometheus image checks the rules file and runs the unit tests beside it
+  # (a token rotation stays quiet, a probe still fires, the report-age alert holds).
+  gate_docker_step "the shipped alerting rules pass promtool and its unit tests (#1595)"
+  bash scripts/observability/rule-tests.sh
 fi
 }
 
@@ -1037,6 +1147,68 @@ if [ "$FAST" != "1" ]; then
 fi
 }
 
+# A browser run, through the workspace Playwright lock on the maintainer's Mac
+# (#1373): one run at a time and a watchdog on the headless Chromes. Anywhere
+# else (the lanes, Linux hosts) it runs bare. RETND_PW_LOCK names another lock
+# script. On a Mac with no lock at that path the run goes ahead bare, and says
+# so. The command's own status is returned, untouched.
+gate_pw_locked() {
+  pw_lock="${RETND_PW_LOCK:-/Users/rom/workspace/xdg-pw-lock.sh}"
+  if [ "$(uname -s)" = "Darwin" ] && [ -x "$pw_lock" ]; then
+    # Every Playwright run in the workspace queues on that lock, and the
+    # wait is not this step's: the stall watchdog holds the step's clocks
+    # until the command under the lock writes the time it got it (#1540).
+    gate_watchdog_hold
+    # shellcheck disable=SC2016,SC2154  # $1 is the inner shell's; gate_wd_resume comes from lib/ci-local-gate.sh
+    "$pw_lock" sh -c '[ -z "$1" ] || date +%s >"$1"; shift; exec "$@"' sh "$gate_wd_resume" "$@"
+    return
+  fi
+  if [ "$(uname -s)" = "Darwin" ]; then
+    echo "==> ci-local: browser gate running without the Playwright lock ($pw_lock is not an executable file; RETND_PW_LOCK names another)"
+  fi
+  "$@"
+}
+
+# One step of the Chromium lane (#1532, #1537): the lane's 3 (this machine
+# could not run it) is ledgered with what it left out, anything else
+# non-zero ends the run on this step.
+#
+# Not on a Mac unless asked. Heavy retnd steps stay off the maintainer's Mac,
+# so there the steps are ledgered with the command that runs them on MARS
+# (scripts/release/run-gate-shard.sh, which sends this shard there when no
+# host is named). RETND_UI_BROWSER_ALLOW_LOCAL=1 runs them on the Mac anyway,
+# and then only through the Playwright lock: with no lock to take they are
+# ledgered too, never run bare.
+gate_ui_browser() { # <what it runs, for the ledger> <command...>
+  ui_what="$1"
+  shift
+  # scripts/ci-docker.sh says which OS the run started on (#1588): inside its
+  # container uname is always Linux, so a by-hand run on a Mac would pass for
+  # a Linux box. A gate run directly has no such variable and asks uname.
+  # Either one saying Darwin makes it a Mac: a stale RETND_GATE_HOST_OS=Linux
+  # exported in a Mac shell must not hide a native Mac run.
+  if [ "$(uname -s)" = "Darwin" ] || [ "${RETND_GATE_HOST_OS:-}" = "Darwin" ]; then
+    if [ "${RETND_UI_BROWSER_ALLOW_LOCAL:-0}" != "1" ]; then
+      gate_note_skip "$ui_what (#1532, #1537): not run on this Mac, where heavy steps do not run. Run the shard on MARS: bash scripts/release/run-gate-shard.sh ui-browser --host mars (RETND_UI_BROWSER_ALLOW_LOCAL=1 runs it here, through the Playwright lock)"
+      return 0
+    fi
+    ui_lock="${RETND_PW_LOCK:-/Users/rom/workspace/xdg-pw-lock.sh}"
+    if [ ! -x "$ui_lock" ]; then
+      gate_note_skip "$ui_what (#1532, #1537): RETND_UI_BROWSER_ALLOW_LOCAL=1 runs it on a Mac only through the Playwright lock, and $ui_lock is not an executable file"
+      return 0
+    fi
+  fi
+  set +e
+  gate_pw_locked "$@"
+  ui_status=$?
+  set -e
+  case "$ui_status" in
+    0) ;;
+    3) gate_note_skip "$ui_what (#1532, #1537): the Chromium lane could not run on this machine, and said why above" ;;
+    *) exit "$ui_status" ;;
+  esac
+}
+
 gate_seg_e2e() {
 # The browser e2e signal (#158, #197). Until this step existed, the
 # Playwright suite had no automated execution anywhere: nightly-e2e.yml's
@@ -1074,24 +1246,15 @@ if [ "$FAST" != "1" ]; then
     # and runs the three-machine rig, the most Docker-heavy stretch of
     # the whole gate, and it used to be the one step that dropped the
     # lock the crash matrix had just held.
-    gate_docker_step "browser e2e + CLI smoke, from retnd-tests at the pinned sha (#197), the browser suite judged against the known-red ratchet (#1260)"
+    # --stall-min 30: the rig builds the client image (the pinned Playwright
+    # image, over a gigabyte) with `docker build -q`, which prints nothing
+    # until it is done, and on a cold cache that takes longer than the stall
+    # watchdog's ten minutes (#1540).
+    gate_docker_step "browser e2e + CLI smoke, from retnd-tests at the pinned sha (#197), the browser suite judged against the known-red ratchet (#1260)" --stall-min 30
     # Not under `set -e`: exit 3 is a verdict this script has to READ, and
     # `set -e` would end the run on it before the ledger ever saw it.
     set +e
-    # On the maintainer's Mac the browser run goes through the workspace
-    # Playwright lock (#1373): one run at a time and a watchdog on the
-    # headless Chromes. Anywhere else (the lanes, Linux hosts) it runs bare.
-    # RETND_PW_LOCK names another lock script. On a Mac with no lock at that
-    # path the run goes ahead bare, and says so.
-    pw_lock="${RETND_PW_LOCK:-/Users/rom/workspace/xdg-pw-lock.sh}"
-    if [ "$(uname -s)" = "Darwin" ] && [ -x "$pw_lock" ]; then
-      "$pw_lock" bash scripts/e2e/run-tests-repo-gate.sh
-    else
-      if [ "$(uname -s)" = "Darwin" ]; then
-        echo "==> ci-local: browser gate running without the Playwright lock ($pw_lock is not an executable file; RETND_PW_LOCK names another)"
-      fi
-      bash scripts/e2e/run-tests-repo-gate.sh
-    fi
+    gate_pw_locked bash scripts/e2e/run-tests-repo-gate.sh
     e2e_status=$?
     set -e
     case "$e2e_status" in
@@ -1103,6 +1266,47 @@ if [ "$FAST" != "1" ]; then
         exit "$e2e_status"
         ;;
     esac
+  fi
+fi
+}
+
+gate_seg_ui_browser() {
+# The Chromium lane (#1532, #1537). The spec files in ui/shared/e2e (131 when
+# this landed) are
+# the proof the Dashboard, Settings, Agents and suite UI work landed with, and
+# EPIC Q's assurance UI self-test is what says the glyph and wording guards can
+# still go red. Neither ran anywhere before this but on somebody's Mac, so a
+# spec could go red on main and nothing would notice (#197's shape again).
+#
+# Both run in scripts/e2e/ui-browser.sh, which starts the Playwright image the
+# other browser steps pin, with this tree mounted read-only at its own path
+# (so it works from inside scripts/ci-docker.sh on a remote daemon too), makes
+# a linux install of ui/shared inside it, and runs the command there. Every
+# run carries a hard cap and a stall check (no output for ten minutes is a
+# stalled run, and it is killed), and the specs a per-test timeout; any of
+# those is a FAILED run, not a skip. Its 3 means the machine could not run the
+# lane at all, and is ledgered. CI_LOCAL_SKIP_UI_BROWSER=1 is the out-loud
+# opt-out, and ledgers too. Non-FAST only, about 56 minutes for the specs
+# at workers: 1, so it is a shard of its own, and one that does not run on a
+# Mac unless RETND_UI_BROWSER_ALLOW_LOCAL=1 says so (see gate_ui_browser).
+if [ "$FAST" != "1" ]; then
+  if [ "${CI_LOCAL_SKIP_UI_BROWSER:-0}" = "1" ]; then
+    gate_note_skip "the ui/shared browser specs and the assurance UI mutation self-test, which are the only automated execution either of them gets (CI_LOCAL_SKIP_UI_BROWSER=1)"
+  else
+    # The lane has its own stall check (600s) and cap (14400s for the specs,
+    # 2700s for a run, plus 900s for the image and the install), and its
+    # verdict says which spec or control hung. The step's limits sit above
+    # those, so the lane always answers first (#1672): the record-based cap
+    # once fired 13s before the lane's own on MARS.
+    # scripts/tests/gate-step-limits.test.sh reads both sides.
+    gate_docker_step "ui/shared browser specs (ui/shared/e2e), every file, in the pinned Playwright image (#1537)" --stall-min 15 --cap-min 270
+    gate_ui_browser "the ui/shared browser specs" bash scripts/e2e/ui-browser.sh specs ui/shared/e2e/playwright.config.ts
+
+    # Plants each of the assurance UI violations in a copy of ui/shared and
+    # needs the narrowed unit tests and specs to go red naming the promise.
+    # Its anchors are also checked statically by scripts/selftest/check-anchors.sh.
+    gate_docker_step "the assurance UI guards can actually fail (browser mutation self-test, #1532)" --stall-min 15 --cap-min 65
+    gate_ui_browser "the assurance UI mutation self-test" bash scripts/e2e/ui-browser.sh run bash scripts/assurance/ui-selftest.sh
   fi
 fi
 }
@@ -1253,7 +1457,10 @@ bash scripts/tests/api-generator-is-deterministic.test.sh
 gate_step "every /api/v1 path the shared client builds is a declared operation (#211)"
 bash scripts/api/check-client-paths.sh
 
-gate_step "the /api/v1 contract gates can actually fail (mutation self-test)"
+# --stall-min 15: its Go controls run go test with no -timeout, so go's own
+# 10 minutes plus the build can pass in silence (#1672; the rule and its
+# reasons are in scripts/tests/gate-step-limits.test.sh).
+gate_step "the /api/v1 contract gates can actually fail (mutation self-test)" --stall-min 15
 bash scripts/api/selftest.sh
 
 # No already-published provenance record is rewritten (#895, R2.8, FR-43).
@@ -1341,6 +1548,27 @@ if [ "$FAST" != "1" ]; then
 
   gate_step "architecture rules can actually fail (mutation self-test)"
   bash scripts/architecture/selftest.sh
+
+  # Its scratch bound (#1580): at most two tree copies alive at once, each
+  # removed right after its case, also when the case raises or is stopped.
+  # Stand-ins for the copy and every check, so it takes a second.
+  gate_step "the architecture self-test holds at most two tree copies and removes each after its case (#1580)"
+  bash scripts/tests/architecture-selftest-scratch.test.sh
+
+  # The three self-tests of the gate's own machinery that sat in the tree and
+  # in no step (#1533). Each runs against stand-ins for docker, ssh and rsync
+  # and a throwaway repository, so there is no daemon and no network: the
+  # shard runner (about a second), the --shard i/n split of the
+  # recovery and assurance self-tests (a few seconds), and the release e2e hooks
+  # and script (under half a minute, it makes a throwaway signing key).
+  gate_step "the shard runner refuses what it should and speaks the recorder's verdicts (#1460, #1533)"
+  bash scripts/tests/run-gate-shard.test.sh
+
+  gate_step "the --shard i/n split of the self-tests runs every control in exactly one slice (#1461, #1533)"
+  bash scripts/tests/selftest-shard.test.sh
+
+  gate_step "the release e2e hooks, the stamp guard and the release script behave as documented (#1375, #1533)"
+  bash scripts/tests/release-e2e.test.sh
 fi
 }
 
@@ -1433,6 +1661,12 @@ if [ "$FAST" != "1" ]; then
   # control is the only thing that can see it. No Docker, a few minutes.
   gate_step "the retention-apply evidence can actually fail (mutation self-test, #602)"
   bash scripts/retention/selftest.sh
+
+  # Discovery's readability probe (#1541), shown to fire the same way: a plant
+  # in discovery.go, the narrowed suite red naming the promise. It had a
+  # self-test and no step until the guard-is-a-gate-step check named it.
+  gate_step "the discovery readability probe can actually fail (mutation self-test, #1541)"
+  bash scripts/discovery/selftest.sh
 fi
 }
 
@@ -1445,8 +1679,23 @@ if [ "$FAST" != "1" ]; then
   # the kind that pass on the tree they ship with and could not fail. Each
   # is planted as a real violation in a real product file and the narrowed
   # suite has to go red naming the promise. No Docker, a few minutes.
-  gate_step "the recovery guards can actually fail (mutation self-test, #976)"
+  # --stall-min 15: each control prints when it ends and runs go test
+  # -timeout 10m, so 10 minutes plus the build can pass in silence (#1672,
+  # scripts/tests/gate-step-limits.test.sh).
+  gate_step "the recovery guards can actually fail (mutation self-test, #976)" --stall-min 15
   bash scripts/recovery/selftest.sh
+
+  # Issue #1528: retiring a FAILED backup. Each row of
+  # docs/conformance/issue-1528-matrix.md's RV.n ledger is planted in a
+  # scratch copy of the tree (the automatic pass skipped, absence read from
+  # any Stat error, the successor's "newer" dropped, the #662 shape, the way
+  # back, the .partial, an edge into RETIRED from COMMITTED, a record that
+  # can fail without its transition rolling back, RETIRED counted as a
+  # failure, the operator path skipping the source check, the agent
+  # acknowledgement, the list cursor), and the narrowed test has to go red
+  # naming itself and green again on the unplanted copy. No Docker.
+  gate_step "the retirement guards can actually fail (mutation self-test, #1528)"
+  bash scripts/retire/selftest.sh
 fi
 }
 
@@ -1462,6 +1711,123 @@ if [ "$FAST" != "1" ]; then
   # no-download promise made again. No Docker, a few minutes.
   gate_step "the assurance guards can actually fail (mutation self-test, #988)"
   bash scripts/assurance/selftest.sh
+fi
+}
+
+# gate_memory_gib: the memory this run may use, in whole GiB: the cgroup limit
+# when there is one (a container's fence), else the machine's. A test can set
+# CI_LOCAL_MEMORY_LIMIT_BYTES to stand in for the measurement.
+gate_memory_gib() {
+  bytes="${CI_LOCAL_MEMORY_LIMIT_BYTES:-}"
+  if [ -z "$bytes" ] && [ -r /sys/fs/cgroup/memory.max ]; then
+    bytes="$(cat /sys/fs/cgroup/memory.max)"; [ "$bytes" = max ] && bytes=""
+  fi
+  if [ -z "$bytes" ] && [ -r /sys/fs/cgroup/memory/memory.limit_in_bytes ]; then
+    bytes="$(cat /sys/fs/cgroup/memory/memory.limit_in_bytes)"
+  fi
+  meminfo=""
+  if [ -r /proc/meminfo ]; then meminfo="$(awk '/^MemTotal:/ { print $2 * 1024 }' /proc/meminfo)"; fi
+  [ -n "$meminfo" ] || meminfo="$(sysctl -n hw.memsize 2>/dev/null || echo 0)"
+  if [ -z "$bytes" ] || [ "$bytes" -gt "$meminfo" ] 2>/dev/null; then bytes="$meminfo"; fi
+  echo $(( ${bytes:-0} / 1073741824 ))
+}
+
+# gate_selftest_with_ledger <script>: run a mutation self-test and put every
+# control it could not run on this host into the skip ledger, one line each.
+gate_selftest_with_ledger() {
+  skips="$(mktemp "${TMPDIR:-/tmp}/selftest-skips.XXXXXX")"
+  RETND_SELFTEST_SKIP_LEDGER="$skips" bash "$1" || { rc=$?; rm -f "$skips"; return "$rc"; }
+  while IFS= read -r line; do
+    [ -n "$line" ] && gate_note_skip "$line"
+  done <"$skips"
+  rm -f "$skips"
+}
+
+gate_seg_selftest_encryption() {
+if [ "$FAST" != "1" ]; then
+  # EPIC N and EPIC T (#1531): the retained-copy encryption and suite guards
+  # (the key never on a surface, no downgrade of a suite, a copy that opens
+  # with the documented command, the copy and verify path, the UI chips) are
+  # planted as real violations in real product files, and each has to turn
+  # the narrowed suite red naming the test the matrix row cites. The matrix
+  # rows' PASS dates are from the 0.8.0 run; this is what makes them a
+  # standing claim. Only the anchors half ran before, from check_anchors.py.
+  # No Docker, and the longest of the self-tests, so it is a shard of its own.
+  #
+  # Some controls need more than Go: the Playwright lock, a docker daemon, node
+  # with ui/shared's dependencies, or the retnd-tests checkout. Which ones is
+  # pinned in scripts/bdtools/<x>/lanes.txt, and the self-test probes this host
+  # for each lane: a control whose lane is missing is not run, and lands in this
+  # gate's skip ledger through RETND_SELFTEST_SKIP_LEDGER, so the shard ends
+  # INCOMPLETE naming it instead of ok. The browser specs, the browser contrast
+  # check and the capture rig go through the Chromium lane (scripts/e2e/ui-browser.sh,
+  # #1537, #1543), which needs only the docker daemon a gate container has; the
+  # three retnd-tests cases have no shard with the checkout yet (#1548).
+  #
+  # Two copycrypt controls allocate several GiB and are OOM-killed under about
+  # 8 GiB, so the shard needs 9 GiB: scripts/release/run-gate-shard.sh asks for
+  # a 9g fence and refuses a smaller one, and this step refuses to start the
+  # self-test in less than that, out loud, which also ends INCOMPLETE.
+  #
+  # --stall-min 65: a control prints when it ends, and the longest go test
+  # -timeout a control sets is 60 minutes. The step's window sits above that,
+  # so a hung control is named by its own timeout first (#1672,
+  # scripts/tests/gate-step-limits.test.sh). The cap stays the default one.
+  gate_step "the encryption and suite guards can actually fail (mutation self-test, #1531)" --stall-min 65
+  have_gib="$(gate_memory_gib)"
+  if [ "$have_gib" -lt 9 ]; then
+    gate_note_skip "the encryption self-test (#1531): this run has ${have_gib} GiB and its two copycrypt controls need 9 GiB, so none of it ran. Run the selftest-encryption shard with a 9g fence (scripts/release/run-gate-shard.sh asks for one)"
+  else
+    # Three controls run a case of retnd-tests against a build of the planted
+    # copy and need RETND_TESTS_DIR and RETND_COMMIT (#1548). The pinned checkout
+    # comes anonymously over https at the sha scripts/e2e/tests-repo.pin names
+    # (no token, no login), cached per sha. A remote this host cannot reach
+    # exits 3: the controls then skip by name into the ledger as before and the
+    # shard ends INCOMPLETE. A wrong pin exits 1 and fails the shard.
+    tests_dir="" tests_commit=""
+    if tests_dir="$(bash scripts/e2e/tests-checkout.sh)"; then
+      tests_commit="$(git rev-parse HEAD 2>/dev/null || true)"
+    else
+      rc=$?
+      [ "$rc" = "3" ] || return "$rc"
+      tests_dir=""
+    fi
+    if [ -n "$tests_dir" ] && [ -n "$tests_commit" ]; then
+      RETND_TESTS_DIR="$(printf '%s\n' "$tests_dir" | tail -n 1)" RETND_COMMIT="$tests_commit" \
+        gate_selftest_with_ledger scripts/encryption/selftest.sh
+    else
+      gate_selftest_with_ledger scripts/encryption/selftest.sh
+    fi
+  fi
+fi
+}
+
+gate_seg_selftest_agents() {
+if [ "$FAST" != "1" ]; then
+  # EPIC U (#1530): the catalogue, the denied routes and the projection, the
+  # transports, the audit trail, the confirmations and the Agents card, each
+  # planted as a real violation in a real product file, and the narrowed suite
+  # has to go red naming the test. core/tests/agentgate refuses a PASS row
+  # whose control label is not in the file, and this is what runs them. Controls
+  # this host has no lane for go to the skip ledger, as for the encryption one.
+  # --stall-min 30: the longest go test -timeout a control sets is 25 minutes
+  # (#1672, scripts/tests/gate-step-limits.test.sh).
+  gate_step "the agent (MCP) guards can actually fail (mutation self-test, #1530)" --stall-min 30
+  gate_selftest_with_ledger scripts/agents/selftest.sh
+fi
+}
+
+gate_seg_selftest_observability() {
+if [ "$FAST" != "1" ]; then
+  # EPIC O (#899): the scrape endpoint's guards (the verifier, the inline
+  # token refusal, the refusal limiter, the digest-only store, the action-log
+  # silence, the absent-not-zero workflow half, the report cache, and the
+  # scrape credential and the agent token never crossing) each planted as a
+  # real violation in a real product file, and the narrowed suite has to go
+  # red naming the promise. PV1 and PV2 of the spec live here; O1.2 to O1.4
+  # add theirs to the same file. No Docker, a few minutes.
+  gate_step "the observability guards can actually fail (mutation self-test, #899)"
+  bash scripts/observability/selftest.sh
 fi
 }
 
@@ -1510,6 +1876,7 @@ gate_run_segment "js" gate_seg_js_upk
 gate_run_segment "apps" gate_seg_apps_b
 gate_run_segment "js" gate_seg_js_a
 gate_run_segment "e2e" gate_seg_e2e
+gate_run_segment "ui-browser" gate_seg_ui_browser
 gate_run_segment "two-machine" gate_seg_two_machine
 gate_run_segment "static" gate_seg_static_b
 gate_run_segment "static" gate_seg_static_c
@@ -1520,6 +1887,9 @@ gate_run_segment "selftest-conformance" gate_seg_selftest_conformance
 gate_run_segment "selftest-assurance" gate_seg_selftest_retention
 gate_run_segment "selftest-recovery" gate_seg_selftest_recovery
 gate_run_segment "selftest-assurance" gate_seg_selftest_assurance
+gate_run_segment "selftest-assurance" gate_seg_selftest_observability
+gate_run_segment "selftest-encryption" gate_seg_selftest_encryption
+gate_run_segment "selftest-agents" gate_seg_selftest_agents
 gate_run_segment "structure" gate_seg_structure
 gate_run_segment "static" gate_seg_static_e
 gate_run_shard_only gh-rows gate_seg_gh_rows

@@ -169,7 +169,16 @@ func dirNames(t *testing.T, dir string) []string {
 // The round trip: the recovered file is the artifact, it is private, it is
 // the only thing in the destination directory, and nothing that was printed
 // carries the key or the plaintext.
+//
+// It is also the clean-machine recovery (EPIC N, N1.12 and NC-15): the
+// decrypt is handed the bundle, the sidecar and the copy and no
+// configuration. A machine that has a deployment at the default config path
+// is not a clean machine, and a decrypt that quietly read that deployment's
+// state would pass here, so the test refuses to run there instead.
 func TestDecryptRoundTripsThroughTheBundleAndTheSidecar_1289(t *testing.T) {
+	if _, err := os.Stat(defaultConfigPath); err == nil {
+		t.Fatalf("%s exists, so this is not a clean machine and the recovery below would prove nothing about one; run it where no deployment is installed", defaultConfigPath)
+	}
 	f := newDecryptFixture(t)
 	code, stdout, stderr := runAll(t, f.decryptArgs()...)
 	if code != exitOK {
@@ -613,25 +622,30 @@ func TestNoPageStillSaysNoCommandDecryptsACopy_1289(t *testing.T) {
 	}
 
 	// The changelog keeps its history, so only [Unreleased] and the release
-	// that carries #1289 (0.8.0) are held to it: once the release is cut its
-	// entries sit under the newest dated heading and [Unreleased] is empty.
+	// that carries #1289 (0.8.0) are held to it. The release is named, not
+	// "the newest dated heading": cutting 0.8.1 made 0.8.1 the newest, and
+	// the verbs are in the section below it.
 	raw, err := os.ReadFile("../../../CHANGELOG.md")
 	if err != nil {
 		t.Fatal(err)
 	}
 	unreleased, older, _ := strings.Cut(string(raw), "\n## [0.")
 	if !strings.Contains(unreleased, "#1289") {
-		newest, _, _ := strings.Cut(older, "\n## [0.")
-		unreleased += "\n## [0." + newest
+		_, from080, found := strings.Cut(older, "\n## [0.8.0]")
+		if !found {
+			t.Fatal("CHANGELOG.md has no [0.8.0] section")
+		}
+		section, _, _ := strings.Cut(from080, "\n## [0.")
+		unreleased += "\n## [0.8.0]" + section
 	}
 	text := strings.Join(strings.Fields(unreleased), " ")
 	for _, phrase := range stale {
 		if strings.Contains(text, phrase) {
-			t.Errorf("CHANGELOG [Unreleased] or the newest release still says %q", phrase)
+			t.Errorf("CHANGELOG [Unreleased] or [0.8.0] still says %q", phrase)
 		}
 	}
 	if !strings.Contains(text, "encryption decrypt") || !strings.Contains(text, "key import") {
-		t.Errorf("CHANGELOG [Unreleased] and the newest release do not mention the two new verbs")
+		t.Errorf("CHANGELOG [Unreleased] and [0.8.0] do not mention the two new verbs")
 	}
 }
 

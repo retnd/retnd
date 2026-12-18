@@ -41,6 +41,7 @@
  * empty one, and sends a reference only when a location was given.
  */
 import { useCallback, useMemo, useState } from "react";
+import { useMounted } from "@shared/hooks/useMounted";
 
 import { StatusBadge } from "@shared/components/StatusBadge";
 import { describeFailure } from "@shared/api/failure";
@@ -96,8 +97,10 @@ export function WorkflowEnvironmentEditor({
   const [draftName, setDraftName] = useState("");
   const [kind, setKind] = useState<ValueKind>("literal");
   const [draftValue, setDraftValue] = useState("");
+  const valueLabel = kind === "literal" ? "Value" : kind === "command" ? "Command" : "Location";
   const [busy, setBusy] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
+  const mountedRef = useMounted();
 
   const merged = useMemo(() => mergeWorkflowEnvironment(global, set ?? []), [global, set]);
 
@@ -123,28 +126,31 @@ export function WorkflowEnvironmentEditor({
     setFailure(null);
     onSet(name, entry)
       .then(() => {
+        if (!mountedRef.current) return;
         setBusy(null);
         setDraftName("");
         setDraftValue("");
       })
       .catch((e: unknown) => {
+        if (!mountedRef.current) return;
         setBusy(null);
         setFailure(describeFailure(e, "that variable was not saved").message);
       });
-  }, [draftName, draftValue, kind, onSet]);
+  }, [draftName, draftValue, kind, onSet, mountedRef]);
 
   const remove = useCallback(
     (name: string) => {
       setBusy(name);
       setFailure(null);
       onUnset(name)
-        .then(() => setBusy(null))
+        .then(() => { if (mountedRef.current) setBusy(null); })
         .catch((e: unknown) => {
+          if (!mountedRef.current) return;
           setBusy(null);
           setFailure(describeFailure(e, "that variable was not removed").message);
         });
     },
-    [onUnset]
+    [onUnset, mountedRef]
   );
 
   const editable = scope === "global" ? global : (set ?? []);
@@ -226,6 +232,7 @@ export function WorkflowEnvironmentEditor({
           <Field label="Name" htmlFor="workflow-env-name">
             <input
               id="workflow-env-name"
+              aria-label="Name"
               className="mono"
               value={draftName}
               onChange={(e) => setDraftName(e.target.value.toUpperCase())}
@@ -247,12 +254,10 @@ export function WorkflowEnvironmentEditor({
               ))}
             </select>
           </Field>
-          <Field
-            label={kind === "literal" ? "Value" : kind === "command" ? "Command" : "Location"}
-            htmlFor="workflow-env-value"
-          >
+          <Field label={valueLabel} htmlFor="workflow-env-value">
             <input
               id="workflow-env-value"
+              aria-label={valueLabel}
               className={kind === "literal" ? undefined : "mono"}
               value={draftValue}
               onChange={(e) => setDraftValue(e.target.value)}

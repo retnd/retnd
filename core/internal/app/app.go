@@ -124,6 +124,12 @@ type Journal interface {
 	RecordBackupSetHalt(ctx context.Context, set model.BackupSetID, reason string, observedAt time.Time) error
 	ClearBackupSetHalt(ctx context.Context, set model.BackupSetID) error
 	ListBackupSetHalts(ctx context.Context) ([]state.BackupSetHalt, error)
+
+	// LatestRetirement is issue #1528's record of the most recent
+	// retirement of one artifact: who, why, the source check and the
+	// successor. Discovery's way back reads its source check, and the
+	// preview reports it for an artifact that is already RETIRED.
+	LatestRetirement(ctx context.Context, id model.ArtifactID) (state.Retirement, bool, error)
 }
 
 var _ Journal = (*state.Journal)(nil)
@@ -205,6 +211,13 @@ var DefaultRetryPolicy = retry.Policy{
 // nothing at construction time; New only fills in the documented defaults
 // for whichever fields are left at their zero value.
 type Service struct {
+	// retireMu makes a retirement's journal write and its .partial removal,
+	// the way back out of RETIRED, and the sweep of a RETIRED row's .partial
+	// take turns (issue #1616). Without it a way back could start a new
+	// transfer between a retire's commit and its removal, and the removal
+	// would delete the new transfer's file. A transfer itself never takes it.
+	retireMu sync.Mutex
+
 	// Config is the manager's already-validated runtime configuration
 	// (config.LoadAndValidate). Service never mutates it.
 	Config *config.Config
@@ -379,6 +392,13 @@ type Service struct {
 	// this one is not a plain map beside the two above: they describe
 	// what happened, and this decides what happens next.
 	schedule *pollSchedule
+
+	// unreadable is every source file discovery proved complete and could
+	// not open, per set, with when this process first saw it (issue
+	// #1541). Shared across a configuration reload the way schedule is
+	// (AdoptUnreadableSources), and for the same reason: a settings save
+	// must not reset how long a producer has been failing to publish.
+	unreadable *unreadableSources
 
 	lastRetention map[model.BackupSetID]time.Time
 }

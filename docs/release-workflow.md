@@ -29,7 +29,10 @@ A release crosses three states:
 `main` is where work and release metadata are prepared. `release` is an
 append-only publish destination: never branch from it, rebase it, force-push it
 or put product changes directly on it. A semantic version already pushed to the
-registry is immutable by policy. A correction gets a new version.
+registry is immutable by policy. A correction gets a new version. A patch release
+may carry a schema migration when the fix needs one, as long as its changelog entry
+names that one-way door as the first item of its "before you upgrade" list and links
+[Rolling back a release that carried a migration](install.md#rolling-back-a-release-that-carried-a-migration).
 
 ## Files that define a release
 
@@ -345,7 +348,7 @@ as the normal release path or as an automatic retry.
   out of the PR that merges the cut into `main`, or the release issue closes
   before anything is published.
 - **Known-red expiry.** The two entries in `scripts/e2e/known-red.txt` are good
-  through 2026-11-30 and the ratchet fails the gate the day after. If the release
+  through 2027-01-30 and the ratchet fails the gate the day after. If the release
   slips past that, re-judge them first: re-run the two specs at the pin, and if
   they pass, remove the lines (and lower `cap=`). If they still fail, renew them
   in retnd-tests with a reason. The baseline check refuses an expiry that moves

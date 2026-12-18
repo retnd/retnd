@@ -83,6 +83,7 @@
  * nowhere else.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useMounted } from "@shared/hooks/useMounted";
 import { usePlatform } from "@shared/platform/PlatformContext";
 import { useTerminalFeed } from "@shared/pages/useActivityFeed";
 import { DOCK_BUFFER } from "@shared/state/terminalStore";
@@ -97,6 +98,7 @@ import { clock } from "@shared/utilities/format";
 import { InfoTooltip } from "@shared/tooltips/InfoTooltip";
 import type { TooltipId } from "@shared/tooltips/tooltips";
 import { copyText } from "@shared/utilities/copyText";
+import { DOCK_FOCUS_EVENT } from "@shared/state/dockFocus";
 
 const STORAGE = {
   open: "retnd.dock.open",
@@ -541,6 +543,7 @@ export function ActivityDock() {
   const [height, setHeight] = useState(() => Number(readStored(STORAGE.height)) || DEFAULT_HEIGHT);
   const [filter, setFilter] = useState<DockFilter>(() => readStored(STORAGE.filter) ?? "all");
   const [copied, setCopied] = useState(false);
+  const mountedRef = useMounted();
   // Not stored, unlike the source chip: a filter to the problems is a
   // question about right now, and a terminal that comes back showing three
   // lines of forty with no reason on screen reads as a broken one.
@@ -564,6 +567,26 @@ export function ActivityDock() {
       ),
     [feed.state.generations]
   );
+
+  const setsRef = useRef<string[]>([]);
+  // #1505: a set's "Show in Terminal" opens this panel on that set's chip,
+  // and drops a level filter, which would otherwise hide the very lines the
+  // operator came for.
+  useEffect(() => {
+    const onFocus = (e: Event) => {
+      const setId = (e as CustomEvent<{ setId: string }>).detail?.setId;
+      if (!setId) return;
+      // A set the latest reading does not name has no chip, and a filter
+      // with no chip is a terminal showing nothing and no way to see why.
+      const known = setsRef.current.includes(setId);
+      setOpen(true);
+      setFilter(known ? (setId as DockFilter) : "all");
+      setLevel(null);
+      setAnnouncement(known ? "Terminal opened, showing " + setId : "Terminal opened");
+    };
+    window.addEventListener(DOCK_FOCUS_EVENT, onFocus);
+    return () => window.removeEventListener(DOCK_FOCUS_EVENT, onFocus);
+  }, []);
 
   useEffect(() => writeStored(STORAGE.open, open ? "1" : "0"), [open]);
   useEffect(() => writeStored(STORAGE.height, String(height)), [height]);
@@ -591,6 +614,9 @@ export function ActivityDock() {
   // their own: a set is configured or it is not, and the reading says so
   // on every poll.
   const sets = readingNow?.setIds ?? NO_SETS;
+  useEffect(() => {
+    setsRef.current = sets;
+  }, [sets]);
   const all = useMemo(
     () => withoutContradictedGaps(foldBrowserNotices(dockEntries(history, held), notices)),
     [history, held, notices]
@@ -624,9 +650,9 @@ export function ActivityDock() {
     // (retnd#1049); on a plain-http origin the fallback chain in
     // copyText gets there, and "Save .txt" stays the route when it cannot.
     void copyText(dockText(shown, viewer, preamble)).then((outcome) => {
-      if (outcome === "copied") setCopied(true);
+      if (outcome === "copied" && mountedRef.current) setCopied(true);
     });
-  }, [shown, viewer, preamble]);
+  }, [shown, viewer, preamble, mountedRef]);
 
   const save = useCallback(() => {
     const blob = new Blob([dockText(shown, viewer, preamble)], { type: "text/plain" });
