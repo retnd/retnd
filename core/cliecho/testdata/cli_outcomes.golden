@@ -484,6 +484,11 @@ POST /backup-sets/{source}/{set}/scrub
 	example: command
 	body that isn't JSON: command
 
+POST /backup-sets/{source}/{set}/snapshot-retention/apply
+	corpus: command
+	example {"plan_id":"snapplan_01HX"}: command
+	body that isn't JSON: command
+
 POST /backup-sets/{source}/{set}/source-host/write-check
 	example: command
 	example ?folder=retnd-recovered-20261015-101500-a1b2: command

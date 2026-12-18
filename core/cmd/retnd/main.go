@@ -956,6 +956,13 @@ commands:
   snapshot retention <source/backup-set>         what snapshot retention would decide about each of this set's
                                                   snapshots right now -- KEEP, DELETE or REFUSE, each with the
                                                   reason. A preview; it deletes nothing
+  snapshot retention apply <source/backup-set> --acknowledge
+                                                  delete the snapshots of that set no retention tier keeps, and only
+                                                  those the plan it prints first names. FR-19's last known good is
+                                                  never among them, a snapshot is deleted only while the one that
+                                                  took its slot is still a verified snapshot in the repository, and a
+                                                  set that moved between the preview and the apply is refused with
+                                                  nothing deleted. --acknowledge is required (#1699)
   snapshot list|holds|retention <source/backup-set> --json
   snapshot show <source/backup-set> <run-id> --json
                                                   print the API's ListSnapshotsResponse, ListSnapshotHoldsResponse,

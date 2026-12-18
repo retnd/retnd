@@ -174,6 +174,9 @@ func gateTarget(route string, params map[string]string, body []byte) (operation,
 	case strings.HasSuffix(route, "/retention/apply"):
 		operation = "retention_apply"
 		set = backupSetOfRoute(params)
+	case strings.HasSuffix(route, "/snapshot-retention/apply"):
+		operation = "snapshot_retention_apply"
+		set = backupSetOfRoute(params)
 	}
 	return operation, set, run, snapshot, hold
 }

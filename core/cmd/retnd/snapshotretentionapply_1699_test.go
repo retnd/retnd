@@ -51,8 +51,8 @@ func TestRun_SnapshotRetentionApplyOnAnArtifactSetRefusesAndPrintsNoPlan_1699(t 
 	if strings.Contains(stdout, "snapplan_") {
 		t.Errorf("a plan was printed for a set that stores no snapshots:\n%s", stdout)
 	}
-	if !strings.Contains(stderr, f.set.String()) {
-		t.Errorf("the refusal does not name the set.\ngot: %s", stderr)
+	if !strings.Contains(stderr, "incremental") {
+		t.Errorf("the refusal does not say why no snapshot retention can run here.\ngot: %s", stderr)
 	}
 	if got := namesOf(f.localTree(t)); !equalNames(got, namesOf(before)) {
 		t.Errorf("the backup set changed under a refused apply: it was %v and is now %v", namesOf(before), got)

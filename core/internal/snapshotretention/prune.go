@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"time"
 
@@ -378,7 +379,14 @@ func (p Pruner) plan(ctx context.Context, now time.Time, bs config.BackupSet, sl
 			continue
 		}
 		byRun[run.RunID] = run
-		out = append(out, bindSlotHolder(p.evaluate(bs, run, v, lkg, holdsByRun[run.RunID]), v.DisplacedBy, byManifest))
+		verdict := bindSlotHolder(p.evaluate(bs, run, v, lkg, holdsByRun[run.RunID]), v.DisplacedBy, byManifest)
+		if additional && verdict.Action == Delete && verdict.DisplacedBy == "" {
+			verdict.Action = Refuse
+			verdict.Reason = fmt.Sprintf(
+				"refusing to delete snapshot %s: under selection %q a delete rests on the verified snapshot that took its slot, and nothing took this one's, so there is no fallback to prove",
+				verdict.Snapshot, config.RetentionSelectionAdditional)
+		}
+		out = append(out, verdict)
 	}
 
 	for _, run := range unverified {
@@ -721,12 +729,17 @@ func holdEveryDelete(verdicts []Verdict, why string) {
 }
 
 // Apply computes Decide's own plan and removes the manifest behind every
-// Delete verdict in it, oldest snapshot first.
+// Delete verdict in it, oldest snapshot first, but only when that plan is
+// the one in confirmed, the verdicts somebody looked at and approved.
 //
 // Its first act is calling the same decision path a preview calls, with
 // the same arguments, so every Keep and Refuse it returns is one a preview
-// would have shown. What it adds is a second, independent proof
-// immediately before each irreversible call:
+// would have shown. It then compares what it decided with confirmed, run by
+// run (the snapshot, the action and the run that took its slot), and
+// returns ErrPlanChanged with nothing touched on any difference: a new
+// run, a hold, a selection or a clock that moved, a slot holder that is
+// not the one that was approved. What it adds after that is a second,
+// independent proof immediately before each irreversible call:
 //
 //   - the run row is read again, from the catalog, and every condition
 //     that made it a candidate is re-derived from what it says NOW rather
@@ -753,6 +766,20 @@ func (p Pruner) Apply(ctx context.Context, now time.Time, bs config.BackupSet, c
 	verdicts, byRun, err := p.plan(ctx, now, bs, nil)
 	if err != nil {
 		return nil, err
+	}
+
+	approved := make([]string, 0, len(confirmed))
+	for _, v := range confirmed {
+		approved = append(approved, v.Run+"|"+string(v.Snapshot)+"|"+string(v.Action)+"|"+v.DisplacedBy)
+	}
+	decided := make([]string, 0, len(verdicts))
+	for _, v := range verdicts {
+		decided = append(decided, v.Run+"|"+string(v.Snapshot)+"|"+string(v.Action)+"|"+v.DisplacedBy)
+	}
+	sort.Strings(approved)
+	sort.Strings(decided)
+	if !slices.Equal(approved, decided) {
+		return nil, ErrPlanChanged
 	}
 
 	for i := range verdicts {
@@ -932,6 +959,11 @@ func (p Pruner) refusesNow(ctx context.Context, bs config.BackupSet, planned sta
 			return fmt.Sprintf(
 				"refusing to delete snapshot %s: its slot went to run %s, which is now at %s with verification %q, so the backup that justified this delete is no longer a verified one",
 				v.Snapshot, successor.RunID, successor.Phase, successor.VerificationStatus)
+		}
+		if _, err := p.Repository.LookupSnapshot(ctx, backupengine.SnapshotID(successor.SnapshotID)); err != nil {
+			return fmt.Sprintf(
+				"refusing to delete snapshot %s: its slot went to snapshot %s (run %s), which could not be confirmed in the repository immediately before the delete (%v)",
+				v.Snapshot, successor.SnapshotID, successor.RunID, err)
 		}
 	}
 	return ""

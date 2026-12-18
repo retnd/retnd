@@ -16,7 +16,7 @@ export const API_BASE_PATH = "/api/v1";
  *  A contract edited without regenerating changes this value, so the
  *  change is visible in review as well as to
  *  scripts/api/check-contract-drift.sh. */
-export const CONTRACT_SHA256 = "b88173168332a171a90c12cc633a1c8889069a5cd37f3750c05bfb85b16115b1";
+export const CONTRACT_SHA256 = "e5e9f9d9d1c67dbace7ef8287a78273784b585406b338f17d2e4a1c671dafd0a";
 
 /** Codes a server may actually put on the wire. */
 export const WIRE_ERROR_CODES = [
@@ -1692,6 +1692,29 @@ export const API_OPERATIONS: readonly ContractOperation[] = [
       401: ["UNAUTHENTICATED"],
       404: ["BACKUP_SET_NOT_FOUND"],
       409: ["INCREMENTAL_ENGINE_DISABLED"],
+      500: ["INTERNAL"],
+      503: ["NOT_CONFIGURED"],
+    }
+  },
+  {
+    id: "applySnapshotRetention",
+    method: "POST",
+    path: "/backup-sets/{source}/{set}/snapshot-retention/apply",
+    authenticated: true,
+    csrfRequired: true,
+    idempotencyKey: "none",
+    destructiveGate: true,
+    insecureTransportAck: false,
+    concurrency: "inventory_revision+config_revision",
+    requestSchema: "ApplyRetentionRequest",
+    responseSchema: "SnapshotRetentionResponse",
+    successStatus: 200,
+    errorCodes: {
+      400: ["INVALID_REQUEST", "BACKUP_SET_NOT_INCREMENTAL"],
+      401: ["UNAUTHENTICATED"],
+      403: ["CSRF_TOKEN_MISSING", "CSRF_TOKEN_MISMATCH", "DESTRUCTIVE_OPERATIONS_DISABLED", "INSECURE_TRANSPORT_ACK_REQUIRED"],
+      404: ["BACKUP_SET_NOT_FOUND", "RETENTION_PLAN_NOT_FOUND"],
+      409: ["RETENTION_PLAN_STALE", "RETENTION_APPLY_BUSY", "INCREMENTAL_ENGINE_DISABLED"],
       500: ["INTERNAL"],
       503: ["NOT_CONFIGURED"],
     }
@@ -6391,7 +6414,14 @@ export interface WireSnapshotRestoreRequest {
  *  one is the per-snapshot verdict the incremental engine's own
  *  pruner would reach. */
 export interface WireSnapshotRetentionResponse {
+  config_revision?: string;
+  delete_count?: number;
+  expires_at?: string;
   generated_at: string;
+  inventory_revision?: string;
+  keep_count?: number;
+  operation_id?: string;
+  plan_id?: string;
   selection?: "overlapping" | "additional";
   slots?: WireRetentionTierSlots[];
   verdicts: WireSnapshotRetentionVerdict[];

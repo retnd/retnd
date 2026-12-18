@@ -720,7 +720,7 @@ func TestClaimRetentionPlan_ConcurrentClaimsOfOnePlanIDOnlyOneWins(t *testing.T)
 		go func() {
 			defer wg.Done()
 			<-start
-			_, err := svc.claimRetentionPlan(plan.PlanID, bs.ID)
+			_, err := svc.claimRetentionPlan(plan.PlanID, bs.ID, false)
 			results[i] = err
 		}()
 	}

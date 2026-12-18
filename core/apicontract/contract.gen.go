@@ -37,7 +37,7 @@ const (
 // hashes api/v1/openapi.json and compares. The full byte-for-byte
 // comparison still lives in scripts/api/check-contract-drift.sh, which is
 // the only thing that can also catch a hand edit to the body of this file.
-const ContractSHA256 = "b88173168332a171a90c12cc633a1c8889069a5cd37f3750c05bfb85b16115b1"
+const ContractSHA256 = "e5e9f9d9d1c67dbace7ef8287a78273784b585406b338f17d2e4a1c671dafd0a"
 
 // ErrorCode is a stable, machine-readable failure token. The human-readable
 // message beside it on the wire MAY change without notice; this may not.
@@ -1280,6 +1280,20 @@ var Endpoints = []Endpoint{
 			401: {ErrorCodeUnauthenticated},
 			404: {ErrorCodeBackupSetNotFound},
 			409: {ErrorCodeIncrementalEngineDisabled},
+			500: {ErrorCodeInternal},
+			503: {ErrorCodeNotConfigured},
+		},
+	},
+	{
+		ID: "applySnapshotRetention", Method: "POST", Path: "/backup-sets/{source}/{set}/snapshot-retention/apply",
+		Authenticated: true, CSRFRequired: true, IdempotencyKey: "none", DestructiveGate: true, InsecureTransportAck: false, Concurrency: "inventory_revision+config_revision",
+		RequestSchema: "ApplyRetentionRequest", ResponseSchema: "SnapshotRetentionResponse", SuccessStatus: 200,
+		ErrorCodes: map[int][]ErrorCode{
+			400: {ErrorCodeInvalidRequest, ErrorCodeBackupSetNotIncremental},
+			401: {ErrorCodeUnauthenticated},
+			403: {ErrorCodeCSRFTokenMissing, ErrorCodeCSRFTokenMismatch, ErrorCodeDestructiveOperationsDisabled, ErrorCodeInsecureTransportAckRequired},
+			404: {ErrorCodeBackupSetNotFound, ErrorCodeRetentionPlanNotFound},
+			409: {ErrorCodeRetentionPlanStale, ErrorCodeRetentionApplyBusy, ErrorCodeIncrementalEngineDisabled},
 			500: {ErrorCodeInternal},
 			503: {ErrorCodeNotConfigured},
 		},
@@ -5156,10 +5170,17 @@ type SnapshotRestoreRequest struct {
 // one is the per-snapshot verdict the incremental engine's own
 // pruner would reach.
 type SnapshotRetentionResponse struct {
-	GeneratedAt string                     `json:"generated_at"`
-	Selection   string                     `json:"selection,omitempty"`
-	Slots       []RetentionTierSlots       `json:"slots,omitempty"`
-	Verdicts    []SnapshotRetentionVerdict `json:"verdicts"`
+	ConfigRevision    string                     `json:"config_revision,omitempty"`
+	DeleteCount       int                        `json:"delete_count,omitempty"`
+	ExpiresAt         string                     `json:"expires_at,omitempty"`
+	GeneratedAt       string                     `json:"generated_at"`
+	InventoryRevision string                     `json:"inventory_revision,omitempty"`
+	KeepCount         int                        `json:"keep_count,omitempty"`
+	OperationID       string                     `json:"operation_id,omitempty"`
+	PlanID            string                     `json:"plan_id,omitempty"`
+	Selection         string                     `json:"selection,omitempty"`
+	Slots             []RetentionTierSlots       `json:"slots,omitempty"`
+	Verdicts          []SnapshotRetentionVerdict `json:"verdicts"`
 }
 
 // SnapshotRetentionTier is one reason a snapshot survived: which tier selected it, and what

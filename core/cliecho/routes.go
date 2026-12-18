@@ -697,6 +697,13 @@ var routes = map[string]entry{
 		examples: []Action{{Params: map[string]string{"source": "api-server", "set": "var-backups"},
 			Body: []byte(`{"plan_id":"plan_01HX"}`)}},
 	},
+	key("POST", "/backup-sets/{source}/{set}/snapshot-retention/apply"): {
+		build: func(a Action) *cmd {
+			return newCmd("snapshot", "retention", "apply", setID(a)).bare("acknowledge")
+		},
+		examples: []Action{{Params: map[string]string{"source": "api-server", "set": "var-backups"},
+			Body: []byte(`{"plan_id":"snapplan_01HX"}`)}},
+	},
 	// All three are commands now. #600 built `backup-set edit-hold
 	// <source/backup-set> [--release]`, which reports a hold and gives one
 	// back, and #1253 added --take, so a scripted multi-step edit can pause

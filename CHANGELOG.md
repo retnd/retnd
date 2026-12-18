@@ -10,6 +10,15 @@ Worth reading before you upgrade:
 
 ### Added
 
+- **Snapshot retention can be applied** (#1699). `retnd snapshot retention apply <set>
+  --acknowledge` and `POST /backup-sets/{source}/{set}/snapshot-retention/apply` delete the
+  snapshots a confirmed plan names and no others, under the artifact apply's rules: the preview
+  issues a `plan_id`, a changed set, hold, selection, configuration or clock refuses the apply
+  with nothing deleted, the run that took a deleted snapshot's slot is read again from the journal
+  and the repository right before the delete, the intent is journalled first so a crash between
+  the steps settles on the next confirmed pass, and every delete is a `DELETED` transition, an
+  event and a line in the operation's result. Agents may preview and never apply. The contract
+  change is additive (optional plan fields on `SnapshotRetentionResponse`, one new route).
 - **`retention.selection: additional`: tiers that count distinct fallbacks** (#1699). Each tier
   keeps its own backups, fine to coarse: a tier keeps the newest valid backup of each day, week
   or month that a finer tier doesn't already hold, so 7 daily, 5 weekly, 12 monthly is at most

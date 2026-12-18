@@ -397,6 +397,9 @@ var fieldsNotEchoed = map[string]map[string]string{
 	"POST /backup-sets/{source}/{set}/retention/apply": {
 		"plan_id": "binds the deletion to the plan the operator was shown. The terminal has no flag for it: `retention apply --acknowledge` previews and deletes in one go, so the pasted line deletes whatever the plan is at paste time, which may not be what was on screen (the routes.go comment on this builder)",
 	},
+	"POST /backup-sets/{source}/{set}/snapshot-retention/apply": {
+		"plan_id": "binds the deletion to the plan the operator was shown. The terminal has no flag for it: `snapshot retention apply --acknowledge` previews and deletes in one go, and it refuses with nothing deleted when the set moved between the two",
+	},
 	"POST /operations": {
 		"config_revision": "binds the act to the configuration the form was drawn from, and a stale one is refused. The in-process verbs read the current revision themselves, so the pasted line acts on whatever the configuration is at paste time, not on what the operator saw",
 	},

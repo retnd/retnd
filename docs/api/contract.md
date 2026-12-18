@@ -594,7 +594,7 @@ The incremental engine's operator surface (#788) grows six **read** routes:
 | `GET /backup-sets/{source}/{set}/snapshots` | `ListSnapshotsResponse` |
 | `GET /backup-sets/{source}/{set}/snapshots/{run}` | `SnapshotResponse` |
 | `GET /backup-sets/{source}/{set}/holds` | `ListSnapshotHoldsResponse` |
-| `GET /backup-sets/{source}/{set}/snapshot-retention` | `SnapshotRetentionResponse` |
+| `GET /backup-sets/{source}/{set}/snapshot-retention` | `SnapshotRetentionResponse` (with the `plan_id` the apply below names) |
 | `GET /repositories` | `ListRepositoriesResponse` |
 | `GET /repositories/{domain}/maintenance` | `RepositoryMaintenance` |
 
@@ -680,6 +680,18 @@ artifact retention **policy** for the set, and the first is the incremental
 pruner's per-snapshot **verdict**. Nothing is cached on either, and neither
 deletes anything — as with the repository health read, a cached verdict keeps
 reporting green after the storage under it has gone away.
+
+`POST /backup-sets/{source}/{set}/snapshot-retention/apply` (#1699) is the one
+route that deletes snapshots. It takes `{"plan_id": ...}` from the preview, answers
+the same `SnapshotRetentionResponse` with the verdicts as applied and an
+`operation_id`, and carries CSRF and the destructive gate like
+`retention/apply`. It answers `409` `RETENTION_PLAN_STALE` with nothing deleted
+when the snapshots, a hold, the selection, the configuration or the clock moved since the
+preview, `409` `RETENTION_APPLY_BUSY` while a cycle runs, and `404`
+`RETENTION_PLAN_NOT_FOUND` for a plan it does not hold. The new response fields
+(`plan_id`, `expires_at`, `config_revision`, `inventory_revision`,
+`keep_count`, `delete_count`, `operation_id`) are optional, so the change is additive.
+Bearer tokens are refused on it whatever their scope.
 
 ## Recorded decision: #862 adds the one mutating repository route, and it declares only
 
