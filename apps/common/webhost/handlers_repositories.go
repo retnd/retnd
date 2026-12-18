@@ -79,6 +79,7 @@ type repositoryMaintenanceResponse struct {
 	ReclaimedBytes int64  `json:"reclaimed_bytes"`
 	Failing        bool   `json:"failing"`
 	Scheduled      bool   `json:"scheduled"`
+	BucketRequests string `json:"bucket_requests,omitempty"`
 }
 
 // listRepositories is GET /api/v1/repositories. Read-only (§50).
@@ -174,6 +175,7 @@ type createRepositoryDomainRequest struct {
 	GeneratePassphrase bool                          `json:"generate_passphrase"`
 	Location           string                        `json:"location"`
 	MaintenanceOwner   string                        `json:"maintenance_owner"`
+	Medium             string                        `json:"medium"`
 }
 
 type repositoryPassphraseReference struct {
@@ -195,6 +197,7 @@ func (b createRepositoryDomainRequest) request() service.CreateRepositoryDomainR
 		Location:           b.Location,
 		MaintenanceOwner:   b.MaintenanceOwner,
 		GeneratePassphrase: b.GeneratePassphrase,
+		Medium:             b.Medium,
 	}
 }
 
@@ -319,6 +322,7 @@ func (h *handlers) getRepositoryMaintenance(w http.ResponseWriter, r *http.Reque
 		ReclaimedBytes: state.ReclaimedBytes,
 		Failing:        state.Failing,
 		Scheduled:      state.Scheduled,
+		BucketRequests: state.BucketRequests,
 	})
 }
 

@@ -126,6 +126,9 @@ func (b *BackupService) SetBackupSetEnabled(_ context.Context, id string, enable
 	if err != nil {
 		return BackupSet{}, err
 	}
+	if err := b.refuseMovedRepositoryLocations(context.Background(), cfg); err != nil {
+		return BackupSet{}, err
+	}
 
 	if err := writeConfigBytesAtomically(b.configPath, encoded); err != nil {
 		return BackupSet{}, fmt.Errorf("service: persisting configuration: %w", err)
@@ -264,6 +267,9 @@ func (b *BackupService) SetBackupSetReadOnly(ctx context.Context, id string, rea
 
 	applyValidators, err := planValidatorCatalog(cfg)
 	if err != nil {
+		return BackupSet{}, err
+	}
+	if err := b.refuseMovedRepositoryLocations(context.Background(), cfg); err != nil {
 		return BackupSet{}, err
 	}
 

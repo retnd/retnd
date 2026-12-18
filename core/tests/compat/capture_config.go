@@ -124,6 +124,11 @@ func captureConfigValidation(fixtureDir string) (Cell, error) {
 				lines = append(lines, fmt.Sprintf("%s   domain %s repository_maintenance: enabled=%v override=%v", base, d.ID, cfg.RepositoryMaintenanceEnabled(d), d.Maintenance.Enabled != nil))
 			}
 		}
+		if strings.Contains(base, "repository-domain") {
+			for _, d := range cfg.RepositoryDomains {
+				lines = append(lines, fmt.Sprintf("%s   domain %s medium=%q", base, d.ID, d.Medium))
+			}
+		}
 		// Assurance (EPIC Q, #982) is printed only for the fixtures that are
 		// about it, so every earlier fixture's lines stay exactly as they
 		// were captured.

@@ -141,6 +141,7 @@ services:
       # behave identically in the binary, so this costs nothing and says
       # which of the two it is.
       TRUSTED_UPSTREAM_CIDRS: ""
+      RETND_INCREMENTAL_ENGINE: ""
 
     volumes:
       - /DATA/AppData/retnd/state:/data/state

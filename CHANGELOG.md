@@ -39,9 +39,28 @@ Worth reading before you upgrade:
 - A config that sets the new `retention.selection` key is refused by 0.8.1 and older as an
   unknown key, so take the key out before rolling back. A config that doesn't set it is
   untouched.
+- A config that sets the new `medium` key under a repository domain (#1705) is refused by 0.8.1
+  and older as an unknown key, and taking the key out doesn't bring the repository back: it's in
+  the bucket, and an older build looks for it under the backup root and finds nothing. Roll back
+  only a deployment whose domains don't name a medium, or copy the repository down first. A
+  config that doesn't set it is untouched.
 
 ### Added
 
+- **A repository domain can live in an s3 bucket** (#1705). `repository_domains[].medium` names a
+  declared s3 storage medium, and the domain's repository goes under `<prefix>/.retnd/repositories/
+  <domain>/` in that medium's bucket, reached with the medium's own credential reference.
+  `retnd repository create --medium` and `medium` on `POST /repositories` write it. The location
+  is fixed once the domain holds a snapshot: moving the medium's bucket, endpoint or prefix away
+  from where this deployment last opened the repository is refused on every config write, and so
+  is removing a medium a domain names, on the CLI and on the API. A bucket that doesn't answer or
+  refuses the credential reads `FAILING` with `reachable: false`; a bucket that doesn't exist reads
+  `FAILING` with `reachable: true` and "holds no repository", because S3 answers it with the same
+  404 as an empty prefix. Nothing is created in either. The maintenance
+  read gains `bucket_requests`, which says a full pass lists the whole repository on a bucket that
+  bills per request, and `repository maintenance run` prints it first. Proven against MinIO; no
+  real provider's bucket was run. The contract change is additive (`medium` on
+  `CreateRepositoryDomainRequest`, `bucket_requests` on `RepositoryMaintenance`).
 - **A new set gets the engine its source can use** (#1702). `GET /backup-sets/defaults` says, for
   a `local` and an `sftp` source, which engine a new set starts on and why, and the budget an
   incremental set is written with (`content_sample` at 5 percent, a full read every 7 days, a
@@ -151,6 +170,9 @@ Worth reading before you upgrade:
 - **`scripts/e2e/ui-soak.sh` soaks the browser slices** (#1672). It runs every slice three times with the lane
   at 2 cpus and prints each test that failed in any run, with how many runs and which, so a timing-dependent
   spec shows up before a freeze. Gate tooling only.
+- **`scripts/e2e/ui-burn-in.sh` burns in the browser specs a branch changed** (#1672). It runs just those
+  specs ten times at 2 cpus in the lane and fails on any test that failed in any repeat, so a spec that is red
+  one run in ten is caught on the pull request and not an hour into a gate shard. Gate tooling only.
 
 ### Changed
 
