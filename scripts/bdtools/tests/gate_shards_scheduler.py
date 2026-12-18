@@ -132,6 +132,22 @@ class Fixture:
                       'load=0.50; if [ -f "$f" ]; then load="$(sed -n "$((n + 1))p" "$f")"; '
                       '[ -n "$load" ] || load="$(tail -n 1 "$f")"; fi\n'
                       'echo " 10:00:00 up 3 days,  2 users,  load average: $load, 1.00, 1.00"\n',
+            "ssh-keygen": 'ns=""; prev=""; signing=0\n'
+                          'for a in "$@"; do\n'
+                          '  [ "$prev" = -n ] && ns="$a"\n'
+                          '  [ "$prev" = -Y ] && [ "$a" = sign ] && signing=1\n'
+                          '  prev="$a"\n'
+                          'done\n'
+                          'if [ "$signing" = 1 ] && [ -f "$STUB_DIR/keyfail-$ns" ]; then\n'
+                          '  left="$(cat "$STUB_DIR/keyfail-$ns")"\n'
+                          '  if [ "$left" -gt 0 ]; then\n'
+                          '    echo $((left - 1)) >"$STUB_DIR/keyfail-$ns"\n'
+                          '    echo "keyfail $ns" >>"$STUB_DIR/calls"\n'
+                          '    echo "Couldn'"'"'t sign message: agent refused operation" >&2\n'
+                          '    exit 255\n'
+                          '  fi\n'
+                          'fi\n'
+                          'exec "$REAL_SSH_KEYGEN" "$@"\n',
             "df": 'h="${GATE_PROBE_HOST:-mac}"; free=99999999\n'
                   '[ -f "$STUB_DIR/free-$h" ] && free="$(cat "$STUB_DIR/free-$h")"\n'
                   'echo "Filesystem 1024-blocks Used Available Capacity Mounted on"\n'
@@ -152,7 +168,7 @@ class Fixture:
                 "--dir", str(self.shards), "--gate-tree", "tree1", "--head", "h1", "--worktree", str(self.worktree),
                 "--signers", str(self.signers), "--runner", str(self.runner),
                 *(["--key", str(self.key)] if key else []), *extra]
-        full = dict(os.environ, STUB_DIR=str(self.stub), **(env or {}))
+        full = dict(os.environ, STUB_DIR=str(self.stub), REAL_SSH_KEYGEN=shutil.which("ssh-keygen") or "", **(env or {}))
         full["PATH"] = f"{self.stand_ins()}:{full.get('PATH', '')}"
         return testkit.run(argv, env=full, timeout=300)
 
@@ -667,6 +683,63 @@ def rehearsal_cases(s: testkit.Suite, root: Path) -> None:
             "H8 odd dir", f"rc={rc}\n{out}")
 
 
+KEY_WAIT = {"RETND_GATE_KEY_WAIT_MIN": "0.02", "RETND_GATE_KEY_POLL_S": "0.05"}
+
+
+def key_cases(s: testkit.Suite, root: Path) -> None:
+    f = Fixture(root, "key-returns")
+    m = f.manifest(["static"])
+    f.touch("keyfail-retnd-local-gate", "2\n")
+    out, rc = f.run(m, env=KEY_WAIT)
+    starts = [c for c in f.calls() if c.endswith(" start")]
+    s.check(rc == 0 and starts == ["static auto start"] and f.calls().count("keyfail retnd-local-gate") == 2
+            and (f.shards / "static.json.sig").is_file() and "key not available" in out and "ssh-add" in out,
+            "K1 a shard that passed and cannot be signed waits for the key, says to run ssh-add, signs when it "
+            "is back, and the runner is called once",
+            "K1 wait for the key", f"rc={rc} calls={f.calls()}\n{out}")
+
+    g = Fixture(root, "key-gone")
+    m = g.manifest(["static"])
+    g.touch("keyfail-retnd-local-gate", "100000\n")
+    out, rc = g.run(m, env=KEY_WAIT)
+    s.check(rc == 3 and not (g.shards / "static.json").exists() and not (g.shards / "static.log").exists()
+            and (g.shards / "static.attempt-1.log").is_file(),
+            "K2 a key that never comes back ends the shard INCOMPLETE (exit 3), nothing reusable, and its log "
+            "stays as an attempt log",
+            "K2 key never returns", f"rc={rc} files={sorted(p.name for p in g.shards.iterdir())}\n{out}")
+    g.touch("keyfail-retnd-local-gate", "0\n")
+    before = len([c for c in g.calls() if c.endswith(" start")])
+    out, rc = g.run(m, env=KEY_WAIT)
+    after = len([c for c in g.calls() if c.endswith(" start")])
+    s.check(rc == 0 and after == before + 1 and (g.shards / "static.json.sig").is_file(),
+            "K3 the next run with the key back runs that shard again and signs it",
+            "K3 rerun after INCOMPLETE", f"rc={rc} calls={g.calls()}\n{out}")
+
+    h = Fixture(root, "key-before-start")
+    m = h.manifest(["static"])
+    h.touch("keyfail-retnd-preflight", "3\n")
+    out, rc = h.run(m, env=KEY_WAIT)
+    s.check(rc == 0 and h.calls() == ["keyfail retnd-preflight"] * 3 + ["static auto start", "static auto end"],
+            "K4 the scheduler tests the key before it starts a shard and starts nothing while the key is gone",
+            "K4 key checked before a start", f"rc={rc} calls={h.calls()}\n{out}")
+
+    i = Fixture(root, "key-never-before-start")
+    m = i.manifest(["static"])
+    i.touch("keyfail-retnd-preflight", "100000\n")
+    out, rc = i.run(m, env=KEY_WAIT)
+    s.check(rc == 3 and not [c for c in i.calls() if c.endswith(" start")],
+            "K5 with no key the shard is never started and ends INCOMPLETE",
+            "K5 no key, no start", f"rc={rc} calls={i.calls()}\n{out}")
+
+    j = Fixture(root, "key-rehearsal")
+    m = j.manifest(["static"])
+    j.touch("keyfail-retnd-preflight", "100000\n")
+    j.touch("keyfail-retnd-local-gate", "100000\n")
+    out, rc = j.run(m, "--rehearse", key=False, env=KEY_WAIT)
+    s.check(rc == 0 and not any(c.startswith("keyfail") for c in j.calls()),
+            "K6 a rehearsal never asks for the key", "K6 rehearsal needs no key", f"rc={rc} calls={j.calls()}\n{out}")
+
+
 def main() -> int:
     s = testkit.Suite("gate-shards scheduler")
     if shutil.which("ssh-keygen") is None:
@@ -683,6 +756,7 @@ def main() -> int:
         probe_cases(s, root)
         retry_cases(s, root)
         rehearsal_cases(s, root)
+        key_cases(s, root)
     finally:
         shutil.rmtree(root, ignore_errors=True)
     return s.finish()
