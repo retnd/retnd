@@ -49,7 +49,7 @@ func TestALocalSourceCannotOverlapWhatThisDeploymentWrites_1702(t *testing.T) {
 	overlapDir(t, copies)
 
 	ownSource := overlapDir(t, filepath.Join(t.TempDir(), "photos"))
-	if _, err := svc.CreateBackupSet(context.Background(), localKopiaCreate("photos", ownSource)); err != nil {
+	if _, err := svc.CreateBackupSet(context.Background(), localBackupSetCreate("photos", ownSource)); err != nil {
 		t.Fatalf("a local source that overlaps nothing was refused: %v", err)
 	}
 
@@ -79,7 +79,7 @@ func TestALocalSourceCannotOverlapWhatThisDeploymentWrites_1702(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ReadFile: %v", err)
 			}
-			_, err = svc.CreateBackupSet(context.Background(), localKopiaCreate("overlap", tc.source))
+			_, err = svc.CreateBackupSet(context.Background(), localBackupSetCreate("overlap", tc.source))
 			if !errors.Is(err, ErrInvalidRequest) {
 				t.Fatalf("a local source at %s was not refused as an invalid request: %v", tc.source, err)
 			}

@@ -58,7 +58,7 @@ lane_run() {
   shift
   : >"$work/log"
   out="$(env -u RETND_UI_BROWSER_IMAGE -u RETND_UI_BROWSER_CPUS -u RETND_UI_BROWSER_MEMORY -u RETND_UI_BROWSER_TIMEOUT \
-    -u RETND_UI_BROWSER_STALL -u RETND_UI_BROWSER_TEST_TIMEOUT -u RETND_UI_BROWSER_PLATFORM PATH="$work/bin:$PATH" STUB_LOG="$work/log" \
+    -u RETND_UI_BROWSER_STALL -u RETND_UI_BROWSER_TEST_TIMEOUT -u RETND_UI_BROWSER_PLATFORM -u RETND_UI_BROWSER_SOAK PATH="$work/bin:$PATH" STUB_LOG="$work/log" \
     ${envs[@]+"${envs[@]}"} bash "$lane" "$@" 2>&1)"
   status=$?
   calls="$(cat "$work/log")"
@@ -252,6 +252,19 @@ lane_run -- run bash scripts/assurance/ui-selftest.sh --slice 2
 is "T5 run mode hands --slice to its command untouched" 0 "$status" "$out"
 has "T5 as an argument" "$calls" "[--slice] [2]"
 hasnt "T5 and sets no slice" "$calls" "[LANE_SLICE="
+
+echo "==> the soak's result lines (#1672 P2.3)"
+lane_run -- specs "$config" --slice 2
+hasnt "K1 a run without the soak switch hands the container no soak flag" "$calls" "[LANE_SOAK="
+lane_run RETND_UI_BROWSER_SOAK=1 -- specs "$config" --slice 2
+run_line="$(grep '^docker \[run\]' <<<"$calls")"
+has "K2 RETND_UI_BROWSER_SOAK=1 reaches the container as LANE_SOAK" "$run_line" "[LANE_SOAK=1]"
+has "K2 and the container prints the result lines from the report" "$run_line" "ui_soak.py"
+lane_run RETND_UI_BROWSER_SOAK=1 -- run bash scripts/assurance/ui-selftest.sh
+hasnt "K3 run mode never gets the soak flag" "$calls" "[LANE_SOAK="
+lane_run RETND_UI_BROWSER_SOAK=yes -- specs "$config"
+is "K4 a soak switch that is not 1 is refused" 1 "$status" "$out"
+hasnt "K4 before anything starts" "$calls" "docker [run]"
 
 echo "ui-browser-lane: $((checks - failures))/$checks passed"
 [ "$failures" -eq 0 ]

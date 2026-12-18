@@ -32,7 +32,7 @@ func storedConfigSet(t *testing.T, configPath, source, name string) config.Backu
 	return config.BackupSet{}
 }
 
-func localKopiaCreate(name string, remotePath string) CreateBackupSetRequest {
+func localBackupSetCreate(name string, remotePath string) CreateBackupSetRequest {
 	return CreateBackupSetRequest{
 		SourceName:          "production",
 		Name:                name,
@@ -76,10 +76,10 @@ func TestACreateTellsALeftOutCadenceFromAZeroOne_1702(t *testing.T) {
 	svc := openRestoreTestService(t)
 	configPath := svc.configPath
 
-	if _, err := svc.CreateBackupSet(context.Background(), localKopiaCreate("left-out", t.TempDir())); err != nil {
+	if _, err := svc.CreateBackupSet(context.Background(), localBackupSetCreate("left-out", t.TempDir())); err != nil {
 		t.Fatalf("CreateBackupSet with every cadence left out: %v", err)
 	}
-	zeroed := localKopiaCreate("zeroed", t.TempDir())
+	zeroed := localBackupSetCreate("zeroed", t.TempDir())
 	zeroed.VerificationFullEvery = new(time.Duration(0))
 	zeroed.VerificationRestoreDrillEvery = new(time.Duration(0))
 	if _, err := svc.CreateBackupSet(context.Background(), zeroed); err != nil {
