@@ -234,6 +234,8 @@ type syncFakeBackend struct {
 	errOnRevalidate      error
 	errOnRetry           error
 	errOnRetryFailed     error
+	errOnAside           error
+	asideFiles           []service.AsideFile
 	errOnRetire          error
 	previewRefusal       *service.RetireRefusal
 	errOnMediumPreflight error
@@ -245,25 +247,28 @@ type syncFakeBackend struct {
 	errOnSetRetention    error
 	errOnTestPersisted   error
 
-	lastArtifactFilter    service.ArtifactFilter
-	activityNextCursor    string
-	lastActivityLimit     int
-	lastActivityBefore    string
-	lastLiveActivity      service.LiveActivityRequest
-	lastOperationsLimit   int
-	lastRevalidated       string
-	lastRetried           string
-	lastRetriedFailed     string
-	lastRetired           string
-	lastRetireRequest     service.RetireRequest
-	lastRecoveryMint      service.RecoveryRequest
-	lastRetryFailedNote   string
-	lastPreflightedMedium string
-	lastReinstated        string
-	lastRemoved           string
-	lastSetEnabled        setEnabledCall
-	lastSetReadOnly       setReadOnlyCall
-	lastTestedBackupSetID string
+	lastArtifactFilter           service.ArtifactFilter
+	activityNextCursor           string
+	lastActivityLimit            int
+	lastActivityBefore           string
+	lastLiveActivity             service.LiveActivityRequest
+	lastOperationsLimit          int
+	lastRevalidated              string
+	lastRetried                  string
+	lastRetriedFailed            string
+	lastRetired                  string
+	lastRetireRequest            service.RetireRequest
+	lastRecoveryMint             service.RecoveryRequest
+	lastRetryFailedNote          string
+	lastRetryFailedMoveCopyAside bool
+	lastAsideSet                 string
+	lastAsideRemoved             string
+	lastPreflightedMedium        string
+	lastReinstated               string
+	lastRemoved                  string
+	lastSetEnabled               setEnabledCall
+	lastSetReadOnly              setReadOnlyCall
+	lastTestedBackupSetID        string
 
 	// retentionOverrides is issue #333's per-set retention state: the
 	// override each backup set currently declares, absent meaning the set
@@ -780,7 +785,10 @@ func (f *syncFakeBackend) RetryArtifactIngestion(_ context.Context, id string) e
 	return nil
 }
 
-func (f *syncFakeBackend) RetryFailedArtifact(_ context.Context, id, note string) error {
+func (f *syncFakeBackend) RetryFailedArtifact(_ context.Context, id, note string, moveCopyAside bool) error {
+	f.mu.Lock()
+	f.lastRetryFailedMoveCopyAside = moveCopyAside
+	f.mu.Unlock()
 	if f.errOnRetryFailed != nil {
 		return f.errOnRetryFailed
 	}
@@ -788,6 +796,27 @@ func (f *syncFakeBackend) RetryFailedArtifact(_ context.Context, id, note string
 	defer f.mu.Unlock()
 	f.lastRetriedFailed = id
 	f.lastRetryFailedNote = note
+	return nil
+}
+
+func (f *syncFakeBackend) ListAsideFiles(_ context.Context, setID string) ([]service.AsideFile, error) {
+	if f.errOnAside != nil {
+		return nil, f.errOnAside
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.lastAsideSet = setID
+	return f.asideFiles, nil
+}
+
+func (f *syncFakeBackend) RemoveAsideFile(_ context.Context, setID, name string) error {
+	if f.errOnAside != nil {
+		return f.errOnAside
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.lastAsideSet = setID
+	f.lastAsideRemoved = name
 	return nil
 }
 
@@ -1357,7 +1386,15 @@ func (f *asyncFakeBackend) RevalidateArtifact(context.Context, string) (service.
 
 func (f *asyncFakeBackend) RetryArtifactIngestion(context.Context, string) error { return nil }
 
-func (f *asyncFakeBackend) RetryFailedArtifact(context.Context, string, string) error { return nil }
+func (f *asyncFakeBackend) RetryFailedArtifact(context.Context, string, string, bool) error {
+	return nil
+}
+
+func (f *asyncFakeBackend) ListAsideFiles(context.Context, string) ([]service.AsideFile, error) {
+	return nil, nil
+}
+
+func (f *asyncFakeBackend) RemoveAsideFile(context.Context, string, string) error { return nil }
 
 func (f *asyncFakeBackend) PreviewRetirement(context.Context, string, service.RetireRequest) (service.RetirementPreview, error) {
 	return service.RetirementPreview{}, nil

@@ -884,6 +884,8 @@ var surfaces = []surface{
 		argv: func(f fixture) []string {
 			return []string{"medium", "--config", f.configPath, "preflight", "no-such-medium"}
 		}},
+	{verb: "backups", name: "the aside files", mode: "", exit: 0, says: "nothing has been moved aside",
+		argv: func(f fixture) []string { return []string{"backups", "aside", "list", "--config", f.configPath} }},
 	{verb: "retry", name: "one failed backup", mode: "", exit: 1, needsArtifacts: true,
 		note: "nothing here is FAILED, so this refuses for the missing subject",
 		argv: func(f fixture) []string { return []string{"retry", "--config", f.configPath, f.artifactID} }},

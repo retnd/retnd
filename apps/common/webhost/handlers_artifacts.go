@@ -411,12 +411,9 @@ func (h *handlers) retryArtifactIngestion(w http.ResponseWriter, r *http.Request
 // up.
 const maxRetryFailedBodyBytes = 8 << 10 // 8 KiB
 
-// retryFailedIngestionRequest is POST /api/v1/backups/{id}/retry's
-// optional body. Nothing in it changes what the retry does: the note is
-// recorded alongside the transition so a later failure of the same backup
-// carries the context of what was tried last time.
 type retryFailedIngestionRequest struct {
-	Note string `json:"note,omitempty"`
+	Note          string `json:"note,omitempty"`
+	MoveCopyAside bool   `json:"move_copy_aside,omitempty"`
 }
 
 // retryFailedIngestion is POST /api/v1/backups/{id}/retry: put one failed
@@ -452,20 +449,23 @@ func (h *handlers) retryFailedIngestion(w http.ResponseWriter, r *http.Request) 
 		writeDecodeError(w, err, maxRetryFailedBodyBytes)
 		return
 	}
-	if err := h.backend.RetryFailedArtifact(r.Context(), artifactIDFrom(r), req.Note); err != nil {
-		// Issue #1594: the engine refuses a retry that has nothing to
-		// fetch and a copy it cannot verify, and (#1611) one whose copy does
-		// not match the source that is still there, by name and with its own
-		// sentence, which names the way out. Spelled out code by code, like
-		// the retire refusals: a code the engine grows later is an internal
-		// error here until the contract declares it.
+	if _, ok := agentReplayFrom(r.Context()); ok && req.MoveCopyAside {
+		writeError(w, http.StatusForbidden, "AGENT_RETIRE_ACK_REFUSED",
+			"an agent may propose only the retry the engine itself would make; moving a copy aside is a person's acknowledgement")
+		return
+	}
+	if err := h.backend.RetryFailedArtifact(r.Context(), artifactIDFrom(r), req.Note, req.MoveCopyAside); err != nil {
 		var refusal *service.RetryRefusal
 		if errors.As(err, &refusal) && refusal.Code == "RETRY_OWN_COPY_UNVERIFIED" {
 			writeError(w, http.StatusConflict, "RETRY_OWN_COPY_UNVERIFIED", refusal.Sentence)
 			return
 		}
 		if errors.As(err, &refusal) && refusal.Code == "RETRY_OWN_COPY_MISMATCH" {
-			writeError(w, http.StatusConflict, "RETRY_OWN_COPY_MISMATCH", refusal.Sentence)
+			var resp overridableErrorResponse
+			resp.Error.Code = "RETRY_OWN_COPY_MISMATCH"
+			resp.Error.Message = refusal.Sentence
+			resp.Error.OverridableWith = refusal.OverridableWith
+			writeOverridableError(w, http.StatusConflict, resp)
 			return
 		}
 		if errors.Is(err, service.ErrArtifactNotFailed) {

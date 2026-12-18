@@ -47,7 +47,7 @@ func TestRetryOnlyKeepsAnOwnCopyWhenTheSourceIsConfirmedGone_1594(t *testing.T) 
 			tc.arm(fx, remote)
 			before := fileHash1594(t, fx.final)
 
-			err := fx.svc.RetryFailedIngestion(context.Background(), fx.artifact, "issue #1594")
+			err := fx.svc.RetryFailedIngestion(context.Background(), fx.artifact, "issue #1594", RetryOptions{})
 			if r, ok := AsRetryRefusal(err); ok && tc.name == "source still there with other bytes" {
 				// Issue #1611: a copy that does not match a present source is refused by name, not retried into the collision guard.
 				if r.Code != RefusalRetryOwnCopyMismatch {
@@ -105,13 +105,13 @@ func TestALosingRetryOfAnOwnCopyIsNotStuckNotAnInternalError_1594(t *testing.T) 
 			race := &racingJournal{Journal: inner, at: at}
 			race.then = func() {
 				fx.svc.Journal = inner
-				if err := fx.svc.RetryFailedIngestion(context.Background(), fx.artifact, "the winner"); err != nil {
+				if err := fx.svc.RetryFailedIngestion(context.Background(), fx.artifact, "the winner", RetryOptions{}); err != nil {
 					t.Errorf("the winning retry failed: %v", err)
 				}
 				fx.svc.Journal = race
 			}
 			fx.svc.Journal = race
-			err := fx.svc.RetryFailedIngestion(context.Background(), fx.artifact, "the loser")
+			err := fx.svc.RetryFailedIngestion(context.Background(), fx.artifact, "the loser", RetryOptions{})
 			if race.then != nil {
 				t.Fatalf("the winner never ran (reads seen: %d); the hook point moved", race.gets)
 			}

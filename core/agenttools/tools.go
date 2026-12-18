@@ -244,6 +244,11 @@ var toolRows = []Row{
 		},
 	},
 	{
+		Tool: "backup_aside_list", Method: "GET", Route: "/backup-sets/{source}/{set}/aside", Scope: ScopeRead,
+		Description: "List the files a retry moved aside into one backup set's .aside directory, with their sizes and when they were moved. Nothing tracks or removes them.",
+		Untrusted:   []string{"files[].name", "files[].path"},
+	},
+	{
 		Tool: "backup_show", Method: "GET", Route: "/backups/{source}/{set}/{name}", Scope: ScopeRead,
 		Description: "Read one backup by source, set and name: its state, validation, checksum, retention tier and every placement that holds a copy.",
 		Untrusted: []string{
@@ -369,8 +374,9 @@ var toolRows = []Row{
 	},
 	{
 		Tool: "retry_backup", Method: "POST", Route: "/backups/{source}/{set}/{name}/retry", Scope: ScopeOperate,
-		Description: "Propose retrying one backup that failed. A person confirms it before anything starts.",
-		Untrusted:   []string{},
+		Description:    "Propose retrying one backup that failed. A person confirms it before anything starts.",
+		AgentMayNotSet: []string{"move_copy_aside"},
+		Untrusted:      []string{},
 	},
 	{
 		Tool: "retire_backup", Method: "POST", Route: "/backups/{source}/{set}/{name}/retire", Scope: ScopeOperate,
@@ -427,7 +433,7 @@ var refusalRows = join(
 		"POST /settings/observability/scrape-token"),
 	no(whyKeys,
 		"GET /encryption/keys", "POST /encryption/keys", "POST /encryption/keys/rotate",
-		"POST /encryption/keys/{id}/retire", "POST /encryption/keys/{id}/export", "POST /encryption/keys/{id}/confirm",
+		"POST /encryption/keys/{id}/retire", "POST /encryption/keys/{id}/supersede", "POST /encryption/keys/{id}/export", "POST /encryption/keys/{id}/confirm",
 		"POST /repositories/{domain}/passphrase/export", "POST /repositories/{domain}/passphrase/confirm-export"),
 	no(whyProvider, "POST /encryption/providers/test"),
 	no(whyCredential,
@@ -450,7 +456,8 @@ var refusalRows = join(
 	no(whyDestructive,
 		"POST /catalog/rebuild", "POST /backup-sets/{source}/{set}/retention/apply",
 		"POST /backup-sets/{source}/{set}/snapshot-retention/apply",
-		"POST /quarantine/{source}/{set}/{name}/reinstate"),
+		"POST /quarantine/{source}/{set}/{name}/reinstate",
+		"DELETE /backup-sets/{source}/{set}/aside/{name}"),
 	no(whyConfigure,
 		"PATCH /backup-sets/{source}/{set}", "POST /backup-sets/{source}/{set}/read-only",
 		"POST /backup-sets/{source}/{set}/edit-hold", "POST /backup-sets/{source}/{set}/edit-hold/release",
@@ -466,7 +473,7 @@ var refusalRows = join(
 		"POST /quarantine/{source}/{set}/{name}/retry", "POST /catalog/scan",
 		"POST /assurance/operations/{op}/cancel", "POST /assurance/validator-preview",
 		"POST /encryption/encrypt-existing", "POST /encryption/reencrypt",
-		"POST /repositories", "POST /repositories/{domain}/maintenance/run", "POST /workflow-recovery/{run}/resume-cleanup", "POST /workflow-recovery/{run}/acknowledge"),
+		"POST /repositories", "POST /repositories/{domain}/maintenance/run", "POST /backup-sets/{source}/{set}/twin", "POST /workflow-recovery/{run}/resume-cleanup", "POST /workflow-recovery/{run}/acknowledge"),
 	no(whyCatalogue, "GET /agent/tools"),
 	no(whyAudit, "GET /agent/audit"),
 	no(whyScrape, "GET /metrics"),

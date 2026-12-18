@@ -41,12 +41,10 @@ type RetireRequest struct {
 	Actor                string
 }
 
-// RetryRefusal is a named reason a retry was not made (issue #1594's
-// RETRY_OWN_COPY_UNVERIFIED), so the API layer can answer it by code with the
-// engine's sentence.
 type RetryRefusal struct {
-	Code     string
-	Sentence string
+	Code            string
+	Sentence        string
+	OverridableWith string
 }
 
 func (r *RetryRefusal) Error() string { return r.Sentence }

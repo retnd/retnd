@@ -560,6 +560,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		// reason (a fixed source/set arity, and a literal "/read-only"
 		// tail a catch-all would swallow).
 		r.With(requireCSRF).Post("/backup-sets/{source}/{set}/read-only", h.setBackupSetReadOnly)
+		r.With(requireCSRF).Post("/backup-sets/{source}/{set}/twin", h.twinBackupSet)
 		// Issue #333: one backup set's own retention policy, as a
 		// sub-resource with three methods rather than as keys on the set
 		// itself. PUT because an override replaces the deployment's whole
@@ -767,6 +768,8 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		// refused by a shut gate before anything is written.
 		r.Get("/backup-sets/{source}/{set}/source-host", h.describeSourceHost)
 		r.With(requireCSRF, requireDestructiveGate(h.enforce.gate)).Post("/backup-sets/{source}/{set}/source-host/write-check", h.checkSourceHostWrite)
+		r.Get("/backup-sets/{source}/{set}/aside", h.listAsideFiles)
+		r.With(requireCSRF, requireDestructiveGate(h.enforce.gate)).Delete("/backup-sets/{source}/{set}/aside/{name}", h.removeAsideFile)
 		r.Get("/activity", h.listActivity)
 		// Issue #573: what each backup set is DOING right now, as
 		// opposed to the durable record of what happened that the route
@@ -1102,6 +1105,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		r.With(requireCSRF).Post("/encryption/keys", h.createEncryptionKey)
 		r.With(requireCSRF).Post("/encryption/keys/rotate", h.rotateEncryptionKey)
 		r.With(requireCSRF).Post("/encryption/keys/{id}/retire", h.retireEncryptionKey)
+		r.With(requireCSRF).Post("/encryption/keys/{id}/supersede", h.supersedeEncryptionKey)
 		r.With(requireCSRF, requireKeyExportGate(h.enforce, "export a recovery bundle")).Post("/encryption/keys/{id}/export", h.exportRecoveryBundle)
 		r.With(requireCSRF).Post("/encryption/keys/{id}/confirm", h.confirmRecoveryBundle)
 		r.With(requireCSRF).Post("/encryption/providers/test", h.testEncryptionProvider)

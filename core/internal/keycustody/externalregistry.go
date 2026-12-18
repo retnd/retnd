@@ -37,6 +37,11 @@ var (
 	// bundle is the one moment material leaves the host, and an operator's
 	// own key is already the operator's.
 	ErrExternalKeyNotExportable = errors.New("keycustody: an external key is held by its operator and is not exported in a bundle")
+
+	ErrManagedKeySupersede = errors.New("keycustody: a managed key is superseded by a rotation, not by supersede")
+	ErrKeyNotSupersedable  = errors.New("keycustody: the key is not in a state that can be superseded")
+	ErrKeyStillWritten     = errors.New("keycustody: a key provider still yields this key, so new copies would be written under it")
+	ErrWriterUnresolvable  = errors.New("keycustody: a key provider could not be resolved")
 )
 
 // UseExternalRefs tells the store where the external references are declared.
@@ -81,6 +86,14 @@ func (s *Store) ExternalKeySuite(ctx context.Context, ref secretref.Ref) (string
 	return suiteID, err
 }
 
+func (s *Store) ExternalKeyID(ctx context.Context, ref secretref.Ref) (string, error) {
+	recipient, _, err := s.externalRecipient(ctx, ref)
+	if err != nil {
+		return "", err
+	}
+	return externalKeyID(recipient), nil
+}
+
 // RegisterExternal resolves ref, checks the key is one the format can open,
 // and returns its registry row, adding it when it is not there yet. It is
 // idempotent per key. Nothing is written for a reference that does not
@@ -108,30 +121,48 @@ func (s *Store) RegisterExternal(ctx context.Context, ref secretref.Ref, now tim
 	return rec, nil
 }
 
-// RotateExternal registers the key newRef yields and supersedes the external
-// key oldID in one durable write, with the semantics a managed rotation has:
-// copies recorded against the old key keep decrypting through it, and
-// nothing is re-encrypted.
-func (s *Store) RotateExternal(ctx context.Context, oldID string, newRef secretref.Ref, now time.Time) (KeyRecord, error) {
-	old, err := s.record(ctx, oldID)
+type Writer struct {
+	Name string
+	Ref  secretref.Ref
+	Fix  string
+}
+
+func (s *Store) SupersedeExternal(ctx context.Context, id string, writers []Writer) (KeyRecord, bool, error) {
+	rec, err := s.record(ctx, id)
 	if err != nil {
-		return KeyRecord{}, err
+		return KeyRecord{}, false, err
 	}
-	if old.Provider != ProviderExternal {
-		return KeyRecord{}, fmt.Errorf("%w: %s is not an external key", ErrUnknownKey, oldID)
+	if rec.Provider != ProviderExternal {
+		return rec, false, fmt.Errorf("%w: %s is a managed key, and `retnd encryption key rotate` supersedes a managed key", ErrManagedKeySupersede, id)
 	}
-	recipient, suiteID, err := s.externalRecipient(ctx, newRef)
+	switch rec.Status {
+	case StatusSuperseded:
+		return rec, false, nil
+	case StatusRetired:
+		at := "an earlier time"
+		if rec.Retired != nil {
+			at = rec.Retired.UTC().Format(time.RFC3339)
+		}
+		return rec, false, fmt.Errorf("%w: %s was retired at %s", ErrKeyNotSupersedable, id, at)
+	}
+	for _, w := range writers {
+		if w.Ref.IsZero() {
+			continue
+		}
+		recipient, _, err := s.externalRecipient(ctx, w.Ref)
+		if err != nil {
+			return rec, false, fmt.Errorf("%w: %s (%s): %v; could not check, so nothing was changed", ErrWriterUnresolvable, w.Name, w.Ref, err)
+		}
+		if externalKeyID(recipient) == id {
+			return rec, false, fmt.Errorf("%w: %s (%s) still yields key %s; point it at the new key first: %s", ErrKeyStillWritten, w.Name, w.Ref, id, w.Fix)
+		}
+	}
+	changed, err := s.registry.Supersede(ctx, id)
 	if err != nil {
-		return KeyRecord{}, err
+		return rec, false, err
 	}
-	rec := KeyRecord{ID: externalKeyID(recipient), Provider: ProviderExternal, Recipient: recipient, Created: now.UTC(), Status: StatusActive, SuiteID: suiteID}
-	if rec.ID == oldID {
-		return KeyRecord{}, fmt.Errorf("%w: %s (the new reference yields the key already registered)", ErrDuplicateKey, oldID)
-	}
-	if err := s.registry.AddKey(ctx, rec, oldID); err != nil {
-		return KeyRecord{}, err
-	}
-	return rec, nil
+	rec, err = s.record(ctx, id)
+	return rec, changed, err
 }
 
 // withExternalRecord hands fn the material of external key rec through the

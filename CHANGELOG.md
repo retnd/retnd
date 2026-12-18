@@ -4,6 +4,10 @@
 
 Worth reading before you upgrade:
 
+- A config that carries the new `retained_copy_encryption.previous_external_keys` key is refused by
+  0.8.1 and older as an unknown key. Only `--keep-previous` (or `keep_previous` on the API) writes
+  it, so a deployment that never used it is untouched; to roll back, delete the key by hand.
+
 - The incremental engine is on by default now (#1702, ADR 0037). What you see on the first start
   depends on what your `config.yaml` says:
   - No `incremental_engine` block and no `engine: kopia` set: the gate resolves on and nothing
@@ -47,6 +51,20 @@ Worth reading before you upgrade:
 
 ### Added
 
+- **An external key can be superseded, kept for reading and retired** (#1514). `retnd encryption
+  key supersede <id>` and `POST /encryption/keys/{id}/supersede` take an external key out of
+  service: nothing new is written under it, a set whose reference still yields it has its copies
+  refused before anything is staged and raises `ENCRYPTION_KEY_UNRESOLVABLE`, and its copies keep
+  opening. It is refused while the deployment's or any set's key provider still yields the key,
+  and for a managed key, which `key rotate` supersedes. `--keep-previous` on `policy patch` and
+  `backup-set` (`keep_previous` on the API) keeps the reference a new one replaces under
+  `retained_copy_encryption.previous_external_keys`, read only for decrypting, and
+  `--forget-previous N` (`forget_previous`) drops one, refused while it still opens ACTIVE
+  copies. The key list gains `provider`, the policy view lists the kept references as
+  descriptions, the retire refusal for an active external key names `supersede`, the feed says
+  `key_superseded`, and `keycustody.Store.RotateExternal`, which nothing called, is gone. The
+  contract change is additive. See
+  [`docs/encrypted-copies.md`](docs/encrypted-copies.md#moving-an-external-key-on-and-retiring-the-old-one).
 - **A repository domain can live in an s3 bucket** (#1705). `repository_domains[].medium` names a
   declared s3 storage medium, and the domain's repository goes under `<prefix>/.retnd/repositories/
   <domain>/` in that medium's bucket, reached with the medium's own credential reference.
@@ -140,6 +158,37 @@ Worth reading before you upgrade:
   states, and the custody answer for a generated repository passphrase. Words only: nothing about the default
   or any behaviour changes with this entry, and `docs/incremental-runbooks.md` runbook 1 step 2 now names
   `retnd repository create`, which has declared a domain since #862.
+- **An artifact set is moved by a twin** (#1704). `retnd backup-set twin <source/set> --repository-domain D [--name N]`
+  and `POST /backup-sets/{source}/{set}/twin` plan an incremental set beside an artifact one: the plan says what
+  carries over (the source, the schedule, a retention override, the workflow hooks and environment), what cannot
+  (`include`, `completion`, `validation` and `local_path`, which the incremental engine refuses) and what the first
+  run costs, and writes nothing. For an old set that is not read-only it also says that set keeps deleting from the
+  tree the twin reads and that the twin never deletes, and it says the workflow hooks run for both sets.
+  `--apply` creates the set, enabled, with a new `uuid` and the usual verification
+  defaults, and leaves the artifact set's configuration entry and journal rows as they were. A set whose source
+  cannot be walked in bounded memory (SFTP) is refused with `BACKUP_SET_TWIN_SOURCE_NOT_WALKABLE`, one sentence and
+  exit code 1 on both routes, with the advice runbook 1 gives. retnd still never converts a set, and a
+  configuration write that would change the engine of a set that exists is now refused too. The contract change is
+  additive (a new route and one new error code), and `docs/incremental-runbooks.md` runbook 1 is rewritten around the
+  verb. The set page's flow comes in a later stage.
+
+- **Retry can move a mismatching own copy aside when you say so** (#1639). A retry over a failed
+  backup whose own copy doesn't match a source that is still on the host is refused with
+  `RETRY_OWN_COPY_MISMATCH` (#1611), and the way out was moving the file by hand. `retnd retry
+  --move-copy-aside`, `move_copy_aside` on `POST .../retry` and the Recovery card's "Move the copy
+  aside and retry…" dialog do it for you: the copy and its sidecar move into `.aside/` in the set's
+  own directory, each with a UTC timestamp added to its name, an `own_copy_moved_aside` warn event
+  names where they went, and the ordinary retry fetches the backup again on the next cycle, checked
+  against the size recorded at discovery, so a source object that changed size since then still
+  fails. It only
+  counts where the answer would otherwise be `RETRY_OWN_COPY_MISMATCH`: a copy whose source is gone
+  is never moved, a retry that couldn't compare moves nothing, and a rename that fails leaves
+  everything where it was. Agents can't send it. Retention and the capacity guard don't track the
+  moved files and nothing sweeps them: `retnd backups aside list` and `GET
+  /backup-sets/{source}/{set}/aside` show them, and `retnd backups aside remove ... --acknowledge`
+  or `DELETE .../aside/{name}` (behind the destructive gate) delete one. The contract change is
+  additive (an optional request field, the retry's 409 body with an optional `overridable_with`,
+  two new routes, one new code). No migration.
 
 ### Changed
 

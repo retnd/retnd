@@ -56,7 +56,7 @@ func TestRetryRefusesAnOwnCopyThatDoesNotMatchAPresentSource_1611(t *testing.T) 
 			row := mustRecord662(t, fx)
 
 			for attempt := 1; attempt <= 3; attempt++ {
-				err := fx.svc.RetryFailedIngestion(ctx, fx.artifact, "issue #1611")
+				err := fx.svc.RetryFailedIngestion(ctx, fx.artifact, "issue #1611", RetryOptions{})
 				r, ok := AsRetryRefusal(err)
 				if !ok || r.Code != RefusalRetryOwnCopyMismatch {
 					t.Fatalf("attempt %d: retry = %v, want a refusal with code %s (without it the row goes DISCOVERED and the collision guard sends it back to FAILED)",
@@ -73,7 +73,7 @@ func TestRetryRefusesAnOwnCopyThatDoesNotMatchAPresentSource_1611(t *testing.T) 
 			if after := fileHash1594(t, fx.final); after != before {
 				t.Errorf("the copy at %s changed", fx.final)
 			}
-			if !strings.Contains(r1611(fx.svc.RetryFailedIngestion(ctx, fx.artifact, "")).Sentence, fx.final) {
+			if !strings.Contains(r1611(fx.svc.RetryFailedIngestion(ctx, fx.artifact, "", RetryOptions{})).Sentence, fx.final) {
 				t.Errorf("the sentence does not name %s, the file the operator has to move", fx.final)
 			}
 		})
@@ -97,7 +97,7 @@ func TestTheMismatchRefusalNamesTheWayOutAndNothingTheRemoteChose_1611(t *testin
 	} {
 		t.Run(kind, func(t *testing.T) {
 			fx := ownCopyMismatch1611(t, kind)
-			s := r1611(fx.svc.RetryFailedIngestion(context.Background(), fx.artifact, "")).Sentence
+			s := r1611(fx.svc.RetryFailedIngestion(context.Background(), fx.artifact, "", RetryOptions{})).Sentence
 			for _, want := range []string{wantFact, "Move", "outside", "retry", "do not track"} {
 				if !strings.Contains(s, want) {
 					t.Errorf("sentence lacks %q: %s", want, s)
@@ -125,7 +125,7 @@ func TestMovingTheMismatchedCopyAsideLetsRetryFetchAFreshOne_1611(t *testing.T) 
 		t.Fatal(err)
 	}
 
-	if err := fx.svc.RetryFailedIngestion(ctx, fx.artifact, "moved the copy aside"); err != nil {
+	if err := fx.svc.RetryFailedIngestion(ctx, fx.artifact, "moved the copy aside", RetryOptions{}); err != nil {
 		t.Fatalf("retry after moving the copy aside: %v", err)
 	}
 	fx.svc.RunCycle(ctx)
@@ -146,7 +146,7 @@ func TestMovingTheMismatchedCopyAsideLetsRetryFetchAFreshOne_1611(t *testing.T) 
 func TestAMatchingOwnCopyIsStillKeptInPlace_1611(t *testing.T) {
 	fx := newDeadEndFixture(t, true)
 	walkToFailed662(t, fx)
-	if err := fx.svc.RetryFailedIngestion(context.Background(), fx.artifact, ""); err != nil {
+	if err := fx.svc.RetryFailedIngestion(context.Background(), fx.artifact, "", RetryOptions{}); err != nil {
 		t.Fatalf("a copy that matches the source: %v", err)
 	}
 	if got := lifecycle.State(stateOf662(t, fx.journal, fx.artifact)); !durable(got) {
@@ -174,7 +174,7 @@ func TestARetryThatCannotCompareIsNotAMismatch_1611(t *testing.T) {
 				}
 				t.Cleanup(func() { _ = os.Chmod(fx.final, 0o644) })
 			}
-			err := fx.svc.RetryFailedIngestion(context.Background(), fx.artifact, "")
+			err := fx.svc.RetryFailedIngestion(context.Background(), fx.artifact, "", RetryOptions{})
 			if r, ok := AsRetryRefusal(err); ok {
 				t.Fatalf("refused with %s although nothing showed the copy differs from the source", r.Code)
 			}

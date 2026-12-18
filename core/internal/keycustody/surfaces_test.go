@@ -93,7 +93,7 @@ func TestEveryExportedShapeIsClassifiedAndOnlyTheBundleCarriesMaterial(t *testin
 	// the registry. They are classified here so the enumeration is total.
 	fieldless := map[string]bool{
 		"Format": true, "AgeFormat": true, "Registry": true, "JournalRegistry": true, "Store": true,
-		"Status": true, "Resolvability": true,
+		"Status": true, "Resolvability": true, "Writer": true,
 	}
 
 	for _, name := range exportedTypes(t) {

@@ -8,7 +8,7 @@ import (
 	"github.com/retnd/retnd/core/internal/config"
 )
 
-func refuseLocalSourceOverlap(cfg *config.Config, configPath, sourceName string, req CreateBackupSetRequest) error {
+func refuseLocalSourceOverlap(cfg *config.Config, configPath, sourceName string, req CreateBackupSetRequest, twinOf string) error {
 	if req.RemoteType != remoteTypeLocal {
 		return nil
 	}
@@ -32,6 +32,9 @@ func refuseLocalSourceOverlap(cfg *config.Config, configPath, sourceName string,
 					continue
 				}
 				id := src.Name + "/" + bs.Name
+				if id == twinOf {
+					continue
+				}
 				if bs.LocalPath != "" {
 					others = append(others, held{id + "'s local_path", bs.LocalPath})
 				}

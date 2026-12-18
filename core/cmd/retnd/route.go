@@ -200,6 +200,7 @@ type backupSetRoute interface {
 	CreateBackupSet(ctx context.Context, req service.CreateBackupSetRequest) (service.CreateBackupSetResult, error)
 	UpdateBackupSet(ctx context.Context, id string, req service.UpdateBackupSetRequest) (service.BackupSet, error)
 	NewBackupSetDefaults(ctx context.Context) ([]service.NewSetDefaults, error)
+	TwinBackupSet(ctx context.Context, req service.TwinBackupSetRequest) (service.BackupSetTwin, error)
 
 	// The two post-creation toggles (#788). They are here rather than
 	// left on the direct door for mediumRoute's reason restated for a

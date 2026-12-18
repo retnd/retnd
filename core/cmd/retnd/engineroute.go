@@ -323,6 +323,37 @@ func backupSetSpecToWire(req service.CreateBackupSetRequest) (apicontract.Backup
 }
 
 // UpdateBackupSet is PATCH /backup-sets/{source}/{set}.
+func (r *engineRoute) TwinBackupSet(ctx context.Context, req service.TwinBackupSetRequest) (service.BackupSetTwin, error) {
+	source, set, ok := splitBackupSetID(req.SourceID)
+	if !ok {
+		return service.BackupSetTwin{}, fmt.Errorf("%q is not a backup set id; a backup set id is exactly source/name", req.SourceID)
+	}
+	resp, err := r.client.TwinBackupSet(ctx, source, set, apicontract.TwinBackupSetRequest{
+		RepositoryDomain: req.RepositoryDomain,
+		Name:             req.Name,
+		Apply:            req.Apply,
+	})
+	if err != nil {
+		return service.BackupSetTwin{}, err
+	}
+
+	twin := service.BackupSetTwin{
+		SourceID:         resp.SourceID,
+		TwinID:           resp.TwinID,
+		RepositoryDomain: resp.RepositoryDomain,
+		Applied:          resp.Applied,
+		Carries:          twinItemsFromWire(resp.Carries),
+		CannotCarry:      twinItemsFromWire(resp.CannotCarry),
+		FirstRun:         resp.FirstRun,
+		ArtifactsStaying: resp.ArtifactsStaying,
+	}
+	if resp.Created != nil {
+		created := backupSetFromWire(*resp.Created)
+		twin.Created = &created
+	}
+	return twin, nil
+}
+
 func (r *engineRoute) UpdateBackupSet(ctx context.Context, id string, req service.UpdateBackupSetRequest) (service.BackupSet, error) {
 	source, set, ok := splitBackupSetID(id)
 	if !ok {
