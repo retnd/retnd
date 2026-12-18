@@ -1427,6 +1427,10 @@ export interface StorageSchema {
   retrievalDisclosure: string;
 }
 
+/** How a retention chain is counted (#1699): overlapping look-back
+ *  windows, or each tier keeping backups of its own. */
+export type RetentionSelection = "overlapping" | "additional";
+
 /** The FR-18/FR-19 policy as it is actually deciding. `tiers` is always
  *  the RESOLVED chain: a config file written with the legacy
  *  daily_days/weekly_months/monthly_months sugar reports the three tiers
@@ -1436,6 +1440,11 @@ export interface RetentionSettings {
   timezone: string;
   weekStartsOn: string;
   tiers: RetentionTierSetting[];
+  /** How `tiers` is counted (#1699), resolved. A server that predates
+   *  it sends nothing, which means overlapping. This UI has no control
+   *  for it yet, so every form carries it through untouched rather than
+   *  letting a save of something else change it. */
+  selection?: RetentionSelection;
   /** FR-19. Turning this off is what core/internal/retention calls a
    *  materially more dangerous configuration, and SettingsPage confirms
    *  it before the write. */
@@ -1474,6 +1483,12 @@ export interface RetentionOverride {
   monthlyMonths?: number;
   tiers?: RetentionTierSetting[];
   protectLastKnownGood?: boolean;
+  /** This set's own selection (#1699), as written. Absent means
+   *  overlapping, and a set's own policy never inherits the deployment's
+   *  selection, so the editor sends back whatever it was given: dropping
+   *  it would recount an additional chain as overlapping on the next
+   *  apply. */
+  selection?: RetentionSelection;
   /** The operator's acknowledgment of `schema.storage.mediumDisclosure`,
    *  on this write for the reason UpdateSettingsRequest carries it: a
    *  set's own chain can send a tier's backups off local disk exactly as
@@ -1660,6 +1675,9 @@ export interface UpdateRetentionSettings {
   weekStartsOn?: string;
   tiers?: RetentionTierSetting[];
   protectLastKnownGood?: boolean;
+  /** Omitted leaves the file's selection alone, which is what every save
+   *  this UI makes today does (#1699). */
+  selection?: RetentionSelection;
 }
 
 /** A sparse settings write: only the blocks named here are touched, and

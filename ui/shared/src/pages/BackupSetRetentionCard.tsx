@@ -561,6 +561,18 @@ function RetentionOverrideEditor({
   function submit() {
     if (needsDisclosure && !acknowledged) return;
     const policy: RetentionOverride = { tiers: tiers.map(toTierSetting) };
+    // The selection has no control on this card yet (#1699), so it is
+    // carried, never decided here. A PUT reads an absent one as
+    // overlapping, and a set's own policy does not inherit the
+    // deployment's, so: a set's own policy sends back what it said, and a
+    // set getting its first policy keeps the selection it is retained
+    // under now. Overlapping is left unsent either way, which keeps a file
+    // that never named one byte for byte as it was.
+    if (current.isOverride) {
+      if (declared?.selection !== undefined) policy.selection = declared.selection;
+    } else if (current.effective.selection === "additional") {
+      policy.selection = "additional";
+    }
     if (!inheritCalendar) {
       policy.timezone = timezone;
       policy.weekStartsOn = weekStartsOn;

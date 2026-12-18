@@ -431,6 +431,8 @@ const deploymentRetention: RetentionSettings = {
   timezone: "Europe/Berlin",
   weekStartsOn: "monday",
   protectLastKnownGood: true,
+  // Resolved, as the server always reports it (#1699).
+  selection: "overlapping",
   tiers: [
     { name: "daily", granularity: "day", keep: 7 },
     { name: "weekly", granularity: "week", keep: 13, windowUnit: "month" },
@@ -1439,6 +1441,9 @@ function mockBackupSetRetention(
       timezone: override.timezone ?? deploymentRetention.timezone,
       weekStartsOn: override.weekStartsOn ?? deploymentRetention.weekStartsOn,
       protectLastKnownGood: override.protectLastKnownGood ?? deploymentRetention.protectLastKnownGood,
+      // A set's own policy does not inherit the deployment's selection:
+      // absent means overlapping, whatever the deployment counts (#1699).
+      selection: override.selection ?? "overlapping",
       tiers:
         override.tiers ??
         // The three scalars are sugar for exactly this chain
@@ -2596,7 +2601,8 @@ function defaultSettings(): AppSettings {
         { name: "weekly", granularity: "week", keep: 3, windowUnit: "month", medium: LOCAL_DESTINATION_ID },
         { name: "monthly", granularity: "month", keep: 12, medium: "offsite_s3" }
       ],
-      protectLastKnownGood: true
+      protectLastKnownGood: true,
+      selection: "overlapping"
     },
     capacity: defaultCapacitySettings(),
     // Issue #845's deployment-wide cadence, at the product default an
@@ -5784,7 +5790,8 @@ export function createMockApi(
         (r.timezone === undefined &&
           r.weekStartsOn === undefined &&
           r.tiers === undefined &&
-          r.protectLastKnownGood === undefined);
+          r.protectLastKnownGood === undefined &&
+          r.selection === undefined);
       const capacityNamesNothing =
         c === undefined ||
         (c.capBytes === undefined &&
@@ -5824,6 +5831,7 @@ export function createMockApi(
         if (r.protectLastKnownGood !== undefined) {
           settings.retention.protectLastKnownGood = r.protectLastKnownGood;
         }
+        if (r.selection !== undefined) settings.retention.selection = r.selection;
         if (r.tiers !== undefined) {
           const refusal = mediumDisclosureRefusal(r.tiers, settings.retention.tiers, req.acknowledgeMediumDisclosure === true);
           if (refusal) return Promise.reject(refusal);

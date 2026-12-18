@@ -1163,7 +1163,8 @@ function fromWireRetentionSettings(r: WireRetentionSettings): RetentionSettings 
     timezone: r.timezone,
     weekStartsOn: r.week_starts_on,
     tiers: (r.tiers ?? []).map(fromWireTier),
-    protectLastKnownGood: r.protect_last_known_good
+    protectLastKnownGood: r.protect_last_known_good,
+    selection: r.selection
   };
 }
 
@@ -1180,7 +1181,10 @@ function fromWireRetentionOverride(o: WireRetentionOverride): RetentionOverride 
     weeklyMonths: o.weekly_months,
     monthlyMonths: o.monthly_months,
     tiers: o.tiers ? o.tiers.map(fromWireTier) : undefined,
-    protectLastKnownGood: o.protect_last_known_good
+    protectLastKnownGood: o.protect_last_known_good,
+    // As written, absent included: absent means overlapping, and the PUT
+    // that sends this back reads it the same way (#1699).
+    selection: o.selection
   };
 }
 
@@ -1199,6 +1203,10 @@ function wireRetentionOverride(o: RetentionOverride): WireRetentionOverride {
     // refusal into a silent no-op.
     tiers: o.tiers ? o.tiers.map(wireTier) : undefined,
     protect_last_known_good: o.protectLastKnownGood,
+    // A PUT replaces the whole policy and reads an absent selection as
+    // overlapping, so a mapper that dropped it would rewrite additional as
+    // overlapping on every save (#1699).
+    selection: o.selection || undefined,
     // Sent only when it is true, for the reason wireUpdateSettings gives:
     // a consent, not a setting, and a literal false on every save would
     // read as an operator repeatedly declining something nobody asked.
@@ -1445,7 +1453,8 @@ function fromWireSettingsResponse(body: WireSettingsResponse): AppSettings {
       timezone: body.retention.timezone,
       weekStartsOn: body.retention.week_starts_on,
       tiers: (body.retention.tiers ?? []).map(fromWireTier),
-      protectLastKnownGood: body.retention.protect_last_known_good
+      protectLastKnownGood: body.retention.protect_last_known_good,
+      selection: body.retention.selection
     },
     capacity: fromWireCapacitySettings(body.capacity),
     service: { pollIntervalSeconds: body.service.poll_interval_seconds },
@@ -1524,6 +1533,7 @@ function wireUpdateSettings(req: UpdateSettingsRequest) {
     if (r.protectLastKnownGood !== undefined) {
       retention.protect_last_known_good = r.protectLastKnownGood;
     }
+    if (r.selection !== undefined) retention.selection = r.selection;
     body.retention = retention;
   }
 
