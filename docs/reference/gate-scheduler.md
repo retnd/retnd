@@ -69,6 +69,21 @@ waits, looking every `poll_s` seconds, until the host is under both. Past
 `wait_min` minutes the shard is INCOMPLETE with the reason, and that wait is
 an attempt in its record. The runner is never called.
 
+## The key
+
+Before it starts a shard the scheduler signs a throwaway file in the namespace
+`retnd-preflight` (worth nothing to a verifier), and starts nothing while that
+fails. A shard that passes and then cannot be signed keeps its result: the
+process that watched the run waits, prints "key not available, run ssh-add,
+waiting" and retries every `RETND_GATE_KEY_POLL_S` seconds (15) for up to
+`RETND_GATE_KEY_WAIT_MIN` minutes (30), then signs from the bytes it captured.
+Nothing unsigned is ever picked up from disk by a later process. When the wait
+runs out the shard is INCOMPLETE (exit 3), its log stays as
+`<shard>.attempt-<n>.log`, nothing is reusable, and the next run runs it again.
+A rehearsal has no key and never waits. Both signings run `ssh-keygen` with
+no terminal, so a key file that needs its passphrase fails at once instead of
+stopping the run at an `Enter passphrase` prompt.
+
 ## Failover
 
 Only INCOMPLETE moves a shard. When one ends INCOMPLETE, its host is probed.
