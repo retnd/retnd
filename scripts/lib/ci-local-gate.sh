@@ -1579,18 +1579,6 @@ gate_run_shard_only() {
   fi
 }
 
-# gate_core_shard_filter
-# Reads the core package list on stdin and keeps this run's share of it:
-# kopia is the long pole of core/, so core-kopia takes it and core-rest takes
-# the rest. A serial run, or any other shard, takes everything.
-gate_core_shard_filter() {
-  case "$GATE_SHARD" in
-    core-kopia) grep '/internal/backupengine/kopia' ;;
-    core-rest) grep -v '/internal/backupengine/kopia' ;;
-    *) cat ;;
-  esac
-}
-
 # gate_github_ledger_open, gate_github_ledger_close
 # core/tests/compat asks GitHub, through gh, whether every BLOCKED row still
 # cites an open issue. Without a usable gh the test writes the rows it could

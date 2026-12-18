@@ -125,6 +125,8 @@ type BackupServiceClient interface {
 	// for the persist-then-hot-reload sequence this method performs.
 	CreateBackupSet(ctx context.Context, req service.CreateBackupSetRequest) (service.CreateBackupSetResult, error)
 
+	NewBackupSetDefaults(ctx context.Context) ([]service.NewSetDefaults, error)
+
 	// UpdateBackupSet backs PATCH /api/v1/backup-sets/{source}/{set}
 	// (issue #350): the edit half of backup-set CRUD, which #146 never
 	// built, so until now a configured set could only be changed by
@@ -469,6 +471,8 @@ type BackupServiceClient interface {
 	// route rather than a block on the health read a dashboard polls.
 	ListRepositories(ctx context.Context) (service.RepositoryHealthReport, error)
 	RepositoryMaintenanceState(ctx context.Context, domain string) (service.RepositoryMaintenance, error)
+
+	RunRepositoryMaintenance(ctx context.Context, req service.RunRepositoryMaintenanceRequest) (service.RepositoryMaintenanceRun, error)
 
 	// CreateRepositoryDomain backs POST /api/v1/repositories (#862): the
 	// write this surface did not have. It persists a DECLARATION into

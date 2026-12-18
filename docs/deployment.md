@@ -332,29 +332,30 @@ ever exists at the host path the operator points `SSH_KEY_FILE` to.
 
 ## The incremental engine's gate, and where to set it in a container deployment
 
-The incremental (kopia) backup engine is off by default and gated on one
+The incremental (kopia) backup engine is on by default (#1702) and gated on one
 setting, which can be given two ways. The environment wins over the file **in
 both directions**: `RETND_INCREMENTAL_ENGINE` set to `1`, `true`, `yes` or
 `on` enables the engine whatever the file says, `0`, `false`, `no` or `off`
 disables it whatever the file says, and unset or empty defers to the file. A
 value that is neither spelling is refused when the configuration is validated,
-naming the variable and the accepted spellings, so a typo does not resolve to
-"off".
+naming the variable and the accepted spellings, so a typo does not resolve
+either way.
 
-**On the standard container deployment, set it in `config.yaml`:**
+**To turn it off on the standard container deployment**, either write it into
+`config.yaml`:
 
 ```yaml
 # on the /etc/retnd/config mount
 incremental_engine:
-  enabled: true
+  enabled: false
 ```
 
-That is the place it belongs, and on this deployment shape it is the only
-place that works for the long-running processes. `container/compose.yaml`
-passes environment through an explicit `environment:` block — `TMPDIR`,
-`LOG_LEVEL`, `TZ` and the rest, each interpolated by name — and there is no
-catch-all, so a variable dropped into `container/.env` reaches nothing unless
-that file declares it. `RETND_INCREMENTAL_ENGINE` is not among them.
+or set `RETND_INCREMENTAL_ENGINE=0` in `container/.env` and restart.
+`container/compose.yaml` passes environment through an explicit
+`environment:` block, each variable by name, and `RETND_INCREMENTAL_ENGINE` is
+in it for the engine service since #1702. That is the one declared change this
+release makes to the canonical deployment, and it is there so the kill switch
+needs no file edit.
 
 Where the environment override is the right tool is a process you launch
 yourself, and it is worth knowing for exactly two situations — proving
@@ -1147,3 +1148,6 @@ attested beside it. `0.4.0` gets the same treatment once the workflow pushes it.
 `local_image_id_sha256` stays what it always was, the local Docker image ID the
 recording build produced, which resolves nowhere but the machine that built it and is
 never a stand-in for a digest.
+
+A release candidate has no published hashes: it is built and saved by hand and installed
+with `--image-archive`. [Release candidates](release-branch.md#release-candidates) says how.

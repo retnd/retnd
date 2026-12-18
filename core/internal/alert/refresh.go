@@ -212,39 +212,48 @@ func (d *Dispatcher) refreshAndResolve(ctx context.Context, now time.Time, resol
 		return
 	}
 	for _, r := range resolved {
-		a := r.alert
-		// A refresh or first delivery already on its way for this alert finishes first. One
-		// still queued sees the entry gone and never sends.
-		d.mu.Lock()
-		flight := r.entry.flight
-		d.mu.Unlock()
-		if flight != nil {
-			select {
-			case <-flight:
-			case <-ctx.Done():
-				// Skipped, not lost: the receiver expires the alert on its own.
-				d.logger.Error(ctx, "alert-delivery",
-					fmt.Errorf("not closing the %s alert for %s: stopped while its delivery was still in flight (it expires on its own): %w", a.Kind, a.Scope, ctx.Err()))
-				continue
-			}
-		}
-		// A first delivery that failed was never seen by the receiver, so
-		// there is nothing to close.
-		d.mu.Lock()
-		sent := r.entry.delivered
-		d.mu.Unlock()
-		if !sent {
-			continue
-		}
-		cctx, cancel := context.WithTimeout(ctx, deliveryTimeout)
-		err := rs.Resolve(cctx, a, now)
-		d.noteDestination(cctx, err)
-		if err != nil {
-			d.logger.Error(cctx, "alert-delivery",
-				fmt.Errorf("resolving the %s alert for %s: %w", a.Kind, a.Scope, err))
-		}
-		cancel()
+		d.resolveOne(ctx, rs, now, r)
 	}
+}
+
+func (d *Dispatcher) resolveOne(ctx context.Context, rs RefreshingSink, now time.Time, r attempt) {
+	defer d.finishResolve(r.entry)
+	a := r.alert
+	d.mu.Lock()
+	flight := r.entry.flight
+	d.mu.Unlock()
+	if flight != nil {
+		select {
+		case <-flight:
+		case <-ctx.Done():
+			d.logger.Error(ctx, "alert-delivery",
+				fmt.Errorf("not closing the %s alert for %s: stopped while its delivery was still in flight (it expires on its own): %w", a.Kind, a.Scope, ctx.Err()))
+			return
+		}
+	}
+	d.mu.Lock()
+	sent := r.entry.delivered
+	d.mu.Unlock()
+	if !sent {
+		return
+	}
+	cctx, cancel := context.WithTimeout(ctx, deliveryTimeout)
+	defer cancel()
+	err := rs.Resolve(cctx, a, now)
+	d.noteDestination(cctx, err)
+	if err != nil {
+		d.logger.Error(cctx, "alert-delivery",
+			fmt.Errorf("resolving the %s alert for %s: %w", a.Kind, a.Scope, err))
+	}
+}
+
+func (d *Dispatcher) finishResolve(entry *firingCondition) {
+	d.mu.Lock()
+	if d.closing[entry.key] == entry.closing {
+		delete(d.closing, entry.key)
+	}
+	d.mu.Unlock()
+	close(entry.closing)
 }
 
 // Refresh re-sends every delivered condition that is due, off the firing

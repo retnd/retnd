@@ -37,7 +37,7 @@ const (
 // hashes api/v1/openapi.json and compares. The full byte-for-byte
 // comparison still lives in scripts/api/check-contract-drift.sh, which is
 // the only thing that can also catch a hand edit to the body of this file.
-const ContractSHA256 = "dff5a690ab548ec6ae8aada76a4ff326ac80ea1ea0d4b7006d9a74d20540dabf"
+const ContractSHA256 = "90c0d9d6adf950ea66589cb210623c0056f78c820b2cd902e7e1dbe0af898809"
 
 // ErrorCode is a stable, machine-readable failure token. The human-readable
 // message beside it on the wire MAY change without notice; this may not.
@@ -1001,6 +1001,16 @@ var Endpoints = []Endpoint{
 		},
 	},
 	{
+		ID: "getNewBackupSetDefaults", Method: "GET", Path: "/backup-sets/defaults",
+		Authenticated: true, CSRFRequired: false, IdempotencyKey: "none", DestructiveGate: false, InsecureTransportAck: false, Concurrency: "",
+		RequestSchema: "", ResponseSchema: "NewBackupSetDefaultsResponse", SuccessStatus: 200,
+		ErrorCodes: map[int][]ErrorCode{
+			401: {ErrorCodeUnauthenticated},
+			500: {ErrorCodeInternal},
+			503: {ErrorCodeNotConfigured},
+		},
+	},
+	{
 		ID: "testCandidateConnection", Method: "POST", Path: "/backup-sets/test-connection",
 		Authenticated: true, CSRFRequired: true, IdempotencyKey: "none", DestructiveGate: false, InsecureTransportAck: false, Concurrency: "",
 		RequestSchema: "TestConnectionRequest", ResponseSchema: "TestConnectionResponse", SuccessStatus: 200,
@@ -1882,6 +1892,20 @@ var Endpoints = []Endpoint{
 		ErrorCodes: map[int][]ErrorCode{
 			401: {ErrorCodeUnauthenticated},
 			404: {ErrorCodeRepositoryDomainNotFound},
+			500: {ErrorCodeInternal},
+			503: {ErrorCodeNotConfigured},
+		},
+	},
+	{
+		ID: "runRepositoryMaintenance", Method: "POST", Path: "/repositories/{domain}/maintenance/run",
+		Authenticated: true, CSRFRequired: true, IdempotencyKey: "none", DestructiveGate: false, InsecureTransportAck: false, Concurrency: "",
+		RequestSchema: "RunRepositoryMaintenanceRequest", ResponseSchema: "RepositoryMaintenanceRun", SuccessStatus: 200,
+		ErrorCodes: map[int][]ErrorCode{
+			400: {ErrorCodeInvalidRequest},
+			401: {ErrorCodeUnauthenticated},
+			403: {ErrorCodeCSRFTokenMissing, ErrorCodeCSRFTokenMismatch},
+			404: {ErrorCodeRepositoryDomainNotFound},
+			409: {ErrorCodeRepositoryDomainMaintainedElsewhere, ErrorCodeIncrementalEngineDisabled},
 			500: {ErrorCodeInternal},
 			503: {ErrorCodeNotConfigured},
 		},
@@ -2973,6 +2997,7 @@ type BackupSetSpec struct {
 	Port                                 int      `json:"port"`
 	ReadOnly                             bool     `json:"read_only"`
 	RemotePath                           string   `json:"remote_path"`
+	RemoteType                           string   `json:"remote_type,omitempty"`
 	RepositoryDomain                     string   `json:"repository_domain,omitempty"`
 	SkipConnectionCheck                  bool     `json:"skip_connection_check"`
 	SourceConsistency                    string   `json:"source_consistency,omitempty"`
@@ -2984,10 +3009,10 @@ type BackupSetSpec struct {
 	User                                 string   `json:"user"`
 	Uuid                                 string   `json:"uuid,omitempty"`
 	ValidatorID                          string   `json:"validator_id"`
-	VerificationFullEverySeconds         int64    `json:"verification_full_every_seconds,omitempty"`
+	VerificationFullEverySeconds         *int64   `json:"verification_full_every_seconds,omitempty"`
 	VerificationLevel                    string   `json:"verification_level,omitempty"`
-	VerificationRestoreDrillEverySeconds int64    `json:"verification_restore_drill_every_seconds,omitempty"`
-	VerificationSamplePercent            int      `json:"verification_sample_percent,omitempty"`
+	VerificationRestoreDrillEverySeconds *int64   `json:"verification_restore_drill_every_seconds,omitempty"`
+	VerificationSamplePercent            *int     `json:"verification_sample_percent,omitempty"`
 }
 
 // BackupSetWorkflowResponse is one backup set's workflow configuration, resolved against the
@@ -3379,6 +3404,7 @@ type EncryptionKeyStatus struct {
 	BundleConfirmed   bool   `json:"bundle_confirmed"`
 	BundleConfirmedAt string `json:"bundle_confirmed_at,omitempty"`
 	BundleExportedAt  string `json:"bundle_exported_at,omitempty"`
+	CheckedAt         string `json:"checked_at,omitempty"`
 	CopiesRecording   int    `json:"copies_recording"`
 	CreatedAt         string `json:"created_at"`
 	ID                string `json:"id"`
@@ -4038,6 +4064,29 @@ type MintedScrapeToken struct {
 	Token       string           `json:"token"`
 }
 
+// NewBackupSetDefaults is what a new backup set on one kind of source starts from, decided
+// by the engine: the engine its source can use, and the verification
+// budget an incremental set is written with. A create that leaves a
+// field out gets exactly this, written out explicitly.
+type NewBackupSetDefaults struct {
+	Backend                              string `json:"backend"`
+	BoundedListing                       bool   `json:"bounded_listing"`
+	Engine                               string `json:"engine"`
+	EngineReason                         string `json:"engine_reason"`
+	RemoteType                           string `json:"remote_type"`
+	SourceConsistency                    string `json:"source_consistency"`
+	VerificationFullEverySeconds         int64  `json:"verification_full_every_seconds"`
+	VerificationLevel                    string `json:"verification_level"`
+	VerificationRestoreDrillEverySeconds int64  `json:"verification_restore_drill_every_seconds"`
+	VerificationSamplePercent            int    `json:"verification_sample_percent"`
+}
+
+// NewBackupSetDefaultsResponse is GET /backup-sets/defaults: one entry per source type a backup set
+// can be created on.
+type NewBackupSetDefaultsResponse struct {
+	Defaults []NewBackupSetDefaults `json:"defaults"`
+}
+
 // ObservabilityAlertsSettings is observability.alerts, resolved.
 type ObservabilityAlertsSettings struct {
 	Delivery string                       `json:"delivery"`
@@ -4591,6 +4640,23 @@ type RepositoryMaintenance struct {
 	Owner          string `json:"owner"`
 	ReclaimedBytes int64  `json:"reclaimed_bytes"`
 	Runs           int64  `json:"runs"`
+	Scheduled      bool   `json:"scheduled"`
+}
+
+// RepositoryMaintenanceRun is what one operator-run maintenance window did.
+type RepositoryMaintenanceRun struct {
+	Attempted           bool                  `json:"attempted"`
+	Domain              string                `json:"domain"`
+	DurationMs          int64                 `json:"duration_ms"`
+	Failed              bool                  `json:"failed"`
+	Maintenance         RepositoryMaintenance `json:"maintenance"`
+	Mode                string                `json:"mode"`
+	PhysicalBytesAfter  int64                 `json:"physical_bytes_after"`
+	PhysicalBytesBefore int64                 `json:"physical_bytes_before"`
+	Ran                 bool                  `json:"ran"`
+	Reason              string                `json:"reason"`
+	ReclaimedBytes      int64                 `json:"reclaimed_bytes"`
+	StartedAt           string                `json:"started_at"`
 }
 
 // RepositoryPassphraseCustody is where a generated repository passphrase stands (#1701): generated,
@@ -4868,6 +4934,11 @@ type RetryFailedRequest struct {
 type RotatePasswordRequest struct {
 	CurrentPassword string `json:"currentPassword"`
 	NewPassword     string `json:"newPassword"`
+}
+
+// RunRepositoryMaintenanceRequest is POST /repositories/{domain}/maintenance/run.
+type RunRepositoryMaintenanceRequest struct {
+	Full bool `json:"full"`
 }
 
 // RunningWork is what a run cycle is doing for one backup set right now (issue
@@ -6265,6 +6336,8 @@ var SchemaTypes = map[string]any{
 	"MintAgentTokenRequest":              MintAgentTokenRequest{},
 	"MintedAgentToken":                   MintedAgentToken{},
 	"MintedScrapeToken":                  MintedScrapeToken{},
+	"NewBackupSetDefaults":               NewBackupSetDefaults{},
+	"NewBackupSetDefaultsResponse":       NewBackupSetDefaultsResponse{},
 	"ObservabilityAlertsSettings":        ObservabilityAlertsSettings{},
 	"ObservabilityLogsSettings":          ObservabilityLogsSettings{},
 	"ObservabilityMetricsSettings":       ObservabilityMetricsSettings{},
@@ -6300,6 +6373,7 @@ var SchemaTypes = map[string]any{
 	"ReencryptPlan":                      ReencryptPlan{},
 	"RepositoryHealth":                   RepositoryHealth{},
 	"RepositoryMaintenance":              RepositoryMaintenance{},
+	"RepositoryMaintenanceRun":           RepositoryMaintenanceRun{},
 	"RepositoryPassphraseCustody":        RepositoryPassphraseCustody{},
 	"RepositoryPassphraseReference":      RepositoryPassphraseReference{},
 	"ResetPasswordRequest":               ResetPasswordRequest{},
@@ -6322,6 +6396,7 @@ var SchemaTypes = map[string]any{
 	"RetirementSuccessor":                RetirementSuccessor{},
 	"RetryFailedRequest":                 RetryFailedRequest{},
 	"RotatePasswordRequest":              RotatePasswordRequest{},
+	"RunRepositoryMaintenanceRequest":    RunRepositoryMaintenanceRequest{},
 	"RunningWork":                        RunningWork{},
 	"SSHKey":                             SSHKey{},
 	"SSHKeyCandidate":                    SSHKeyCandidate{},

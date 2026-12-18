@@ -522,6 +522,8 @@ var destructiveGateExemptRoutes = map[string]bool{
 	"POST /api/v1/repositories/{domain}/passphrase/confirm-export": true,
 	"POST /api/v1/encryption/providers/test":                       true,
 	"POST /api/v1/encryption/verify":                               true,
+
+	"POST /api/v1/repositories/{domain}/maintenance/run": true,
 }
 
 // destructiveGateTargetKindRoutes names the routes that are gated for some
