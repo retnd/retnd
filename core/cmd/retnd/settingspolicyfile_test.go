@@ -215,3 +215,33 @@ func TestRun_SettingsPatchPolicyFileRefusesTheLegacyScalars(t *testing.T) {
 		}
 	}
 }
+
+// TestRun_SettingsPatchPolicyFileRefusesSelection: the deployment chain's
+// policy file is parsed by the same function as the per-set one, so it
+// refuses selection on the same terms, and the deployment's chain is left
+// as it was.
+func TestRun_SettingsPatchPolicyFileRefusesSelection(t *testing.T) {
+	configPath := writeOffsiteTestConfig(t)
+	policyPath := filepath.Join(filepath.Dir(configPath), "selection.yaml")
+	body := "selection: additional\ntiers:\n  - name: fallbackdaily\n    granularity: day\n    keep: 7\n"
+	if err := os.WriteFile(policyPath, []byte(body), 0o644); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+	stderr := captureStderr(t, func() {
+		args := []string{"settings", "--config", configPath, "patch",
+			"--policy-file", policyPath, "--acknowledge-medium-disclosure"}
+		if got := run(args); got == 0 {
+			t.Fatalf("run(%v) = 0; a policy naming selection has to be refused rather than written without it", args)
+		}
+	})
+	if !strings.Contains(stderr, "selection") {
+		t.Errorf("the refusal does not name selection:\n%s", stderr)
+	}
+	out, err := os.ReadFile(configPath)
+	if err != nil {
+		t.Fatalf("ReadFile: %v", err)
+	}
+	if strings.Contains(string(out), "fallbackdaily") {
+		t.Fatalf("a refused policy file still reached the config:\n%s", out)
+	}
+}

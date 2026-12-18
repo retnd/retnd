@@ -321,6 +321,18 @@ func AllLocal(model.ArtifactID) Location {
 	return Location{Medium: config.MediumLocal, Status: LocationConfirmed}
 }
 
+// CurrentRecord reads one artifact's journal row as it is at this moment,
+// and where that same row says its durable copy is.
+//
+// PruneApplyWithCurrent asks it about the backup that took a slot under selection:
+// additional, immediately before the delete that slot justifies, because
+// the records it was handed are the reviewed snapshot and cannot show that
+// backup going bad since. Like ArtifactLocator it is a function and not a
+// journal, so the placement rows behind the Location are read one package
+// up, where reading one is not a retention decision (FR-32): see
+// internal/app's PruneApplySnapshot for the one that reads the journal.
+type CurrentRecord func(ctx context.Context, id model.ArtifactID) (state.Record, Location, error)
+
 // MediumPruner removes an artifact's copy from a storage medium, having
 // first re-proved that the object there is the one the journal recorded.
 //
@@ -747,11 +759,74 @@ func pruneEvaluateOnMedium(rec state.Record, keepVerdict GFSVerdict, lkg LastKno
 func pruneDeleteReason(keepVerdict GFSVerdict) string {
 	base := "no configured GFS retention tier selects this artifact and it does not hold last-known-good protection; " +
 		"its canonical path was confirmed beneath the backup-set root, confirmed a final managed artifact, and confirmed not a symlink"
+	// Under selection: additional the delete names the backup that took
+	// this one's slot, which PruneApply checks again before removing
+	// anything. The union leaves DisplacedBy nil, so its sentence is the
+	// one it always was.
+	if keepVerdict.DisplacedBy != nil {
+		base += fmt.Sprintf("; its slot went to %s, a newer valid backup, which is checked again immediately before anything is removed", keepVerdict.DisplacedBy.Name)
+	}
 	lines := keepVerdict.SiblingCollisionLines()
 	if len(lines) == 0 {
 		return base
 	}
 	return base + "; " + strings.Join(lines, "; ")
+}
+
+// pruneSuccessorNotGood re-checks, immediately before a delete under
+// selection: additional, the backup whose slot justified it, and returns
+// the empty string while that backup is still a good one.
+//
+// The delete is only right while the backup that took the slot is still
+// there to be restored: if it was quarantined, lost, or its copy went
+// missing since the plan was drawn, the one being deleted may be the
+// fallback that is now needed (#1699). It asks what
+// pruneLastKnownGoodUnconfirmed asks of the restore point, on the same
+// evidence: the journal row, and for a local copy the file itself.
+//
+// rec and loc are the successor's journal row and location as they are
+// NOW, read through PruneApplyWithCurrent's CurrentRecord at the moment of the
+// delete, and not the reviewed snapshot the plan was drawn from: the
+// successor came out of that snapshot, so a check against it could never
+// see the row change.
+//
+// A copy CONFIRMED on a medium is confirmed by its one ACTIVE placement
+// row, exactly as that function confirms one, and for its reason: FR-32
+// keeps anything a medium reported out of a retention decision, so the row
+// is the strongest evidence this package may hold.
+//
+// A CONTESTED successor is where the two differ, on purpose. For the
+// restore point, more placements are more copies. Here the successor is
+// the one thing a delete rests on, and two ACTIVE rows say a move is in
+// flight, not which copy is readable now, so it has to show the local
+// file like any other: if that is gone, the delete is refused. A move from
+// one medium to another with no local copy holds the delete until the
+// move settles, which costs a pass and never a backup.
+func pruneSuccessorNotGood(bs config.BackupSet, successor model.ArtifactID, rec state.Record, loc Location) string {
+	if !gfsIsManagedComplete(rec.State) {
+		return fmt.Sprintf("%s is now %s, not %s", successor, rec.State, gfsManagedCompleteNames())
+	}
+	if loc.OnMedium() {
+		return ""
+	}
+	moving := ""
+	if loc.Status == LocationContested {
+		moving = " (it is mid-move, with more than one ACTIVE placement, and only its local copy can be confirmed here)"
+	}
+	path, err := pruneFinalPath(bs, successor)
+	if err != nil {
+		return fmt.Sprintf("nothing here can say where the copy of %s belongs: %v", successor, err)
+	}
+	info, err := os.Lstat(path)
+	switch {
+	case err != nil:
+		return fmt.Sprintf("there is no readable copy of %s at %s%s: %v", successor, path, moving, err)
+	case info.Mode()&os.ModeSymlink != 0:
+		return fmt.Sprintf("%s is a symlink, never a positively identified copy of %s", path, successor)
+	case !info.Mode().IsRegular():
+		return fmt.Sprintf("%s, the copy of %s, is not a regular file", path, successor)
+	}
+	return ""
 }
 
 // pruneKeepReason renders the tiers that kept an artifact into the
@@ -1115,7 +1190,31 @@ func pruneHoldEveryDelete(verdicts []PruneVerdict, why string) {
 // MediumPruner is a REFUSE and never a pass, the same direction #238 gave
 // its own nil TierGuard, because a delete this product cannot prove is a
 // delete it does not make.
+//
+// # The slot holder, read fresh
+//
+// Under selection: additional a delete rests on the newer backup that took
+// its slot, and that backup is re-checked immediately before the delete
+// against its CURRENT journal row and location, read through the current
+// PruneApplyWithCurrent takes, rather than against records. records is the
+// snapshot the plan was drawn from (core/service applies exactly the one
+// an administrator reviewed), and the slot holder was picked out of it, so
+// it could never show the slot holder going bad in between. One lookup per delete that has a slot
+// holder, none for anything else, so an overlapping policy never calls it.
+// PruneApply itself has no way to make that read and passes nil, which is
+// a REFUSE for every such delete, the direction a nil MediumPruner takes,
+// and leaves every other delete alone.
 func PruneApply(ctx context.Context, now time.Time, cfg config.Retention, bs config.BackupSet, records []state.Record, where ArtifactLocator, medium MediumPruner) ([]PruneVerdict, error) {
+	return PruneApplyWithCurrent(ctx, now, cfg, bs, records, where, medium, nil)
+}
+
+// PruneApplyWithCurrent is PruneApply plus the one read it cannot make on
+// its own: current, the journal row of a slot holder as it is at the
+// moment of the delete it justifies. See "The slot holder, read fresh" in
+// PruneApply's doc. internal/app's PruneApplySnapshot is the caller that
+// passes one; PruneApply passes nil, which refuses every delete resting on
+// a slot holder and changes nothing for an overlapping policy.
+func PruneApplyWithCurrent(ctx context.Context, now time.Time, cfg config.Retention, bs config.BackupSet, records []state.Record, where ArtifactLocator, medium MediumPruner, current CurrentRecord) ([]PruneVerdict, error) {
 	verdicts, err := PruneDecide(now, cfg, bs, records, where)
 	if err != nil {
 		return nil, err
@@ -1131,9 +1230,15 @@ func PruneApply(ctx context.Context, now time.Time, cfg config.Retention, bs con
 	// call's own inputs name. It reads journal rows and a clock and
 	// nothing else, so it is the reviewed decision and not the fresh
 	// evidence: the freshness is the per-delete confirmation in the loop.
-	_, lkg, err := DecideKeep(now, cfg, bs.ID, records)
+	keep, lkg, err := DecideKeep(now, cfg, bs.ID, records)
 	if err != nil {
 		return nil, fmt.Errorf("retention: prune apply: %w", err)
+	}
+	displacedBy := map[model.ArtifactID]model.ArtifactID{}
+	for _, v := range keep {
+		if v.DisplacedBy != nil {
+			displacedBy[v.Artifact] = *v.DisplacedBy
+		}
 	}
 
 	for i := range verdicts {
@@ -1163,6 +1268,29 @@ func PruneApply(ctx context.Context, now time.Time, cfg config.Retention, bs con
 			verdicts[i].Action = PruneRefuse
 			verdicts[i].Reason = "internal inconsistency: no matching record at delete time"
 			continue
+		}
+
+		// Under selection: additional, the backup that took this one's
+		// slot is what justifies the delete, so it is asked about again
+		// here, at the moment it matters, from its current journal row
+		// rather than the reviewed snapshot. See pruneSuccessorNotGood and
+		// this function's doc.
+		if successor, ok := displacedBy[rec.Artifact]; ok {
+			var why string
+			if current == nil {
+				why = fmt.Sprintf("nothing here can read the journal row of %s as it is now", successor)
+			} else if cur, loc, err := current(ctx, successor); err != nil {
+				why = fmt.Sprintf("the journal row of %s could not be re-read immediately before the delete (%v)", successor, err)
+			} else {
+				why = pruneSuccessorNotGood(bs, successor, cur, loc)
+			}
+			if why != "" {
+				verdicts[i].Action = PruneRefuse
+				verdicts[i].Reason = fmt.Sprintf(
+					"refusing to delete %s: its slot went to %s, and %s, so the backup that justified this delete may not be there to restore; nothing was removed",
+					rec.Artifact, successor.Name, why)
+				continue
+			}
 		}
 
 		if verdicts[i].Medium != config.MediumLocal {

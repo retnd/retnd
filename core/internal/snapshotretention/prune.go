@@ -208,6 +208,13 @@ type Verdict struct {
 	// and matching on a sentence turns a wording change into an alerting
 	// change.
 	HoldReason string
+
+	// DisplacedBy is set on a Delete under selection: additional only: the
+	// run whose snapshot took this one's slot. The delete is only right
+	// while that snapshot is still a verified one, so Apply re-reads its
+	// row immediately before the delete and refuses when it is not (see
+	// refusesNow). Empty under the overlapping union.
+	DisplacedBy string
 }
 
 // Pruner decides and, when asked, carries out one backup set's snapshot
@@ -292,6 +299,17 @@ func (p Pruner) plan(ctx context.Context, now time.Time, bs config.BackupSet) ([
 
 	records, unclassifiable := Timeline(bs.ID, runs)
 
+	// Under selection: additional a slot is a fallback somebody may have
+	// to restore from, so only a verified snapshot can hold one. A SUCCESS
+	// run whose verification is not "passed" should not exist (the run
+	// driver records passed before SUCCESS), and if one does it is
+	// refused below rather than allowed to displace a verified snapshot.
+	additional := bs.Retention.Selection == config.RetentionSelectionAdditional
+	var unverified []state.SnapshotRun
+	if additional {
+		records, unverified = withoutUnverified(records, runs)
+	}
+
 	// One classification, by the code that already owns retention policy.
 	// This is the whole of this package's GFS, last-known-good, tier
 	// window and calendar behaviour: there is no second implementation
@@ -338,7 +356,18 @@ func (p Pruner) plan(ctx context.Context, now time.Time, bs config.BackupSet) ([
 			continue
 		}
 		byRun[run.RunID] = run
-		out = append(out, p.evaluate(bs, run, v, lkg, holdsByRun[run.RunID]))
+		out = append(out, bindSlotHolder(p.evaluate(bs, run, v, lkg, holdsByRun[run.RunID]), v.DisplacedBy, byManifest))
+	}
+
+	for _, run := range unverified {
+		byRun[run.RunID] = run
+		out = append(out, Verdict{
+			Run: run.RunID, Snapshot: backupengine.SnapshotID(run.SnapshotID), Set: bs.ID,
+			StartedAt: run.StartedAt, Holds: holdsByRun[run.RunID], Action: Refuse,
+			Reason: fmt.Sprintf(
+				"refusing to decide about snapshot %s: run %s is at %s with verification %q, so it is not a verified backup; retention will not decide about it, and it holds no slot",
+				run.SnapshotID, run.RunID, run.Phase, run.VerificationStatus),
+		})
 	}
 
 	for _, u := range unclassifiable {
@@ -358,6 +387,63 @@ func (p Pruner) plan(ctx context.Context, now time.Time, bs config.BackupSet) ([
 
 	sortVerdicts(out)
 	return out, byRun, nil
+}
+
+// bindSlotHolder ties a Delete that selection: additional justified by a
+// newer snapshot taking its slot to that snapshot's run, so Apply can read
+// the run again immediately before the delete, and refuses the Delete when
+// the slot holder has no run in byManifest. Any other verdict, and every
+// verdict under the overlapping union (displacedBy is nil there), comes
+// back as it went in.
+func bindSlotHolder(verdict Verdict, displacedBy *model.ArtifactID, byManifest map[string]state.SnapshotRun) Verdict {
+	if verdict.Action != Delete || displacedBy == nil {
+		return verdict
+	}
+	// The successor came out of the same records, so it has a row. If it
+	// somehow has none, the Delete would reach Apply with no run to read
+	// again, which is a delete nothing re-checked: refused instead, like
+	// every other "cannot happen" on this path.
+	successor, ok := byManifest[displacedBy.Name]
+	if !ok {
+		verdict.Action = Refuse
+		verdict.Reason = fmt.Sprintf(
+			"refusing to delete snapshot %s: its slot went to snapshot %s, and this pass has no catalog row for it, so nothing could check it again immediately before the delete",
+			verdict.Snapshot, displacedBy.Name)
+		return verdict
+	}
+	verdict.DisplacedBy = successor.RunID
+	verdict.Reason += fmt.Sprintf(
+		"; its slot went to snapshot %s (run %s), a newer verified backup, which is checked again immediately before the delete",
+		successor.SnapshotID, successor.RunID)
+	return verdict
+}
+
+// withoutUnverified takes out of records every snapshot whose run did not
+// pass verification, and returns those runs beside what is left. It is
+// selection: additional's rule (see plan), and it filters the projection
+// rather than changing it, so Timeline stays the one shape both engines
+// classify through.
+func withoutUnverified(records []state.Record, runs []state.SnapshotRun) ([]state.Record, []state.SnapshotRun) {
+	unverified := map[string]state.SnapshotRun{}
+	for _, run := range runs {
+		if InScope(run) && run.VerificationStatus != state.SnapshotVerificationPassed {
+			unverified[run.SnapshotID] = run
+		}
+	}
+	if len(unverified) == 0 {
+		return records, nil
+	}
+	kept := make([]state.Record, 0, len(records))
+	var out []state.SnapshotRun
+	for _, rec := range records {
+		if run, ok := unverified[rec.Artifact.Name]; ok {
+			out = append(out, run)
+			continue
+		}
+		kept = append(kept, rec)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].RunID < out[j].RunID })
+	return kept, out
 }
 
 // applyHolds composes the hold term into the classifier's verdicts, the
@@ -393,7 +479,10 @@ func applyHolds(verdicts []retention.GFSVerdict, byManifest map[string]state.Sna
 		// verdict that is not kept (see GFSVerdict.SiblingCollisions).
 		// This one is kept now, so carrying it would report a delete
 		// candidate's disambiguation on a snapshot nothing is deleting.
+		// DisplacedBy is the same kind of note, about a delete that is
+		// not happening either.
 		out[i].SiblingCollisions = nil
+		out[i].DisplacedBy = nil
 	}
 	return out
 }
@@ -771,6 +860,10 @@ func (p Pruner) refusesNow(ctx context.Context, bs config.BackupSet, planned sta
 		return fmt.Sprintf(
 			"refusing to delete snapshot %s: run %s is now at %s with verification %q, which is not something this pass may delete",
 			v.Snapshot, run.RunID, run.Phase, run.VerificationStatus)
+	case bs.Retention.Selection == config.RetentionSelectionAdditional && run.VerificationStatus != state.SnapshotVerificationPassed:
+		return fmt.Sprintf(
+			"refusing to delete snapshot %s: run %s now carries verification %q, and under selection %q retention only decides about a verified backup",
+			v.Snapshot, run.RunID, run.VerificationStatus, config.RetentionSelectionAdditional)
 	case run.LastKnownGood && protectsLastKnownGood(bs):
 		return fmt.Sprintf("refusing to delete snapshot %s: the catalog now marks run %s as this set's last-known-good restore point", v.Snapshot, run.RunID)
 	case !planned.StartedAt.IsZero() && !run.StartedAt.Equal(planned.StartedAt):
@@ -788,6 +881,24 @@ func (p Pruner) refusesNow(ctx context.Context, bs config.BackupSet, planned sta
 			return fmt.Sprintf(
 				"refusing to delete snapshot %s: hold %s was placed against run %s by %s (%s)",
 				v.Snapshot, hold.HoldID, run.RunID, hold.PlacedBy, hold.Reason)
+		}
+	}
+
+	// Under selection: additional this snapshot goes because a newer one
+	// took its slot, so that one has to still be a verified backup now,
+	// not only when the plan was drawn. If it was found bad in between,
+	// the snapshot about to be deleted may be the fallback that is left.
+	if v.DisplacedBy != "" {
+		successor, err := p.Catalog.GetSnapshotRun(ctx, v.DisplacedBy)
+		switch {
+		case err != nil:
+			return fmt.Sprintf(
+				"refusing to delete snapshot %s: its slot went to run %s, whose catalog row could not be re-read immediately before the delete (%v)",
+				v.Snapshot, v.DisplacedBy, err)
+		case !InScope(successor) || successor.VerificationStatus != state.SnapshotVerificationPassed || successor.SetUUID != bs.UUID:
+			return fmt.Sprintf(
+				"refusing to delete snapshot %s: its slot went to run %s, which is now at %s with verification %q, so the backup that justified this delete is no longer a verified one",
+				v.Snapshot, successor.RunID, successor.Phase, successor.VerificationStatus)
 		}
 	}
 	return ""
