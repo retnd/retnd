@@ -586,6 +586,7 @@ var routes = map[string]entry{
 			c.flagIfSet("description", req.Description)
 			c.flagIfSet("location", req.Location)
 			c.flagIfSet("owner", req.MaintenanceOwner)
+			c.flagIfSet("medium", req.Medium)
 			c.flagIfSet("passphrase-file", req.Passphrase.File)
 			c.flagIfSet("passphrase-env", req.Passphrase.Env)
 			if len(req.Passphrase.Command) > 0 {
@@ -601,6 +602,7 @@ var routes = map[string]entry{
 			{Body: []byte(`{"id":"offsite-b2","isolation":"isolated","description":"Second copy, off site","passphrase":{"file":"/etc/retnd/offsite-b2.passphrase"}}`)},
 			{Body: []byte(`{"id":"production","isolation":"shared","maintenance_owner":"another-instance","passphrase":{"env":"RETND_PRODUCTION_PASSPHRASE"}}`)},
 			{Body: []byte(`{"id":"vault","isolation":"isolated","generate_passphrase":true}`)},
+			{Body: []byte(`{"id":"offsite","isolation":"isolated","medium":"offsite_s3","passphrase":{"file":"/etc/retnd/offsite.passphrase"}}`)},
 		},
 	},
 	key("POST", "/repositories/{domain}/passphrase/export"): {

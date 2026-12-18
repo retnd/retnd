@@ -24,13 +24,12 @@ func (s *Service) MaintainRepositories(ctx context.Context) {
 		return
 	}
 
-	sets := s.setsByDomain()
 	for i := range s.Config.RepositoryDomains {
 		declared := s.Config.RepositoryDomains[i]
 		if !s.Config.RepositoryMaintenanceEnabled(declared) {
 			continue
 		}
-		_, _ = s.maintainDomain(ctx, declared, sets[declared.Domain.ID], "", "schedule")
+		_, _ = s.maintainDomain(ctx, declared, "", "schedule")
 	}
 }
 
@@ -48,7 +47,7 @@ func (s *Service) RunRepositoryMaintenance(ctx context.Context, domain string, f
 		mode = backupengine.MaintenanceFull
 	}
 
-	result, err := s.maintainDomain(ctx, declared, s.setsByDomain()[declared.Domain.ID], mode, "operator")
+	result, err := s.maintainDomain(ctx, declared, mode, "operator")
 
 	return RepositoryMaintenanceRun{Result: result, State: s.maintenanceState(ctx, declared)}, err
 }
@@ -56,7 +55,6 @@ func (s *Service) RunRepositoryMaintenance(ctx context.Context, domain string, f
 func (s *Service) maintainDomain(
 	ctx context.Context,
 	declared config.RepositoryDomainConfig,
-	sets []config.BackupSet,
 	mode backupengine.MaintenanceMode,
 	trigger string,
 ) (repomaintenance.Result, error) {
@@ -96,7 +94,7 @@ func (s *Service) maintainDomain(
 		return result, err
 	}
 
-	loc, err := s.domainLocation(declared, sets)
+	loc, err := s.declaredLocation(declared)
 	if err != nil {
 		s.logMaintenance(ctx, trigger, result, err)
 		return result, err

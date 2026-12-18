@@ -790,7 +790,8 @@ name followed by `-incremental`) and `apply`. Without `apply` it answers a
 `BackupSetTwin` plan and writes nothing: `carries` (the source, the schedule,
 a retention override, the workflow hooks), `cannot_carry` (`include`,
 `completion`, `validation` and `local_path`, which the incremental engine
-refuses, and any assurance or encryption override, which is not copied),
+refuses, and one `overrides` line saying an assurance or encryption override
+is not copied),
 `first_run` and `artifacts_staying`. With `apply: true` it creates the set,
 enabled, and answers the same object with `applied: true` and the set in
 `created`. The artifact set's configuration entry and its journal rows are not

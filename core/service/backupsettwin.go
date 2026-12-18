@@ -177,12 +177,7 @@ func twinCannotCarry(original config.BackupSet) []TwinItem {
 		{"validation", "validation runs against a local copy of one file, and the incremental engine makes none; verification_level covers it"},
 		{"local_path", fmt.Sprintf("%s holds the artifact set's copies and stays with it", original.LocalPath)},
 	}
-	if original.AssuranceConfig != nil {
-		items = append(items, TwinItem{"assurance", "this override is not copied; set the twin's own with backup-set assurance if you want one"})
-	}
-	if original.RetainedCopyEncryptionConfig != nil {
-		items = append(items, TwinItem{"retained_copy_encryption", "this override is not copied; the repository's passphrase protects what the twin stores"})
-	}
+	items = append(items, TwinItem{"overrides", "an assurance or retained-copy encryption override on the old set is not copied; the twin starts on the deployment's policy, and backup-set assurance sets its own"})
 	return items
 }
 

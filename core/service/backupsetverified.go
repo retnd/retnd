@@ -415,6 +415,10 @@ func (b *BackupService) clearConnectionUnverified(ctx context.Context, id string
 		b.reportUnclearedMark(ctx, id, "this deployment's validator catalog could not be resolved", err)
 		return
 	}
+	if err := b.refuseMovedRepositoryLocations(ctx, cfg); err != nil {
+		b.reportUnclearedMark(ctx, id, "this deployment's configuration moves a repository domain that holds snapshots", err)
+		return
+	}
 	if err := writeConfigBytesAtomically(b.configPath, encoded); err != nil {
 		b.reportUnclearedMark(ctx, id, "this deployment's configuration could not be written", err)
 		return

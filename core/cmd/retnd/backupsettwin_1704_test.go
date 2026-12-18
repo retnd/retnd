@@ -247,7 +247,7 @@ func TestTwin1704_APlanAsJSONIsTheContractsObject(t *testing.T) {
 	}
 }
 
-func TestTwin1704_ApplyCreatesAKopiaSetBesideTheArtifactOne(t *testing.T) {
+func TestTwin1704_ApplyCreatesAnIncrementalSetBesideTheArtifactOne(t *testing.T) {
 	configPath := aDeploymentToTwin1704(t)
 
 	code, stdout, stderr := runCapturing1704(t, twinArgs1704(configPath, "--apply"))

@@ -517,8 +517,10 @@ runbook](incremental-runbooks.md#runbook-1-moving-a-source-onto-the-incremental-
 
 ## Where a repository's bytes live
 
-In this build, one place: a **local** repository under the backup root, in
-a reserved namespace.
+In one of two places: a **local** repository under the backup root, in a
+reserved namespace, or a bucket on a declared **s3** storage medium (#1705).
+A domain that names no medium is local, which is every domain written before
+this build.
 
 ```text
 <backup_root>/.retnd/repositories/<domain>/    the repository's own blobs
@@ -539,13 +541,90 @@ and artifact management may not enter it.
 If you exclude one path from an SMB share, a virus scanner, or a backup
 of the backup, exclude `.retnd`.
 
-The engine's repository adapter also speaks **S3** natively, and that path
-is exercised against a real object store in the repository's own
-integration tests. It is not reachable from `config.yaml` in this build:
-`repository_domains` has no location field, and every domain resolves to a
-local repository under the backup root. A deployment that wants its
-snapshots off-site today puts the backup root on storage that is itself
-off-site.
+### A domain on an s3 medium
+
+`repository_domains[].medium` names a storage medium EPIC E already
+declares, and the domain's repository goes into that medium's bucket:
+
+```yaml
+storage_mediums:
+  - id: offsite_s3
+    type: s3
+    region: eu-central-1
+    bucket: nas-backups
+    prefix: retnd
+    credentials:
+      file: /var/lib/retnd/secrets/offsite_s3.credentials
+
+repository_domains:
+  - id: offsite
+    isolation: isolated
+    medium: offsite_s3
+    passphrase:
+      file: /var/lib/retnd/secrets/offsite.passphrase
+```
+
+```text
+<medium prefix>/.retnd/repositories/<domain>/   the repository's own blobs, in the medium's bucket
+<backup_root>/.retnd/state/                     connection config, index caches, maintenance ownership, still local
+```
+
+The repository sits under `.retnd/repositories` inside the medium's prefix
+for the same reason the local one does: the medium's artifact keys are
+`<prefix>/<source>/<set>/<artifact>`, and pack blobs next to them would be
+pack blobs something eventually lists as artifacts. The bucket is reached
+with the medium's own credential reference, so nothing new holds a key, and
+the adapter speaks S3 natively rather than through rclone.
+
+`retnd repository create <domain> --isolation ... --medium offsite_s3` and
+`medium` on `POST /repositories` write the same entry. The medium has to
+be declared and has to be `s3`: a `local_volume` medium is refused, and
+so is `medium: local`, because a domain under the backup root names no
+medium at all.
+
+**The location is fixed once the domain holds a snapshot.** A moved
+location looks exactly like an empty repository, and the next run would
+start a second history beside the first. So a configuration write that would move it
+(`medium edit` changing the bucket, endpoint or prefix of the medium a
+domain names, or any write that would persist a hand edit of `medium`) is
+refused with the domain named, on the CLI and on the API. The guard anchors
+on where this deployment last opened the repository, which is the
+connection the engine keeps in `<backup_root>/.retnd/state/<domain>.config`
+and only rewrites after a successful connect. So after a restart over a
+hand edit that typed the wrong bucket, putting the bucket back is accepted,
+and a move anywhere else is refused naming the bucket the repository was
+last opened in. When there is no such record (nothing has opened the
+repository on this machine, or the engine dropped the record after a
+passphrase it could not open the repository with), the refusal names what
+the running configuration says and the bucket the write asks for, and says
+it can't tell which of the two holds the snapshots.
+Removing a medium a domain names is refused too, snapshots or not. Before
+the first snapshot a domain can still move, because there is nothing to
+lose track of. If a hand edit reaches the daemon anyway, the run refuses to
+create a repository over a history the journal remembers, which is the rule
+that was already there.
+
+A bucket that doesn't answer, or refuses the credential, is `FAILING` with
+`reachable: false`. A bucket that answers 404, because the bucket doesn't
+exist or the prefix holds nothing, is `FAILING` with `reachable: true` and
+"the storage answered and holds no repository": the S3 client reports a
+missing bucket and a missing object with the same 404, so the adapter can't
+tell the two apart. Nothing is created in either case while the journal
+remembers snapshots in the domain.
+
+**A bucket bills per request.** A full maintenance pass lists every object
+under the repository's prefix, and a quick one skips that listing (ADR
+0017). `retnd repository maintenance <domain>` and `GET
+/repositories/{domain}/maintenance` (`bucket_requests`) say so for a
+bucket-backed domain, and `repository maintenance run` prints it before the
+window starts.
+
+What is proven here is a MinIO container
+(`core/tests/miniointegration:TestABucketBackedRepositoryDomain_1705`): a
+first run, a second run over a tree that changed by one percent writing
+roughly that one percent, a run whose network is cut mid-upload ending
+`FAILED`, the next run settling it, and a restore out of the bucket byte for
+byte. No real provider's bucket has been run from here.
 
 ## Verification
 
@@ -1050,9 +1129,14 @@ Stated as limitations rather than left to be discovered:
   another machine is what that engine is for, and it is not a downgrade
   to use it. The incremental engine is for a tree this deployment can
   walk: a local volume, a mounted export, an object-store prefix.
-- **A repository's storage is local, under the backup root.** The adapter
-  speaks S3 and is tested against it; `config.yaml` has no field to place
-  a domain anywhere else.
+- **A repository lives in one place.** Under the backup root, or in one s3
+  medium's bucket. There is no second copy, no tier ladder and no
+  replication of a repository, and its location is fixed once it holds a
+  snapshot.
+- **A bucket-backed domain is proven against MinIO only.** No real
+  provider's bucket has been run from here, so what one bills for a full
+  maintenance pass, and how it behaves under a cut network, is what the
+  provider documents rather than something this project has observed.
 - **No route creates a repository domain.** `config.yaml` is where a
   domain is declared.
 - **No engine change in place, and no automatic migration.** An

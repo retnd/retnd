@@ -1057,6 +1057,7 @@ func (r *engineRoute) CreateRepositoryDomain(ctx context.Context, req service.Cr
 		Location:           req.Location,
 		MaintenanceOwner:   req.MaintenanceOwner,
 		GeneratePassphrase: req.GeneratePassphrase,
+		Medium:             req.Medium,
 	})
 	if err != nil {
 		return service.RepositoryHealth{}, err

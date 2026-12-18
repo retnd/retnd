@@ -295,7 +295,7 @@ func (s *Service) repositoryHealthOf(
 		out.Detail = appendDetail(out.Detail, "maintenance is turned off for this repository (repository_maintenance.enabled), so storage freed by deleted snapshots is never reclaimed. No restore point is affected.")
 	}
 
-	s.probeRepository(ctx, &out, declared, sets)
+	s.probeRepository(ctx, &out, declared)
 	decideRepositoryState(&out)
 
 	return out
@@ -378,14 +378,13 @@ func (s *Service) probeRepository(
 	ctx context.Context,
 	out *health.RepositoryHealth,
 	declared config.RepositoryDomainConfig,
-	sets []config.BackupSet,
 ) {
 	if s.Repositories == nil {
 		out.Detail = appendDetail(out.Detail, "this build has no incremental backup engine wired, so no repository could be opened")
 		return
 	}
 
-	loc, err := s.domainLocation(declared, sets)
+	loc, err := s.declaredLocation(declared)
 	if err != nil {
 		out.Detail = appendDetail(out.Detail, "this build cannot place this repository domain's storage, so nothing could be opened")
 		return
@@ -469,32 +468,6 @@ func repositoryWarningSentence(kind backupengine.HealthWarningKind) string {
 	default:
 		return "this repository reported a condition this build has no sentence for, which is worth an operator's attention and is recorded in this deployment's log"
 	}
-}
-
-// domainLocation is where one declared domain's repository lives.
-//
-// It is derived from a backup set that uses the domain when there is one,
-// so that the one place a repository's location is computed stays
-// repositoryLocation. A domain with no sets yet is placed the same way
-// from the declaration alone: an operator who has declared a domain and
-// not yet pointed anything at it should still be told whether its storage
-// answers.
-func (s *Service) domainLocation(declared config.RepositoryDomainConfig, sets []config.BackupSet) (backupengine.RepositoryLocation, error) {
-	if len(sets) > 0 {
-		return s.repositoryLocation(sets[0])
-	}
-
-	root := s.Config.EffectiveBackupRoot()
-	if root == "" {
-		return backupengine.RepositoryLocation{}, ErrRepositoryStorageUnsupported
-	}
-
-	return backupengine.RepositoryLocation{
-		Kind:       backupengine.LocationLocal,
-		Domain:     declared.Domain.ID,
-		Root:       root,
-		Passphrase: declared.PassphraseRef,
-	}, nil
 }
 
 // decideRepositoryState turns the probes into the one verdict a surface

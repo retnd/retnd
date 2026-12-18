@@ -194,6 +194,7 @@ cannot carry over:
   completion: the "rename" strategy recognises a finished file, and the incremental engine has no finished file to recognise
   validation: validation runs against a local copy of one file, and the incremental engine makes none; verification_level covers it
   local_path: /backups/uploads holds the artifact set's copies and stays with it
+  overrides: an assurance or retained-copy encryption override on the old set is not copied; the twin starts on the deployment's policy, and backup-set assurance sets its own
 first run: the first run reads all of /srv/uploads and stores a full copy of it in repository domain production, because a new lineage has nothing to reuse; every later run reads the whole tree again and stores only what changed. The 41 artifacts the old set holds stay where they are, so storage holds both until you retire the old set
 nothing was written; run again with --apply to create production/uploads-incremental
 ```
@@ -202,9 +203,9 @@ What carries over is the source, the schedule (the set's own
 `poll_interval`, or the deployment's when it has none), a retention
 override and the workflow hooks and environment. What cannot is
 `include`, `completion` and `validation`, which the incremental engine
-refuses, and `local_path`; an assurance or retained-copy encryption
-override is listed too and is not copied, so set the twin's own if you
-want one. `--name` picks the twin's name (the default is the old name
+refuses, and `local_path`; one `overrides` line says that an assurance or
+retained-copy encryption override on the old set is not copied, so the twin
+starts on the deployment's policy and you set its own if you want one. `--name` picks the twin's name (the default is the old name
 followed by `-incremental`). `--json` prints the API's `BackupSetTwin`
 object.
 

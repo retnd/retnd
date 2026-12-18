@@ -723,7 +723,7 @@ describe("every request the shared client makes is a declared operation", () => 
    *
    * Asserted EXACTLY, like its counterpart, so the list can only shrink.
    */
-  const UNREACHED_UNTIL_1703 = ["applySnapshotRetention", "confirmRepositoryPassphraseExport", "exportRepositoryPassphrase"];
+  const UNREACHED_UNTIL_1703 = ["applySnapshotRetention", "confirmRepositoryPassphraseExport", "exportRepositoryPassphrase", "getNewBackupSetDefaults"];
   const UNREACHED_SERVER_OPERATIONS = [
     ...UNREACHED_UNTIL_1703,
     // EPIC U: the MCP endpoint's three methods are the agent's protocol and
@@ -733,7 +733,6 @@ describe("every request the shared client makes is a declared operation", () => 
     "deleteAgentMcp",
     "getAgentConfirmation",
     "getAgentMcp",
-    "getNewBackupSetDefaults",
     // getSession is read by something that is not this client: the platform
     // bridge's own call (platform/localSession.ts, which reads the envelope
     // itself rather than going through httpApi). getSystemCapabilities left
