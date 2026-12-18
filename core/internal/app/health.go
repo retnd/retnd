@@ -209,6 +209,16 @@ func (s *Service) BuildHealthReport(ctx context.Context, versionInfo VersionInfo
 	report.RetainedCount = retained
 	kc := s.keyCustodyHealth(ctx)
 	report.KeyCustody = kc
+	for i := range s.Config.RepositoryDomains {
+		state := s.maintenanceState(ctx, s.Config.RepositoryDomains[i])
+		report.RepositoryMaintenance = append(report.RepositoryMaintenance, health.RepositoryMaintenanceHealth{
+			Domain:         state.Metrics.Domain.String(),
+			Scheduled:      !state.Disabled,
+			Overdue:        state.Overdue,
+			LastFull:       state.Metrics.LastFull,
+			ReclaimedBytes: state.Metrics.ReclaimedBytes,
+		})
+	}
 	return report, nil
 }
 

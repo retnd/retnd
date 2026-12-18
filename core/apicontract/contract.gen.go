@@ -37,7 +37,7 @@ const (
 // hashes api/v1/openapi.json and compares. The full byte-for-byte
 // comparison still lives in scripts/api/check-contract-drift.sh, which is
 // the only thing that can also catch a hand edit to the body of this file.
-const ContractSHA256 = "dff5a690ab548ec6ae8aada76a4ff326ac80ea1ea0d4b7006d9a74d20540dabf"
+const ContractSHA256 = "697d29a91f3f6fa80874c65e79cd5f6f79c49e54cf4ca8e55bdcc91a10dcc2e8"
 
 // ErrorCode is a stable, machine-readable failure token. The human-readable
 // message beside it on the wire MAY change without notice; this may not.
@@ -1887,6 +1887,20 @@ var Endpoints = []Endpoint{
 		},
 	},
 	{
+		ID: "runRepositoryMaintenance", Method: "POST", Path: "/repositories/{domain}/maintenance/run",
+		Authenticated: true, CSRFRequired: true, IdempotencyKey: "none", DestructiveGate: false, InsecureTransportAck: false, Concurrency: "",
+		RequestSchema: "RunRepositoryMaintenanceRequest", ResponseSchema: "RepositoryMaintenanceRun", SuccessStatus: 200,
+		ErrorCodes: map[int][]ErrorCode{
+			400: {ErrorCodeInvalidRequest},
+			401: {ErrorCodeUnauthenticated},
+			403: {ErrorCodeCSRFTokenMissing, ErrorCodeCSRFTokenMismatch},
+			404: {ErrorCodeRepositoryDomainNotFound},
+			409: {ErrorCodeRepositoryDomainMaintainedElsewhere, ErrorCodeIncrementalEngineDisabled},
+			500: {ErrorCodeInternal},
+			503: {ErrorCodeNotConfigured},
+		},
+	},
+	{
 		ID: "confirmRepositoryPassphraseExport", Method: "POST", Path: "/repositories/{domain}/passphrase/confirm-export",
 		Authenticated: true, CSRFRequired: true, IdempotencyKey: "none", DestructiveGate: false, InsecureTransportAck: false, Concurrency: "",
 		RequestSchema: "", ResponseSchema: "RepositoryPassphraseCustody", SuccessStatus: 200,
@@ -3379,6 +3393,7 @@ type EncryptionKeyStatus struct {
 	BundleConfirmed   bool   `json:"bundle_confirmed"`
 	BundleConfirmedAt string `json:"bundle_confirmed_at,omitempty"`
 	BundleExportedAt  string `json:"bundle_exported_at,omitempty"`
+	CheckedAt         string `json:"checked_at,omitempty"`
 	CopiesRecording   int    `json:"copies_recording"`
 	CreatedAt         string `json:"created_at"`
 	ID                string `json:"id"`
@@ -4591,6 +4606,23 @@ type RepositoryMaintenance struct {
 	Owner          string `json:"owner"`
 	ReclaimedBytes int64  `json:"reclaimed_bytes"`
 	Runs           int64  `json:"runs"`
+	Scheduled      bool   `json:"scheduled"`
+}
+
+// RepositoryMaintenanceRun is what one operator-run maintenance window did.
+type RepositoryMaintenanceRun struct {
+	Attempted           bool                  `json:"attempted"`
+	Domain              string                `json:"domain"`
+	DurationMs          int64                 `json:"duration_ms"`
+	Failed              bool                  `json:"failed"`
+	Maintenance         RepositoryMaintenance `json:"maintenance"`
+	Mode                string                `json:"mode"`
+	PhysicalBytesAfter  int64                 `json:"physical_bytes_after"`
+	PhysicalBytesBefore int64                 `json:"physical_bytes_before"`
+	Ran                 bool                  `json:"ran"`
+	Reason              string                `json:"reason"`
+	ReclaimedBytes      int64                 `json:"reclaimed_bytes"`
+	StartedAt           string                `json:"started_at"`
 }
 
 // RepositoryPassphraseCustody is where a generated repository passphrase stands (#1701): generated,
@@ -4868,6 +4900,11 @@ type RetryFailedRequest struct {
 type RotatePasswordRequest struct {
 	CurrentPassword string `json:"currentPassword"`
 	NewPassword     string `json:"newPassword"`
+}
+
+// RunRepositoryMaintenanceRequest is POST /repositories/{domain}/maintenance/run.
+type RunRepositoryMaintenanceRequest struct {
+	Full bool `json:"full"`
 }
 
 // RunningWork is what a run cycle is doing for one backup set right now (issue
@@ -6300,6 +6337,7 @@ var SchemaTypes = map[string]any{
 	"ReencryptPlan":                      ReencryptPlan{},
 	"RepositoryHealth":                   RepositoryHealth{},
 	"RepositoryMaintenance":              RepositoryMaintenance{},
+	"RepositoryMaintenanceRun":           RepositoryMaintenanceRun{},
 	"RepositoryPassphraseCustody":        RepositoryPassphraseCustody{},
 	"RepositoryPassphraseReference":      RepositoryPassphraseReference{},
 	"ResetPasswordRequest":               ResetPasswordRequest{},
@@ -6322,6 +6360,7 @@ var SchemaTypes = map[string]any{
 	"RetirementSuccessor":                RetirementSuccessor{},
 	"RetryFailedRequest":                 RetryFailedRequest{},
 	"RotatePasswordRequest":              RotatePasswordRequest{},
+	"RunRepositoryMaintenanceRequest":    RunRepositoryMaintenanceRequest{},
 	"RunningWork":                        RunningWork{},
 	"SSHKey":                             SSHKey{},
 	"SSHKeyCandidate":                    SSHKeyCandidate{},

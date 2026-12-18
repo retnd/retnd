@@ -219,6 +219,7 @@ var contractBindings = map[string]contractBinding{
 	"createRepositoryDomain":            {createRepositoryDomainRequest{}, repositoryHealthResponse{}, "/api/v1/repositories"},
 	"exportRepositoryPassphrase":        {exportRepositoryPassphraseRequest{}, repositoryPassphraseCustodyResponse{}, "/api/v1/repositories/vault/passphrase/export"},
 	"confirmRepositoryPassphraseExport": {nil, repositoryPassphraseCustodyResponse{}, "/api/v1/repositories/vault/passphrase/confirm-export"},
+	"runRepositoryMaintenance":          {runRepositoryMaintenanceRequest{}, apicontract.RepositoryMaintenanceRun{}, "/api/v1/repositories/vault/maintenance/run"},
 
 	// EPIC L's workflow surface (#813). Two shapes are shared by more
 	// than one operation on purpose, and both are worth reading as
