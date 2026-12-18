@@ -226,5 +226,9 @@ printf 'not json' >"$work/r6.json"
 guard "$work/r6.json"
 is "S8 a report that does not parse is refused" 1 "$status" "$out"
 
+dockerfile="$(cat "$repo_root/scripts/e2e/capture.Dockerfile")"
+has "C1 the capture image installs ImageMagick, which the harness quantises every PNG with" "$dockerfile" "imagemagick"
+has "C2 and gives the harness the magick command it looks for" "$dockerfile" "/usr/local/bin/magick"
+
 echo "ui-browser-lane: $((checks - failures))/$checks passed"
 [ "$failures" -eq 0 ]
