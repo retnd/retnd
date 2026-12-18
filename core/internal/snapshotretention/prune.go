@@ -356,17 +356,7 @@ func (p Pruner) plan(ctx context.Context, now time.Time, bs config.BackupSet) ([
 			continue
 		}
 		byRun[run.RunID] = run
-		verdict := p.evaluate(bs, run, v, lkg, holdsByRun[run.RunID])
-		if verdict.Action == Delete && v.DisplacedBy != nil {
-			// The successor came out of the same records, so it has a row.
-			if successor, ok := byManifest[v.DisplacedBy.Name]; ok {
-				verdict.DisplacedBy = successor.RunID
-				verdict.Reason += fmt.Sprintf(
-					"; its slot went to snapshot %s (run %s), a newer verified backup, which is checked again immediately before the delete",
-					successor.SnapshotID, successor.RunID)
-			}
-		}
-		out = append(out, verdict)
+		out = append(out, bindSlotHolder(p.evaluate(bs, run, v, lkg, holdsByRun[run.RunID]), v.DisplacedBy, byManifest))
 	}
 
 	for _, run := range unverified {
@@ -397,6 +387,25 @@ func (p Pruner) plan(ctx context.Context, now time.Time, bs config.BackupSet) ([
 
 	sortVerdicts(out)
 	return out, byRun, nil
+}
+
+// bindSlotHolder ties a Delete that selection: additional justified by a
+// newer snapshot taking its slot to that snapshot's run, so Apply can read
+// the run again immediately before the delete. Any other verdict, and
+// every verdict under the overlapping union (displacedBy is nil there),
+// comes back as it went in.
+func bindSlotHolder(verdict Verdict, displacedBy *model.ArtifactID, byManifest map[string]state.SnapshotRun) Verdict {
+	if verdict.Action != Delete || displacedBy == nil {
+		return verdict
+	}
+	// The successor came out of the same records, so it has a row.
+	if successor, ok := byManifest[displacedBy.Name]; ok {
+		verdict.DisplacedBy = successor.RunID
+		verdict.Reason += fmt.Sprintf(
+			"; its slot went to snapshot %s (run %s), a newer verified backup, which is checked again immediately before the delete",
+			successor.SnapshotID, successor.RunID)
+	}
+	return verdict
 }
 
 // withoutUnverified takes out of records every snapshot whose run did not
