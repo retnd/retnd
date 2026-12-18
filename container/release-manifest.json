@@ -11,8 +11,8 @@
         "retnd-web": "43039c121693134791263444498b6466ea817aa9505cdc878f6d6d3fb218de53"
       },
       "local_image_id_sha256": "8a9b4e59cc46eb722a73ee386ff1f5e23e866fe158379566ffc98b079a2837e6",
-      "registry_digest": null
+      "registry_digest": "sha256:29fa352aa5f9ebaa4c3aad804198753509953c4064262c5b99a41606d194758e"
     }
   ],
-  "index_digest": null
+  "index_digest": "sha256:c49675815959871d5eb0830210f08443ab34d62aa998608d5ec662bbb3f1b3cc"
 }
