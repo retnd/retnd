@@ -460,7 +460,10 @@ func applyHolds(verdicts []retention.GFSVerdict, byManifest map[string]state.Sna
 		// verdict that is not kept (see GFSVerdict.SiblingCollisions).
 		// This one is kept now, so carrying it would report a delete
 		// candidate's disambiguation on a snapshot nothing is deleting.
+		// DisplacedBy is the same kind of note, about a delete that is
+		// not happening either.
 		out[i].SiblingCollisions = nil
+		out[i].DisplacedBy = nil
 	}
 	return out
 }
