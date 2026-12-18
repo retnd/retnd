@@ -778,7 +778,6 @@ else
 fi
 rm -rf "$kept_root" "$rr"
 
-# --- R21 the image and caches kept for one record run (#1672 P1.8) -------------
 snap="$work/cache-before"
 scoped=$'rcm-ci-u1000-rec-1-gocache\nrcm-ci-u1000-rec-1-npm\nrcm-ci-u1000-xdg\nsomebody-elses-volume\n'
 run_script env CI_DOCKER_CACHE_SCOPE=rec-1 FAKE_IMAGE=1 FAKE_VOLUMES="$scoped" bash "$script" --host "$host" --cache-snapshot "$snap"

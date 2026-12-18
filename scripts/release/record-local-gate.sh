@@ -163,7 +163,7 @@ run_pid="" cache_targets=() cache_dir="$common_dir/local-gate/cache-before"
 cache_scope="rec-$(date -u +%Y%m%d%H%M%S)-$$"
 ci_docker="${CI_DOCKER_SH:-$SCRIPT_DIR/../ci-docker.sh}"
 
-tree_of() { # <pid>: the pid and every process below it
+tree_of() {
   local p
   echo "$1"
   for p in $(pgrep -P "$1" 2>/dev/null || true); do tree_of "$p"; done

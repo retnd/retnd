@@ -1171,7 +1171,6 @@ run_shards st-header "--shards --jobs 1"
 case "$OUT" in *"gate tree"*"static"*"signed, reusable"*"core-a"*) pass "a sharded run opens with the gate tree and the shard table" ;;
   *) fail "a sharded run opens with the gate tree and the shard table" "$OUT" ;; esac
 
-# P1.8 the remote image and caches live for one record run.
 STUB_CI_DOCKER="$SANDBOX/stub-ci-docker.sh"
 cat >"$STUB_CI_DOCKER" <<'STUB'
 #!/usr/bin/env bash
@@ -1189,7 +1188,7 @@ esac
 exit 0
 STUB
 chmod +x "$STUB_CI_DOCKER"
-new_cache_repo() { # <name> -> path; three shards, all placed on the remote host t-mars
+new_cache_repo() {
   local repo
   repo="$(new_shard_repo "$1")"
   printf 'host mars t-mars slots=2\nhost mac - slots=1\nshard static light mars est_min=1\nshard core-a light mars est_min=1\nshard e2e light mars est_min=1\n' \
