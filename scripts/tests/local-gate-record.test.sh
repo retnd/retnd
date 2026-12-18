@@ -679,6 +679,7 @@ shard="$1"; shift
 host=auto
 [ "${1:-}" = "--host" ] && host="$2"
 echo "$shard $host" >>"$STUB_DIR/calls"
+echo "run $shard keep=${CI_DOCKER_KEEP_CACHE:-unset}" >>"$STUB_DIR/events"
 [ -e "$STUB_DIR/nogo-$shard" ] || echo "==> toolchain: go go1.27.0 darwin/arm64"
 echo "==> toolchain: golangci-lint 2.15.0 built with go1.27.0"
 echo "==> toolchain: node v26.12.0"
@@ -694,6 +695,10 @@ if [ "$mode" = fail-once ]; then
 fi
 case "$mode" in
   ok) echo "==> ci-local: ok (shard $shard)"; exit 0 ;;
+  hold)
+    echo "==> stub shard $shard is sleeping until it is released"
+    while [ ! -e "$STUB_DIR/release-$shard" ]; do sleep 0.1; done
+    echo "==> ci-local: ok (shard $shard)"; exit 0 ;;
   fail)
     echo "--- FAIL: TestTheSourceCapsConnections (0.4s)"
     echo "--- FAIL: TestLoginUnder502 (0.1s)"
@@ -1164,6 +1169,86 @@ run_shards st-header "--shards --jobs 1 --only static"
 run_shards st-header "--shards --jobs 1"
 case "$OUT" in *"gate tree"*"static"*"signed, reusable"*"core-a"*) pass "a sharded run opens with the gate tree and the shard table" ;;
   *) fail "a sharded run opens with the gate tree and the shard table" "$OUT" ;; esac
+
+# P1.8 the remote image and caches live for one record run.
+STUB_CI_DOCKER="$SANDBOX/stub-ci-docker.sh"
+cat >"$STUB_CI_DOCKER" <<'STUB'
+#!/usr/bin/env bash
+echo "ci-docker $*" >>"$STUB_DIR/events"
+case "${3:-}" in
+  --cache-snapshot)
+    [ "${STUB_CACHE_SNAPSHOT:-ok}" = ok ] || { echo "ssh: connect to host failed" >&2; exit 1; }
+    printf 'image retnd-ci:stub-u1\n' >"$4" ;;
+  --cache-remove-new)
+    [ "${STUB_CACHE_REMOVE:-ok}" = ok ] || { echo "ci-docker: could not remove retnd-ci:stub-u1" >&2; exit 1; } ;;
+esac
+exit 0
+STUB
+chmod +x "$STUB_CI_DOCKER"
+new_cache_repo() { # <name> -> path; three shards, all placed on the remote host t-mars
+  local repo
+  repo="$(new_shard_repo "$1")"
+  printf 'host mars t-mars slots=2\nhost mac - slots=1\nshard static light mars est_min=1\nshard core-a light mars est_min=1\nshard e2e light mars est_min=1\n' \
+    >"$repo/scripts/release/gate-hosts.txt"
+  git_in "$repo" add -A
+  git_in "$repo" commit -qm "host table"
+  git_in "$repo" update-ref refs/remotes/origin/main HEAD
+  printf '%s\n' "$repo"
+}
+events_of() { cat "$SANDBOX/stub-$1/events" 2>/dev/null; }
+event_line() { grep -n "$2" "$SANDBOX/stub-$1/events" 2>/dev/null | cut -d: -f1 | sed -n "${3:-1}p"; }
+
+repo="$(new_cache_repo kc-green)"
+run_shards kc-green "--shards --jobs 3" CI_DOCKER_SH="$STUB_CI_DOCKER"
+expect "a sharded run over a remote host records" 0 "local-gate: recorded"
+[ "$(events_of kc-green | grep -c -e '--cache-snapshot')" = 1 ] && events_of kc-green | grep -q 'ci-docker --host t-mars --cache-snapshot' \
+  && pass "the recorder snapshots each remote host once, before the first shard" \
+  || fail "the recorder snapshots each remote host once, before the first shard" "$(events_of kc-green)"
+[ "$(events_of kc-green | grep -c 'run .* keep=1')" = 3 ] \
+  && pass "every shard runs with CI_DOCKER_KEEP_CACHE=1" || fail "every shard runs with CI_DOCKER_KEEP_CACHE=1" "$(events_of kc-green)"
+[ "$(events_of kc-green | grep -c -e '--cache-remove-new')" = 1 ] \
+  && [ "$(event_line kc-green '--cache-remove-new')" -gt "$(event_line kc-green 'run ' 3)" ] \
+  && [ "$(event_line kc-green '--cache-snapshot')" -lt "$(event_line kc-green 'run ' 1)" ] \
+  && pass "and one cleanup per host runs after the last of them" \
+  || fail "and one cleanup per host runs after the last of them" "$(events_of kc-green)"
+
+repo="$(new_cache_repo kc-red)"
+printf 'fail\n' >"$SANDBOX/stub-kc-red/mode-core-a"
+run_shards kc-red "--shards --jobs 1" CI_DOCKER_SH="$STUB_CI_DOCKER"
+[ "$STATUS" != 0 ] && [ "$(events_of kc-red | grep -c -e '--cache-remove-new')" = 1 ] \
+  && pass "a run with a failed shard still cleans up the host" || fail "a run with a failed shard still cleans up the host" "$STATUS $(events_of kc-red)"
+
+repo="$(new_cache_repo kc-term)"
+printf 'hold\n' >"$SANDBOX/stub-kc-term/mode-core-a"
+(RECORDER_ARGS="--shards --jobs 3" recorder_cmd "$repo" RETND_GATE_SHARD_RUNNER="$STUB_RUNNER" STUB_DIR="$SANDBOX/stub-kc-term" CI_DOCKER_SH="$STUB_CI_DOCKER" >"$SANDBOX/kc-term.out" 2>&1) &
+term=$!
+for _ in $(seq 1 600); do events_of kc-term | grep -q 'run core-a' && break; sleep 0.1; done
+kill -TERM "$term" 2>/dev/null
+for _ in $(seq 1 150); do kill -0 "$term" 2>/dev/null || break; sleep 0.1; done
+: >"$SANDBOX/stub-kc-term/release-core-a"
+wait "$term" 2>/dev/null
+term_status=$?
+[ "$(events_of kc-term | grep -c -e '--cache-remove-new')" = 1 ] && [ "$term_status" = 143 ] \
+  && pass "a recorder stopped with TERM mid-shard still cleans up the host, and exits 143" \
+  || fail "a recorder stopped with TERM mid-shard still cleans up the host, and exits 143" "status $term_status $(events_of kc-term) $(cat "$SANDBOX/kc-term.out")"
+[ ! -e "$repo/.local-gate-worktree" ] && [ ! -e "$repo/.git/local-gate/recorder.lock" ] \
+  && pass "and leaves no worktree and no lock" || fail "and leaves no worktree and no lock" "$(ls -a "$repo")"
+
+repo="$(new_cache_repo kc-clean-fails)"
+run_shards kc-clean-fails "--shards --jobs 3" CI_DOCKER_SH="$STUB_CI_DOCKER" STUB_CACHE_REMOVE=fail
+case "$OUT" in *"CLEANUP FAILED on t-mars"*) pass "a cleanup that fails is said loudly, naming the host" ;;
+  *) fail "a cleanup that fails is said loudly, naming the host" "$OUT" ;; esac
+
+repo="$(new_cache_repo kc-snap-fails)"
+run_shards kc-snap-fails "--shards --jobs 3" CI_DOCKER_SH="$STUB_CI_DOCKER" STUB_CACHE_SNAPSHOT=fail
+[ "$STATUS" = 0 ] && [ "$(events_of kc-snap-fails | grep -c 'run .* keep=unset')" = 3 ] && [ "$(events_of kc-snap-fails | grep -c -e '--cache-remove-new')" = 0 ] \
+  && pass "a host that cannot be snapshotted keeps nothing: the shards clean up after themselves as before" \
+  || fail "a host that cannot be snapshotted keeps nothing" "$STATUS $(events_of kc-snap-fails)"
+
+repo="$(new_shard_repo kc-none)"
+run_shards kc-none "--shards --jobs 3" CI_DOCKER_SH="$STUB_CI_DOCKER"
+[ "$(events_of kc-none | grep -c 'ci-docker')" = 0 ] && [ "$(events_of kc-none | grep -c 'keep=unset')" = 3 ] \
+  && pass "a tree with no host table keeps nothing and calls no ci-docker" || fail "a tree with no host table keeps nothing" "$(events_of kc-none)"
 
 # P0.4 the JS workspaces in a sharded run's worktree, for shards on the Mac.
 repo="$(new_shard_repo sh-js)"

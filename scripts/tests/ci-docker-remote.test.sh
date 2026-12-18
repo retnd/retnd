@@ -40,6 +40,7 @@ echo "DOCKER_HOST=${DOCKER_HOST:-} docker $*" >> "$FAKE_LOG/docker"
 case "$1 ${2:-}" in
   "image inspect") [ "${FAKE_IMAGE:-0}" = 1 ]; exit $? ;;
   "volume ls") printf '%s' "${FAKE_VOLUMES:-}"; exit 0 ;;
+  "volume rm"|"rmi "*) [ "${FAKE_RM_FAIL:-0}" != 1 ]; exit $? ;;
   "info --format")
     case "$3" in
       *NCPU*) printf '%s %s %s\n' "${FAKE_NCPU-8}" "${FAKE_MEMTOTAL-34359738368}" "${FAKE_SWAPLIMIT-true}"; exit 0 ;;
@@ -777,8 +778,53 @@ else
 fi
 rm -rf "$kept_root" "$rr"
 
+# --- R21 the image and caches kept for one record run (#1672 P1.8) -------------
+snap="$work/cache-before"
+run_script env FAKE_IMAGE=1 FAKE_VOLUMES=$'rcm-ci-u1000-gocache\nrcm-ci-u1000-npm\nsomebody-elses-volume\n' bash "$script" --host "$host" --cache-snapshot "$snap"
+if [ "$(rc)" = 0 ] && grep -qx 'image retnd-ci:.*-u1000' "$snap" && grep -qx 'volume rcm-ci-u1000-gocache' "$snap" \
+   && grep -qx 'volume rcm-ci-u1000-npm' "$snap" && ! grep -q somebody "$snap" && [ -z "$(gate_line)" ] && [ -z "$(cat "$log/rsync" "$log/tar")" ]; then
+  pass "R21a --cache-snapshot writes the image and cache volumes the host has now, only the gate's own, and ships and runs nothing"
+else
+  fail "R21a --cache-snapshot" "rc=$(rc) snap=[$(cat "$snap" 2>/dev/null)] $(head -c 300 "$work/out")"
+fi
+rm -f "$snap"
+run_script env FAKE_IMAGE=0 FAKE_VOLUMES= bash "$script" --host "$host" --cache-snapshot "$snap"
+if [ "$(rc)" = 0 ] && [ -f "$snap" ] && [ ! -s "$snap" ]; then
+  pass "R21b a host with none of them gets an empty snapshot"
+else
+  fail "R21b empty snapshot" "rc=$(rc) $(head -c 300 "$work/out")"
+fi
+printf 'volume rcm-ci-u1000-gocache\n' >"$snap"
+run_script env FAKE_IMAGE=1 FAKE_VOLUMES=$'rcm-ci-u1000-gocache\nrcm-ci-u1000-npm\nrcm-ci-u1000-xdg\nsomebody-elses-volume\n' bash "$script" --host "$host" --cache-remove-new "$snap"
+if [ "$(rc)" = 0 ] && grep -q 'docker rmi retnd-ci:' "$log/docker" && grep -q 'docker volume rm rcm-ci-u1000-npm' "$log/docker" \
+   && grep -q 'docker volume rm rcm-ci-u1000-xdg' "$log/docker" && ! grep 'docker volume rm' "$log/docker" | grep -q 'gocache\|somebody'; then
+  pass "R21c --cache-remove-new removes the image and volumes that are not in the snapshot, and nothing that is"
+else
+  fail "R21c --cache-remove-new" "rc=$(rc) $(grep -E 'rmi|volume rm' "$log/docker")"
+fi
+printf 'image retnd-ci:x-u1000\n' >"$snap"
+run_script env FAKE_IMAGE=1 FAKE_VOLUMES= bash "$script" --host "$host" --cache-remove-new "$snap"
+if [ "$(rc)" = 0 ] && ! grep -q 'docker rmi' "$log/docker"; then
+  pass "R21d an image the snapshot has is kept"
+else
+  fail "R21d snapshot image kept" "rc=$(rc) $(grep -E 'rmi' "$log/docker")"
+fi
+: >"$snap"
+run_script env FAKE_IMAGE=1 FAKE_VOLUMES=$'rcm-ci-u1000-npm\n' FAKE_RM_FAIL=1 bash "$script" --host "$host" --cache-remove-new "$snap"
+if [ "$(rc)" = 1 ] && grep -q 'rcm-ci-u1000-npm' "$work/out" && grep -qi 'could not remove' "$work/out"; then
+  pass "R21e a removal that fails exits 1 and names what is still on the host"
+else
+  fail "R21e failed removal" "rc=$(rc) $(head -c 400 "$work/out")"
+fi
+run_script bash "$script" --cache-snapshot "$snap"
+if [ "$(rc)" != 0 ] && grep -q -- '--host' "$work/out"; then
+  pass "R21f both modes are for a remote host"
+else
+  fail "R21f needs --host" "rc=$(rc) $(head -c 300 "$work/out")"
+fi
+
 # --- R10 the page documents the knobs ---------------------------------------
-for v in CI_DOCKER_HOST CI_DOCKER_REMOTE_DIR CI_DOCKER_MIN_FREE_MB CI_DOCKER_KEEP_CACHE CI_DOCKER_SYNC CI_DOCKER_SHARE_HOST --keep-on-failure; do
+for v in CI_DOCKER_HOST CI_DOCKER_REMOTE_DIR CI_DOCKER_MIN_FREE_MB CI_DOCKER_KEEP_CACHE CI_DOCKER_SYNC CI_DOCKER_SHARE_HOST --keep-on-failure --cache-snapshot --cache-remove-new; do
   if grep -q "\`$v\`" "$repo_root/docs/reference/local-gate.md"; then
     pass "R10 docs/reference/local-gate.md documents $v"
   else
