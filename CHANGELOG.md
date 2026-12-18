@@ -62,6 +62,7 @@ Worth reading before you upgrade:
 
 - **The fast tier shares the gate library's lock and stall watchdog** (#1561). `scripts/ci-fast.sh` no longer carries its own lock loop and watchdog: its queue is `gate_lock_acquire ci-fast` and its steps run under the library's stall watchdog, with the library's `==> ci-local: FAILED (STALLED: ...)` verdict. A link whose holder directory is gone is now reclaimed by the library's lock for every name. `RETND_GATE_STALL_MIN`, `RETND_GATE_STEP_CAP_MIN` (30 in the fast tier) and `GATE_STALL_GRACE` are the knobs; `CI_FAST_STALL_MIN`, `CI_FAST_CAP_MIN` and `CI_FAST_KILL_GRACE` still work as aliases for one more release.
 - **merge-gate skips the fast-tier queue, and the reference names its knobs** (#1562). `scripts/merge-gate.sh` runs exactly one fast tier, so it now sets `CI_FAST_LOCK=0` instead of queuing on `ci-fast.lock` behind commits. `docs/reference/local-gate.md` describes the queue and has a row for each `CI_FAST_*` knob, and `scripts/tests/local-gate-reference.test.sh` now reads `CI_FAST_*` names too, so the next one cannot go unnamed.
+- **The site shows the Observability card** (#1615). `docs/site/tools/capture-web-ui.mjs` gains the step #903 left out, a `ui-observability` clip of Settings recorded against the mock API with the clock pinned, and `docs/site/web-ui.html` embeds it with a short section. The clip never mints a scrape token.
 
 ## [0.8.1] - 2026-11-22
 
