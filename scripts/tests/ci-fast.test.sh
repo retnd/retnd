@@ -971,6 +971,18 @@ assert_contains "E4 CI_FAST_LOCK=0 still runs at GOMAXPROCS=4" 'gomaxprocs=4' "$
 kill "$live_pid" 2>/dev/null
 wait "$live_pid" 2>/dev/null
 
+fix="$(make_repo)"
+write_queue_go "$fix"
+sleep 120 &
+live_pid=$!
+plant_holder "$fix" "$live_pid"
+fast "$fix" CI_FAST_LOCK_TIMEOUT=6 RETND_GATE_STEP_CAP_MIN=0.05 GATE_STALL_GRACE=1 -- core/internal/a/a.go
+assert_eq "E4c a queue wait longer than a step's hard cap still passes" 0 "$status"
+assert_contains "E4c it goes ahead at CI_FAST_LOCK_TIMEOUT, out loud" "without the lock" "$out"
+assert_not_contains "E4c and the watchdog does not count the queue wait against the step before it" "FAILED (STALLED" "$out"
+kill "$live_pid" 2>/dev/null
+wait "$live_pid" 2>/dev/null
+
 # E5: the load wait. Above the core count it waits, one line to say so,
 # and gives up after CI_FAST_LOAD_WAIT seconds and runs anyway. At a low
 # load it says nothing and does not wait.

@@ -177,6 +177,7 @@ REPO_ROOT="$(pwd)"
 RETND_GATE_STALL_MIN="${RETND_GATE_STALL_MIN:-${CI_FAST_STALL_MIN:-10}}"
 RETND_GATE_STEP_CAP_MIN="${RETND_GATE_STEP_CAP_MIN:-${CI_FAST_CAP_MIN:-30}}"
 GATE_STALL_GRACE="${GATE_STALL_GRACE:-${CI_FAST_KILL_GRACE:-10}}"
+# shellcheck disable=SC2034  # read by gate_watchdog_start in the sourced lib below
 GATE_WD_EXPLICIT_LIMITS=1
 
 # shellcheck source=scripts/lib/ci-local-gate.sh
@@ -243,6 +244,7 @@ fast_enter_queue() {
     echo "==> ci-fast lock: off (CI_FAST_LOCK=0), so no queue and no load wait; still nice 10, GOMAXPROCS=$GOMAXPROCS and go test -p 2"
     return 0
   fi
+  gate_watchdog_pause "ci-fast queue"
   fast_wait_for_load "$(fast_ncpu)" "$CI_FAST_LOAD_WAIT"
   fast_take_lock
 }
