@@ -5,6 +5,10 @@
 - Supersedes: nothing. This is the capstone of EPIC K (#779) and the
   record of what its eleven preceding decisions add up to: ADRs
   0006-0017, issues #780-#789.
+- Superseded in part by [ADR 0037](0037-incremental-by-default.md), which
+  moves the default (decision 1) and drops the consequence that the engine
+  is not the default. The status stays accepted, and everything else here
+  stands.
 
 ## Context
 

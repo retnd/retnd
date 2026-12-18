@@ -221,6 +221,19 @@ var matrixPairs = []matrixPair{
 		ledger:   ledgerRowPerGuard,
 		whereCol: 2,
 	},
+	{
+		name:     "EPIC W",
+		spec:     "../../../docs/EPIC-W-incremental-by-default.md",
+		matrix:   "../../../docs/conformance/epic-w-matrix.md",
+		gateID:   regexp.MustCompile(`^W[12]\.\d+$`),
+		ledgerID: regexp.MustCompile(`^WV\.\d+$`),
+		gates: []gatePhase{
+			{prefix: "W1", heading: "### Phase 1 exit gate"},
+			{prefix: "W2", heading: "### Phase 2 exit gate"},
+		},
+		ledger:   ledgerRowPerGuard,
+		whereCol: 2,
+	},
 }
 
 // matrixRepo is the repository whose issues a BLOCKED row cites. It is

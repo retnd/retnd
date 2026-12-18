@@ -1147,3 +1147,6 @@ attested beside it. `0.4.0` gets the same treatment once the workflow pushes it.
 `local_image_id_sha256` stays what it always was, the local Docker image ID the
 recording build produced, which resolves nowhere but the machine that built it and is
 never a stand-in for a digest.
+
+A release candidate has no published hashes: it is built and saved by hand and installed
+with `--image-archive`. [Release candidates](release-branch.md#release-candidates) says how.

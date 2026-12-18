@@ -310,6 +310,33 @@ def smoke_slice(root: Path, checkout: Path, build: dict[str, str]) -> None:
     )
 
 
+def record_id_baseline(web_ui: Path, destination: Path) -> None:
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.unlink(missing_ok=True)
+    listing = destination.parent / "web-ui-list.json"
+    listing.unlink(missing_ok=True)
+    listed = harness.sh(
+        ["npm", "run", "--silent", "e2e:list", "--", "--reporter=json"],
+        check=False,
+        cwd=web_ui,
+        env=dict(os.environ, PLAYWRIGHT_JSON_OUTPUT_NAME=str(listing)),
+    )
+    ids = None
+    reason = f"the suite's e2e:list exited {listed.returncode}"
+    if listed.returncode == 0:
+        reason = "its list is not a Playwright report"
+        try:
+            ids = web_ui_ratchet.case_ids(json.loads(listing.read_text(encoding="utf-8")))
+        except (OSError, ValueError) as unreadable:
+            reason = f"its list was unreadable: {unreadable}"
+    listing.unlink(missing_ok=True)
+    if ids is None:
+        harness.note(f"no case-id baseline this run: {reason}")
+        return
+    destination.write_text("".join(f"{case}\n" for case in ids), encoding="utf-8")
+    harness.note(f"{len(ids)} case ids listed into {destination}")
+
+
 def browser_half(root: Path, checkout: Path, pin: dict[str, str]) -> None:
     web_ui = checkout / "suites" / "web-ui"
 
@@ -364,6 +391,11 @@ def browser_half(root: Path, checkout: Path, pin: dict[str, str]) -> None:
     except ValueError as bad:
         refuse(f"{web_ui_ratchet.KNOWN_RED} does not parse: {bad}")
 
+    record_id_baseline(web_ui, root / ".e2e-gate" / "web-ui-ids.txt")
+    blob_path = artifacts / "blob-report"
+    for stale in blob_path.glob("*.zip"):
+        stale.unlink()
+
     harness.step(
         "Suite B browser suite, against a real deployment built from this working tree, over the wire, "
         "judged against the known-red ratchet"
@@ -372,7 +404,10 @@ def browser_half(root: Path, checkout: Path, pin: dict[str, str]) -> None:
     rig_status = 0
     try:
         harness.sh(
-            ["bash", str(rig), "--suite", str(web_ui), "--artifacts", str(artifacts), "--", "--reporter=list,json"],
+            [
+                "bash", str(rig), "--suite", str(web_ui), "--artifacts", str(artifacts), "--",
+                "--reporter=list,json,blob",
+            ],
             capture=False,
         )
     except harness.CommandFailed as failed:
@@ -382,6 +417,10 @@ def browser_half(root: Path, checkout: Path, pin: dict[str, str]) -> None:
                 "three-machine-web-ui.sh could not perform the proof on this machine (exit 3).",
                 "Its own output above names the missing capability, most likely Docker.",
             )
+    if blob_path.is_dir():
+        harness.note(f"playwright blob report: {blob_path}")
+    else:
+        harness.note(f"no playwright blob report at {blob_path}")
     if not report_path.is_file():
         harness.cannot_run(
             f"the browser lane left no Playwright report at {report_path} (the rig exited {rig_status}).",
@@ -502,7 +541,7 @@ def body(root: Path) -> int:
 
 
 def main() -> int:
-    harness.set_program(PROGRAM)
+    harness.set_program(PROGRAM, step_clock=True)
     harness.install_signal_handlers()
     root = harness.repo_root(Path(__file__))
     # The bash cd'd to the repository root and then used relative paths

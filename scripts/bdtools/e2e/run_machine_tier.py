@@ -655,7 +655,7 @@ def body(root: Path, run: Run, options: Options) -> int:
 
 
 def main() -> int:
-    harness.set_program(PROGRAM)
+    harness.set_program(PROGRAM, step_clock=True)
     harness.install_signal_handlers()
     self_path = Path(__file__).resolve()
     # --help reads this file, and the run cd's to the repository root

@@ -991,13 +991,40 @@ func (r *engineRoute) CreateRepositoryDomain(ctx context.Context, req service.Cr
 			Env:     req.Passphrase.Env,
 			Command: req.Passphrase.Command,
 		},
-		Location:         req.Location,
-		MaintenanceOwner: req.MaintenanceOwner,
+		Location:           req.Location,
+		MaintenanceOwner:   req.MaintenanceOwner,
+		GeneratePassphrase: req.GeneratePassphrase,
 	})
 	if err != nil {
 		return service.RepositoryHealth{}, err
 	}
 	return repositoryHealthFromWire(resp), nil
+}
+
+func (r *engineRoute) ExportRepositoryPassphrase(ctx context.Context, domain, destination string) (service.RepositoryPassphraseCustody, error) {
+	resp, err := r.client.ExportRepositoryPassphrase(ctx, domain, apicontract.ExportRepositoryPassphraseRequest{Destination: destination})
+	if err != nil {
+		return service.RepositoryPassphraseCustody{}, err
+	}
+	return passphraseCustodyFromWire(resp), nil
+}
+
+func (r *engineRoute) ConfirmRepositoryPassphraseExport(ctx context.Context, domain string) (service.RepositoryPassphraseCustody, error) {
+	resp, err := r.client.ConfirmRepositoryPassphraseExport(ctx, domain)
+	if err != nil {
+		return service.RepositoryPassphraseCustody{}, err
+	}
+	return passphraseCustodyFromWire(resp), nil
+}
+
+func passphraseCustodyFromWire(c apicontract.RepositoryPassphraseCustody) service.RepositoryPassphraseCustody {
+	return service.RepositoryPassphraseCustody{
+		Domain:      c.Domain,
+		State:       c.State,
+		GeneratedAt: wireInstant(c.GeneratedAt),
+		ExportedAt:  wireInstant(c.ExportedAt),
+		ConfirmedAt: wireInstant(c.ConfirmedAt),
+	}
 }
 
 // repositoryHealthFromWire is the engine's verdict in this binary's own
@@ -1027,6 +1054,7 @@ func repositoryHealthFromWire(r apicontract.RepositoryHealth) service.Repository
 		LastVerificationAt:     wireInstant(r.LastVerificationAt),
 		LastVerificationStatus: r.LastVerificationStatus,
 		Detail:                 r.Detail,
+		PassphraseCustody:      r.PassphraseCustody,
 	}
 	if r.ClockSkewSeconds != nil {
 		skew := time.Duration(*r.ClockSkewSeconds) * time.Second
