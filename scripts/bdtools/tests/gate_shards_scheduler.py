@@ -18,10 +18,14 @@ from __future__ import annotations
 
 import json
 import os
+import pty
+import select
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -60,6 +64,7 @@ echo "==> toolchain: go go1.27.0 linux/amd64"
 echo "$shard $host end" >>"$d/calls"
 case "$mode" in
   ok) echo "==> ci-local: ok (shard $shard)"; exit 0 ;;
+  lockkey) cp "$d/locked-key" "$d/key-in-use"; echo "==> ci-local: ok (shard $shard)"; exit 0 ;;
   fail)
     echo "--- FAIL: TestTheSourceCapsConnections (0.4s)"
     echo "==> ci-local: FAILED (shard $shard)"; exit 1 ;;
@@ -163,14 +168,22 @@ class Fixture:
         (self.stub / name).write_text(text)
 
     def run(self, manifest: Path, *extra: str, env: dict[str, str] | None = None, command: str = "run",
-            key: bool = True) -> tuple[str, int]:
+            key: bool = True, terminal: bool = False) -> tuple[str, int | None]:
         argv = [sys.executable, str(GATE_SHARDS), command, "--manifest", str(manifest), "--manifest-sha", "m1",
                 "--dir", str(self.shards), "--gate-tree", "tree1", "--head", "h1", "--worktree", str(self.worktree),
                 "--signers", str(self.signers), "--runner", str(self.runner),
                 *(["--key", str(self.key)] if key else []), *extra]
         full = dict(os.environ, STUB_DIR=str(self.stub), REAL_SSH_KEYGEN=shutil.which("ssh-keygen") or "", **(env or {}))
         full["PATH"] = f"{self.stand_ins()}:{full.get('PATH', '')}"
+        if terminal:
+            return under_a_terminal(argv, full, 60)
         return testkit.run(argv, env=full, timeout=300)
+
+    def locked_key(self) -> Path:
+        locked = self.stub / "locked-key"
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "a passphrase nobody types", "-C", "t",
+                        "-f", str(locked)], check=True)
+        return locked
 
     def attempts(self, shard: str) -> list[dict[str, object]]:
         p = self.shards / f"{shard}.attempts.json"
@@ -182,6 +195,30 @@ class Fixture:
         data = json.loads((self.shards / f"{shard}.json").read_text())
         assert isinstance(data, dict)
         return data
+
+
+def under_a_terminal(argv: list[str], env: dict[str, str], timeout: float) -> tuple[str, int | None]:
+    env = {k: v for k, v in env.items() if k not in ("SSH_AUTH_SOCK", "DISPLAY", "SSH_ASKPASS", "SSH_ASKPASS_REQUIRE")}
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.execvpe(argv[0], argv, env)
+    out = b""
+    status = None
+    deadline = time.time() + timeout
+    while status is None and time.time() < deadline:
+        if select.select([fd], [], [], 0.2)[0]:
+            try:
+                out += os.read(fd, 65536)
+            except OSError:
+                pass
+        done, raw = os.waitpid(pid, os.WNOHANG)
+        if done:
+            status = os.waitstatus_to_exitcode(raw)
+    if status is None:
+        os.killpg(pid, signal.SIGKILL)
+        os.waitpid(pid, 0)
+    os.close(fd)
+    return out.decode("utf-8", errors="replace"), status
 
 
 def overlap(calls: list[str], host: str | None = None, only: set[str] | None = None) -> int:
@@ -738,6 +775,29 @@ def key_cases(s: testkit.Suite, root: Path) -> None:
     out, rc = j.run(m, "--rehearse", key=False, env=KEY_WAIT)
     s.check(rc == 0 and not any(c.startswith("keyfail") for c in j.calls()),
             "K6 a rehearsal never asks for the key", "K6 rehearsal needs no key", f"rc={rc} calls={j.calls()}\n{out}")
+
+    k = Fixture(root, "key-locked-before-start")
+    m = k.manifest(["static"])
+    k.key = k.locked_key()
+    out, rc = k.run(m, env=KEY_WAIT, terminal=True)
+    s.check(rc == 3 and not [c for c in k.calls() if c.endswith(" start")] and "key not available" in out
+            and "Enter passphrase" not in out,
+            "K7 run from a terminal with the agent's key gone, the check before a start never stops at a passphrase "
+            "prompt: it waits, then ends INCOMPLETE",
+            "K7 no passphrase prompt before a start", f"rc={rc} calls={k.calls()}\n{out}")
+
+    p = Fixture(root, "key-locked-after-pass")
+    m = p.manifest(["static"])
+    p.mode("static", "lockkey")
+    p.locked_key()
+    shutil.copy(p.key, p.stub / "key-in-use")
+    p.key = p.stub / "key-in-use"
+    out, rc = p.run(m, env=KEY_WAIT, terminal=True)
+    s.check(rc == 3 and "key not available" in out and "Enter passphrase" not in out
+            and (p.shards / "static.attempt-1.log").is_file() and not (p.shards / "static.json").exists(),
+            "K8 run from a terminal, a shard that passed and cannot be signed never stops at a passphrase prompt: "
+            "it waits, then ends INCOMPLETE with its attempt log",
+            "K8 no passphrase prompt after a pass", f"rc={rc} files={sorted(x.name for x in p.shards.iterdir())}\n{out}")
 
 
 def main() -> int:
