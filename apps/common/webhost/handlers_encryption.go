@@ -23,6 +23,7 @@ import (
 //	POST   /encryption/keys                      CSRF
 //	POST   /encryption/keys/rotate               CSRF
 //	POST   /encryption/keys/{id}/retire          CSRF
+//	POST   /encryption/keys/{id}/supersede       CSRF
 //	POST   /encryption/keys/{id}/export          CSRF, gate, step-up
 //	POST   /encryption/keys/{id}/confirm         CSRF
 //	POST   /encryption/providers/test            CSRF, writes nothing
@@ -233,6 +234,26 @@ func (h *handlers) retireEncryptionKey(w http.ResponseWriter, r *http.Request) {
 	got, err := b.RetireEncryptionKey(r.Context(), chi.URLParam(r, "id"))
 	if err != nil {
 		h.writeEncryptionError(w, r, err, "failed to retire the encryption key")
+		return
+	}
+	writeJSON(w, http.StatusOK, got)
+}
+
+type SupersedeBackend interface {
+	SupersedeEncryptionKey(ctx context.Context, id string) (apicontract.EncryptionKeyStatus, error)
+}
+
+var _ SupersedeBackend = (*service.BackupService)(nil)
+
+func (h *handlers) supersedeEncryptionKey(w http.ResponseWriter, r *http.Request) {
+	b, ok := h.backend.(SupersedeBackend)
+	if !ok {
+		writeError(w, http.StatusServiceUnavailable, "ENCRYPTION_UNAVAILABLE", "this deployment cannot manage retained-copy encryption")
+		return
+	}
+	got, err := b.SupersedeEncryptionKey(r.Context(), chi.URLParam(r, "id"))
+	if err != nil {
+		h.writeEncryptionError(w, r, err, "failed to supersede the encryption key")
 		return
 	}
 	writeJSON(w, http.StatusOK, got)

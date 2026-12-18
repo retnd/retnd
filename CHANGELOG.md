@@ -4,6 +4,10 @@
 
 Worth reading before you upgrade:
 
+- A config that carries the new `retained_copy_encryption.previous_external_keys` key is refused by
+  0.8.1 and older as an unknown key. Only `--keep-previous` (or `keep_previous` on the API) writes
+  it, so a deployment that never used it is untouched; to roll back, delete the key by hand.
+
 - The incremental engine is on by default now (#1702, ADR 0037). What you see on the first start
   depends on what your `config.yaml` says:
   - No `incremental_engine` block and no `engine: kopia` set: the gate resolves on and nothing
@@ -47,6 +51,20 @@ Worth reading before you upgrade:
 
 ### Added
 
+- **An external key can be superseded, kept for reading and retired** (#1514). `retnd encryption
+  key supersede <id>` and `POST /encryption/keys/{id}/supersede` take an external key out of
+  service: nothing new is written under it, a set whose reference still yields it has its copies
+  refused before anything is staged and raises `ENCRYPTION_KEY_UNRESOLVABLE`, and its copies keep
+  opening. It is refused while the deployment's or any set's key provider still yields the key,
+  and for a managed key, which `key rotate` supersedes. `--keep-previous` on `policy patch` and
+  `backup-set` (`keep_previous` on the API) keeps the reference a new one replaces under
+  `retained_copy_encryption.previous_external_keys`, read only for decrypting, and
+  `--forget-previous N` (`forget_previous`) drops one, refused while it still opens ACTIVE
+  copies. The key list gains `provider`, the policy view lists the kept references as
+  descriptions, the retire refusal for an active external key names `supersede`, the feed says
+  `key_superseded`, and `keycustody.Store.RotateExternal`, which nothing called, is gone. The
+  contract change is additive. See
+  [`docs/encrypted-copies.md`](docs/encrypted-copies.md#moving-an-external-key-on-and-retiring-the-old-one).
 - **A repository domain can live in an s3 bucket** (#1705). `repository_domains[].medium` names a
   declared s3 storage medium, and the domain's repository goes under `<prefix>/.retnd/repositories/
   <domain>/` in that medium's bucket, reached with the medium's own credential reference.
@@ -206,6 +224,26 @@ Worth reading before you upgrade:
   opened. A recurrence now waits for its predecessor's pending resolve before its first delivery,
   for that one condition only.
 - **The site shows the Observability card** (#1615). `docs/site/tools/capture-web-ui.mjs` gains the step #903 left out, a `ui-observability` clip of Settings recorded against the mock API with the clock pinned, and `docs/site/web-ui.html` embeds it with a short section. The clip never mints a scrape token.
+
+### Fixed
+
+- **`retnd status` and the health report say when the pre-migration journal copy was not kept**
+  (#1637). The copy is best effort, so when there was no room or the write failed the only trace
+  was a warning in the engine's log. `retnd status` now prints `pre-migration copy of the journal:
+  not kept, <why>` (or `kept at <path>`), and `GET /system/health` carries it as the optional
+  `pre_migration_copy_problem` and `pre_migration_copy_path`. A backup set's verdict and the exit
+  status don't change, and the fields are absent on any start that migrated nothing. The contract
+  change is additive.
+
+### Removed
+
+- **The rename leftovers that did nothing** (#1547). `install_docker_host.py migrate-identity` is gone, with the installer's
+  `LEGACY_*` names, the half-renamed-units refusal (exit 22) and the second firewall-rule tag, because the pre-rename
+  spellings they handled had become the current ones. A deployment still mounted at the pre-rename paths is refused at
+  startup as before (#1546). `core/legacypath` and packaging's `renameoverlap.go` with `retainedBinaries` are deleted too.
+  `retnd check` and `retnd version --engine` no longer print adopted paths, since nothing has been adopted since the
+  window closed. `GET /system/version` still returns `adopted_paths`, always as an empty array, and its contract
+  description now says it is deprecated: removing a field is an `/api/v2` change, so it comes out there and not before.
 
 ## [0.8.1] - 2026-11-22
 

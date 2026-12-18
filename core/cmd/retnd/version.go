@@ -77,9 +77,6 @@ func cmdVersion(args []string) int {
 	fmt.Printf("  deployment_id: %s\n", answer.DeploymentID)
 	fmt.Printf("  ready: %v\n", answer.Ready)
 	fmt.Printf("  configured: %v\n", answer.Configured)
-	for _, p := range answer.AdoptedPaths {
-		fmt.Printf("  adopted_path: %s is served from %s, renamed from %s\n", p.What, p.Serving, p.Renamed)
-	}
 	return 0
 }
 
@@ -98,7 +95,6 @@ func askEngineVersion() (apicontract.VersionResponse, error) {
 		return apicontract.VersionResponse{}, fmt.Errorf("asking the engine for its version: %w", err)
 	}
 	if answer.AdoptedPaths == nil {
-		// An array on the contract even when nothing was adopted.
 		answer.AdoptedPaths = []apicontract.AdoptedPath{}
 	}
 	return answer, nil

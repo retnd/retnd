@@ -95,25 +95,9 @@ func CheckHealthCheck(svc Service, c Canonical) []Violation {
 		return out
 	}
 
-	// Every spelling of the canonical command the image answers to, not
-	// just the canonical one: #890 moved the entrypoint names and #891
-	// moved all eleven adapters' healthcheck tests. No adapter in this
-	// tree spells it the old way now; an operator's own pinned copy of one
-	// still does, and for one release `/retnd-web healthcheck` and the
-	// contract's `/retnd-web healthcheck` are the same inode
-	// (renameoverlap.go).
 	got := svc.HealthcheckTest
-	var want []string
-	matched := false
-	for _, spelling := range c.CommandSpellings(c.Commands.Healthcheck) {
-		want = append([]string{"CMD"}, spelling...)
-		if startsWithStrings(got, want) {
-			matched = true
-			break
-		}
-	}
-	if !matched {
-		want = append([]string{"CMD"}, c.Commands.Healthcheck...)
+	want := append([]string{"CMD"}, c.Commands.Healthcheck...)
+	if !startsWithStrings(got, want) {
 		add(fmt.Sprintf("service %s declares healthcheck %v, and the canonical contract's is %v (extra arguments to that command are allowed, a different command is not); a health command the canonical image does not ship reports unhealthy forever, and one weaker than the canonical command reports healthy through the failure it exists to catch",
 			backquote(svc.Name), got, want))
 	}
