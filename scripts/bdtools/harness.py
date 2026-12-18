@@ -223,24 +223,17 @@ class Interrupted(Exception):
 # ---------------------------------------------------------------------
 # Output
 # ---------------------------------------------------------------------
-#
-# `step` and `note` are the two shapes every script in this repository
-# prints, and the prefix is the script's own name so an operator reading a
-# combined gate log can tell which proof is talking. `flush=True` for the
-# reason install_docker_host.py's `say()` gives: almost every interesting
-# run happens with stdout on a pipe, where Python buffers in blocks, so a
-# `docker compose up` that takes ninety seconds would otherwise print
-# nothing and then everything -- with any subprocess output that inherited
-# the real file descriptor landing ahead of the lines explaining what was
-# being attempted.
 
 _program = "bdtools"
+_step_clock = False
+_step_clock_previous: float | None = None
 
 
-def set_program(name: str) -> None:
-    """Name the running script, for every line printed after this."""
-    global _program
+def set_program(name: str, *, step_clock: bool = False) -> None:
+    global _program, _step_clock, _step_clock_previous
     _program = name
+    _step_clock = step_clock
+    _step_clock_previous = None
 
 
 def program() -> str:
@@ -248,9 +241,16 @@ def program() -> str:
 
 
 def step(text: str) -> None:
-    """Announce the thing about to be attempted."""
+    global _step_clock_previous
+    clock = ""
+    if _step_clock:
+        now = time.time()
+        utc = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now))
+        since = "run start" if _step_clock_previous is None else f"previous step {int(now - _step_clock_previous)}s"
+        _step_clock_previous = now
+        clock = f" [{utc}, {since}]"
     print("", flush=True)
-    print(f"==> {_program}: {text}", flush=True)
+    print(f"==> {_program}: {text}{clock}", flush=True)
 
 
 def note(text: str) -> None:

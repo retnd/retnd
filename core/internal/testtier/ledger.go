@@ -41,20 +41,14 @@ type LedgerEntry struct {
 // than through a harness. The harness has those two capabilities now
 // (Source.Kill, to remove its own container on purpose, and
 // Medium.HasBucket, to look inside MinIO's drive), so the bypasses-harness
-// rule held with no exceptions at all, until the entry below.
+// rule held with no exceptions at all.
 //
 // Keeping the mechanism is deliberate. The ledger is how a migration is
 // written down where the guard can hold it, and the next one should find the
 // shape already here rather than reinventing it. Empty, the guard is a plain
 // rule: a new violation is unexpected, full stop, with nothing to add itself
 // to.
-//
-// It holds one entry again for 0.8.1: the log pipeline test (O1.2) execs
-// docker itself, which only the full gate noticed, and #1659 routes it through
-// the harness and takes the entry off.
-var Ledger = []LedgerEntry{
-	{File: "tests/logpipeline/pipeline_test.go", Rule: RuleBypassesHarness, Issue: 1659},
-}
+var Ledger = []LedgerEntry{}
 
 // Key is what a finding and a ledger entry are matched on.
 type Key struct {

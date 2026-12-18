@@ -58,7 +58,7 @@ lane_run() {
   shift
   : >"$work/log"
   out="$(env -u RETND_UI_BROWSER_IMAGE -u RETND_UI_BROWSER_CPUS -u RETND_UI_BROWSER_MEMORY -u RETND_UI_BROWSER_TIMEOUT \
-    -u RETND_UI_BROWSER_STALL -u RETND_UI_BROWSER_TEST_TIMEOUT -u RETND_UI_BROWSER_PLATFORM PATH="$work/bin:$PATH" STUB_LOG="$work/log" \
+    -u RETND_UI_BROWSER_STALL -u RETND_UI_BROWSER_TEST_TIMEOUT -u RETND_UI_BROWSER_PLATFORM -u RETND_UI_BROWSER_SOAK PATH="$work/bin:$PATH" STUB_LOG="$work/log" \
     ${envs[@]+"${envs[@]}"} bash "$lane" "$@" 2>&1)"
   status=$?
   calls="$(cat "$work/log")"
@@ -225,6 +225,49 @@ is "S7 a missing report is refused, never read as no skips" 1 "$status" "$out"
 printf 'not json' >"$work/r6.json"
 guard "$work/r6.json"
 is "S8 a report that does not parse is refused" 1 "$status" "$out"
+
+echo "==> a slice of the specs (#1672 P1.1)"
+lane_run -- specs "$config" --slice 2
+is "T1 a slice run exits 0" 0 "$status" "$out"
+run_line="$(grep '^docker \[run\]' <<<"$calls")"
+has "T1 the slice number reaches the container" "$run_line" "[LANE_SLICE=2]"
+hasnt "T1 --slice itself is not handed to Playwright" "$run_line" "[--slice]"
+has "T1 the container still gets the mode and the config" "$run_line" "[specs] [$config]"
+has "T1 and proves the slice's ran set from the report" "$run_line" "ui_slices.py"
+has "T1 by running the ran-set check on the report of a green slice" "$run_line" "python3 \"\$slicer\" check /tmp/pw-report.json \"\$w/\${cfg%/*}\" \"\$LANE_SLICE\" || exit 1"
+lane_run -- specs "$config"
+hasnt "T2 a run with no --slice hands the container no slice" "$calls" "[LANE_SLICE="
+for bad in 0 5 x -1 ""; do
+  lane_run -- specs "$config" --slice "$bad"
+  is "T3 --slice '$bad' is refused" 1 "$status" "$out"
+  hasnt "T3 and starts nothing" "$calls" "docker [run]"
+done
+lane_run -- specs "$config" --slice
+is "T3 --slice with no number is refused" 1 "$status" "$out"
+hasnt "T3 and starts nothing" "$calls" "docker [run]"
+lane_run -- specs "$config" --slice 2 1351-agents-card.spec.ts
+is "T4 a slice with a spec filter is refused, its ran set could not be proved" 1 "$status" "$out"
+hasnt "T4 and starts nothing" "$calls" "docker [run]"
+lane_run -- run bash scripts/assurance/ui-selftest.sh --slice 2
+is "T5 run mode hands --slice to its command untouched" 0 "$status" "$out"
+has "T5 as an argument" "$calls" "[--slice] [2]"
+hasnt "T5 and sets no slice" "$calls" "[LANE_SLICE="
+dockerfile="$(cat "$repo_root/scripts/e2e/capture.Dockerfile")"
+has "C1 the capture image installs ImageMagick, which the harness quantises every PNG with" "$dockerfile" "imagemagick"
+has "C2 and gives the harness the magick command it looks for" "$dockerfile" "/usr/local/bin/magick"
+
+echo "==> the soak's result lines (#1672 P2.3)"
+lane_run -- specs "$config" --slice 2
+hasnt "K1 a run without the soak switch hands the container no soak flag" "$calls" "[LANE_SOAK="
+lane_run RETND_UI_BROWSER_SOAK=1 -- specs "$config" --slice 2
+run_line="$(grep '^docker \[run\]' <<<"$calls")"
+has "K2 RETND_UI_BROWSER_SOAK=1 reaches the container as LANE_SOAK" "$run_line" "[LANE_SOAK=1]"
+has "K2 and the container prints the result lines from the report" "$run_line" "ui_soak.py"
+lane_run RETND_UI_BROWSER_SOAK=1 -- run bash scripts/assurance/ui-selftest.sh
+hasnt "K3 run mode never gets the soak flag" "$calls" "[LANE_SOAK="
+lane_run RETND_UI_BROWSER_SOAK=yes -- specs "$config"
+is "K4 a soak switch that is not 1 is refused" 1 "$status" "$out"
+hasnt "K4 before anything starts" "$calls" "docker [run]"
 
 echo "ui-browser-lane: $((checks - failures))/$checks passed"
 [ "$failures" -eq 0 ]

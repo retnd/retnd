@@ -74,6 +74,10 @@ var allowedDespiteTheRule = map[string]string{
 		"That makes it an instruction travelling in rather than a figure travelling out, so FR-34's ban on numbers this backend cannot compute honestly does not reach it. " +
 		"EPIC K (#788), the incremental engine's operator surface (#855).",
 
+	"NewBackupSetDefaults.verification_sample_percent": "The sample size a new incremental set is written with when its create leaves the field out, served by GET /backup-sets/defaults so the CLI, the API and the wizard read one answer (#1702). " +
+		"It is backupengine.DefaultVerifySamplePercent, a fixed setting the create then writes into config.yaml as VerificationSamplePercentConfig, not a figure computed about any restore, " +
+		"so FR-34's ban on numbers this backend would have to invent does not reach it. EPIC W (#1697), W1.5.",
+
 	"SnapshotVerifyRequest.sample_percent": "The one-run override on POST /operations' verify_snapshot action: how much of this snapshot's file content to read back now, whatever the set is configured for. " +
 		"Whoever submits the operation supplies it, through `retnd snapshot verify --sample-percent` or the request body; app.VerifySnapshot falls back to the set's stored setting when it is omitted, " +
 		"and the kopia adapter normalises it into 1 through 100. Nothing on that path is money or a prediction: the number selects files the backend then actually re-reads, " +

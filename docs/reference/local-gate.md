@@ -30,10 +30,22 @@ and do something else.
 
 A full `scripts/ci-local.sh` on a Mac ends INCOMPLETE unless it is asked to
 run the Chromium lane there (`RETND_UI_BROWSER_ALLOW_LOCAL=1`, through the
-Playwright lock): heavy steps stay off the Mac, so the `ui-browser` shard's two
-steps are ledgered with the command that runs them on MARS
-(`scripts/release/run-gate-shard.sh ui-browser --host mars`, which is also
-where the runner sends that shard when no host is given).
+Playwright lock): heavy steps stay off the Mac, so the `ui-browser-*` shards are
+ledgered with the command that runs them on MARS
+(`scripts/release/run-gate-shard.sh ui-browser-2 --host mars`, which is also
+where the runner sends those shards when no host is given).
+
+The browser specs in `ui/shared/e2e` are split into the shards `ui-browser-1`
+to `ui-browser-4`, and the assurance UI self-test is the shard
+`ui-browser-selftest`. The lane lists the spec files by name and gives slice
+`i` of `n` the files at positions `i`, `i+n`, `i+2n` and so on
+(`scripts/bdtools/e2e/ui_slices.py`), where `n` is the number of
+`ui-browser-<number>` lines in `scripts/release/gate-shards.txt`. After a
+green slice the lane reads Playwright's report and fails the slice unless the
+spec files that reported a test are exactly its assigned files, so a slice that
+ran fewer files, or someone else's, is a FAILED shard. The verifier needs every
+manifest shard signed for the tree, so the signed slices together are every
+spec file. A serial run walks the slices in order.
 
 ## Verdicts and exit statuses
 
@@ -45,7 +57,7 @@ The last line of a run is one of three verdicts, and the exit status matches:
 | `==> ci-local: INCOMPLETE` | 3 | nothing failed, but something did not run: a skip variable was set, Docker was missing, a toolchain did not match its pin, a lane could not be judged. The ledger above the verdict lists what. Not merge evidence |
 | `==> ci-local: FAILED` | 1 (or whatever the failing command returned) | a step failed |
 
-`scripts/ci-local.sh --list-shards` prints the shard names and `--shard <name>` runs only that shard's steps (an empty or unknown name exits 2, and it does not combine with `CI_LOCAL_FAST=1`). A shard's verdict names it, as in `==> ci-local: ok (shard core-docker)`, so a shard log cannot pass for a full run. Every step heading carries a UTC clock, and a `==> step clock:` line comes just before the verdict.
+`scripts/ci-local.sh --list-shards` prints the shard names and `--shard <name>` runs only that shard's steps (an empty or unknown name exits 2, and it does not combine with `CI_LOCAL_FAST=1`). A shard's verdict names it, as in `==> ci-local: ok (shard core-docker)`, so a shard log cannot pass for a full run. Every step heading carries a UTC clock, and a `==> step clock:` line comes just before the verdict. The e2e drivers (the three-machine rig, the e2e gate, the two-machine proof, the machine tier, the ui-browser lane) stamp their own phases the same way, `[UTC, previous step Ns]`. A browser lane run also leaves `.e2e-gate/web-ui-ids.txt` (one case id per line, from the suite's `--list`, project included) and a Playwright blob report in `.e2e-gate/web-ui-artifacts/blob-report/`, beside the JSON report it always wrote.
 
 Only a step that declares itself INCOMPLETE through the ledger may end a run
 at 3. A stray exit 3 from a command the gate did not mark is read as FAILED.
@@ -91,15 +103,24 @@ image with `docker build -q`.
 | `CI_LOCAL_FULL` | `0` | `1` makes `.husky/pre-commit` run the full gate (`scripts/ci-local.sh`) instead of the fast tier. A green full run is the only thing that leaves a commit with no `Local-Gate` trailer |
 | `CI_LOCAL_TIER` | `full` under `ci-local.sh`, `fast` under `ci-fast.sh`, unset by hand | which tier is running. `core/tests/compat` stands down its live GitHub check under `fast` (see Tiers). Do not set it yourself |
 | `CI_LOCAL_FAST_JS_INSTALL` | `0` | `1` makes the fast tier install an uninstalled JS workspace that a changed path is in, instead of refusing. `scripts/merge-gate.sh` sets it, since its worktree is always fresh |
+| `CI_FAST_LOCK` | `1` | `0` turns off the fast tier's queue, the lock and the load wait both (Tiers). It still runs at nice 10 with `GOMAXPROCS=4` and `go test -p 2`. `scripts/merge-gate.sh` sets it |
+| `CI_FAST_LOCK_TIMEOUT` | `1800` | seconds a fast-tier run waits for `ci-fast.lock` before it goes ahead without the lock, out loud |
+| `CI_FAST_LOAD_WAIT` | `600` | the most seconds a fast-tier run waits for the 1-minute load to come down to the core count before it goes ahead anyway. `0` skips the wait |
+| `CI_FAST_LOAD_POLL` | `10` | seconds between the load wait's looks at the load |
+| `CI_FAST_POLL` | `1` | seconds between attempts at `ci-fast.lock` while waiting for it |
+| `CI_FAST_STALL_MIN` | `10` | alias of `RETND_GATE_STALL_MIN` for the fast tier, read for one more release. The `RETND_` name wins when both are set |
+| `CI_FAST_CAP_MIN` | `30` | alias of `RETND_GATE_STEP_CAP_MIN` for the fast tier, read for one more release. The `RETND_` name wins when both are set |
+| `CI_FAST_KILL_GRACE` | `10` | alias of `GATE_STALL_GRACE` for the fast tier, read for one more release. The `GATE_` name wins when both are set |
 | `CI_LOCAL_SKIP_DOCKER` | `0` | `1` runs without a Docker daemon. The Docker-backed steps are ledgered and the run ends INCOMPLETE |
 | `CI_LOCAL_SKIP_JS` | `0` | `1` skips the JS workspaces (lint, typecheck, unit tests, builds). INCOMPLETE |
 | `CI_LOCAL_SKIP_E2E` | `0` | `1` skips the browser suite and the CLI smoke slice from retnd-tests. INCOMPLETE |
 | `CI_LOCAL_SKIP_TWO_MACHINE` | `0` | `1` skips the two-machine end-to-end backup proof (#356). INCOMPLETE |
-| `CI_LOCAL_SKIP_UI_BROWSER` | `0` | `1` skips the Chromium lane: the browser spec files in `ui/shared/e2e` and the assurance UI mutation self-test (#1532, #1537). INCOMPLETE |
+| `CI_LOCAL_SKIP_UI_BROWSER` | `0` | `1` skips the Chromium lane: the browser spec slices in `ui/shared/e2e` and the assurance UI mutation self-test (#1532, #1537). INCOMPLETE |
 | `RETND_UI_BROWSER_CPUS`, `RETND_UI_BROWSER_MEMORY` | `4`, `4g` | the Chromium lane's container fence (`scripts/e2e/ui-browser.sh`) |
 | `RETND_UI_BROWSER_TIMEOUT`, `RETND_UI_BROWSER_STALL`, `RETND_UI_BROWSER_TEST_TIMEOUT` | `14400` for the specs and `2700` for the self-test, `600`, `60` | the lane's hard cap, the seconds without output after which a run counts as stalled and is killed, and the per-test timeout for the specs. Hitting any of them is a FAILED run. A green specs run also fails when it skipped anything but the `E2E_VIDEO` recordings (`scripts/bdtools/e2e/ui_skips.py`, #1588) |
+| `RETND_UI_BROWSER_SOAK` | unset | `1` makes a `specs` run print one `soak-result` line per test from the Playwright report, which `scripts/e2e/ui-soak.sh` reads to build its table of tests that failed in any run (#1672). Nothing in the gate sets it |
 | `RETND_UI_BROWSER_PLATFORM` | the daemon's own (`docker info` Architecture) | the platform named on the lane's pull and run, so a shared host's tag is never swapped for the other architecture |
-| `RETND_UI_BROWSER_ALLOW_LOCAL` | `0` | `1` lets the Chromium lane run on a Mac, and then only through the Playwright lock. Unset, a Mac ledgers both steps and names `run-gate-shard.sh ui-browser --host mars`, which is also where `run-gate-shard.sh` sends the `ui-browser` shard when no host is given |
+| `RETND_UI_BROWSER_ALLOW_LOCAL` | `0` | `1` lets the Chromium lane run on a Mac, and then only through the Playwright lock. Unset, a Mac ledgers the step and names `run-gate-shard.sh <shard> --host mars` for the slice or self-test shard it was asked for, which is also where `run-gate-shard.sh` sends the `ui-browser-*` shards when no host is given |
 | `RETND_UI_BROWSER_IMAGE` | the pinned `mcr.microsoft.com/playwright` digest | the image the lane runs in; its `vX.Y.Z` tag picks the `@playwright/test` it installs |
 | `CI_LOCAL_SENTINEL` | `1` | `0` does not start the sentinel container the Docker steps use to prove the daemon is really serving |
 | `CI_LOCAL_SENTINEL_IMAGE` | `alpine:3.20` | the image the sentinel runs |
@@ -114,7 +135,7 @@ image with `docker build -q`.
 | `GATE_LOCK_TIMEOUT` | `7200` | seconds a run waits for the lock before refusing (FAILED, with the holder's pid, host and worktree and the `rm -r` that breaks it) |
 | `GATE_LOCK_STALE_AFTER` | `600` | a lock whose holder cannot be judged (another host's pid, a lock from before a reboot, no pid file) is reclaimed once it is this old. A lock whose holder is a dead pid on this host and boot is reclaimed at once |
 | `RETND_GATE_STALL_MIN` | `10` | minutes a step may print nothing before the stall watchdog stops it and the run ends `FAILED (STALLED: ...)`. Fractions are fine; `0` turns the no-progress check off |
-| `RETND_GATE_STEP_CAP_MIN` | `180` | the hard cap, in minutes, of a step this host has no recorded duration for. `0` turns the hard cap off; both at `0` turn the watchdog off |
+| `RETND_GATE_STEP_CAP_MIN` | `180` (`30` in the fast tier) | the hard cap, in minutes, of a step this host has no recorded duration for (every step, in the fast tier). `0` turns the hard cap off; both at `0` turn the watchdog off |
 | `RETND_GATE_STEP_CAP_FLOOR_MIN` | `20` | the least hard cap a recorded step gets, in minutes: its cap is 1.5 times the longest of its last three records, or this, or two of the step's own stall windows, whichever is most. Turning the stall check off (`RETND_GATE_STALL_MIN=0`) does not lower it below this |
 | `RETND_GATE_HOST_ID` | the hostname | the name step durations are recorded under (`ci-local-step-durations.<id>` in the git common dir). Set it where the hostname changes from run to run; a hostname of twelve hex digits (a container's id) records nothing without it |
 | `RETND_GATE_HOST_OS` | `uname -s` | the OS the run started on. `scripts/ci-docker.sh` sets it (a local run says this machine's OS, a `--host` run says `Linux`) because `uname -s` inside its container is always `Linux`; the Mac rule for the Chromium lane keys on it, so a by-hand `ci-docker.sh` run on a Mac ledgers the lane like a native one. Either `uname -s` or this saying `Darwin` makes the run a Mac |
@@ -130,7 +151,7 @@ image with `docker build -q`.
 | `CI_DOCKER_MIN_FREE_MB` | `20480` | a remote run refuses, before sending anything, when the scratch parent has less free space than this |
 | `CI_DOCKER_KEEP_CACHE` | `0` | `1` keeps the toolchain image and the cache volumes on the remote after the run, for a faster next one. By default a remote run removes what it created |
 | `CI_DOCKER_SYNC` | `rsync` | `tar` copies the tree with tar over ssh, for a host that has no rsync. The default tries rsync first and falls back to tar, with a message, when the receiver refuses it (the UGREEN NAS answers `cannot stat destination ... (in home)`: its receiver reads `/home/rom/...` as a path under the home module, where `/home/rom/rom` is a file) |
-| `CI_DOCKER_MEMORY` | `12g` | memory limit of the gate container; memory-swap is set to the same value, so it gets no swap. Clamped to the daemon's total memory (#1373). `run-gate-shard.sh` asks for `3g` and 2 cpus for the `ui-browser` shard (#1588) unless you name a fence |
+| `CI_DOCKER_MEMORY` | `12g` | memory limit of the gate container; memory-swap is set to the same value, so it gets no swap. Clamped to the daemon's total memory (#1373). `run-gate-shard.sh` asks for `3g` and 2 cpus for each `ui-browser-*` shard (#1588, #1672) unless you name a fence |
 | `CI_DOCKER_CPUS` | `6` | CPU quota of the gate container. Clamped to the daemon's CPU count, because Docker refuses more (#1373). The container also gets `--pids-limit 4096`. A daemon that cannot limit swap gets one `ci-docker: WARNING` line and the run carries on |
 | `RETND_PW_LOCK` | `/Users/rom/workspace/xdg-pw-lock.sh` | the Playwright lock the browser gate runs through on a Mac. When nothing executable is there the gate runs without it and prints `browser gate running without the Playwright lock` |
 | `RETND_GATE_KEY` | `~/.ssh/retnd-release-attest` | the private key the recorder signs the record with |
@@ -261,6 +282,16 @@ one waiter can; only the winner removes the dead symlink. A plain directory
 at the lock path is a lock an older gate left and is reclaimed by the same
 rules. A run releases the lock on every exit path, including a signal.
 
+The same code takes any named lock: `gate_lock_acquire NAME` links
+`NAME.lock` in the shared git dir, with its own holder directory and its own
+state, so the Docker lock a `gate_step` gives back and a lock the run holds
+across steps do not touch each other. The fast tier's queue is
+`gate_lock_acquire ci-fast`. A link whose holder directory is gone (a run
+killed between its two renames) is reclaimed after a few polls, for every
+name. The wait takes a timeout, a poll, a say-every and, for a queue that must
+never block a commit for good, `--proceed-unlocked`, which goes ahead without
+the lock at the timeout and says so.
+
 ## Tiers
 
 There are two, since #1361. The full gate took the better part of an hour,
@@ -284,6 +315,32 @@ INCOMPLETE (exit 3) when something that applied could not run: no
 `go.sum` change (it vets the module and ledgers the rest), a JS workspace
 skipped with `CI_LOCAL_SKIP_JS=1`. The hook commits on 3 and stamps
 `Local-Gate: incomplete <what>`; `scripts/merge-gate.sh` does not.
+
+The fast tier's heavy part queues (#1544). Every worktree of a clone runs
+the hook, so the Go and JS sections first wait while the 1-minute load is
+above the core count (`CI_FAST_LOAD_WAIT`, at most 600 seconds, then it goes
+ahead), then take `ci-fast.lock` in the shared git dir and run at nice 10 with
+`GOMAXPROCS=4` and `go test -p 2`. A second run says who it waits for;
+`readlink "$(git rev-parse --git-common-dir)/ci-fast.lock"` names the holder
+and the directory it points at holds the pid and the worktree. A wait past
+`CI_FAST_LOCK_TIMEOUT` goes ahead without the lock, out loud, because a hook
+that can wait forever is a hook people skip. A Docker-backed package gives the
+fast lock back while it waits for the full gate's Docker lock and takes it
+again afterwards. `CI_FAST_LOCK=0` turns off the lock and the load wait, and
+`scripts/merge-gate.sh` sets it: it runs exactly one fast tier, so waiting
+behind an hour of commits would only delay the merge status.
+
+The fast tier has no lock or watchdog of its own. Its queue is the library's
+named lock (`gate_lock_acquire ci-fast`, above) and every step runs under
+the library's stall watchdog, so a stalled step ends the run
+`==> ci-local: FAILED (STALLED: <step>, <why>)`, as in the full gate. The
+knobs are `RETND_GATE_STALL_MIN` (10), `RETND_GATE_STEP_CAP_MIN` (30 in the
+fast tier, 180 in the full gate) and `GATE_STALL_GRACE`. Go's `vet`,
+`golangci-lint` and `test` print nothing until they finish, so their quiet
+limit has a floor (20 minutes, 22 for `go test`, 47 for the Docker-backed
+packages, whose cap is at least 50). `CI_FAST_STALL_MIN`, `CI_FAST_CAP_MIN` and
+`CI_FAST_KILL_GRACE` still work as aliases of those three for one more release
+and then go; when both names are set the `RETND_`/`GATE_` one wins.
 
 `TestEveryBlockedRowCitesAnIssueThatIsStillOpen` (`core/tests/compat`) asks
 GitHub for live issue state, which is nothing a commit changes. #1310 was

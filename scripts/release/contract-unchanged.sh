@@ -46,6 +46,7 @@ import json, re, sys
 release = re.compile(r"((?:ghcr\.io/)?retnd/retnd):[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.]+)?(?![0-9A-Za-z.-])")
 comment_line = re.compile(r"^[ \t]*#.*$\n?", re.MULTILINE)
 arm64_line = re.compile(r"^[ \t]*-[ \t]*arm64[ \t]*\r?$\n?", re.MULTILINE)
+incremental_engine_line = re.compile(r"^[ \t]*RETND_INCREMENTAL_ENGINE[ \t]*[:=][ \t]*(?:\"?\$\{RETND_INCREMENTAL_ENGINE:-\}\"?|\"\")?[ \t]*\r?$\n?", re.MULTILINE)
 def drop_arm64(node):
     if isinstance(node, dict):
         return {k: drop_arm64(v) for k, v in node.items()}
@@ -65,7 +66,7 @@ def norm(text, name):
                     image.pop(k, None)
         text = json.dumps(drop_arm64(doc), sort_keys=True, indent=1)
     else:
-        text = comment_line.sub("", arm64_line.sub("", text))
+        text = incremental_engine_line.sub("", comment_line.sub("", arm64_line.sub("", text)))
     return release.sub(r"\1:<release>", text)
 name = sys.argv[1]
 with open(name, encoding="utf-8", errors="surrogateescape") as fh:

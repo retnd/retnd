@@ -85,11 +85,11 @@ func (h *handlers) encryption(w http.ResponseWriter) (EncryptionBackend, bool) {
 }
 
 // requireKeyExportGate is the gate for the bundle export.
-func requireKeyExportGate(e gateEnforcement) func(http.Handler) http.Handler {
+func requireKeyExportGate(e gateEnforcement, what string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if ref, refused := e.decide(r, gatedAct{keyExport: true}); refused {
-				ref.write(w, r, "export a recovery bundle")
+				ref.write(w, r, what)
 				return
 			}
 			next.ServeHTTP(w, r)

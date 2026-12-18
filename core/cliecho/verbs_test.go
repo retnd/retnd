@@ -45,6 +45,16 @@ func TestTheRoutesWhoseVerbsNowExistNameThem(t *testing.T) {
 			want:   Binary + " activity --follow --backup-set api-server/var-backups --limit 25",
 		},
 		{
+			name:   "running full repository maintenance now",
+			action: Action{Method: "POST", Route: "/repositories/{domain}/maintenance/run", Params: map[string]string{"domain": "production-vault"}, Body: []byte(`{"full":true}`)},
+			want:   Binary + " repository maintenance run production-vault --full",
+		},
+		{
+			name:   "running quick repository maintenance now",
+			action: Action{Method: "POST", Route: "/repositories/{domain}/maintenance/run", Params: map[string]string{"domain": "production-vault"}, Body: []byte(`{}`)},
+			want:   Binary + " repository maintenance run production-vault",
+		},
+		{
 			name:   "applying a snapshot retention plan",
 			action: Action{Method: "POST", Route: "/backup-sets/{source}/{set}/snapshot-retention/apply", Params: map[string]string{"source": "api-server", "set": "var-backups"}, Body: []byte(`{"plan_id":"snapplan_01HX"}`)},
 			want:   Binary + " snapshot retention apply api-server/var-backups --acknowledge",

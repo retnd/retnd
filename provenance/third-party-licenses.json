@@ -1362,7 +1362,7 @@
     },
     {
       "name": "golang.org/x/crypto",
-      "version": "v0.60.0",
+      "version": "v0.61.0",
       "ecosystem": "go",
       "licenseId": "BSD-3-Clause",
       "licenseFile": "LICENSE",
@@ -1396,7 +1396,7 @@
     },
     {
       "name": "golang.org/x/net",
-      "version": "v0.63.0",
+      "version": "v0.64.0",
       "ecosystem": "go",
       "licenseId": "BSD-3-Clause",
       "licenseFile": "LICENSE",
@@ -1459,7 +1459,17 @@
       "licenseFile": "LICENSE",
       "licenseSha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
       "linkedInto": [
-        "retnd",
+        "retnd"
+      ]
+    },
+    {
+      "name": "golang.org/x/term",
+      "version": "v0.49.0",
+      "ecosystem": "go",
+      "licenseId": "BSD-3-Clause",
+      "licenseFile": "LICENSE",
+      "licenseSha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
+      "linkedInto": [
         "retnd-web"
       ]
     },
@@ -1471,7 +1481,17 @@
       "licenseFile": "LICENSE",
       "licenseSha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
       "linkedInto": [
-        "retnd",
+        "retnd"
+      ]
+    },
+    {
+      "name": "golang.org/x/text",
+      "version": "v0.45.0",
+      "ecosystem": "go",
+      "licenseId": "BSD-3-Clause",
+      "licenseFile": "LICENSE",
+      "licenseSha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
+      "linkedInto": [
         "retnd-web"
       ]
     },
