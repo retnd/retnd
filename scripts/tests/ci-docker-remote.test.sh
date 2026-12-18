@@ -780,51 +780,74 @@ rm -rf "$kept_root" "$rr"
 
 # --- R21 the image and caches kept for one record run (#1672 P1.8) -------------
 snap="$work/cache-before"
-run_script env FAKE_IMAGE=1 FAKE_VOLUMES=$'rcm-ci-u1000-gocache\nrcm-ci-u1000-npm\nsomebody-elses-volume\n' bash "$script" --host "$host" --cache-snapshot "$snap"
-if [ "$(rc)" = 0 ] && grep -qx 'image retnd-ci:.*-u1000' "$snap" && grep -qx 'volume rcm-ci-u1000-gocache' "$snap" \
-   && grep -qx 'volume rcm-ci-u1000-npm' "$snap" && ! grep -q somebody "$snap" && [ -z "$(gate_line)" ] && [ -z "$(cat "$log/rsync" "$log/tar")" ]; then
-  pass "R21a --cache-snapshot writes the image and cache volumes the host has now, only the gate's own, and ships and runs nothing"
+scoped=$'rcm-ci-u1000-rec-1-gocache\nrcm-ci-u1000-rec-1-npm\nrcm-ci-u1000-xdg\nsomebody-elses-volume\n'
+run_script env CI_DOCKER_CACHE_SCOPE=rec-1 FAKE_IMAGE=1 FAKE_VOLUMES="$scoped" bash "$script" --host "$host" --cache-snapshot "$snap"
+if [ "$(rc)" = 0 ] && grep -qx 'image retnd-ci:.*-u1000-rec-1' "$snap" && grep -qx 'volume rcm-ci-u1000-rec-1-gocache' "$snap" \
+   && grep -qx 'volume rcm-ci-u1000-rec-1-npm' "$snap" && ! grep -q 'somebody\|rcm-ci-u1000-xdg' "$snap" && [ -z "$(gate_line)" ] && [ -z "$(cat "$log/rsync" "$log/tar")" ]; then
+  pass "R21a --cache-snapshot writes the image and cache volumes of this scope the host has now, nothing else, and ships and runs nothing"
 else
   fail "R21a --cache-snapshot" "rc=$(rc) snap=[$(cat "$snap" 2>/dev/null)] $(head -c 300 "$work/out")"
 fi
 rm -f "$snap"
-run_script env FAKE_IMAGE=0 FAKE_VOLUMES= bash "$script" --host "$host" --cache-snapshot "$snap"
+run_script env CI_DOCKER_CACHE_SCOPE=rec-1 FAKE_IMAGE=0 FAKE_VOLUMES= bash "$script" --host "$host" --cache-snapshot "$snap"
 if [ "$(rc)" = 0 ] && [ -f "$snap" ] && [ ! -s "$snap" ]; then
   pass "R21b a host with none of them gets an empty snapshot"
 else
   fail "R21b empty snapshot" "rc=$(rc) $(head -c 300 "$work/out")"
 fi
-printf 'volume rcm-ci-u1000-gocache\n' >"$snap"
-run_script env FAKE_IMAGE=1 FAKE_VOLUMES=$'rcm-ci-u1000-gocache\nrcm-ci-u1000-npm\nrcm-ci-u1000-xdg\nsomebody-elses-volume\n' bash "$script" --host "$host" --cache-remove-new "$snap"
-if [ "$(rc)" = 0 ] && grep -q 'docker rmi retnd-ci:' "$log/docker" && grep -q 'docker volume rm rcm-ci-u1000-npm' "$log/docker" \
-   && grep -q 'docker volume rm rcm-ci-u1000-xdg' "$log/docker" && ! grep -q 'gocache\|somebody' <<<"$(grep 'docker volume rm' "$log/docker")"; then
-  pass "R21c --cache-remove-new removes the image and volumes that are not in the snapshot, and nothing that is"
+printf 'volume rcm-ci-u1000-rec-1-gocache\n' >"$snap"
+others=$'rcm-ci-u1000-rec-1-gocache\nrcm-ci-u1000-rec-1-npm\nrcm-ci-u1000-rec-1-xdg\nrcm-ci-u1000-npm\nrcm-ci-u1000-gomodcache\nrcm-ci-u1000-rec-2-npm\nsomebody-elses-volume\n'
+run_script env CI_DOCKER_CACHE_SCOPE=rec-1 FAKE_IMAGE=1 FAKE_VOLUMES="$others" bash "$script" --host "$host" --cache-remove-new "$snap"
+removed="$(grep -E 'docker (rmi|volume rm)' "$log/docker" | sed 's/.*docker //')"
+if [ "$(rc)" = 0 ] && grep -qx 'rmi retnd-ci:.*-u1000-rec-1' <<<"$removed" && grep -qx 'volume rm rcm-ci-u1000-rec-1-npm' <<<"$removed" \
+   && grep -qx 'volume rm rcm-ci-u1000-rec-1-xdg' <<<"$removed" && [ "$(wc -l <<<"$removed" | tr -d ' ')" = 3 ]; then
+  pass "R21c --cache-remove-new removes this scope's image and volumes that are not in the snapshot, and nothing another run or session made"
 else
-  fail "R21c --cache-remove-new" "rc=$(rc) $(grep -E 'rmi|volume rm' "$log/docker")"
+  fail "R21c --cache-remove-new" "rc=$(rc) removed=[$removed]"
 fi
-run_script env FAKE_IMAGE=1 FAKE_VOLUMES= bash "$script" --host "$host" --cache-snapshot "$snap"
-run_script env FAKE_IMAGE=1 FAKE_VOLUMES= bash "$script" --host "$host" --cache-remove-new "$snap"
+run_script env CI_DOCKER_CACHE_SCOPE=rec-1 FAKE_IMAGE=1 FAKE_VOLUMES= bash "$script" --host "$host" --cache-snapshot "$snap"
+run_script env CI_DOCKER_CACHE_SCOPE=rec-1 FAKE_IMAGE=1 FAKE_VOLUMES= bash "$script" --host "$host" --cache-remove-new "$snap"
 if [ "$(rc)" = 0 ] && ! grep -q 'docker rmi' "$log/docker"; then
   pass "R21d an image the snapshot has is kept"
 else
   fail "R21d snapshot image kept" "rc=$(rc) $(grep -E 'rmi' "$log/docker")"
 fi
 : >"$snap"
-run_script env FAKE_IMAGE=1 FAKE_VOLUMES=$'rcm-ci-u1000-npm\n' FAKE_RM_FAIL=1 bash "$script" --host "$host" --cache-remove-new "$snap"
-if [ "$(rc)" = 1 ] && grep -q 'rcm-ci-u1000-npm' "$work/out" && grep -qi 'could not remove' "$work/out"; then
+run_script env CI_DOCKER_CACHE_SCOPE=rec-1 FAKE_IMAGE=1 FAKE_VOLUMES=$'rcm-ci-u1000-rec-1-npm\n' FAKE_RM_FAIL=1 bash "$script" --host "$host" --cache-remove-new "$snap"
+if [ "$(rc)" = 1 ] && grep -q 'rcm-ci-u1000-rec-1-npm' "$work/out" && grep -qi 'could not remove' "$work/out"; then
   pass "R21e a removal that fails exits 1 and names what is still on the host"
 else
   fail "R21e failed removal" "rc=$(rc) $(head -c 400 "$work/out")"
 fi
-run_script bash "$script" --cache-snapshot "$snap"
+run_script env CI_DOCKER_CACHE_SCOPE=rec-1 bash "$script" --cache-snapshot "$snap"
 if [ "$(rc)" != 0 ] && grep -q -- '--host' "$work/out"; then
   pass "R21f both modes are for a remote host"
 else
   fail "R21f needs --host" "rc=$(rc) $(head -c 300 "$work/out")"
 fi
+: >"$snap"
+run_script env FAKE_IMAGE=1 FAKE_VOLUMES=$'rcm-ci-u1000-npm\n' bash "$script" --host "$host" --cache-remove-new "$snap"
+if [ "$(rc)" != 0 ] && grep -q CI_DOCKER_CACHE_SCOPE "$work/out" && ! grep -qE 'docker (rmi|volume rm)' "$log/docker"; then
+  pass "R21g without CI_DOCKER_CACHE_SCOPE neither mode runs, and nothing is removed: the unscoped names are every session's"
+else
+  fail "R21g remove-new needs a scope" "rc=$(rc) $(grep -E 'rmi|volume rm' "$log/docker") $(head -c 300 "$work/out")"
+fi
+run_script env CI_DOCKER_CACHE_SCOPE=rec-1 CI_DOCKER_KEEP_CACHE=1 bash "$script" --host "$host" --fast
+if [ "$(rc)" = 0 ] && grep -q 'rcm-ci-u1000-rec-1-gocache:/ci/.cache/go-build' <<<"$(gate_line)" \
+   && grep -q 'retnd-ci:[^ ]*-u1000-rec-1 ' <<<"$(gate_line)" && ! grep -q 'rcm-ci-u1000-gocache:' <<<"$(gate_line)"; then
+  pass "R21h a gate run with a scope uses that scope's image and cache volumes"
+else
+  fail "R21h scoped run" "rc=$(rc) $(gate_line | head -c 600)"
+fi
+run_script env CI_DOCKER_CACHE_SCOPE='../x' bash "$script" --host "$host" --cache-snapshot "$snap"
+if [ "$(rc)" != 0 ] && grep -q CI_DOCKER_CACHE_SCOPE "$work/out"; then
+  pass "R21i a scope that is not lowercase letters, digits and dashes is refused"
+else
+  fail "R21i odd scope" "rc=$(rc) $(head -c 300 "$work/out")"
+fi
 
 # --- R10 the page documents the knobs ---------------------------------------
-for v in CI_DOCKER_HOST CI_DOCKER_REMOTE_DIR CI_DOCKER_MIN_FREE_MB CI_DOCKER_KEEP_CACHE CI_DOCKER_SYNC CI_DOCKER_SHARE_HOST --keep-on-failure --cache-snapshot --cache-remove-new; do
+for v in CI_DOCKER_HOST CI_DOCKER_REMOTE_DIR CI_DOCKER_MIN_FREE_MB CI_DOCKER_KEEP_CACHE CI_DOCKER_SYNC CI_DOCKER_SHARE_HOST CI_DOCKER_CACHE_SCOPE --keep-on-failure --cache-snapshot --cache-remove-new; do
   if grep -q "\`$v\`" "$repo_root/docs/reference/local-gate.md"; then
     pass "R10 docs/reference/local-gate.md documents $v"
   else

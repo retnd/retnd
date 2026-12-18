@@ -679,7 +679,7 @@ shard="$1"; shift
 host=auto
 [ "${1:-}" = "--host" ] && host="$2"
 echo "$shard $host" >>"$STUB_DIR/calls"
-echo "run $shard keep=${CI_DOCKER_KEEP_CACHE:-unset}" >>"$STUB_DIR/events"
+echo "run $shard keep=${CI_DOCKER_KEEP_CACHE:-unset} scope=${CI_DOCKER_CACHE_SCOPE:-unset}" >>"$STUB_DIR/events"
 [ -e "$STUB_DIR/nogo-$shard" ] || echo "==> toolchain: go go1.27.0 darwin/arm64"
 echo "==> toolchain: golangci-lint 2.15.0 built with go1.27.0"
 echo "==> toolchain: node v26.12.0"
@@ -1174,7 +1174,7 @@ case "$OUT" in *"gate tree"*"static"*"signed, reusable"*"core-a"*) pass "a shard
 STUB_CI_DOCKER="$SANDBOX/stub-ci-docker.sh"
 cat >"$STUB_CI_DOCKER" <<'STUB'
 #!/usr/bin/env bash
-echo "ci-docker $*" >>"$STUB_DIR/events"
+echo "ci-docker $* scope=${CI_DOCKER_CACHE_SCOPE:-unset}" >>"$STUB_DIR/events"
 case "${3:-}" in
   --cache-snapshot)
     [ "${STUB_CACHE_SNAPSHOT:-ok}" = ok ] || { echo "ssh: connect to host failed" >&2; exit 1; }
@@ -1211,6 +1211,11 @@ expect "a sharded run over a remote host records" 0 "local-gate: recorded"
   && [ "$(event_line kc-green '--cache-snapshot')" -lt "$(event_line kc-green 'run ' 1)" ] \
   && pass "and one cleanup per host runs after the last of them" \
   || fail "and one cleanup per host runs after the last of them" "$(events_of kc-green)"
+scopes="$(events_of kc-green | sed -n 's/.* scope=\([^ ]*\)$/\1/p' | sort -u)"
+[ "$(printf '%s\n' "$scopes" | wc -l | tr -d ' ')" = 1 ] && [ "$(events_of kc-green | grep -c ' scope=')" = 5 ] \
+  && case "$scopes" in rec-*) true ;; *) false ;; esac \
+  && pass "the snapshot, every shard and the cleanup share one scope named for this run" \
+  || fail "the snapshot, every shard and the cleanup share one scope named for this run" "$(events_of kc-green)"
 
 repo="$(new_cache_repo kc-red)"
 printf 'fail\n' >"$SANDBOX/stub-kc-red/mode-core-a"
@@ -1238,6 +1243,8 @@ repo="$(new_cache_repo kc-clean-fails)"
 run_shards kc-clean-fails "--shards --jobs 3" CI_DOCKER_SH="$STUB_CI_DOCKER" STUB_CACHE_REMOVE=fail
 case "$OUT" in *"CLEANUP FAILED on t-mars"*) pass "a cleanup that fails is said loudly, naming the host" ;;
   *) fail "a cleanup that fails is said loudly, naming the host" "$OUT" ;; esac
+case "$OUT" in *"CI_DOCKER_CACHE_SCOPE=rec-"*"--cache-remove-new"*) pass "and the command it prints carries the run's scope" ;;
+  *) fail "and the command it prints carries the run's scope" "$OUT" ;; esac
 
 repo="$(new_cache_repo kc-snap-fails)"
 run_shards kc-snap-fails "--shards --jobs 3" CI_DOCKER_SH="$STUB_CI_DOCKER" STUB_CACHE_SNAPSHOT=fail
