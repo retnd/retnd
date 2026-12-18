@@ -19,10 +19,13 @@ Worth reading before you upgrade:
   is no longer good. It's off unless you set it: an absent `selection` (`overlapping`) decides
   exactly as before, the 7/3/12 default doesn't change, and no existing set or stored policy is
   translated. `--selection` is on `settings patch`, `backup-set retention` and `retnd
-  retention` (a what-if that counts what switching would release), the previews print each
+  retention` (a what-if that counts what switching would release, for sets that inherit the
+  deployment's policy only: a set with its own retention block and a snapshot set get no
+  what-if), the previews print each
   tier's slots and what displaced a released backup, and the API adds `selection`, `slots`
   and `displaced_by` (all optional, so the contract change is additive). The web form for it
-  comes in a later stage. See
+  comes in a later stage; until then saving a set's retention card or the retention settings
+  keeps the selection that is already there. See
   [`docs/incremental-engine.md`](docs/incremental-engine.md#snapshot-retention-holds-and-the-restore-point).
 
 ## [0.8.1] - 2026-11-22

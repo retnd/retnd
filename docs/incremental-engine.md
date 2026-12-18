@@ -683,6 +683,14 @@ retnd settings patch --selection additional                         # keeps the 
 retnd backup-set retention production/uploads-tree --policy-file policy.yaml
 ```
 
+The what-if only reaches sets that inherit the deployment's policy, because
+the flags stand in for the deployment's retention block. A set with its own
+block is still previewed under that block, and its what-if line says the
+selection stays as it is. Snapshot sets have no what-if at all:
+`retnd snapshot retention` takes no `--selection`. The web UI has no control for
+`selection` yet, but saving a set's retention card or the retention
+settings keeps whatever the policy already says.
+
 Under `additional`, `retnd retention`, `retnd retention apply` and
 `retnd snapshot retention` print each tier's slots before the verdicts
 (the bucket, and the backup holding it or `(empty)`), and a released
