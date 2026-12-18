@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { FIELD_HELP } from "@shared/components/fieldHelpCopy";
 import { TOOLTIPS } from "@shared/tooltips/tooltips";
-import type { EncryptionKey, KeptReference, ReencryptPlan } from "@shared/types/encryption";
+import type { EncryptionKey, EncryptionPolicy, KeptReference, KeyProviderState, ReencryptPlan, SetEncryption } from "@shared/types/encryption";
 import { bytes } from "@shared/utilities/format";
-import { byteLines, holderWord, keyStateCopy, keyStateWord, keyUnresolvable, providerKeyOf, supersedable } from "./keyStates";
+import { byteLines, externalWriter, holderWord, keyStateCopy, keyStateWord, keyUnresolvable, providerKeyOf, supersedable } from "./keyStates";
 
 const key = (over: Partial<EncryptionKey>): EncryptionKey => ({
   id: "k", status: "active", createdAt: "2026-06-01T00:00:00Z", retiredAt: null, resolvable: true, resolvability: "resolves",
@@ -64,6 +64,28 @@ describe("#1516 supersede is offered from durable state", () => {
     expect(supersedable([current], []).map((k) => k.id)).toEqual([]);
     expect(supersedable([key({ id: "m", createdAt: "2026-01-01T00:00:00Z" }), key({ id: "m2" })], [kept({ lastKeyId: "m" })])).toEqual([]);
     expect(supersedable([{ ...old, status: "superseded" }, current], [kept({ lastKeyId: "xk-old" })])).toEqual([]);
+  });
+
+  it("offers every active external key when no provider, the deployment's or a set's, is an external reference", () => {
+    expect(supersedable([old], [], false).map((k) => k.id)).toEqual(["xk-old"]);
+    expect(supersedable([old, current], [], false).map((k) => k.id)).toEqual(["xk-old", "xk-new"]);
+    expect(supersedable([old], [], true).map((k) => k.id)).toEqual([]);
+    expect(supersedable([key({ id: "m" })], [], false)).toEqual([]);
+  });
+
+  it("finds an external writer in the deployment's provider or in any set's own", () => {
+    const external: KeyProviderState = { kind: "external", source: "file: /etc/retnd/keys/age-2026.txt" };
+    const managed: KeyProviderState = { kind: "managed", source: null };
+    const none: KeyProviderState = { kind: "none", source: null };
+    const set = (own: KeyProviderState, effective: KeyProviderState): SetEncryption => ({
+      backupSetId: "production/auth-config", mode: "required", effectiveMode: "required", isOverride: own.kind !== "none",
+      keyProvider: own, effectiveKeyProvider: effective
+    });
+    const policy = (keyProvider: KeyProviderState, sets: SetEncryption[] = []): EncryptionPolicy => ({ mode: "required", keyProvider, sets });
+    expect(externalWriter(policy(external))).toBe(true);
+    expect(externalWriter(policy(managed, [set(external, external)]))).toBe(true);
+    expect(externalWriter(policy(managed, [set(none, managed)]))).toBe(false);
+    expect(externalWriter(policy(none))).toBe(false);
   });
 
   it("names the key the provider most likely yields as the newest active external one", () => {
