@@ -132,7 +132,7 @@ else
   echo "==> merge-gate: base merged into the head; checking the merge result at $(git -C "$tree" rev-parse --short=12 HEAD)"
   merged_note=""
   set +e
-  CI_LOCAL_FAST_JS_INSTALL=1 bash "$here/ci-fast.sh" --root "$tree" --base "$base_sha" 2>&1 | tee -a "$log"
+  CI_FAST_LOCK=0 CI_LOCAL_FAST_JS_INSTALL=1 bash "$here/ci-fast.sh" --root "$tree" --base "$base_sha" 2>&1 | tee -a "$log"
   status="${PIPESTATUS[0]}"
   set -e
 fi

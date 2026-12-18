@@ -258,6 +258,16 @@ func (c *KeyCustody) ExternalKeysAtRisk(ctx context.Context) ([]health.ExternalK
 	return out, nil
 }
 
+func (c *KeyCustody) lastExternalCheck(id string) (reason string, at time.Time, checked bool) {
+	c.mu.Lock()
+	s := c.store
+	c.mu.Unlock()
+	if s == nil {
+		return "", time.Time{}, false
+	}
+	return s.LastExternalCheck(id)
+}
+
 // externalProbeTTL is how long an external key probe stands.
 const externalProbeTTL = time.Minute
 
@@ -274,11 +284,13 @@ func (c *KeyCustody) probeExternalKeys(ctx context.Context) ([]health.ExternalKe
 	if err != nil {
 		return nil, err
 	}
-	external := false
+	var external []string
 	for _, k := range keys {
-		external = external || (k.Provider == keycustody.ProviderExternal && k.Status != keycustody.StatusRetired)
+		if k.Provider == keycustody.ProviderExternal && k.Status != keycustody.StatusRetired {
+			external = append(external, k.ID)
+		}
 	}
-	if !external {
+	if len(external) == 0 {
 		return nil, nil
 	}
 	s, err := c.Store(ctx)

@@ -336,6 +336,7 @@ func (e *fakeEngine) api(w http.ResponseWriter, r *http.Request, path, token str
 	case e.serveAgentConfirmations(w, r, path):
 	// The encryption writes (#993), for the reason fakeengine_encryption_996_test.go gives.
 	case e.serveEncryption(w, r, path):
+	case e.serveRepositoryPassphrase(w, r, path):
 	// The eight config writes #1148 routes, ahead of everything below
 	// for the reason fakeengine_configwrites_1148_test.go gives.
 	case e.serveConfigWrite(w, r, path):

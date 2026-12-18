@@ -550,6 +550,18 @@ func (c *Client) CreateRepositoryDomain(ctx context.Context, req apicontract.Cre
 	return out, err
 }
 
+func (c *Client) ExportRepositoryPassphrase(ctx context.Context, domain string, req apicontract.ExportRepositoryPassphraseRequest) (apicontract.RepositoryPassphraseCustody, error) {
+	var out apicontract.RepositoryPassphraseCustody
+	err := c.call(ctx, "exportRepositoryPassphrase", []string{domain}, req, &out)
+	return out, err
+}
+
+func (c *Client) ConfirmRepositoryPassphraseExport(ctx context.Context, domain string) (apicontract.RepositoryPassphraseCustody, error) {
+	var out apicontract.RepositoryPassphraseCustody
+	err := c.call(ctx, "confirmRepositoryPassphraseExport", []string{domain}, nil, &out)
+	return out, err
+}
+
 // ListActivity is GET /activity: the deployment-wide lifecycle feed, newest
 // first.
 //

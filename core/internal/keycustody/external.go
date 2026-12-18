@@ -4,8 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"runtime"
+	"strings"
 
+	"github.com/retnd/retnd/core/internal/copycrypt"
 	"github.com/retnd/retnd/core/internal/secretref"
 )
 
@@ -63,12 +66,6 @@ func (p Probe) String() string {
 	return p.State.String() + " (" + p.Source + "): " + p.Reason
 }
 
-// ProbeExternal reports whether ref currently resolves, without keeping
-// what it resolved to. It is the capability probe FR-64 asks for, and it
-// reuses secretref's refusal vocabulary wholesale: ErrNoSource is
-// NotDeclared, and ErrAmbiguousSource, ErrEmpty, ErrTooLarge, ErrCustody
-// and every read failure are Unreachable with secretref's sentence as the
-// reason.
 func ProbeExternal(ctx context.Context, ref secretref.Ref) Probe {
 	if ref.IsZero() {
 		return Probe{State: NotDeclared, Source: ref.String()}
@@ -80,22 +77,57 @@ func ProbeExternal(ctx context.Context, ref secretref.Ref) Probe {
 	return Probe{State: Resolves, Source: ref.String()}
 }
 
-// WithExternalKey resolves ref through secretref and hands the material to
-// fn, then zeroes the slice fn was given. The material is never returned as
-// a value, and it is the format's job (ADR 0027) to decide what it does
-// with an operator-supplied key of arbitrary length.
-//
-// secretref.Resolve returns the material as an obs.Secret, which is a Go
-// string and cannot be zeroed; the copy made here is what this package can
-// take responsibility for, exactly as secretref's fromEnv says of its own.
-func WithExternalKey(ctx context.Context, ref secretref.Ref, fn func(key []byte) error) error {
+func DiagnoseExternal(ctx context.Context, ref secretref.Ref) Probe {
+	if ref.IsZero() {
+		return Probe{State: NotDeclared, Source: ref.String()}
+	}
 	secret, err := secretref.Resolve(ctx, ref)
 	if err != nil {
-		return err
+		return Probe{State: Unreachable, Source: ref.String(), Reason: withholdKeys(err.Error())}
+	}
+	key := []byte(secret.Reveal())
+	zero(key)
+	return Probe{State: Resolves, Source: ref.String()}
+}
+
+const withheldKey = "[a key was here and is withheld]"
+
+var nonSpace = regexp.MustCompile(`\S+`)
+
+func withholdKeys(text string) string {
+	return nonSpace.ReplaceAllStringFunc(text, func(token string) string {
+		core := strings.Trim(token, "()[]{}<>,;:'\"`")
+		for _, candidate := range []string{token, core} {
+			if candidate == "" {
+				continue
+			}
+			for _, suite := range copycrypt.Suites() {
+				if _, err := suite.Recipient([]byte(candidate)); err == nil {
+					return strings.Replace(token, candidate, withheldKey, 1)
+				}
+			}
+		}
+		return token
+	})
+}
+
+func WithExternalKey(ctx context.Context, ref secretref.Ref, fn func(key []byte) error) error {
+	if s, ok := ctx.Value(sessionKey{}).(*session); ok && len(ref.Command) > 0 {
+		if key, cached, err := s.resolve(ctx, ref); cached {
+			if err != nil {
+				return err
+			}
+			defer zero(key)
+			return secretref.Brief(fn(key))
+		}
+	}
+	secret, err := secretref.Resolve(ctx, ref)
+	if err != nil {
+		return secretref.Brief(err)
 	}
 	key := []byte(secret.Reveal())
 	defer zero(key)
-	return fn(key)
+	return secretref.Brief(fn(key))
 }
 
 // Provider is the per-set key_provider in runtime form: a managed key by id

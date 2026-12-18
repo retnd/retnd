@@ -2469,6 +2469,86 @@ run_gate "$tree"
 assert_contains "Q11 the browser e2e step runs with the lock held" 'E2E-STEP: lock held' "$out"
 assert_contains "Q11 the apps/common step is announced as a Docker-backed step" 'apps/common go build, vet, test -race (Docker' "$out"
 
+named_repo="$SANDBOX/named-lock-repo"
+rm -rf "$named_repo"
+mkdir -p "$named_repo"
+git -C "$named_repo" init -q
+named_common="$(cd "$named_repo" && git rev-parse --path-format=absolute --git-common-dir)"
+named_run() {
+  (cd "$named_repo" && scrub_env GATE_LOCK_POLL=0.1 "$@")
+}
+plant_named_holder() {
+  local dir="$named_common/$1.lock.$2.planted"
+  mkdir -p "$dir"
+  echo "$2" >"$dir/pid"
+  hostname >"$dir/host"
+  sh -c ". '$GATE_LIB' && gate_boot_id" >"$dir/boot"
+  echo "/elsewhere/other-worktree" >"$dir/where"
+  ln -s "$(basename "$dir")" "$named_common/$1.lock"
+}
+
+q12_out="$(named_run sh -c ". '$GATE_LIB' && gate_lock_acquire ci-fast >/dev/null && test -L '$named_common/ci-fast.lock' && test -s '$named_common/ci-fast.lock/pid' && echo NAMED-HELD && test ! -e '$named_common/ci-local.lock' && echo DEFAULT-UNTOUCHED && gate_lock_release ci-fast && test ! -e '$named_common/ci-fast.lock' && echo NAMED-RELEASED" 2>&1)"
+assert_contains "Q12 gate_lock_acquire NAME links <git dir>/NAME.lock" 'NAMED-HELD' "$q12_out"
+assert_contains "Q12 and leaves the Docker lock's path alone" 'DEFAULT-UNTOUCHED' "$q12_out"
+assert_contains "Q12 gate_lock_release NAME removes it" 'NAMED-RELEASED' "$q12_out"
+assert_eq "Q12 and no holder directory is left beside it" 0 "$(find "$named_common" -maxdepth 1 -name 'ci-fast.lock.*' | grep -c .)"
+
+q13_out="$(named_run sh -c ". '$GATE_LIB' && gate_lock_acquire ci-fast >/dev/null && gate_lock_acquire >/dev/null && gate_lock_release && test -L '$named_common/ci-fast.lock' && echo NAMED-SURVIVES-DEFAULT-RELEASE && test ! -e '$named_common/ci-local.lock' && echo DEFAULT-GONE && gate_lock_is_held ci-fast && echo STILL-HELD && gate_lock_release ci-fast && test ! -e '$named_common/ci-fast.lock' && echo NAMED-GONE" 2>&1)"
+assert_contains "Q13 releasing the Docker lock (what every gate_step does) leaves a named lock held" 'NAMED-SURVIVES-DEFAULT-RELEASE' "$q13_out"
+assert_contains "Q13 and the Docker lock is gone" 'DEFAULT-GONE' "$q13_out"
+assert_contains "Q13 gate_lock_is_held NAME says so" 'STILL-HELD' "$q13_out"
+assert_contains "Q13 and the named lock then releases on its own" 'NAMED-GONE' "$q13_out"
+
+q14_out="$(named_run sh -c ". '$GATE_LIB' && gate_lock_acquire ci-fast >/dev/null && gate_lock_acquire ci-other >/dev/null && gate_lock_release_all && test ! -e '$named_common/ci-fast.lock' && test ! -e '$named_common/ci-other.lock' && echo ALL-RELEASED" 2>&1)"
+assert_contains "Q14 gate_lock_release_all gives back every lock the run holds" 'ALL-RELEASED' "$q14_out"
+
+sleep 60 &
+q15_holder=$!
+plant_named_holder ci-fast "$q15_holder"
+q15_began="$(date +%s)"
+q15_out="$(named_run sh -c ". '$GATE_LIB' && gate_lock_acquire ci-fast --timeout 2 --proceed-unlocked; echo RC=\$?; gate_lock_is_held ci-fast && echo HELD || echo NOT-HELD" 2>&1)"
+q15_took=$(( $(date +%s) - q15_began ))
+kill "$q15_holder" 2>/dev/null
+wait "$q15_holder" 2>/dev/null
+assert_contains "Q15 a waiter names the holder's pid" "$q15_holder" "$q15_out"
+assert_contains "Q15 and its worktree" '/elsewhere/other-worktree' "$q15_out"
+assert_contains "Q15 and speaks as the named lock" 'ci-fast lock: waiting' "$q15_out"
+assert_contains "Q15 --proceed-unlocked goes ahead at the timeout, out loud" 'without the lock' "$q15_out"
+assert_contains "Q15 with a status of 0" 'RC=0' "$q15_out"
+assert_contains "Q15 and does not claim the lock" 'NOT-HELD' "$q15_out"
+if [ "$q15_took" -ge 2 ]; then pass "Q15 it waited out its own timeout (${q15_took}s)"; else fail "Q15 it waited at least 2s -- took ${q15_took}s" "$q15_out"; fi
+assert_eq "Q15 the live holder's lock is left alone" "ci-fast.lock.$q15_holder.planted" "$(readlink "$named_common/ci-fast.lock")"
+rm -f "$named_common/ci-fast.lock"
+rm -rf "$named_common"/ci-fast.lock.*
+
+q16_out="$(named_run sh -c ". '$GATE_LIB' && gate_lock_acquire ci-fast --timeout 2 --poll 0.1 >/dev/null 2>&1 && test -L '$named_common/ci-fast.lock' && echo LINKED && gate_lock_is_held ci-fast && gate_lock_release ci-fast && echo OWN-RELEASE" 2>&1)"
+assert_contains "Q16 a named wait on a free lock takes it, whatever options it was given" 'LINKED' "$q16_out"
+assert_contains "Q16 and releases it by name" 'OWN-RELEASE' "$q16_out"
+rm -f "$named_common/ci-fast.lock"
+rm -rf "$named_common"/ci-fast.lock.*
+
+for shape in named default; do
+  rm -f "$named_common/ci-fast.lock" "$named_repo/dangling.lock"
+  rm -rf "$named_common"/ci-fast.lock.*
+  if [ "$shape" = named ]; then
+    ln -s ci-fast.lock.4242.gone "$named_common/ci-fast.lock"
+    q17_cmd="gate_lock_acquire ci-fast --timeout 20 --poll 0.1 && test -d '$named_common/ci-fast.lock' && gate_lock_release ci-fast"
+    q17_env=""
+  else
+    ln -s dangling.lock.4242.gone "$named_repo/dangling.lock"
+    q17_cmd="gate_lock_acquire && gate_lock_release"
+    q17_env="CI_LOCAL_LOCK_DIR=$named_repo/dangling.lock"
+  fi
+  q17_began="$(date +%s)"
+  q17_out="$(named_run $q17_env sh -c ". '$GATE_LIB' && $q17_cmd && echo RECLAIMED-AND-HELD" 2>&1)"
+  q17_took=$(( $(date +%s) - q17_began ))
+  assert_contains "Q17 ($shape) a link whose holder directory is gone is reclaimed" 'RECLAIMED-AND-HELD' "$q17_out"
+  assert_contains "Q17 ($shape) and the run says why" 'no longer exists' "$q17_out"
+  if [ "$q17_took" -lt 15 ]; then pass "Q17 ($shape) after a few polls, not the timeout (${q17_took}s)"; else fail "Q17 ($shape) inside 15s -- took ${q17_took}s" "$q17_out"; fi
+done
+rm -f "$named_repo/dangling.lock"
+rm -rf "$named_repo"/dangling.lock.*
+
 # ------------- Group S: the hooks and the verdict, hardened (#1261 review, item 8)
 
 echo "==> S. the stamps, the red rule and the stray 3"

@@ -91,6 +91,14 @@ image with `docker build -q`.
 | `CI_LOCAL_FULL` | `0` | `1` makes `.husky/pre-commit` run the full gate (`scripts/ci-local.sh`) instead of the fast tier. A green full run is the only thing that leaves a commit with no `Local-Gate` trailer |
 | `CI_LOCAL_TIER` | `full` under `ci-local.sh`, `fast` under `ci-fast.sh`, unset by hand | which tier is running. `core/tests/compat` stands down its live GitHub check under `fast` (see Tiers). Do not set it yourself |
 | `CI_LOCAL_FAST_JS_INSTALL` | `0` | `1` makes the fast tier install an uninstalled JS workspace that a changed path is in, instead of refusing. `scripts/merge-gate.sh` sets it, since its worktree is always fresh |
+| `CI_FAST_LOCK` | `1` | `0` turns off the fast tier's queue, the lock and the load wait both (Tiers). It still runs at nice 10 with `GOMAXPROCS=4` and `go test -p 2`. `scripts/merge-gate.sh` sets it |
+| `CI_FAST_LOCK_TIMEOUT` | `1800` | seconds a fast-tier run waits for `ci-fast.lock` before it goes ahead without the lock, out loud |
+| `CI_FAST_LOAD_WAIT` | `600` | the most seconds a fast-tier run waits for the 1-minute load to come down to the core count before it goes ahead anyway. `0` skips the wait |
+| `CI_FAST_LOAD_POLL` | `10` | seconds between the load wait's looks at the load |
+| `CI_FAST_POLL` | `1` | seconds between attempts at `ci-fast.lock` while waiting for it |
+| `CI_FAST_STALL_MIN` | `10` | alias of `RETND_GATE_STALL_MIN` for the fast tier, read for one more release. The `RETND_` name wins when both are set |
+| `CI_FAST_CAP_MIN` | `30` | alias of `RETND_GATE_STEP_CAP_MIN` for the fast tier, read for one more release. The `RETND_` name wins when both are set |
+| `CI_FAST_KILL_GRACE` | `10` | alias of `GATE_STALL_GRACE` for the fast tier, read for one more release. The `GATE_` name wins when both are set |
 | `CI_LOCAL_SKIP_DOCKER` | `0` | `1` runs without a Docker daemon. The Docker-backed steps are ledgered and the run ends INCOMPLETE |
 | `CI_LOCAL_SKIP_JS` | `0` | `1` skips the JS workspaces (lint, typecheck, unit tests, builds). INCOMPLETE |
 | `CI_LOCAL_SKIP_E2E` | `0` | `1` skips the browser suite and the CLI smoke slice from retnd-tests. INCOMPLETE |
@@ -114,7 +122,7 @@ image with `docker build -q`.
 | `GATE_LOCK_TIMEOUT` | `7200` | seconds a run waits for the lock before refusing (FAILED, with the holder's pid, host and worktree and the `rm -r` that breaks it) |
 | `GATE_LOCK_STALE_AFTER` | `600` | a lock whose holder cannot be judged (another host's pid, a lock from before a reboot, no pid file) is reclaimed once it is this old. A lock whose holder is a dead pid on this host and boot is reclaimed at once |
 | `RETND_GATE_STALL_MIN` | `10` | minutes a step may print nothing before the stall watchdog stops it and the run ends `FAILED (STALLED: ...)`. Fractions are fine; `0` turns the no-progress check off |
-| `RETND_GATE_STEP_CAP_MIN` | `180` | the hard cap, in minutes, of a step this host has no recorded duration for. `0` turns the hard cap off; both at `0` turn the watchdog off |
+| `RETND_GATE_STEP_CAP_MIN` | `180` (`30` in the fast tier) | the hard cap, in minutes, of a step this host has no recorded duration for (every step, in the fast tier). `0` turns the hard cap off; both at `0` turn the watchdog off |
 | `RETND_GATE_STEP_CAP_FLOOR_MIN` | `20` | the least hard cap a recorded step gets, in minutes: its cap is 1.5 times the longest of its last three records, or this, or two of the step's own stall windows, whichever is most. Turning the stall check off (`RETND_GATE_STALL_MIN=0`) does not lower it below this |
 | `RETND_GATE_HOST_ID` | the hostname | the name step durations are recorded under (`ci-local-step-durations.<id>` in the git common dir). Set it where the hostname changes from run to run; a hostname of twelve hex digits (a container's id) records nothing without it |
 | `RETND_GATE_HOST_OS` | `uname -s` | the OS the run started on. `scripts/ci-docker.sh` sets it (a local run says this machine's OS, a `--host` run says `Linux`) because `uname -s` inside its container is always `Linux`; the Mac rule for the Chromium lane keys on it, so a by-hand `ci-docker.sh` run on a Mac ledgers the lane like a native one. Either `uname -s` or this saying `Darwin` makes the run a Mac |
@@ -261,6 +269,16 @@ one waiter can; only the winner removes the dead symlink. A plain directory
 at the lock path is a lock an older gate left and is reclaimed by the same
 rules. A run releases the lock on every exit path, including a signal.
 
+The same code takes any named lock: `gate_lock_acquire NAME` links
+`NAME.lock` in the shared git dir, with its own holder directory and its own
+state, so the Docker lock a `gate_step` gives back and a lock the run holds
+across steps do not touch each other. The fast tier's queue is
+`gate_lock_acquire ci-fast`. A link whose holder directory is gone (a run
+killed between its two renames) is reclaimed after a few polls, for every
+name. The wait takes a timeout, a poll, a say-every and, for a queue that must
+never block a commit for good, `--proceed-unlocked`, which goes ahead without
+the lock at the timeout and says so.
+
 ## Tiers
 
 There are two, since #1361. The full gate took the better part of an hour,
@@ -284,6 +302,32 @@ INCOMPLETE (exit 3) when something that applied could not run: no
 `go.sum` change (it vets the module and ledgers the rest), a JS workspace
 skipped with `CI_LOCAL_SKIP_JS=1`. The hook commits on 3 and stamps
 `Local-Gate: incomplete <what>`; `scripts/merge-gate.sh` does not.
+
+The fast tier's heavy part queues (#1544). Every worktree of a clone runs
+the hook, so the Go and JS sections first wait while the 1-minute load is
+above the core count (`CI_FAST_LOAD_WAIT`, at most 600 seconds, then it goes
+ahead), then take `ci-fast.lock` in the shared git dir and run at nice 10 with
+`GOMAXPROCS=4` and `go test -p 2`. A second run says who it waits for;
+`readlink "$(git rev-parse --git-common-dir)/ci-fast.lock"` names the holder
+and the directory it points at holds the pid and the worktree. A wait past
+`CI_FAST_LOCK_TIMEOUT` goes ahead without the lock, out loud, because a hook
+that can wait forever is a hook people skip. A Docker-backed package gives the
+fast lock back while it waits for the full gate's Docker lock and takes it
+again afterwards. `CI_FAST_LOCK=0` turns off the lock and the load wait, and
+`scripts/merge-gate.sh` sets it: it runs exactly one fast tier, so waiting
+behind an hour of commits would only delay the merge status.
+
+The fast tier has no lock or watchdog of its own. Its queue is the library's
+named lock (`gate_lock_acquire ci-fast`, above) and every step runs under
+the library's stall watchdog, so a stalled step ends the run
+`==> ci-local: FAILED (STALLED: <step>, <why>)`, as in the full gate. The
+knobs are `RETND_GATE_STALL_MIN` (10), `RETND_GATE_STEP_CAP_MIN` (30 in the
+fast tier, 180 in the full gate) and `GATE_STALL_GRACE`. Go's `vet`,
+`golangci-lint` and `test` print nothing until they finish, so their quiet
+limit has a floor (20 minutes, 22 for `go test`, 47 for the Docker-backed
+packages, whose cap is at least 50). `CI_FAST_STALL_MIN`, `CI_FAST_CAP_MIN` and
+`CI_FAST_KILL_GRACE` still work as aliases of those three for one more release
+and then go; when both names are set the `RETND_`/`GATE_` one wins.
 
 `TestEveryBlockedRowCitesAnIssueThatIsStillOpen` (`core/tests/compat`) asks
 GitHub for live issue state, which is nothing a commit changes. #1310 was
