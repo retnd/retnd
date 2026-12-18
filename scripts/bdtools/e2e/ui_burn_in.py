@@ -114,8 +114,7 @@ def run(args: argparse.Namespace) -> int:
     if args.list:
         print("\n".join(select(args.root, args.run_base or args.base, args.specs)))
         return 0
-    host_os = os.environ.get("RETND_GATE_HOST_OS") or platform.system()
-    if host_os == "Darwin":
+    if "Darwin" in (os.environ.get("RETND_GATE_HOST_OS"), platform.system()):
         print(
             f"{PROGRAM}: ten repeats of a browser spec is heavy, and heavy steps stay off the Mac.\n"
             f"Run it on MARS: {MARS_COMMAND}",

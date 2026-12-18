@@ -109,7 +109,7 @@ spec. Inside `ci-docker.sh` there is no `origin/main`, so name the specs on the
 command line there. It runs only those files in the lane, `--repeat-each 10` at 2
 cpus (`--repeat`, `--cpus`), and prints each test that failed in any repeat with
 the repeats it failed in. Exit 1 means a spec failed a repeat, did not report, or
-the lane left no report. Exit 3 means the lane could not run on that host and
+the lane left no report or went red with no failed test in it. Exit 3 means the lane could not run on that host and
 nothing was judged. More than 20 affected specs (`--max-specs`) is refused:
 name the ones that matter, or soak the whole suite with `scripts/e2e/ui-soak.sh`.
 It does not catch a spec that only fails next to others in the full lane, which
