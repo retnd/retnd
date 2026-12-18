@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/retnd/retnd/core/internal/app"
+	"github.com/retnd/retnd/core/internal/config"
 	"github.com/retnd/retnd/core/internal/health"
 	"github.com/retnd/retnd/core/internal/model"
 	"github.com/retnd/retnd/core/internal/repomaintenance"
@@ -347,6 +348,8 @@ type RepositoryMaintenance struct {
 	Failing bool
 
 	Scheduled bool
+
+	BucketRequests string
 }
 
 // ErrSnapshotNotFound is what a read reports for a run id this backup
@@ -502,7 +505,7 @@ func (b *BackupService) RepositoryMaintenanceState(ctx context.Context, domain s
 		return RepositoryMaintenance{}, fmt.Errorf("service: reading repository maintenance: an internal error occurred")
 	}
 
-	return toRepositoryMaintenance(domain, st), nil
+	return toRepositoryMaintenance(b.state.Load().inner.Config, domain, st), nil
 }
 
 // snapshotSurfaceError maps the app layer's refusals onto this package's
@@ -672,7 +675,7 @@ func toRepositoryHealth(r health.RepositoryHealth) RepositoryHealth {
 	return out
 }
 
-func toRepositoryMaintenance(domain string, st app.RepositoryMaintenanceState) RepositoryMaintenance {
+func toRepositoryMaintenance(cfg *config.Config, domain string, st app.RepositoryMaintenanceState) RepositoryMaintenance {
 	m := st.Metrics
 
 	return RepositoryMaintenance{
@@ -690,6 +693,7 @@ func toRepositoryMaintenance(domain string, st app.RepositoryMaintenanceState) R
 		ReclaimedBytes: m.ReclaimedBytes,
 		Failing:        m.Failing,
 		Scheduled:      !st.Disabled,
+		BucketRequests: bucketMaintenanceRequests(cfg, domain),
 	}
 }
 

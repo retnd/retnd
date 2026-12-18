@@ -18,9 +18,25 @@ Worth reading before you upgrade:
 - A config that sets the new `retention.selection` key is refused by 0.8.1 and older as an
   unknown key, so take the key out before rolling back. A config that doesn't set it is
   untouched.
+- A config that sets the new `medium` key under a repository domain (#1705) is refused by 0.8.1
+  and older as an unknown key, and taking the key out doesn't bring the repository back: it's in
+  the bucket, and an older build looks for it under the backup root and finds nothing. Roll back
+  only a deployment whose domains don't name a medium, or copy the repository down first. A
+  config that doesn't set it is untouched.
 
 ### Added
 
+- **A repository domain can live in an s3 bucket** (#1705). `repository_domains[].medium` names a
+  declared s3 storage medium, and the domain's repository goes under `<prefix>/.retnd/repositories/
+  <domain>/` in that medium's bucket, reached with the medium's own credential reference.
+  `retnd repository create --medium` and `medium` on `POST /repositories` write it. The location
+  is fixed once the domain holds a snapshot: moving the medium's bucket, endpoint, region or prefix
+  is refused, and so is removing a medium a domain names, on the CLI and on the API. An unreachable
+  bucket reads `FAILING` with `reachable: false` and nothing is created in it. The maintenance
+  read gains `bucket_requests`, which says a full pass lists the whole repository on a bucket that
+  bills per request, and `repository maintenance run` prints it first. Proven against MinIO; no
+  real provider's bucket was run. The contract change is additive (`medium` on
+  `CreateRepositoryDomainRequest`, `bucket_requests` on `RepositoryMaintenance`).
 - **Repository maintenance runs** (#1700). The daemon runs `Runner.RunDue` for every repository
   domain this deployment owns, on the engine's own cadence (quick hourly, full daily, 30 minutes
   after a failed window) and at its own safety margins, which stay untouchable. `retnd repository

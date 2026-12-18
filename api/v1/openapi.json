@@ -6005,7 +6005,7 @@
           },
           "location": {
             "type": "string",
-            "description": "Where this domain's repository is stored. Empty means this deployment's own storage location, which is the only place this build can put one: a repository domain is a boundary and not a placement, and per-domain storage locations are not in the configuration schema yet. A value naming anywhere else is REFUSED with INVALID_REQUEST rather than accepted and ignored -- a field that silently did nothing is how an operator ends up believing their second copy is off site."
+            "description": "Where this domain's repository is stored, as a path. Empty means this deployment's own storage location, the backup root, and that is the only path this build honours: a value naming anywhere else is REFUSED with INVALID_REQUEST rather than accepted and ignored, because a field that silently did nothing is how an operator ends up believing their second copy is off site. To store the repository off this machine, name a declared s3 storage medium in medium instead; sending both is refused."
           },
           "maintenance_owner": {
             "type": "string",
@@ -6014,6 +6014,10 @@
               "another-instance"
             ],
             "description": "Which deployment maintains this repository. Empty means `this`. Ownership itself is not written here: ADR 0017 makes it a durable record taken by whichever instance first maintains an unclaimed repository and moved afterwards only by transfer, so a declaration that could name an owner would be exactly the \"claim this for me\" operation that design exists to make impossible. `this` is refused with REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE when a maintenance record for this id already names an owner, which is what a re-declared id or a state directory shared with another instance looks like. `another-instance` says the operator knows that and declares the boundary anyway, and the declaration is written with this domain's maintenance turned off (repository_domains[].maintenance.enabled: false), so this deployment's daemon never claims or maintains a store somebody else looks after. Which deployment actually maintains it is decided by the durable record and by transfer."
+          },
+          "medium": {
+            "type": "string",
+            "description": "A declared s3 storage medium to store this domain's repository in (#1705), written as repository_domains[].medium. The repository goes under <medium prefix>/.retnd/repositories/<domain>/ in that medium's bucket and is reached with the medium's own credential reference, so nothing new holds a key. Empty keeps the repository under the backup root. Refused with INVALID_REQUEST when no storage medium of that id is declared, when it is not an s3 medium, or beside a location. The location is fixed once the domain holds a snapshot: a later write that would move it is refused, because a moved location looks exactly like an empty repository."
           }
         },
         "required": [
@@ -6092,6 +6096,11 @@
           "scheduled": {
             "type": "boolean",
             "description": "Whether this deployment's daemon maintains this repository on its schedule. False when repository_maintenance.enabled turns it off for the deployment or for this domain: then nothing runs, the state reads overdue whenever a window is due, and the repository's health is degraded, because storage freed by deleted snapshots is never reclaimed."
+          },
+          "bucket_requests": {
+            "type": "string",
+            "description": "What a maintenance window asks this repository's bucket for, stated before one runs (#1705). Set only for a domain stored in an s3 storage medium: a full pass lists every object under the repository's prefix and a bucket bills per request, while a quick pass skips that listing (ADR 0017). Empty for a repository under the backup root.",
+            "x-go-omitempty": true
           }
         },
         "required": [
@@ -18173,7 +18182,7 @@
             ]
           },
           "409": {
-            "description": "Refused: MEDIUM_IN_USE or MEDIUM_IS_DEFAULT. MEDIUM_IN_USE means copies still name this medium: removing the declaration would not delete them, it would leave this deployment with no bucket, no endpoint and no credential to reach them with, so they would read as unreachable and no prune could ever run against them, and GET /storage-mediums/{id}/usage lists what is there. MEDIUM_IS_DEFAULT means this is the destination a newly created retention tier starts on, or is the drive this deployment's backups land on, which is not declared and cannot be un-declared (#622); nothing is necessarily stored on it, so the fix is to move the default rather than to look for affected backup sets.",
+            "description": "Refused: MEDIUM_IN_USE or MEDIUM_IS_DEFAULT. MEDIUM_IN_USE means copies still name this medium, or a repository domain stores its repository in it (#1705): removing the declaration would not delete them, it would leave this deployment with no bucket, no endpoint and no credential to reach them with, so they would read as unreachable and no prune could ever run against them, and GET /storage-mediums/{id}/usage lists what is there. MEDIUM_IS_DEFAULT means this is the destination a newly created retention tier starts on, or is the drive this deployment's backups land on, which is not declared and cannot be un-declared (#622); nothing is necessarily stored on it, so the fix is to move the default rather than to look for affected backup sets.",
             "content": {
               "application/json": {
                 "schema": {
@@ -19505,7 +19514,7 @@
             }
           },
           "400": {
-            "description": "Refused: INVALID_REQUEST. An id nothing can name a domain with, an isolation outside the two words, a passphrase reference naming none or more than one of its three sources, a reference and generate_passphrase together, or a location that is not this deployment's own storage location.",
+            "description": "Refused: INVALID_REQUEST. An id nothing can name a domain with, an isolation outside the two words, a passphrase reference naming none or more than one of its three sources, a reference and generate_passphrase together, a location that is not this deployment's own storage location, a location and a medium together, or a medium that is not a declared s3 storage medium.",
             "content": {
               "application/json": {
                 "schema": {

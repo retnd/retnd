@@ -56,19 +56,6 @@ const offsiteDomainOn = "  - id: offsite\n" +
 	"    medium: %s\n" +
 	"    passphrase:\n      file: PASSPHRASE\n"
 
-func loadValidated(t *testing.T, content string) (*Config, error) {
-	t.Helper()
-	path := filepath.Join(t.TempDir(), "config.yaml")
-	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	cfg, err := Load(path)
-	if err != nil {
-		return nil, err
-	}
-	return cfg, cfg.Validate()
-}
-
 func TestRepositoryDomainMedium_NamesADeclaredBucketAndSurvivesARoundTrip_1705(t *testing.T) {
 	cfg, err := loadValidated(t, bucketDomainYAML(t, offsiteS3Medium, strings.ReplaceAll(offsiteDomainOn, "%s", "offsite_s3")))
 	if err != nil {

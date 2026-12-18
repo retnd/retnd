@@ -126,7 +126,7 @@ func seedCommittedSnapshot(t *testing.T, svc *BackupService, domain string) {
 	}
 	snapshotID := "k1705seededmanifest"
 	for _, phase := range []state.SnapshotPhase{state.PhaseSourceScan, state.PhaseSnapshotWrite, state.PhaseManifestCommitted} {
-		upd := state.SnapshotRunUpdate{}
+		upd := state.SnapshotRunUpdate{At: time.Now().UTC()}
 		if phase == state.PhaseManifestCommitted {
 			upd.SnapshotID = &snapshotID
 		}

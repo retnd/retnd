@@ -558,6 +558,8 @@ type RepositoryDomainConfig struct {
 
 	Maintenance RepositoryMaintenance `yaml:"maintenance,omitempty"`
 
+	Medium string `yaml:"medium,omitempty"`
+
 	// PassphraseRef is the resolved, engine-facing form of Passphrase:
 	// the reference the repository adapter takes
 	// (backupengine.RepositoryLocation.Passphrase). It is filled in by

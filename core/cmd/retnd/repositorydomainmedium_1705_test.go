@@ -105,7 +105,7 @@ func seedBucketDomainSnapshot(t *testing.T, configPath string) {
 	}
 	snapshotID := "k1705climanifest"
 	for _, phase := range []state.SnapshotPhase{state.PhaseSourceScan, state.PhaseSnapshotWrite, state.PhaseManifestCommitted} {
-		upd := state.SnapshotRunUpdate{}
+		upd := state.SnapshotRunUpdate{At: time.Now().UTC()}
 		if phase == state.PhaseManifestCommitted {
 			upd.SnapshotID = &snapshotID
 		}
@@ -191,7 +191,7 @@ func TestRepositoryCreate_PutsADomainOnADeclaredMedium_1705(t *testing.T) {
 }
 
 func TestRepositoryCreate_RefusesAMediumNobodyDeclared_1705(t *testing.T) {
-	var reasons []string
+	refusals := map[string]string{}
 	for _, r := range bothBucketRoutes(t, nil) {
 		t.Run(r.name, func(t *testing.T) {
 			before := readFile(t, r.written)
@@ -208,11 +208,12 @@ func TestRepositoryCreate_RefusesAMediumNobodyDeclared_1705(t *testing.T) {
 			if readFile(t, r.written) != before {
 				t.Error("a refused create rewrote config.yaml")
 			}
-			reasons = append(reasons, strings.TrimPrefix(refusalReason(stderr), "service: "))
+			refusals[r.name] = stderr
 		})
 	}
-	if len(reasons) == 2 && reasons[0] != reasons[1] {
-		t.Errorf("the routes refused for different reasons\ndirect: %s\nengine: %s", reasons[0], reasons[1])
+	reason := strings.TrimPrefix(refusalReason(refusals["direct"]), "service: ")
+	if reason == "" || !strings.Contains(refusals["engine"], reason) {
+		t.Errorf("the routes refused for different reasons\ndirect: %s\nengine: %s", refusals["direct"], refusals["engine"])
 	}
 }
 
@@ -238,7 +239,7 @@ func TestBucketDomainRefusalsAreTheSameOnBothRoutes_1705(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var reasons []string
+			refusals := map[string]string{}
 			for _, r := range bothBucketRoutes(t, seedBucketDomainSnapshot) {
 				before := readFile(t, r.written)
 				code, stdout, stderr := onRoute(t, r, tc.args)
@@ -251,10 +252,11 @@ func TestBucketDomainRefusalsAreTheSameOnBothRoutes_1705(t *testing.T) {
 				if readFile(t, r.written) != before {
 					t.Errorf("the %s route rewrote config.yaml on a refusal", r.name)
 				}
-				reasons = append(reasons, strings.TrimPrefix(refusalReason(stderr), "service: "))
+				refusals[r.name] = stderr
 			}
-			if reasons[0] == "" || !strings.Contains(reasons[1], reasons[0]) {
-				t.Errorf("the routes refused for different reasons\ndirect: %s\nengine: %s", reasons[0], reasons[1])
+			reason := strings.TrimPrefix(refusalReason(refusals["direct"]), "service: ")
+			if reason == "" || !strings.Contains(refusals["engine"], reason) {
+				t.Errorf("the routes refused for different reasons\ndirect: %s\nengine: %s", refusals["direct"], refusals["engine"])
 			}
 		})
 	}

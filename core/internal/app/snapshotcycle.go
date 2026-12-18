@@ -365,55 +365,62 @@ func (s *Service) sourceAdapter(bs config.BackupSet) (*source.Adapter, error) {
 	})
 }
 
-// repositoryLocation is where one set's repository lives.
-//
-// Only the local kind is placed, and the refusal for anything else is
-// ErrRepositoryStorageUnsupported's own argument. Root is the
-// deployment's backup root rather than the repository directory: the
-// adapter puts the repository under the reserved namespace inside it, and
-// deriving that path in two places is how the two would eventually
-// disagree.
 func (s *Service) repositoryLocation(bs config.BackupSet) (backupengine.RepositoryLocation, error) {
 	domain := bs.Repository.Domain
 	if domain.IsZero() {
 		return backupengine.RepositoryLocation{}, errors.New("app: this set names no repository domain")
 	}
 
-	passphrase, ok := s.repositoryPassphrase(domain)
-	if !ok {
-		return backupengine.RepositoryLocation{}, fmt.Errorf("app: repository domain %q is not declared in this configuration", domain)
+	for i := range s.Config.RepositoryDomains {
+		if s.Config.RepositoryDomains[i].Domain.ID == domain {
+			return s.declaredLocation(s.Config.RepositoryDomains[i])
+		}
 	}
 
+	return backupengine.RepositoryLocation{}, fmt.Errorf("app: repository domain %q is not declared in this configuration", domain)
+}
+
+func (s *Service) declaredLocation(declared config.RepositoryDomainConfig) (backupengine.RepositoryLocation, error) {
 	root := s.Config.EffectiveBackupRoot()
 	if root == "" {
 		return backupengine.RepositoryLocation{}, ErrRepositoryStorageUnsupported
 	}
 
-	return backupengine.RepositoryLocation{
-		Kind:       backupengine.LocationLocal,
-		Domain:     domain,
-		Root:       root,
-		Passphrase: passphrase,
-	}, nil
-}
-
-// repositoryPassphrase is the declared secret reference for one domain,
-// and whether the domain is declared at all.
-//
-// The two answers are one lookup because they have one cause: a set
-// naming an undeclared domain is a configuration this validator already
-// refuses, so reaching here with one means the Service is holding a
-// config that never went through Validate, and that is worth a refusal
-// rather than a zero Ref the adapter would report as a missing secret.
-func (s *Service) repositoryPassphrase(domain model.RepositoryDomainID) (secretref.Ref, bool) {
-	for i := range s.Config.RepositoryDomains {
-		d := s.Config.RepositoryDomains[i]
-		if d.Domain.ID == domain {
-			return d.PassphraseRef, true
-		}
+	if declared.Medium == "" {
+		return backupengine.RepositoryLocation{
+			Kind:       backupengine.LocationLocal,
+			Domain:     declared.Domain.ID,
+			Root:       root,
+			Passphrase: declared.PassphraseRef,
+		}, nil
 	}
 
-	return secretref.Ref{}, false
+	stateDir, err := backupengine.ReservedLocalStateDir(root)
+	if err != nil {
+		return backupengine.RepositoryLocation{}, fmt.Errorf("app: %w", err)
+	}
+
+	for _, m := range s.Config.StorageMediums {
+		if m.ID != declared.Medium {
+			continue
+		}
+
+		return backupengine.RepositoryLocation{
+			Kind:   backupengine.LocationS3,
+			Domain: declared.Domain.ID,
+			S3: backupengine.S3Storage{
+				Endpoint:    m.Endpoint,
+				Region:      m.Region,
+				Bucket:      m.Bucket,
+				Prefix:      backupengine.ReservedBucketPrefix(m.Prefix),
+				Credentials: secretref.Ref{File: m.Credentials.File, Env: m.Credentials.Env, Command: m.Credentials.Command},
+			},
+			StateDir:   stateDir,
+			Passphrase: declared.PassphraseRef,
+		}, nil
+	}
+
+	return backupengine.RepositoryLocation{}, fmt.Errorf("app: repository domain %q names medium %q, which this configuration does not declare", declared.Domain.ID, declared.Medium)
 }
 
 // verificationOptions is one set's verification budget: the sample size
@@ -698,7 +705,7 @@ func (s *Service) openRepository(
 
 	if held {
 		return nil, fmt.Errorf(
-			"domain %s holds no repository at this deployment's backup root, but this journal has already recorded snapshots committed to it: "+
+			"domain %s holds no repository where this configuration places it, but this journal has already recorded snapshots committed to it: "+
 				"refusing to create a second, empty repository over a history this process cannot see. "+
 				"Check that the storage is mounted and reachable before running again: %w",
 			loc.Domain, err)
