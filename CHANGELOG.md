@@ -156,6 +156,11 @@ Worth reading before you upgrade:
 - **`scripts/e2e/ui-burn-in.sh` burns in the browser specs a branch changed** (#1672). It runs just those
   specs ten times at 2 cpus in the lane and fails on any test that failed in any repeat, so a spec that is red
   one run in ten is caught on the pull request and not an hour into a gate shard. Gate tooling only.
+- **A shard that passed waits for the signing key instead of being dropped** (#1672 P0.6). When
+  `ssh-keygen` cannot sign a passed shard, the recorder keeps the result, prints "key not available, run
+  ssh-add, waiting", rings the bell and retries every 15 seconds for up to `RETND_GATE_KEY_WAIT_MIN` (30)
+  minutes. The scheduler also tests the key before it starts each shard. On timeout the shard ends INCOMPLETE
+  (exit 3) with its log kept as an attempt log, and the next run runs it again. Gate tooling only.
 
 ### Changed
 
