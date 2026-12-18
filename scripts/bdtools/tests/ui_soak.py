@@ -189,7 +189,7 @@ def run_cases(suite: testkit.Suite, root: Path) -> None:
 
     out, status, calls = soak(root, plan_line(3, 2, "1400-x.spec.ts", "holds", "expected"), exits={"3-2": 1})
     suite.assert_eq("D3 a slice that went red with a report but no failed test is a failure", "1", str(status))
-    suite.assert_contains("D3 it names the slice, the run and the lane's exit", "slice 3, run 2: the lane exited 1", out)
+    suite.assert_contains("D3 it names the slice, the run and the exit", "slice 3, run 2: the lane exited 1", out)
 
     for bad in (("--runs", "0"), ("--runs", "x"), ("--slices", "9"), ("--slices", "x"), ("--cpus", "0"), ("--nope",)):
         out, status, calls = soak(root, "", *bad)
