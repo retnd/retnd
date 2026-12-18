@@ -621,6 +621,7 @@ func (e *fakeEngine) updateSettings(w http.ResponseWriter, r *http.Request) {
 			Timezone:             body.Retention.Timezone,
 			WeekStartsOn:         body.Retention.WeekStartsOn,
 			ProtectLastKnownGood: body.Retention.ProtectLastKnownGood,
+			Selection:            body.Retention.Selection,
 		}
 		for _, t := range body.Retention.Tiers {
 			retention.Tiers = append(retention.Tiers, service.RetentionTier{
@@ -659,6 +660,7 @@ func toContractSettings(s service.Settings) apicontract.SettingsResponse {
 			Timezone:             s.Retention.Timezone,
 			WeekStartsOn:         s.Retention.WeekStartsOn,
 			ProtectLastKnownGood: s.Retention.ProtectLastKnownGood,
+			Selection:            s.Retention.Selection,
 		},
 		Capacity: apicontract.CapacitySettings{
 			CapBytes:             s.Capacity.CapBytes,
