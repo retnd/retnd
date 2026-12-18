@@ -1,0 +1,490 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Incremental by default in the browser: the engine step, the retention apply, maintenance, the generated passphrase and the gate notice, drawn before they are built (issue #1703)</title>
+<style>
+
+:root,.th-light{
+  --space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-5:20px;--space-6:24px;--space-8:32px;
+  --radius-sm:4px;--radius-md:6px;--radius-lg:8px;--radius-xl:10px;--radius-pill:999px;
+  --bg:#f2f2f0;--surface:#fff;--surface-2:#fafaf9;--surface-3:#f0f0ed;
+  --border:#e0dfdc;--border-strong:#c8c7c3;--edge-3:#888a87;
+  --text:#191a19;--text-2:#5b5d5b;--text-3:#696b68;
+  --accent:oklch(0.52 0.09 255);--accent-quiet:oklch(0.95 0.02 255);
+  --ok:oklch(0.52 0.10 155);--ok-quiet:oklch(0.955 0.025 155);
+  --warn:oklch(0.56 0.11 70);--warn-quiet:oklch(0.96 0.035 75);
+  --danger:oklch(0.52 0.15 25);--danger-quiet:oklch(0.955 0.03 25);
+  --shadow:0 1px 2px rgba(20,20,18,.05),0 1px 1px rgba(20,20,18,.04);
+  --term-bg:#14150f;--term-text:#d7d9d2;--term-time:#868b80;--term-info:#9aa39b;--term-accent:oklch(0.70 0.09 255);
+  --term-ok:oklch(0.72 0.11 155);--term-warn:oklch(0.78 0.12 75);--term-danger:oklch(0.72 0.16 25);
+  --font-mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+.th-dark{
+  --bg:#121312;--surface:#1b1d1b;--surface-2:#202220;--surface-3:#262826;
+  --border:#313331;--border-strong:#454745;--edge-3:#767976;
+  --text:#eceeeb;--text-2:#a3a6a2;--text-3:#959892;
+  --accent:oklch(0.70 0.09 255);--accent-quiet:oklch(0.30 0.045 255);
+  --ok:oklch(0.72 0.11 155);--ok-quiet:oklch(0.28 0.05 155);
+  --warn:oklch(0.78 0.12 75);--warn-quiet:oklch(0.30 0.055 70);
+  --danger:oklch(0.68 0.15 25);--danger-quiet:oklch(0.30 0.07 25);
+  --shadow:0 1px 2px rgba(0,0,0,.4);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;padding:var(--space-6)}
+.wrap{max-width:1240px;margin:0 auto;display:flex;flex-direction:column;gap:var(--space-6)}
+h1{font-size:18px;font-weight:640;margin:0 0 var(--space-1);letter-spacing:-.01em}
+h2{font-size:15px;margin:0 0 var(--space-1)}
+.sub{color:var(--text-2);margin:0;max-width:96ch}
+code{font-family:var(--font-mono);font-size:12px}
+.sec{border-top:1px solid var(--border);padding-top:var(--space-5)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-4);margin-top:var(--space-3)}
+.frame{background:var(--bg);color:var(--text);border:1px solid var(--border-strong);border-radius:var(--radius-xl);padding:var(--space-3);container-type:inline-size;min-width:0}
+.frame>.tag{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-2);margin-bottom:var(--space-2)}
+.frame.narrow{max-width:360px}
+.reason{display:grid;grid-template-columns:1fr;gap:var(--space-2);background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:var(--space-4);margin-top:var(--space-3);color:var(--text)}
+.reason p,.reason li{margin:0;color:var(--text-2);max-width:110ch}
+.reason strong{color:var(--text)}
+.reason ol,.reason ul{margin:0;padding-left:1.4em}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-xl);box-shadow:var(--shadow);overflow:hidden;margin-bottom:var(--space-3)}
+.card h3{margin:0;padding:var(--space-2) var(--space-3);font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--text-2);border-bottom:1px solid var(--border);background:var(--surface-2);display:flex;gap:var(--space-2);align-items:center}
+.card h3 .grow{flex:1}
+.card .body{padding:var(--space-3);display:flex;flex-direction:column;gap:var(--space-2)}
+.row{display:flex;flex-wrap:wrap;gap:var(--space-2);align-items:center}
+.grow{flex:1}
+.muted{color:var(--text-2);font-size:12.5px}
+.mono{font-family:var(--font-mono);font-size:12px}
+.eyebrow{font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text-2)}
+.chip{display:inline-flex;align-items:center;gap:6px;min-height:24px;padding:2px 9px;border-radius:var(--radius-md);font-size:12px;font-weight:600;color:var(--text);background:var(--surface);border:1.5px solid var(--edge-3);white-space:nowrap}
+.chip .g{font-weight:800;font-size:13px;min-width:14px;text-align:center}
+.chip .age{font-weight:500;color:var(--text-2)}
+.s-plain{border-style:dashed;border-color:var(--edge-3);background:var(--surface-2)}
+.s-enc{border-style:solid;border-color:var(--edge-3);background:var(--surface-2)}
+.s-recov{border-style:solid;border-color:var(--ok);background:var(--ok-quiet)}.s-recov .g{color:var(--ok)}
+.s-unver{border-style:dotted;border-color:var(--edge-3);background:var(--surface)}
+.s-nokey{border-style:double;border-width:4px;border-color:var(--danger);background:var(--danger-quiet)}.s-nokey .g{color:var(--danger)}
+.s-fail{border-style:solid;border-color:var(--danger);background:var(--danger-quiet)}.s-fail .g{color:var(--danger)}
+.s-degraded{border-style:solid;border-color:var(--warn);background:var(--warn-quiet)}.s-degraded .g{color:var(--text)}
+.s-key-ok{border-style:solid;border-color:var(--ok);background:var(--ok-quiet)}.s-key-ok .g{color:var(--ok)}
+.s-key-off{border-style:solid;border-color:var(--edge-3);background:var(--surface-2)}
+.s-key-retired{border-style:dashed;border-color:var(--edge-3);background:var(--surface)}
+.s-cost{border-style:dotted;border-color:var(--warn);background:var(--warn-quiet)}.s-cost .g{color:var(--text)}
+.s-live{border-style:solid;border-left-width:6px;border-color:var(--accent);background:var(--accent-quiet)}.s-live .g{color:var(--accent)}
+.chips{display:flex;flex-wrap:wrap;gap:var(--space-2)}
+.chipcol{display:flex;flex-direction:column;gap:2px}
+.chipcol .lab{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-2)}
+table.t{width:100%;border-collapse:collapse;font-size:12.5px}
+table.t th{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-2);text-align:left;padding:6px 8px;border-bottom:1px solid var(--border)}
+table.t td{padding:8px;border-bottom:1px solid var(--border);vertical-align:top}
+.btn{min-height:30px;padding:3px 12px;border:1px solid var(--edge-3);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font:inherit;font-size:12.5px;cursor:pointer}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--surface)}
+.btn.danger{border-color:var(--danger);color:var(--danger)}
+.notice .btn:not(.primary):not([disabled]){border-color:var(--text-2)}
+.btn[disabled],.btn.primary[disabled]{background:var(--surface-3);color:var(--text-3);border-color:var(--border);cursor:not-allowed}
+.seg{display:inline-flex;border:1px solid var(--edge-3);border-radius:var(--radius-md);overflow:hidden}
+.seg span{padding:4px 12px;font-size:12.5px;border-right:1px solid var(--edge-3);background:var(--surface);color:var(--text)}
+.seg span:last-child{border-right:0}
+.seg .on{background:var(--accent);color:var(--surface);font-weight:600}
+.seg.off span{color:var(--text-2);background:var(--surface-3)}
+.knob{display:flex;flex-wrap:wrap;gap:var(--space-2);align-items:baseline;padding:6px 8px;background:var(--surface-2);border-radius:var(--radius-md);border:1px dashed var(--edge-3)}
+.knob b{font-family:var(--font-mono);font-size:12px}
+.lock{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--text)}
+.notice{border:1px solid var(--warn);background:var(--warn-quiet);border-radius:var(--radius-md);padding:var(--space-3);color:var(--text)}
+.notice.blocking{border-width:2px}
+.notice.refused{border:2px solid var(--danger);background:var(--danger-quiet)}
+.notice.info{border-color:var(--accent);background:var(--accent-quiet)}
+.notice .muted{color:var(--text)}
+.bar{height:10px;border-radius:var(--radius-pill);background:var(--surface-2);border:1px solid var(--edge-3);overflow:hidden}
+.bar>i{display:block;height:100%;background:var(--accent)}
+.stages{display:flex;flex-direction:column;gap:4px;margin:0;padding:0;list-style:none;font-size:12.5px}
+.stages li{display:flex;gap:8px;align-items:baseline}
+.stages .g{width:16px;text-align:center;font-weight:800}
+.stages .on .g{color:var(--accent)}.stages .ok .g{color:var(--ok)}
+.term{background:var(--term-bg);color:var(--term-text);font-family:var(--font-mono);font-size:11.5px;line-height:1.7;padding:var(--space-3);border-radius:var(--radius-md);overflow:hidden}
+.term .t{color:var(--term-info)}.term .w{color:var(--term-warn)}.term .e{color:var(--term-danger)}.term .o{color:var(--term-ok)}.term .a{color:var(--term-accent)}
+.echo{display:flex;flex-direction:column;gap:4px}
+.echo code{display:block;font-size:11.5px;color:var(--text-2);background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius-md);padding:5px 8px;overflow-x:auto;white-space:pre}
+.kv{display:grid;grid-template-columns:max-content 1fr;gap:2px var(--space-3);font-size:12.5px;margin:0}
+.kv dt{color:var(--text-2)}.kv dd{margin:0;color:var(--text)}
+.input{font:inherit;font-size:12.5px;background:var(--surface);color:var(--text);border:1px solid var(--edge-3);border-radius:var(--radius-sm);padding:4px 8px;min-width:0}
+.input.mono{font-family:var(--font-mono);font-size:12px}
+.toggle{display:inline-flex;align-items:center;gap:8px;font-size:12.5px}
+.toggle i{display:inline-block;width:34px;height:18px;border-radius:var(--radius-pill);border:1px solid var(--edge-3);background:var(--surface-2);position:relative}
+.toggle i::after{content:"";position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:var(--text-2)}
+.toggle.on i{background:var(--accent);border-color:var(--accent)}
+.toggle.on i::after{left:18px;background:var(--surface)}
+.radio{display:flex;gap:8px;align-items:flex-start;padding:8px;border:1px solid var(--edge-3);border-radius:var(--radius-md)}
+.radio.on{border-color:var(--accent);border-width:2px;background:var(--accent-quiet)}
+.radio input{margin-top:3px}
+.tipid{font-family:var(--font-mono);font-size:11px;border:1px solid var(--border-strong);border-radius:var(--radius-sm);padding:0 4px;color:var(--text);background:var(--surface-3)}
+.nopop{font-size:11px;border:1px dashed var(--border-strong);border-radius:var(--radius-sm);padding:0 4px;color:var(--text)}
+.dash{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-2)}
+.health{display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border-radius:var(--radius-md);border:1px solid var(--edge-3)}
+.health .g{font-weight:800;width:16px;text-align:center;flex:none}
+.health.degraded{border:2px solid var(--warn);background:var(--warn-quiet)}
+.health.refusing{border:2px solid var(--danger);background:var(--danger-quiet)}.health.refusing .g{color:var(--danger)}
+.strip{display:flex;gap:var(--space-2);flex-wrap:wrap}
+.strip .op{flex:1 1 220px;border:1px solid var(--border);border-radius:var(--radius-md);padding:8px;background:var(--surface);display:flex;flex-direction:column;gap:4px;min-width:0}
+@container (max-width:420px){.dash{grid-template-columns:1fr}.hide-narrow{display:none}.chips{flex-direction:column;align-items:flex-start}.strip{flex-direction:column}}
+@media (max-width:900px){.grid{grid-template-columns:1fr}}
+
+.s-super{border-style:solid;border-color:var(--warn);background:var(--warn-quiet)}.s-super .g{color:var(--text)}
+.s-key-retired{color:var(--text-2)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.dlg{border:1px solid var(--border-strong);border-radius:var(--radius-xl);background:var(--surface);box-shadow:var(--shadow);overflow:hidden;margin-bottom:var(--space-3)}
+.dlg h4{margin:0;padding:var(--space-3);font-size:14px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:var(--space-2)}
+.dlg .x{margin-left:auto;font-size:16px;color:var(--text-2)}
+.dlg .body{padding:var(--space-3);display:flex;flex-direction:column;gap:var(--space-2)}
+.dlg .foot{padding:var(--space-3);border-top:1px solid var(--border);display:flex;gap:var(--space-2);justify-content:flex-end;flex-wrap:wrap}
+.chk{display:flex;gap:8px;align-items:flex-start;font-size:12.5px}
+.chk b.box{display:inline-flex;width:16px;height:16px;border:1.5px solid var(--edge-3);border-radius:var(--radius-sm);background:var(--surface);align-items:center;justify-content:center;font-size:12px;line-height:1;flex:none;margin-top:2px}
+.chk.on b.box{background:var(--accent);border-color:var(--accent);color:var(--surface)}
+.bytes{font-family:var(--font-mono);font-size:12px;color:var(--text);display:flex;flex-direction:column;gap:2px;background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius-md);padding:6px 8px}
+.bytes .sub2{color:var(--text-2)}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-4);margin-top:var(--space-3)}
+@media (max-width:900px){.two,.grid{grid-template-columns:1fr}}
+.pairs td,.pairs th{padding:6px 8px;border-bottom:1px solid var(--border);text-align:left;font-size:12.5px}
+.pairs th{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-2)}
+.pairs td:nth-child(n+4){font-variant-numeric:tabular-nums}
+.link{color:var(--accent);text-decoration:underline}
+
+
+.stepbar{display:flex;flex-wrap:wrap;gap:4px;font-size:11.5px;margin-bottom:var(--space-3)}
+.stepbar span{padding:2px 8px;border:1px solid var(--edge-3);border-radius:var(--radius-pill);color:var(--text-2);background:var(--surface)}
+.stepbar .on{border-color:var(--accent);border-width:2px;background:var(--accent-quiet);color:var(--text);font-weight:600}
+.s-sugg{border-style:solid;border-left-width:6px;border-color:var(--accent);background:var(--accent-quiet)}.s-sugg .g{color:var(--text)}
+.pgh{display:flex;flex-wrap:wrap;gap:var(--space-2);align-items:flex-start;justify-content:space-between;margin-bottom:var(--space-3)}
+.pgh h4{margin:0;font-size:16px;font-weight:640}
+.pgh .muted{max-width:60ch}
+.notice.ok{border-color:var(--ok);background:var(--ok-quiet)}
+.notice b{display:block}
+.field{display:flex;flex-direction:column;gap:2px}
+.field .lab{font-size:12px;color:var(--text-2)}
+.radio .t1{font-weight:600}
+.radio .t2{font-size:12.5px;color:var(--text-2)}
+.radio .t3{font-size:12px;color:var(--text-2)}
+.radio.dim{opacity:1;background:var(--surface)}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-2)}
+@container (max-width:420px){.pair{grid-template-columns:1fr}}
+.why{font-size:12.5px;color:var(--text);background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius-md);padding:6px 8px}
+.why .eyebrow{display:block;margin-bottom:2px}
+.vt{width:100%;border-collapse:collapse;font-size:12.5px}
+.vt th{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-2);text-align:left;padding:6px 8px;border-bottom:1px solid var(--border)}
+.vt td{padding:6px 8px;border-bottom:1px solid var(--border);vertical-align:top}
+@container (max-width:420px){.vt .hide-narrow{display:none}}
+.reasonline{font-size:12.5px;color:var(--text);border-left:3px solid var(--edge-3);padding:2px 0 2px 8px}
+.kept{display:flex;flex-direction:column;gap:2px;padding-left:1.2em;margin:0;font-size:12.5px;font-family:var(--font-mono)}
+.inp{display:block;width:100%}
+.frame>.notice,.frame>.pgh+.notice{margin-bottom:var(--space-3)}
+.notice+.pair{margin-top:var(--space-3)}
+</style>
+<div class="wrap">
+<header>
+<h1>Incremental by default in the browser: the engine step, the retention apply, maintenance, the generated passphrase and the gate notice, drawn before they are built (issue #1703)</h1>
+<p class="sub">Design note for W2.1, dated 2026-12-18, drawn against <code>Backup Manager.dc.html</code>, the pages as they stand on <code>main</code> at <code>171529f6</code> and the tokens in <code>ui/shared/src/design-system/tokens.css</code>. It lands before any <code>.tsx</code> change, which is the order <code>docs/epic-checklist.md</code> section 5 asks for. It is a record of the decision, so it is not kept in step with later UI work. Every picture below is shown in light, dark and narrow (360 px). The routes it draws on are the ones W1.2 to W1.5 merged: <code>GET /backup-sets/defaults</code>, <code>GET</code> and <code>POST /backup-sets/{source}/{set}/snapshot-retention</code>, <code>POST /repositories/{domain}/maintenance/run</code>, <code>POST /repositories</code> with <code>generate_passphrase</code>, and the two passphrase routes. The reasoning behind them is in <code>docs/EPIC-W-incremental-by-default.md</code> and ADR 0037.</p>
+</header>
+
+<section class="sec" id="wizard">
+<h2>1. The wizard: a source kind, and an Engine step that opens on the engine's answer</h2>
+<div class="grid" data-surface="wizlocal"></div>
+<div class="grid" data-surface="wizssh"></div>
+<div class="reason">
+<p><strong>Source kind.</strong> Step 1 gains one control, <em>Where the data is</em>, with two answers: a directory on this machine and another machine over SSH. Without it the wizard can only ever describe an SSH source, and the defaults route answers <code>artifact</code> for every one of those, so a person who follows the wizard would never meet the new default. It opens on <em>Another machine over SSH</em>, which is what the wizard has always been, so nothing about the first screen changes for anybody who already knows it. A directory on this machine drops the host, port, user and key fields and the connection test: the engine lists the directory itself when the set is saved and refuses the save if it cannot, so step 2 says that and has no button to press.</p>
+<p><strong>The engine opens on the route's answer.</strong> Step 3 reads <code>GET /backup-sets/defaults</code> once, takes the entry for the chosen kind and checks the engine it names. That choice carries a <em>Suggested for this source</em> chip and, under the two choices, the route's own <code>engine_reason</code> sentence word for word. The wizard holds no table of which source gets which engine, so when a backend later declares it can be walked, the browser follows without a release. Changing the kind on step 1 moves the suggestion until the person has picked an engine themselves, and from then on their pick stands.</p>
+<p><strong>Still their choice.</strong> Both engines stay selectable for both sources. Picking Incremental for an SSH source draws a refusal-toned notice that says what will happen (runs of that set are refused because the source cannot be walked in bounded memory), and Save stays enabled, because the server is the authority and a later SFTP backend that declares <code>bounded_listing</code> should not need a second edit in the browser.</p>
+<p><strong>The permanent warning stays.</strong> The "Why it is permanent" banner under the choices is unchanged. The review step gains one line that says which engine this is, that it was chosen from what the route answered and that it is fixed once saved.</p>
+<p><strong>Domain step.</strong> On a fresh install the picker has nothing to offer. The step says so, and links to <em>Define a repository domain</em> in a new tab with a <em>Re-read</em> button beside it, because the wizard keeps its answers in the page and a trip away would lose them.</p>
+</div>
+</section>
+
+<section class="sec" id="defaults">
+<h2>2. Backup defaults reads the same route</h2>
+<div class="grid" data-surface="defaults"></div>
+<div class="reason">
+<p><strong>One source of defaults.</strong> <code>NEW_SET_DEFAULTS</code> goes away. The Backup defaults page and the wizard read <code>GET /backup-sets/defaults</code>, so the page cannot say one thing while a create stores another. It shows one card per source kind, because the engine answer differs by kind and a single card would have to pick one. The card's heading says what it is (<em>Starts as</em>), the old "answered per set, not per deployment" banner is kept because it is still true, and the retention and maintenance halves of the page are untouched.</p>
+<p><strong>The terminal.</strong> There is no verb that lists these answers. A create without <code>--engine</code> prints the engine it chose and why, which is the terminal's way of saying the same thing, and the parity table in section 7 records it as such rather than inventing a verb.</p>
+</div>
+</section>
+
+<section class="sec" id="retention">
+<h2>3. Snapshot retention gains the apply</h2>
+<div class="grid" data-surface="retention"></div>
+<div class="grid" data-surface="retstates"></div>
+<div class="reason">
+<p><strong>The plan is on the page.</strong> The preview already issues a <code>plan_id</code>, an expiry and the two revisions. The page now shows them in a small card above the table (the plan, when it expires, how many it deletes, keeps and refuses), and the header gains <em>Apply plan…</em>. It is outlined in the danger colour, enabled only when the plan deletes at least one snapshot, and disabled with its reason as visible text otherwise ("This plan deletes nothing" or "This plan has expired, preview again"). The sentence in the page's own header, "nothing here has run", stays true until the button is used. The note under the table that says nothing is removed until the deployment's own pass runs is wrong now, since no pass applies anything by itself (D7), so it is rewritten to say that nothing is removed until somebody applies a plan.</p>
+<p><strong>The confirmation names what goes.</strong> The dialog is titled with the count and the set, lists every snapshot the plan deletes (when it was taken and its id, nothing else), says how many stay and that a refused snapshot is not touched, and says in one sentence that storage comes back later because maintenance reclaims it over several daily windows, with a link to the maintenance page. The confirm button stays disabled until the acknowledgement is ticked, the same pattern as releasing a hold, and the equivalent command sits under it.</p>
+<p><strong>Stale is a refusal, not an error.</strong> When the server answers <code>RETENTION_PLAN_STALE</code> the dialog keeps its list, replaces the confirm button with <em>Preview again</em>, and says in place that nothing was deleted and what moved (the snapshots, a hold, the selection, the configuration or the clock). It never retries by itself, and it never applies a second plan the person has not seen. <code>RETENTION_APPLY_BUSY</code> reads the same way with its own sentence.</p>
+<p><strong>The gate.</strong> On a profile where the destructive gate is shut the page uses the notice every gated screen already has (<code>data-gate-notice</code>), reading the reason from <code>GET /system/capabilities</code> and naming <code>retnd snapshot retention apply &lt;set&gt; --acknowledge</code>. The button is disabled before anybody presses it. Where the transport is not secure the existing insecure-transport prompt appears first.</p>
+<p><strong>After the apply.</strong> A success notice names the plan, the count deleted and the operation id (linking to the activity feed) and repeats the storage sentence. The table is re-read, so the deleted rows are gone and the page is honest about what is there now. The terminal previews and applies in one invocation; the browser shows the plan first, and that difference is deliberate and is the same one artifact retention already has.</p>
+</div>
+</section>
+
+<section class="sec" id="maintenance">
+<h2>4. Maintenance gains a run action, the schedule, and the reason when it is off</h2>
+<div class="grid" data-surface="maint"></div>
+<div class="grid" data-surface="maintstates"></div>
+<div class="reason">
+<p><strong>The schedule is a line, not a setting.</strong> Each domain card gets a <em>Schedule</em> row built from the read's <code>scheduled</code> field: "Quick hourly and full daily, run by the daemon of the deployment that owns it" when it is on, and "Off (<code>repository_maintenance.enabled</code>)" when it is not, with the consequence in the same sentence. The cadence is the engine's own and is not editable here, which is why there is no schedule control to draw. The old comment on the page that said there is no run button because the route did not exist is replaced, since the route does.</p>
+<p><strong>Two buttons, and what each does.</strong> <em>Run quick now</em> runs at once. <em>Run full now…</em> opens a confirmation, because a full window lists the whole repository and is the one that reclaims space. Both run at the engine's own safety margins; there is no field that shortens one, in the browser or anywhere. While a window runs the button reads <em>Running…</em> and stays disabled, and the result is a notice on the card: how long it took, the storage before and after for a full window, what was reclaimed (which can be negative when a backup ran during the window, and the notice says so), or that it failed and that a failed window deletes nothing and touches no snapshot.</p>
+<p><strong>Why it is disabled is visible text.</strong> When another instance owns the domain, both buttons are disabled and the card says, under them, who owns it and that this deployment would be refused before the repository is opened. The comparison is the owner on the read against <code>deployment_id</code> from <code>GET /system/version</code>, both strings the contract already serves, so the browser decides nothing the terminal does not also print. If a stale card is pressed anyway, the server's <code>REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE</code> is shown in place, whole.</p>
+<p><strong>An unclaimed domain is a claim.</strong> The route claims maintenance for the deployment that runs it first. So on a domain nobody owns, both buttons stay enabled, the card says that running a window makes this deployment its owner, and the confirmation (for quick as well as full in that one case) says it again, since ownership moves only by transfer after that (ADR 0017).</p>
+<p><strong>Not drawn.</strong> A transfer screen and an editable schedule are both in the epic's section 9 and stay out.</p>
+</div>
+</section>
+
+<section class="sec" id="passphrase">
+<h2>5. Define a repository domain: a generated passphrase, and the export it has to confirm</h2>
+<div class="grid" data-surface="define"></div>
+<div class="grid" data-surface="export"></div>
+<div class="grid" data-surface="custody"></div>
+<div class="reason">
+<p><strong>A third answer, and the first one offered.</strong> The passphrase card gains <em>Generate one for me</em> ahead of <em>A file</em> and <em>An environment variable</em>. It sends <code>generate_passphrase</code> and no reference. The card says what that does in words an operator can check: 32 random bytes, written once as a file only the engine's account can read, in a directory beside <code>config.yaml</code> and never under the backup root, never shown, and that the domain reads Degraded until the passphrase has been exported and the export confirmed. The two reference boxes disappear while it is chosen, since the contract refuses both together.</p>
+<p><strong>The isolation answer is required, and the page stops preselecting one.</strong> Today the page opens with <em>Shared</em> ticked. The route says the answer has no default in either direction, the terminal refuses without <code>--isolation</code>, and D9 rejected a domain that defaults its own security boundary, so a ticked Shared is the browser doing what the other two surfaces refuse to. The two choices open unticked, <em>Create domain</em> is disabled with the reason as visible text, and that is a change to the existing page for every passphrase source, not only the generated one.</p>
+<p><strong>Export is a file on the engine's machine.</strong> The route writes the passphrase to an absolute path the person names on the engine's own filesystem, mode 0600, never over a file or link already there, and never into the response. So the dialog asks for that path, says in plain words that retnd cannot hand the file to a browser and that the person has to copy it off this machine themselves, and asks for the account password when the destructive gate is open for local accounts (the same step-up fields the recovery bundle uses). Where the gate is shut it shows the gate notice with <code>retnd repository passphrase export &lt;domain&gt; --to FILE</code> and no password box. Nothing in the dialog, the success notice or the page ever holds the passphrase or echoes the path back as a link.</p>
+<p><strong>Confirm is a second, separate act.</strong> After a successful export the dialog moves to step 2 of 2, which is a statement and not an upload: a tick that says the copy is kept somewhere other than this machine and can be read from there, and <em>Confirm it is kept</em>. It is refused by the server until an export exists, so the button is not offered before then, and a person who closes the dialog after step 1 finds <em>Confirm kept…</em> on the domain's row.</p>
+<p><strong>Custody on the health row.</strong> Each domain row gains a <em>Passphrase</em> line with four states, each a word and a glyph first and an edge second: a reference the operator declared (theirs to keep, nothing to do), generated and not exported ("Only on this machine"), exported and not confirmed, and confirmed (with its date). The first of the two middle states is the one the domain's Degraded reading comes from, and the line says so. The row's actions follow the state: <em>Export…</em> on generated, <em>Confirm kept…</em> and <em>Export again…</em> on exported, nothing on confirmed.</p>
+</div>
+</section>
+
+<section class="sec" id="gate">
+<h2>6. The gate notice says someone turned the engine off</h2>
+<div class="grid" data-surface="gate"></div>
+<div class="reason">
+<p><strong>The old words assumed off was normal.</strong> "Incremental backup is not turned on for this deployment, so there are no repository domains to show. Nothing is needed here until you turn it on." was written when a fresh install had the engine off. After the flip it is on unless somebody wrote a line or set a variable, so off now means somebody chose it, and the page should say so without sounding like a reminder to switch something on.</p>
+<p><strong>What it says now.</strong> A banner in the info tone (not an error, because nothing is wrong), titled "Incremental backup is turned off in this deployment", then the server's own sentence for why, word for word, since that sentence already names whether the file or the environment did it and what to change. Under it, one sentence about what keeps working (artifact sets) and what refuses (incremental sets, and their snapshots, retention, maintenance and restores). The page does not decide for itself whether the gate is on, for the reason the Define page already gives: two places deciding it is how they disagree.</p>
+<p><strong>Where it appears.</strong> The repository pages (the list, the maintenance page and Define), the snapshot retention page when the read answers <code>INCREMENTAL_ENGINE_DISABLED</code>, and the wizard's engine step when the defaults route says the engine is off, where Incremental stays selectable and a save is refused in place with the same sentence. It is one component and one copy, so the words cannot drift between pages.</p>
+<p><strong>Not this.</strong> The destructive-gate notice (<code>data-gate-notice</code>) is a different thing, is unchanged, and keeps its own words.</p>
+</div>
+</section>
+
+<section class="sec" id="parity">
+<h2>7. Parity: every new control has its command in the echo</h2>
+<table class="t">
+<tr><th>Browser action</th><th>CLI</th><th>Route</th></tr>
+<tr><td>Where the data is (kind)</td><td><code>backup-set create … --remote-type local|sftp</code></td><td><code>POST /backup-sets</code></td></tr>
+<tr><td>Engine step opens on the engine's answer</td><td>none to list it. A create without <code>--engine</code> prints the engine it chose and why</td><td><code>GET /backup-sets/defaults</code></td></tr>
+<tr><td>Apply plan…</td><td><code>snapshot retention apply &lt;set&gt; --acknowledge</code></td><td><code>GET</code> then <code>POST /backup-sets/{source}/{set}/snapshot-retention</code>, <code>…/apply</code></td></tr>
+<tr><td>Run quick now</td><td><code>repository maintenance run &lt;domain&gt;</code></td><td><code>POST /repositories/{domain}/maintenance/run</code></td></tr>
+<tr><td>Run full now…</td><td><code>repository maintenance run &lt;domain&gt; --full</code></td><td><code>POST /repositories/{domain}/maintenance/run</code> with <code>full</code></td></tr>
+<tr><td>Read schedule and owner</td><td><code>repository maintenance &lt;domain&gt;</code></td><td><code>GET /repositories/{domain}/maintenance</code></td></tr>
+<tr><td>Generate one for me</td><td><code>repository create &lt;domain&gt; --isolation I --generate-passphrase</code></td><td><code>POST /repositories</code> with <code>generate_passphrase</code></td></tr>
+<tr><td>Export…</td><td><code>repository passphrase export &lt;domain&gt; --to FILE</code></td><td><code>POST /repositories/{domain}/passphrase/export</code></td></tr>
+<tr><td>Confirm it is kept</td><td><code>repository passphrase confirm-export &lt;domain&gt;</code></td><td><code>POST /repositories/{domain}/passphrase/confirm-export</code></td></tr>
+<tr><td>Read the custody state</td><td><code>repository health</code> (the custody line)</td><td><code>GET /repositories</code> (<code>passphrase_custody</code>)</td></tr>
+<tr><td>Turn the engine back on</td><td>an edit to <code>config.yaml</code> or the environment. No verb, deliberately</td><td>none</td></tr>
+</table>
+<div class="reason">
+<p><strong>Tooltips.</strong> New registry entries in <code>ui/shared/src/tooltips/tooltips.json</code>, each stated from what the code does: <code>wizard.source.kind</code>, <code>defaults.per-source</code>, <code>retention.snapshot.apply</code>, <code>repositories.maintenance-run-quick</code>, <code>repositories.maintenance-run-full</code>, <code>repositories.new.generate</code>, <code>repositories.passphrase.export</code> and <code>repositories.passphrase.confirm</code>, plus a three-part <code>fieldHelpCopy.ts</code> entry for the export path (what it is for, an example, what typing it causes). <code>wizard.incremental.engine</code> gains the sentence about the suggestion. The custody line, the "why this is disabled" lines, the plan card, the schedule row and the gate banner are refused a pop-up: they are facts drawn as text, and the text is the explanation.</p>
+<p><strong>Drawn as absent.</strong> A deployment with no incremental set and no domain sees none of sections 3 to 5, and sections 1 and 2 differ only by the source kind control and the suggestion chip. An artifact set's page does not grow a snapshot retention link.</p>
+</div>
+</section>
+
+<section class="sec" id="alts">
+<h2>8. What I rejected</h2>
+<div class="reason">
+<ul>
+<li><strong>Keeping the wizard SSH-only and only adding the reason sentence.</strong> The default would be unreachable from the browser, which is the thing this issue is for.</li>
+<li><strong>Disabling Incremental on an SSH source.</strong> It puts a second copy of the capability rule in the browser. The notice plus the server's refusal says the same thing and follows the engine.</li>
+<li><strong>Applying retention from the preview button.</strong> A button that previews and deletes in one press skips the part where somebody reads the list. The CLI can do both because it prints the plan first and asks for <code>--acknowledge</code>.</li>
+<li><strong>A "Run maintenance" button that decides ownership for you.</strong> Ownership moves by transfer, so the claim on an unclaimed domain is stated, not hidden.</li>
+<li><strong>Showing the generated passphrase once on screen.</strong> It would reach a screenshot, a clipboard manager and the browser's memory. The route never returns it, and the page has no way to.</li>
+<li><strong>A download link for the export.</strong> The route writes a file on the engine's machine. A download would be a second route and a second custody story.</li>
+<li><strong>Confirming at export time.</strong> Writing the file is not the same as keeping it somewhere else, so the statement is its own step.</li>
+<li><strong>Keeping Shared preselected on Define.</strong> See section 5. It is the one change here to something that already ships.</li>
+</ul>
+</div>
+</section>
+
+<section class="sec" id="contrast">
+<h2>9. Measured contrast</h2>
+<p class="sub">Computed in this page from the token values above (each colour painted to a canvas and read back as sRGB, then WCAG relative luminance), so the table and the pictures cannot disagree. Bold means under the bar. No colour is new: every pair is built from tokens the product already ships.</p>
+<table class="pairs" id="contrast-table">
+<tr><th>Pair</th><th>Used for</th><th>Needs</th><th>Light</th><th>Dark</th></tr>
+</table>
+</section>
+</div>
+
+<script>
+const G={ok:"✓",warn:"!",fail:"✕",info:"i",sugg:"★",key:"⚿",off:"○"};
+const chip=(cls,g,label,extra)=>'<span class="chip '+cls+'"><span class="g" aria-hidden="true">'+g+'</span>'+label+(extra?' <span class="age">'+extra+'</span>':'')+'</span>';
+const echo=(...c)=>'<div class="echo"><span class="eyebrow">Equivalent command</span>'+c.map(x=>'<code>'+x+'</code>').join('')+'</div>';
+const tip=id=>'<span class="tipid">'+id+'</span>';
+const btn=(t,cls,dis)=>'<button class="btn'+(cls?' '+cls:'')+'"'+(dis?' disabled':'')+'>'+t+'</button>';
+const link=t=>'<a class="link" href="#">'+t+'</a>';
+const frame=(title,body)=>'<div class="card"><h3>'+title+'</h3><div class="body">'+body+'</div></div>';
+const radio=(on,title,sub,extra)=>'<div class="radio'+(on?' on':'')+'"><input type="radio" '+(on?'checked ':'')+'aria-label="'+title+'" disabled><div><div class="t1">'+title+(extra?' '+extra:'')+'</div><div class="t2">'+sub+'</div></div></div>';
+const dlg=(title,body,foot)=>'<div class="dlg"><h4>'+title+'<span class="x" aria-hidden="true">✕</span></h4><div class="body">'+body+'</div><div class="foot">'+foot+'</div></div>';
+const chk=(on,t)=>'<label class="chk'+(on?' on':'')+'"><b class="box" aria-hidden="true">'+(on?'✓':'')+'</b><span>'+t+'</span></label>';
+const ph=(title,sub,actions)=>'<div class="pgh"><div><h4>'+title+'</h4><div class="muted">'+sub+'</div></div><div class="row">'+actions+'</div></div>';
+const steps=(n)=>'<div class="stepbar" aria-label="Wizard steps">'+["1 Source","2 Connection","3 Engine","4 Repository","5 Consistency","6 Verification","7 Retention","8 Review"].map((s,i)=>'<span'+(i+1===n?' class="on"':'')+'>'+s+'</span>').join('')+'</div>';
+const gateBanner=(where)=>'<div class="notice info" role="status" data-surface-note="'+where+'"><b>'+G.info+' Incremental backup is turned off in this deployment</b><div class="muted">the incremental (kopia) backup engine is turned off in this deployment by incremental_engine.enabled: false in config.yaml: set incremental_engine.enabled: true, or remove the line, to turn it back on; existing artifact backup sets are unaffected</div><div class="muted" style="margin-top:6px">Artifact backup sets keep running. Incremental sets, and their snapshots, retention, maintenance and restores, refuse until it is on again.</div></div>';
+
+const S={
+wizlocal(){return steps(1)+
+ frame('Source',
+  '<div class="field"><span class="lab">Where the data is '+tip('wizard.source.kind')+'</span><div class="seg" role="radiogroup" aria-label="Where the data is"><span class="on">A directory on this machine</span><span>Another machine over SSH</span></div></div>'+
+  '<label class="field"><span class="lab">Directory to back up</span><input class="input mono inp" value="/volume1/photos" readonly></label>'+
+  '<div class="muted">Nothing to connect to. retnd lists this directory itself when you save, and refuses the save if it cannot.</div>'+
+  echo('retnd backup-set create production/photos --remote-type local --remote-path /volume1/photos'))+
+ steps(3)+
+ frame('Engine',
+  '<div class="muted">How this set stores what it collects. This is the one answer that cannot be changed later.</div>'+
+  radio(false,'Artifact','Pulls finished files a producer leaves for you and keeps each one whole, verified on arrival.')+
+  radio(true,'Incremental','Snapshots a whole directory tree every run and stores only content the repository does not already hold.',chip('s-sugg',G.sugg,'Suggested for this source'))+
+  '<div class="why"><span class="eyebrow">Why this one</span>a local_volume source can be walked in bounded memory, so a new set takes incremental snapshots of it</div>'+
+  '<div class="notice info"><b>'+G.info+' A set\'s history belongs to its engine</b><div class="muted">Snapshots and whole-file backups are different objects in different places. Switching a set that has run would leave everything it has collected behind, so retnd asks you to create a new set instead.</div></div>'+
+  echo('retnd backup-set create production/photos --remote-type local --remote-path /volume1/photos --engine kopia --repository-domain main-store'))+
+ steps(4)+
+ frame('Repository domain',
+  '<div class="notice"><b>'+G.warn+' No repository domain exists yet</b><div class="muted">An incremental set keeps its snapshots in one. Define one, then come back and re-read.</div><div class="row" style="margin-top:8px">'+btn('Define a repository domain (new tab)')+btn('Re-read')+'</div></div>')+
+ steps(8)+
+ frame('Review',
+  '<dl class="kv"><dt>Source</dt><dd>A directory on this machine, <span class="mono">/volume1/photos</span></dd><dt>Engine</dt><dd>Incremental, the engine this source gets by default. Fixed once saved.</dd><dt>Repository domain</dt><dd class="mono">main-store</dd></dl>')},
+wizssh(){return steps(3)+
+ frame('Engine, another machine over SSH',
+  '<div class="muted">How this set stores what it collects. This is the one answer that cannot be changed later.</div>'+
+  radio(true,'Artifact','Pulls finished files a producer leaves for you and keeps each one whole, verified on arrival.',chip('s-sugg',G.sugg,'Suggested for this source'))+
+  radio(false,'Incremental','Snapshots a whole directory tree every run and stores only content the repository does not already hold.')+
+  '<div class="why"><span class="eyebrow">Why this one</span>a sftp source cannot be walked in bounded memory, so a new set copies its finished files with the artifact engine</div>'+
+  echo('retnd backup-set create production/postgres-primary --host nas-b --engine artifact'))+
+ frame('The same step after choosing Incremental anyway',
+  radio(false,'Artifact','Pulls finished files a producer leaves for you and keeps each one whole, verified on arrival.',chip('s-sugg',G.sugg,'Suggested for this source'))+
+  radio(true,'Incremental','Snapshots a whole directory tree every run and stores only content the repository does not already hold.')+
+  '<div class="notice refused" role="status"><b>'+G.fail+' Runs of this set will be refused</b><div class="muted">This source cannot be walked in bounded memory, which the incremental engine needs. You can still save it, and the first run says so. Artifact keeps finished files whole and works on this source.</div></div>'+
+  echo('retnd backup-set create production/postgres-primary --host nas-b --engine kopia --repository-domain main-store'))},
+defaults(){const one=(name,eng,why,kopia)=>frame('Starts as: '+name,
+  '<dl class="kv"><dt>Engine</dt><dd>'+chip(kopia?'s-live':'s-enc',kopia?G.ok:G.off,eng)+'</dd><dt>Why</dt><dd>'+why+'</dd><dt>Source consistency</dt><dd>Live, best effort</dd><dt>Verification</dt><dd>Content sample, 5%</dd><dt>Read every file every</dt><dd class="mono">7 days</dd><dt>Restore drill every</dt><dd class="mono">30 days</dd></dl>'+
+  '<div class="row"><span class="mono muted">remote_type='+(kopia?'local':'sftp')+' · bounded_listing='+(kopia?'true':'false')+'</span></div>');
+ return ph('Backup defaults','What a new backup set starts with, and who maintains each repository domain.','')+
+ '<div class="notice info"><b>'+G.info+' Answered per set, not per deployment</b><div class="muted">These are the answers Add backup set opens with. Read from GET /backup-sets/defaults: the engine owns them, and the wizard, the terminal and this page all read the same route.</div></div>'+
+ '<div class="pair">'+one('a directory on this machine','Incremental','a local_volume source can be walked in bounded memory, so a new set takes incremental snapshots of it',true)+one('another machine over SSH','Artifact','a sftp source cannot be walked in bounded memory, so a new set copies its finished files with the artifact engine',false)+'</div>'},
+retention(){
+ const row=(t,id,a,why)=>'<tr><td class="mono">'+t+'</td><td class="mono hide-narrow">'+id+'</td><td>'+a+'</td><td class="muted">'+why+'</td></tr>';
+ const keep=chip('s-key-ok',G.ok,'Keep'),del=chip('s-degraded',G.warn,'Delete'),ref=chip('s-enc',G.off,'Refused');
+ return ph('Snapshot retention','production/photos · generated 2 min ago · nothing is removed until a plan is applied',btn('Snapshots')+btn('Preview again')+btn('Apply plan…','danger'))+
+ frame('This plan','<dl class="kv"><dt>Plan</dt><dd class="mono">7f3a91c2</dd><dt>Expires</dt><dd>in 14 minutes (09:56)</dd><dt>Deletes</dt><dd>3 snapshots</dd><dt>Keeps</dt><dd>21 snapshots</dd><dt>Refused</dt><dd>1, not touched</dd></dl>')+
+ frame('What the plan would do','<table class="vt"><tr><th>Taken</th><th class="hide-narrow">Snapshot</th><th>Action</th><th>Why</th></tr>'+
+  row('2026-12-17 03:00','k7e2a9…',keep,'daily slot 1')+row('2026-12-10 03:00','k41b0c…',keep,'weekly slot 1')+row('2026-10-02 03:00','k2c9d4…',del,'no tier keeps it')+row('2026-10-01 03:00','k2a771…',del,'no tier keeps it')+row('2026-09-30 03:00','',ref,'no manifest committed')+row('2026-09-28 03:00','k19e5b…',del,'no tier keeps it')+'<tr><td colspan="4" class="muted">19 more snapshots are kept and not shown here</td></tr>'+
+  '</table><div class="muted">Applying deletes exactly the snapshots marked Delete and nothing else. A held snapshot and the last known good are never removed. Storage comes back later: maintenance reclaims what no snapshot references, over several daily windows.</div>')+
+ dlg('Delete 3 snapshots of production/photos?',
+  '<div>These snapshots are removed from the repository. A deleted snapshot cannot be recovered from here.</div><ul class="kept"><li>2026-10-02 03:00 · k2c9d4…</li><li>2026-10-01 03:00 · k2a771…</li><li>2026-09-28 03:00 · k19e5b…</li></ul>'+
+  '<div class="muted">21 snapshots stay. 1 is refused and is not touched.</div>'+
+  '<div class="muted">Space comes back after maintenance: the repository reclaims what no snapshot references over several daily windows. '+link('Maintenance')+'</div>'+
+  chk(false,'I understand deleted snapshots cannot be recovered from here.')+
+  echo('retnd snapshot retention apply production/photos --acknowledge'),
+  btn('Cancel')+btn('Delete 3 snapshots','danger',true))},
+retstates(){return dlg('Delete 3 snapshots of production/photos?',
+  '<div class="notice refused" role="status"><b>'+G.fail+' This plan is out of date. Nothing was deleted.</b><div class="muted">A snapshot, a hold, the selection, the configuration or the clock moved since it was made (RETENTION_PLAN_STALE). Preview again to see what the policy says now.</div></div><ul class="kept"><li>2026-10-02 03:00 · k2c9d4…</li><li>2026-10-01 03:00 · k2a771…</li><li>2026-09-28 03:00 · k19e5b…</li></ul>',
+  btn('Close')+btn('Preview again','primary'))+
+ '<div class="notice" role="status" data-gate-notice><b>'+G.warn+' Applying is shut on this profile</b><div class="muted">This deployment runs the gateway profile, where the destructive gate is shut. Do it from a terminal: <span class="mono">retnd snapshot retention apply production/photos --acknowledge</span></div><div class="row" style="margin-top:8px">'+btn('Apply plan…','danger',true)+'</div></div>'+
+ '<div class="notice ok" role="status"><b>'+G.ok+' Applied plan 7f3a91c2: 3 snapshots deleted</b><div class="muted">Operation '+link('op_01JH8…')+'. Storage comes back after maintenance, over several daily windows. '+link('Maintenance')+'</div></div>'+
+ '<div class="notice" role="status"><b>'+G.warn+' Another apply is running for this set</b><div class="muted">Nothing was deleted by this one (RETENTION_APPLY_BUSY). Preview again when it has finished.</div></div>'},
+maint(){
+ const cells='<dl class="kv"><dt>Owner</dt><dd class="mono">OWNER</dd><dt>Last quick</dt><dd>LQ</dd><dt>Last full</dt><dd>LF</dd><dt>Next eligible</dt><dd>NE</dd><dt>Schedule</dt><dd>SCH</dd></dl>';
+ const fill=(o,lq,lf,ne,sch)=>cells.replace('OWNER',o).replace('LQ',lq).replace('LF',lf).replace('NE',ne).replace('SCH',sch);
+ return frame('main-store '+chip('s-key-ok',G.ok,'On schedule'),
+  fill('this deployment (dep-6c1f)','41 min ago','9 hours ago','10:41','Quick hourly and full daily, run by the daemon of the deployment that owns it')+
+  '<div class="row">'+btn('Run quick now')+btn('Run full now…')+'</div>'+
+  '<div class="notice ok" role="status"><b>'+G.ok+' Full maintenance ran in 41 s</b><div class="muted">Storage 83.4 GB before, 82.2 GB after, 1.2 GB reclaimed. Content a deleted snapshot left behind is freed once the engine\'s safety margins have passed, over several daily windows.</div></div>'+
+  echo('retnd repository maintenance run main-store','retnd repository maintenance run main-store --full'))+
+ frame('archive-store '+chip('s-key-ok',G.ok,'On schedule'),
+  fill('nas-b (dep-3f9a)','2 hours ago','yesterday','11:15','Quick hourly and full daily, run by the daemon of the deployment that owns it')+
+  '<div class="row">'+btn('Run quick now','',true)+btn('Run full now…','',true)+'</div>'+
+  '<div class="reasonline">Disabled: nas-b maintains this domain, and this deployment would be refused before the repository is opened. Ownership moves by transfer (ADR 0017).</div>'+
+  echo('retnd repository maintenance archive-store'))},
+maintstates(){
+ return frame('scratch-store '+chip('s-degraded',G.warn,'Overdue'),
+  '<dl class="kv"><dt>Owner</dt><dd>nobody has claimed it</dd><dt>Last quick</dt><dd>never</dd><dt>Last full</dt><dd>never</dd><dt>Schedule</dt><dd>Quick hourly and full daily, run by the daemon of the deployment that owns it</dd></dl>'+
+  '<div class="row">'+btn('Run quick now')+btn('Run full now…')+'</div>'+
+  '<div class="muted">Running a window makes this deployment the owner of this domain.</div>')+
+ dlg('Run full maintenance on scratch-store?',
+  '<div>This also makes this deployment the maintenance owner of scratch-store. After that, ownership moves only by transfer.</div><div class="muted">A full window lists the whole repository and can take a while. It removes only content no snapshot references, and only once the engine\'s safety margins have passed.</div>'+echo('retnd repository maintenance run scratch-store --full'),
+  btn('Cancel')+btn('Run full maintenance','primary'))+
+ frame('old-store '+chip('s-fail',G.fail,'Failing'),
+  '<dl class="kv"><dt>Owner</dt><dd class="mono">this deployment (dep-6c1f)</dd><dt>Schedule</dt><dd>Off (repository_maintenance.enabled). Nothing reclaims storage until a window is run by hand.</dd></dl>'+
+  '<div class="row">'+btn('Run quick now')+btn('Run full now…')+'</div>'+
+  '<div class="notice refused" role="status"><b>'+G.fail+' Full maintenance failed</b><div class="muted">the repository\'s storage did not answer within the timeout. Nothing was deleted and no snapshot was affected.</div></div>')},
+define(){return frame('Passphrase',
+  '<div class="muted">Where the passphrase that encrypts this domain comes from. It is never typed here.</div>'+
+  radio(true,'Generate one for me','32 random bytes, written once to a file only retnd can read, beside config.yaml and never under the backup root. Never shown.',tip('repositories.new.generate'))+
+  radio(false,'A file','A path to a file that holds it.')+
+  radio(false,'An environment variable','The name of a variable retnd reads it from.')+
+  '<div class="notice"><b>'+G.warn+' This domain will read Degraded until you export the passphrase and confirm the copy</b><div class="muted">Until then the only copy is on this machine, which is also what the backups are for. Losing it loses every snapshot in the domain.</div></div>')+
+ frame('Sharing',
+  '<div class="muted">Required. retnd does not pick a security boundary for you.</div>'+
+  radio(false,'Shared','Several backup sets may store snapshots here and deduplicate against each other.')+
+  radio(false,'Isolated','Exactly one backup set. A second set pointed here is refused rather than quietly admitted.')+
+  '<div class="reasonline">Create domain is disabled: choose Shared or Isolated first.</div>'+
+  '<div class="row">'+btn('Back to repository domains')+btn('Create domain','primary',true)+'</div>'+
+  echo('retnd repository create main-store --isolation isolated --generate-passphrase'))},
+export(){return '<div class="notice ok" role="status"><b>'+G.ok+' main-store is declared</b><div class="muted">Its passphrase exists only on this machine, so the domain reads Degraded until you export it and confirm the copy. You can leave and finish this from the domain\'s row.</div></div>'+
+ dlg('Export the passphrase of main-store · step 1 of 2',
+  '<label class="field"><span class="lab">Write it to (an absolute path on this machine) '+tip('repositories.passphrase.export')+'</span><input class="input mono inp" value="/volume1/exports/main-store.passphrase" readonly></label>'+
+  '<div class="muted">retnd creates the file readable only by its own account, and never over a file that is already there. It cannot send the file to your browser: copy it off this machine yourself, to a password manager, another host or a drive that is not plugged in here.</div>'+
+  '<label class="field"><span class="lab">Your account password</span><input class="input inp" type="password" value="••••••••" readonly></label>'+
+  echo('retnd repository passphrase export main-store --to /volume1/exports/main-store.passphrase'),
+  btn('Cancel')+btn('Write the file','primary'))+
+ dlg('Confirm the copy of main-store · step 2 of 2',
+  '<div class="notice ok" role="status"><b>'+G.ok+' The file was written</b><div class="muted">The domain still reads Degraded: nobody has said the copy is kept anywhere else.</div></div>'+
+  chk(true,'I copied the file to a place that is not this machine, and I can read it from there.')+
+  echo('retnd repository passphrase confirm-export main-store'),
+  btn('Later')+btn('Confirm it is kept','primary'))},
+custody(){
+ const row=(dom,state,badge,line,acts)=>'<div class="card"><h3>'+dom+' '+badge+'</h3><div class="body"><dl class="kv"><dt>Passphrase</dt><dd>'+line+'</dd></dl><div class="row">'+acts+'</div></div></div>';
+ return row('declared-store',0,chip('s-key-ok',G.ok,'Healthy'),'A reference you declared (a file). Keeping it is yours.','')+
+  row('main-store',0,chip('s-degraded',G.warn,'Degraded'),chip('s-degraded',G.warn,'Only on this machine')+' generated 2026-12-18, not exported','<button class="btn primary">Export…</button>')+
+  row('photos-store',0,chip('s-degraded',G.warn,'Degraded'),chip('s-degraded',G.warn,'Exported, not confirmed')+' written 2026-12-18 09:52','<button class="btn primary">Confirm kept…</button><button class="btn">Export again…</button>')+
+  row('docs-store',0,chip('s-key-ok',G.ok,'Healthy'),chip('s-key-ok',G.ok,'Kept elsewhere')+' confirmed 2026-12-18','')},
+gate(){return ph('Repository domains','Where incremental snapshots live.','')+gateBanner('domains')+
+ '<div class="card"><h3>No repository domains yet</h3><div class="body"><div class="muted">Repository domains exist only while the incremental engine is on.</div></div></div>'+
+ frame('Wizard, Engine step',
+  radio(true,'Artifact','Pulls finished files a producer leaves for you and keeps each one whole, verified on arrival.',chip('s-sugg',G.sugg,'Suggested for this source'))+
+  radio(false,'Incremental','Snapshots a whole directory tree every run and stores only content the repository does not already hold.')+
+  '<div class="why"><span class="eyebrow">Why this one</span>the incremental engine is turned off in this deployment, so a new set copies finished files with the artifact engine</div>'+gateBanner('wizard'))+
+ frame('Before and after',
+  '<dl class="kv"><dt>Before</dt><dd>Incremental backup is not turned on for this deployment, so there are no repository domains to show. Nothing is needed here until you turn it on.</dd><dt>After</dt><dd>Turned off in this deployment, with the server\'s sentence for who turned it off and how to turn it on, and what keeps working.</dd></dl>')}
+};
+document.querySelectorAll('[data-surface]').forEach(g=>{
+ const fn=S[g.dataset.surface];
+ const mk=(theme,narrow)=>'<div class="frame th-'+theme+(narrow?' narrow':'')+'"><div class="tag">'+theme+(narrow?', narrow':'')+'</div>'+fn()+'</div>';
+ g.innerHTML=mk('light',false)+mk('dark',false)+mk('light',true)+mk('dark',true);
+});
+const PAIRS=[
+ ['text','surface',4.5,'body text, every label'],
+ ['text-2','surface',4.5,'muted lines, kv labels, reason lines'],
+ ['text-2','surface-2',4.5,'column heads, echo commands, kv labels on a quiet card'],
+ ['text','surface-2',4.5,'the Why this one block'],
+ ['text','accent-quiet',4.5,'Suggested chip label, info notices'],
+ ['text-2','accent-quiet',4.5,'secondary ink inside an info notice'],
+ ['accent','accent-quiet',3,'Suggested chip edge'],
+ ['accent','surface',4.5,'links, and the chip edge on a plain card'],
+ ['text','warn-quiet',4.5,'Delete badge, Degraded and custody labels, warning notices'],
+ ['text-2','warn-quiet',4.5,'secondary ink inside a warning notice'],
+ ['warn','surface',3,'warning edges'],
+ ['warn','warn-quiet',3,'notice edge on its own fill'],
+ ['text','ok-quiet',4.5,'Kept elsewhere and Applied labels'],
+ ['ok','surface',3,'Healthy and Keep edges'],
+ ['ok','ok-quiet',3,'applied notice edge on its own fill'],
+ ['text','danger-quiet',4.5,'stale refusal, refused-run and failed-window notices'],
+ ['danger','surface',4.5,'Apply plan… and confirm button labels, Failing edge'],
+ ['danger','danger-quiet',3,'refusal edge on its own fill'],
+ ['edge-3','surface',3,'tick box, input, segmented control and Neutral badge edges'],
+ ['surface','accent',4.5,'primary button label, ticked mark'],
+ ['text-3','surface-3',4.5,'disabled button labels']
+];
+(function(){
+ const t=document.getElementById('contrast-table');
+ PAIRS.forEach(p=>{const tr=document.createElement('tr');tr.innerHTML='<td><code>--'+p[0]+'</code> on <code>--'+p[1]+'</code></td><td>'+p[3]+'</td><td>'+p[2]+'</td><td data-pair="'+p[0]+'/'+p[1]+'"></td><td data-pair="'+p[0]+'/'+p[1]+'"></td>';t.appendChild(tr)});
+ const probe=document.createElement('span');document.body.appendChild(probe);
+ const cv=document.createElement('canvas');cv.width=cv.height=1;const cx=cv.getContext('2d',{willReadFrequently:true});
+ const rgb=(theme,token)=>{probe.className='th-'+theme;probe.style.color='var(--'+token+')';cx.fillStyle=getComputedStyle(probe).color;cx.fillRect(0,0,1,1);return Array.from(cx.getImageData(0,0,1,1).data.slice(0,3))};
+ const lum=([r,g,b])=>{const f=v=>{v/=255;return v<=0.04045?v/12.92:Math.pow((v+0.055)/1.055,2.4)};return 0.2126*f(r)+0.7152*f(g)+0.0722*f(b)};
+ const ratio=(a,b)=>{const la=lum(a),lb=lum(b);return (Math.max(la,lb)+0.05)/(Math.min(la,lb)+0.05)};
+ document.querySelectorAll('#contrast-table tr').forEach(tr=>{
+  const tds=tr.querySelectorAll('td[data-pair]');if(tds.length!==2)return;
+  const need=parseFloat(tds[0].previousElementSibling.textContent);
+  const [fg,bg]=tds[0].dataset.pair.split('/');
+  ['light','dark'].forEach((th,i)=>{const v=ratio(rgb(th,fg),rgb(th,bg));tds[i].textContent=v.toFixed(2);if(v<need)tds[i].style.fontWeight='700'});
+ });
+ probe.remove();
+})();
+</script>
