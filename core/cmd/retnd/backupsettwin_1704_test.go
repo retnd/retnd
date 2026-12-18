@@ -369,6 +369,11 @@ func TestTwin1704_AnSFTPSetIsRefusedTheSameOnBothRoutes(t *testing.T) {
 			if reason == "" || !strings.Contains(engineErr, reason) {
 				t.Errorf("the routes refused for different sentences.\ndirect: %s\nengine: %s", directErr, engineErr)
 			}
+			for _, stderr := range []string{directErr, engineErr} {
+				if !strings.Contains(stderr, "cannot list a directory in bounded memory") {
+					t.Errorf("a route refused for something other than the source it cannot walk:\n%s", stderr)
+				}
+			}
 		})
 	}
 }
@@ -464,5 +469,66 @@ func TestTwin1704_BackupSetPatchStillHasNoEngineFlag(t *testing.T) {
 	}
 	if after := readFile(t, configPath); after != before {
 		t.Errorf("a refused patch changed config.yaml")
+	}
+}
+
+func twinPlanJSON1704(t *testing.T, configPath string) (carries, cannot map[string]string) {
+	t.Helper()
+	code, stdout, stderr := runCapturing1704(t, twinArgs1704(configPath, "--json"))
+	if code != exitOK {
+		t.Fatalf("backup-set twin --json exited %d, want %d\nstderr: %s", code, exitOK, stderr)
+	}
+	var plan struct {
+		Carries     []struct{ Key, Detail string } `json:"carries"`
+		CannotCarry []struct{ Key, Detail string } `json:"cannot_carry"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &plan); err != nil {
+		t.Fatalf("stdout is not one JSON object: %v\n%s", err, stdout)
+	}
+	carries, cannot = map[string]string{}, map[string]string{}
+	for _, item := range plan.Carries {
+		carries[item.Key] = item.Detail
+	}
+	for _, item := range plan.CannotCarry {
+		cannot[item.Key] = item.Detail
+	}
+	return carries, cannot
+}
+
+func TestTwin1704_ThePlanSaysTheOldSetKeepsDeletingFromTheSourceTheTwinReads(t *testing.T) {
+	configPath := aDeploymentToTwin1704(t)
+	if old, _ := loadSet1704(t, configPath, twinSource); old.ReadOnly {
+		t.Fatalf("this test needs an artifact set that deletes from its source")
+	}
+
+	carries, cannot := twinPlanJSON1704(t, configPath)
+
+	deleting, ok := cannot["delete_from_source"]
+	if !ok {
+		t.Fatalf("the plan for a set that deletes from its source does not say so: cannot_carry %v", cannot)
+	}
+	for _, want := range []string{"never deletes", "not removed yet", "backup-set read-only " + twinSource + " on"} {
+		if !strings.Contains(deleting, want) {
+			t.Errorf("delete_from_source does not say %q: %s", want, deleting)
+		}
+	}
+	if !strings.Contains(carries["workflow"], "twice") {
+		t.Errorf("the workflow line does not say the hooks run for both sets: %q", carries["workflow"])
+	}
+}
+
+func TestTwin1704_AReadOnlySetsPlanHasNoDeleteLine(t *testing.T) {
+	configPath := aDeploymentToTwin1704(t)
+	if code, _, stderr := runCapturing1704(t, []string{"backup-set", "read-only", "--config", configPath, twinSource, "on"}); code != exitOK {
+		t.Fatalf("backup-set read-only on exited %d\n%s", code, stderr)
+	}
+
+	carries, cannot := twinPlanJSON1704(t, configPath)
+
+	if detail, ok := cannot["delete_from_source"]; ok {
+		t.Errorf("a read-only set's plan warns about deleting: %s", detail)
+	}
+	if _, ok := carries["read_only"]; !ok {
+		t.Errorf("a read-only set's plan does not say the twin is declared read-only: %v", carries)
 	}
 }
