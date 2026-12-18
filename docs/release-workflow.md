@@ -73,9 +73,10 @@ still valid for `HEAD` (read-only, it changes nothing).
    emulated (see the traps at the end).
 2. Probe the host the release e2e will use, twice, five minutes apart: 50
    fsync'd 4 KiB writes in a throw-away container under 15 s, and
-   `/proc/pressure/io` "full avg60" under 15. MARS and the NAS share the same
-   disks, so a busy NAS makes MARS slow too and "pick the other host" is not a
-   way out (see the traps at the end).
+   `/proc/pressure/io` "full avg60" under 15. `bash scripts/release-env/probe.sh
+   mars nas` takes both readings' numbers (`docs/reference/release-env.md`).
+   MARS and the NAS share the same disks, so a busy NAS makes MARS slow too and
+   "pick the other host" is not a way out (see the traps at the end).
 
 Not built yet, so not in these steps: a rehearsal through the recorder
 (`gate_shards.py run --rehearse` exists, but `record-local-gate.sh` refuses any
@@ -449,19 +450,21 @@ as the normal release path or as an automatic retry.
   golangci-lint on PATH to prove the gate notices. With the variable exported the
   real linter wins and about 70 self-test checks fail (0.8.1 lost `static`,
   `selftest-gate` and `selftest-encryption` to it). Put the pinned linter
-  (`GOLANGCI_LINT_VERSION` in `scripts/ci/pins.env`) first on PATH instead. A
-  linter of another version on PATH ends every shard INCOMPLETE.
+  (`GOLANGCI_LINT_VERSION` in `scripts/ci/pins.env`) first on PATH instead, which
+  is what `scripts/release-env/gate-env.sh` does. A linter of another version on
+  PATH ends every shard INCOMPLETE.
 - **The SFTP fixture on an arm64 host.** The tests pick `atmoz/sftp:alpine` by
   that tag and upstream publishes it for amd64 only, so on the Mac every SFTP test
   in `core-docker` fails with "no matching manifest" for arm64. Build
   upstream's own source at a pinned commit natively and tag it
-  `atmoz/sftp:alpine`; never `docker pull` it on arm64. An amd64 host pulls it
+  `atmoz/sftp:alpine` (`bash scripts/release-env/bootstrap.sh fixture`); never
+  `docker pull` it on arm64. An amd64 host pulls it
   as usual.
 - **Docker Hub allows 100 anonymous pulls an hour per address.** The failed
   fixture pulls (52 tests, three attempts each) spent it in three minutes, and
   everything then failed with a 429 for about an hour. Pull the third-party images
   before the gate, one at a time, after reading the limit (a HEAD request spends
-  nothing).
+  nothing): `bash scripts/release-env/bootstrap.sh prepull`.
 - **Probe before every remote run.** MARS's Docker root and `/work` are an iSCSI
   LUN on the NAS's two spinning disks, so heavy work on one stalls the other. The
   0.8.1 smoke slice hit the 10 minute `go test` timeout on a saturated NAS, and a
