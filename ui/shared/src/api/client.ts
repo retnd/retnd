@@ -149,6 +149,7 @@ import type {
   WireRetentionOverride,
   WireRetentionPlan,
   WireRetentionSettings,
+  WireRetentionTierSlots,
   WireListRepositoriesResponse,
   WireListSnapshotHoldsResponse,
   WireListSnapshotsResponse,
@@ -255,6 +256,7 @@ import type {
   RecoverySettings,
   RecoverySettingsUpdate,
   RetentionOverride,
+  RetentionSelection,
   RetentionSettings,
   RetentionTierSetting,
   RunningWork,
@@ -297,6 +299,7 @@ import type {
   QuarantineReason,
   RetentionClass,
   RetentionPlan,
+  RetentionTierSlots,
   RetentionVerdictAction
 } from "@shared/types/backup";
 import type {
@@ -1133,6 +1136,7 @@ function fromWireRetentionPlan(wire: WireRetentionPlan): RetentionPlan {
       toMedium: m.to_medium
     })),
     unconfirmedPlacements: wire.unconfirmed_placements ?? [],
+    slots: wire.slots ? fromWireSlots(wire.slots) : undefined,
     verdicts: wire.verdicts.map((v) => ({
       artifact: v.artifact,
       action: v.action as RetentionVerdictAction,
@@ -1143,6 +1147,7 @@ function fromWireRetentionPlan(wire: WireRetentionPlan): RetentionPlan {
       // established" on the two REFUSE shapes that name no place at all,
       // so defaulting it here would turn the second into a claim.
       medium: v.medium,
+      displacedBy: v.displaced_by,
       // tier_selections, not tiers: the two carry the same tiers in the
       // same order and this UI needs the placement on every one of them
       // (issue #218), so reading the bare list as well would be a second
@@ -1158,12 +1163,28 @@ function fromWireRetentionPlan(wire: WireRetentionPlan): RetentionPlan {
 /** apps/common/webhost/router.go's `{source}/{set}` route params
  *  (model.BackupSetID's own composite shape), URL-encoded independently —
  *  see BackupSet.source/BackupSet.set's own doc (types/backup.ts). */
+function fromWireSlots(tiers: WireRetentionTierSlots[]): RetentionTierSlots[] {
+  return tiers.map((t) => ({
+    tier: t.tier,
+    granularity: t.granularity,
+    keep: t.keep,
+    slots: (t.slots ?? []).map((s) => ({
+      slot: s.slot,
+      backup: s.backup,
+      runId: s.run_id,
+      bucket: s.bucket,
+      date: s.date
+    }))
+  }));
+}
+
 function fromWireRetentionSettings(r: WireRetentionSettings): RetentionSettings {
   return {
     timezone: r.timezone,
     weekStartsOn: r.week_starts_on,
     tiers: (r.tiers ?? []).map(fromWireTier),
-    protectLastKnownGood: r.protect_last_known_good
+    protectLastKnownGood: r.protect_last_known_good,
+    selection: r.selection
   };
 }
 
@@ -1180,7 +1201,10 @@ function fromWireRetentionOverride(o: WireRetentionOverride): RetentionOverride 
     weeklyMonths: o.weekly_months,
     monthlyMonths: o.monthly_months,
     tiers: o.tiers ? o.tiers.map(fromWireTier) : undefined,
-    protectLastKnownGood: o.protect_last_known_good
+    protectLastKnownGood: o.protect_last_known_good,
+    // As written, absent included: absent means overlapping, and the PUT
+    // that sends this back reads it the same way (#1699).
+    selection: o.selection
   };
 }
 
@@ -1199,6 +1223,10 @@ function wireRetentionOverride(o: RetentionOverride): WireRetentionOverride {
     // refusal into a silent no-op.
     tiers: o.tiers ? o.tiers.map(wireTier) : undefined,
     protect_last_known_good: o.protectLastKnownGood,
+    // A PUT replaces the whole policy and reads an absent selection as
+    // overlapping, so a mapper that dropped it would rewrite additional as
+    // overlapping on every save (#1699).
+    selection: o.selection || undefined,
     // Sent only when it is true, for the reason wireUpdateSettings gives:
     // a consent, not a setting, and a literal false on every save would
     // read as an operator repeatedly declining something nobody asked.
@@ -1445,7 +1473,8 @@ function fromWireSettingsResponse(body: WireSettingsResponse): AppSettings {
       timezone: body.retention.timezone,
       weekStartsOn: body.retention.week_starts_on,
       tiers: (body.retention.tiers ?? []).map(fromWireTier),
-      protectLastKnownGood: body.retention.protect_last_known_good
+      protectLastKnownGood: body.retention.protect_last_known_good,
+      selection: body.retention.selection
     },
     capacity: fromWireCapacitySettings(body.capacity),
     service: { pollIntervalSeconds: body.service.poll_interval_seconds },
@@ -1471,7 +1500,10 @@ function fromWireSettingsResponse(body: WireSettingsResponse): AppSettings {
         reservedTierName: body.schema.retention.reserved_tier_name,
         keepMax: body.schema.retention.keep_max,
         periodDaysMax: body.schema.retention.period_days_max,
-        defaultTiers: (body.schema.retention.default_tiers ?? []).map(fromWireTier)
+        defaultTiers: (body.schema.retention.default_tiers ?? []).map(fromWireTier),
+        selections: body.schema.retention.selections as RetentionSelection[] | undefined,
+        recommendedSelection: body.schema.retention.recommended_selection as RetentionSelection | undefined,
+        recommendedTiers: body.schema.retention.recommended_tiers?.map(fromWireTier)
       }
     }
   };
@@ -1524,6 +1556,7 @@ function wireUpdateSettings(req: UpdateSettingsRequest) {
     if (r.protectLastKnownGood !== undefined) {
       retention.protect_last_known_good = r.protectLastKnownGood;
     }
+    if (r.selection !== undefined) retention.selection = r.selection;
     body.retention = retention;
   }
 
@@ -1721,7 +1754,8 @@ function fromWireSnapshotVerdict(v: WireSnapshotRetentionVerdict): SnapshotReten
     tiers: (v.tiers ?? []).map((t) => ({ tier: t.tier, selectedBy: t.selected_by || null })),
     holds: (v.holds ?? []).map(fromWireSnapshotHold),
     reason: v.reason,
-    holdReason: v.hold_reason || null
+    holdReason: v.hold_reason || null,
+    displacedBy: v.displaced_by
   };
 }
 
@@ -4133,7 +4167,9 @@ export const httpApi: RetndApi = {
     request<WireSnapshotRetentionResponse>(backupSetPath(source, set) + "/snapshot-retention").then(
       (r): SnapshotRetentionPreview => ({
         generatedAt: r.generated_at,
-        verdicts: (r.verdicts ?? []).map(fromWireSnapshotVerdict)
+        verdicts: (r.verdicts ?? []).map(fromWireSnapshotVerdict),
+        selection: r.selection,
+        slots: r.slots ? fromWireSlots(r.slots) : undefined
       })
     ),
   listRepositories: () =>

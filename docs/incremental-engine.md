@@ -623,6 +623,116 @@ a `REFUSE` names what refused.
 retnd snapshot retention production/uploads-tree   # a preview; it deletes nothing
 ```
 
+**Applying it (#1699).** Snapshot deletes are real, and they go through the same
+steps as the artifact apply. The preview issues a `plan_id` (the API's
+`snapshot-retention` read carries it, with its expiry and the two revisions it was computed
+against), and
+`POST /backup-sets/{source}/{set}/snapshot-retention/apply` or
+`retnd snapshot retention apply <source/backup-set> --acknowledge` carries out that plan and
+nothing else:
+
+- The apply decides again and compares with what was confirmed, run by run (the snapshot, its
+  action and the run that took its slot). A new run, a hold, a changed selection or
+  configuration, a clock that crossed into another day, or a different slot holder refuses it
+  with `RETENTION_PLAN_STALE` and nothing deleted. A plan is single use, expires after ten
+  minutes, and is refused while a backup cycle is running.
+- Immediately before each delete it reads the run's row again, the holds again, and the run
+  that took the snapshot's slot, and asks the repository whether that slot holder's manifest is
+  there. A slot holder that is no longer a verified run, or not provably in the repository,
+  refuses the delete: the snapshot about to go may be the fallback that is left.
+- The intent is written to the journal before the repository is asked, so a crash between the two
+  leaves a run the next pass either deletes (a fresh plan still names it) or withdraws the intent
+  from (it is kept now). A crash after the delete and before it is recorded reads as a delete
+  that completed. Neither deletes anything a new plan does not name.
+- Every delete is a `DELETED` transition in the run's log with its reason, and the operation's
+  result lists the runs it deleted and the ones it refused. Every apply attempt writes one
+  `snapshot_retention_apply` event naming the plan, the operation and the actor, with an
+  `outcome` of `applied`, `partial` or `refused` and the counts: `applied` is info, `partial` and
+  `refused` are warnings, and a plan refused as stale writes one too. A catalog that stops
+  answering partway through a pass holds the deletes that are left and reports what was
+  deleted, as `partial`. A planned snapshot whose manifest is already missing, with no recorded
+  intent to delete it, is refused as a lost snapshot for reconciliation to settle, never booked
+  as a delete retention made.
+- Under `selection: additional` a delete with no snapshot that took its slot, and a snapshot
+  dated after the apply's clock, are refused. Bearer tokens (agents) may read the preview and are
+  refused on the apply whatever their scope.
+
+**Counting the tiers: `selection: additional`.** By default a chain is a
+union of look-back windows (`selection: overlapping`, which is also what
+an absent key means). Every tier keeps the newest backup of each bucket
+in its window, so one recent backup can be the daily, the weekly and the
+monthly at once, and a set that stops backing up loses a fallback every
+day as the windows move on.
+
+`selection: additional` makes each tier keep its own backups, so the
+tiers are independent fallbacks you can still restore from when some of
+the earlier backups were hacked or corrupted (#1699):
+
+```yaml
+retention:
+  selection: additional
+  tiers:
+    - {name: daily,   granularity: day,   keep: 7}
+    - {name: weekly,  granularity: week,  keep: 5}
+    - {name: monthly, granularity: month, keep: 12}
+```
+
+- The tiers run fine to coarse. In each tier a bucket (a day, a week
+  starting on `week_starts_on`, a calendar month, in
+  `retention.timezone`) is stood for by its newest valid backup, which
+  is the last day's when that one is good.
+- A bucket whose newest backup a finer tier already holds, or that has no
+  valid backup at all, uses no slot. So the weekly tier starts past the
+  weeks the daily tier covers, and an empty week or month is skipped
+  rather than counted.
+- 7/5/12 therefore holds **at most 24 distinct restore points**
+  (7 + 5 + 12), each kept by exactly one tier, plus the last known good
+  and anything held. A history shorter than that leaves slots empty.
+- **Nothing is deleted because time passed.** A backup loses its slot
+  only when a newer valid backup takes it, so a set whose source stops
+  (broken or compromised) keeps every slot it had.
+- Only a valid backup holds a slot. For snapshots that is a run at
+  `SUCCESS` whose verification passed; a run that is not verified is
+  refused, never deleted, and displaces nothing. Every delete names the
+  backup that took its slot, and the pass checks that backup again right
+  before the delete and refuses it if that backup went bad in between.
+- Under `additional` a `tiers` list is required, and the legacy
+  `daily_days`/`weekly_months`/`monthly_months` spelling and
+  `window_unit` are refused: `weekly_months` is a window in months, not
+  a number of weekly backups.
+
+**Existing sets are unaffected.** An absent `selection` decides exactly
+as before, an omitted retention block still means 7 days, 3 months and
+12 months under the overlapping union, and nothing rewrites a stored
+policy. A set's own retention block does not inherit the deployment's
+selection either, because its keep numbers were written against the
+meaning it had. Switching is an edit, and it is not monotone (it can
+release backups the old policy kept and keep ones it released), so
+preview it first. For an artifact set the preview is a what-if:
+
+```bash
+retnd retention production/postgres-primary --selection additional \
+  --tier daily:day:7 --tier weekly:week:5 --tier monthly:month:12   # deletes nothing
+retnd settings patch --selection additional                         # keeps the chain as it is
+retnd backup-set retention production/uploads-tree --policy-file policy.yaml
+```
+
+The what-if only reaches sets that inherit the deployment's policy, because
+the flags stand in for the deployment's retention block. A set with its own
+block is still previewed under that block, and its what-if line says the
+selection stays as it is. Snapshot sets have no what-if at all:
+`retnd snapshot retention` takes no `--selection`. The web UI has no control for
+`selection` yet, but saving a set's retention card or the retention
+settings keeps whatever the policy already says.
+
+Under `additional`, `retnd retention`, `retnd retention apply`,
+`retnd snapshot retention` and `retnd snapshot retention apply` print each tier's slots before the verdicts
+(the bucket, and the backup holding it or `(empty)`), and a released
+backup's line says which backup displaced it. The API carries the same as
+`slots` and `displaced_by` on both previews. A config that sets
+`selection` is refused by 0.8.1 and older (unknown key), so remove the key
+before rolling back.
+
 **Last known good.** Exactly one snapshot per backup set may be offered
 as a restore point, and it is the one every command that takes an
 optional snapshot defaults to. Retention never deletes it.

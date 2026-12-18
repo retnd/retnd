@@ -459,6 +459,8 @@ type BackupServiceClient interface {
 	ListSnapshotHolds(ctx context.Context, id string) ([]service.SnapshotHold, error)
 	SnapshotRetention(ctx context.Context, id string) (service.SnapshotRetentionPreview, error)
 
+	ApplySnapshotRetentionPlan(ctx context.Context, req service.ApplyRetentionRequest) (service.SnapshotRetentionPreview, error)
+
 	// ListRepositories and RepositoryMaintenanceState back GET
 	// /api/v1/repositories and GET
 	// /api/v1/repositories/{domain}/maintenance (#788). Read-only, and

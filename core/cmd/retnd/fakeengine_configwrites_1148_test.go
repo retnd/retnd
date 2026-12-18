@@ -181,6 +181,7 @@ func (e *fakeEngine) fakeRetention(w http.ResponseWriter, r *http.Request, id st
 			Timezone: body.Timezone, WeekStartsOn: body.WeekStartsOn,
 			DailyDays: body.DailyDays, WeeklyMonths: body.WeeklyMonths, MonthlyMonths: body.MonthlyMonths,
 			ProtectLastKnownGood: body.ProtectLastKnownGood, AcknowledgeMediumDisclosure: body.AcknowledgeMediumDisclosure,
+			Selection: body.Selection,
 		}
 		if body.Tiers != nil {
 			o.Tiers = []service.RetentionTier{}
@@ -211,6 +212,7 @@ func fakeRetentionSettingsBody(s service.RetentionSettings) apicontract.Retentio
 	return apicontract.RetentionSettings{
 		Timezone: s.Timezone, WeekStartsOn: s.WeekStartsOn,
 		ProtectLastKnownGood: s.ProtectLastKnownGood, Tiers: fakeTierBodies(s.Tiers),
+		Selection: s.Selection,
 	}
 }
 
@@ -273,6 +275,7 @@ func fakeRetentionBody(got service.BackupSetRetention) apicontract.BackupSetRete
 			Timezone: got.Override.Timezone, WeekStartsOn: got.Override.WeekStartsOn,
 			DailyDays: got.Override.DailyDays, WeeklyMonths: got.Override.WeeklyMonths, MonthlyMonths: got.Override.MonthlyMonths,
 			ProtectLastKnownGood: got.Override.ProtectLastKnownGood,
+			Selection:            got.Override.Selection,
 		}
 		if got.Override.Tiers != nil {
 			o.Tiers = fakeTierBodies(got.Override.Tiers)

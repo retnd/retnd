@@ -1,7 +1,10 @@
 package webhost
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -127,11 +130,26 @@ type snapshotRetentionVerdictResponse struct {
 	Holds      []snapshotHoldResponse          `json:"holds,omitempty"`
 	Reason     string                          `json:"reason"`
 	HoldReason string                          `json:"hold_reason,omitempty"`
+	// DisplacedBy is the run that took this snapshot's slot, on a DELETE
+	// under selection: additional only (#1699).
+	DisplacedBy string `json:"displaced_by,omitempty"`
 }
 
 type snapshotRetentionResponse struct {
 	GeneratedAt string                             `json:"generated_at"`
 	Verdicts    []snapshotRetentionVerdictResponse `json:"verdicts"`
+	// Selection and Slots: how the set's chain is counted, and each tier's
+	// slots under additional (absent under overlapping), #1699.
+	Selection string                   `json:"selection,omitempty"`
+	Slots     []retentionTierSlotsBody `json:"slots,omitempty"`
+
+	PlanID            string `json:"plan_id,omitempty"`
+	InventoryRevision string `json:"inventory_revision,omitempty"`
+	ConfigRevision    string `json:"config_revision,omitempty"`
+	ExpiresAt         string `json:"expires_at,omitempty"`
+	KeepCount         int    `json:"keep_count"`
+	DeleteCount       int    `json:"delete_count"`
+	OperationID       string `json:"operation_id,omitempty"`
 }
 
 // listBackupSetSnapshots is GET .../snapshots. Read-only (§50), so no
@@ -198,11 +216,9 @@ func (h *handlers) listBackupSetSnapshotHolds(w http.ResponseWriter, r *http.Req
 // getBackupSetSnapshotRetention is GET .../snapshot-retention: the
 // preview, which deletes nothing.
 //
-// Read-only and therefore ungated, which is worth stating because the
-// artifact side's own preview sits beside an APPLY that is gated. There
-// is no apply here: snapshot retention runs on the engine's own schedule,
-// and this route exists so an operator can see what it will decide before
-// it does.
+// Read-only and therefore ungated, like the artifact side's own preview
+// beside its gated apply. It issues the plan_id the apply below is
+// confirmed against.
 func (h *handlers) getBackupSetSnapshotRetention(w http.ResponseWriter, r *http.Request) {
 	preview, err := h.backend.SnapshotRetention(r.Context(), backupSetIDFrom(r))
 	if err != nil {
@@ -210,18 +226,64 @@ func (h *handlers) getBackupSetSnapshotRetention(w http.ResponseWriter, r *http.
 		return
 	}
 
+	writeJSON(w, http.StatusOK, toSnapshotRetentionResponse(preview))
+}
+
+func (h *handlers) applySnapshotRetention(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxApplyRetentionBodyBytes)
+
+	var body applyRetentionRequest
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			writeError(w, http.StatusBadRequest, "INVALID_REQUEST",
+				fmt.Sprintf("request body exceeds the %d byte limit", maxApplyRetentionBodyBytes))
+			return
+		}
+		writeError(w, http.StatusBadRequest, "INVALID_REQUEST", "malformed JSON body")
+		return
+	}
+
+	applied, err := h.backend.ApplySnapshotRetentionPlan(context.WithoutCancel(r.Context()), service.ApplyRetentionRequest{
+		PlanID: body.PlanID,
+		Source: chi.URLParam(r, "source"),
+		Set:    chi.URLParam(r, "set"),
+		Actor:  actorFromContext(r.Context()),
+	})
+	switch {
+	case err == nil:
+		writeJSON(w, http.StatusOK, toSnapshotRetentionResponse(applied))
+	case errors.Is(err, service.ErrRetentionPlanStale), errors.Is(err, service.ErrRetentionApplyBusy),
+		errors.Is(err, service.ErrRetentionPlanNotFound), errors.Is(err, service.ErrInvalidRequest):
+		h.writeRetentionServiceError(w, r, err, "failed to apply snapshot retention")
+	default:
+		h.writeSnapshotError(w, r, err)
+	}
+}
+
+func toSnapshotRetentionResponse(preview service.SnapshotRetentionPreview) snapshotRetentionResponse {
 	out := snapshotRetentionResponse{
-		GeneratedAt: formatTime(preview.GeneratedAt),
-		Verdicts:    make([]snapshotRetentionVerdictResponse, 0, len(preview.Verdicts)),
+		GeneratedAt:       formatTime(preview.GeneratedAt),
+		Verdicts:          make([]snapshotRetentionVerdictResponse, 0, len(preview.Verdicts)),
+		Selection:         preview.Selection,
+		Slots:             toRetentionSlotsBody(preview.Slots),
+		PlanID:            preview.PlanID,
+		InventoryRevision: preview.InventoryRevision,
+		ConfigRevision:    preview.ConfigRevision,
+		ExpiresAt:         formatTime(preview.ExpiresAt),
+		KeepCount:         preview.KeepCount,
+		DeleteCount:       preview.DeleteCount,
+		OperationID:       preview.OperationID,
 	}
 	for _, v := range preview.Verdicts {
 		verdict := snapshotRetentionVerdictResponse{
-			RunID:      v.RunID,
-			SnapshotID: v.SnapshotID,
-			Action:     v.Action,
-			StartedAt:  formatTime(v.StartedAt),
-			Reason:     v.Reason,
-			HoldReason: v.HoldReason,
+			RunID:       v.RunID,
+			SnapshotID:  v.SnapshotID,
+			Action:      v.Action,
+			StartedAt:   formatTime(v.StartedAt),
+			Reason:      v.Reason,
+			HoldReason:  v.HoldReason,
+			DisplacedBy: v.DisplacedBy,
 		}
 		for _, t := range v.Tiers {
 			verdict.Tiers = append(verdict.Tiers, snapshotRetentionTierResponse{Tier: t.Tier, SelectedBy: t.SelectedBy})
@@ -232,7 +294,7 @@ func (h *handlers) getBackupSetSnapshotRetention(w http.ResponseWriter, r *http.
 		out.Verdicts = append(out.Verdicts, verdict)
 	}
 
-	writeJSON(w, http.StatusOK, out)
+	return out
 }
 
 // backupSetIDFrom rebuilds the source/set id these routes are addressed

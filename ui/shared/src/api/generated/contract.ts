@@ -16,7 +16,7 @@ export const API_BASE_PATH = "/api/v1";
  *  A contract edited without regenerating changes this value, so the
  *  change is visible in review as well as to
  *  scripts/api/check-contract-drift.sh. */
-export const CONTRACT_SHA256 = "cad2d7a0be96a31039ce97e38b6defb585b74f554850a6d77a851e9d58e46892";
+export const CONTRACT_SHA256 = "11df04f8cb7c14ff93b5ce75cc5d5d2fc9a001a6922f4ba4bb5c49582e333247";
 
 /** Codes a server may actually put on the wire. */
 export const WIRE_ERROR_CODES = [
@@ -1692,6 +1692,29 @@ export const API_OPERATIONS: readonly ContractOperation[] = [
       401: ["UNAUTHENTICATED"],
       404: ["BACKUP_SET_NOT_FOUND"],
       409: ["INCREMENTAL_ENGINE_DISABLED"],
+      500: ["INTERNAL"],
+      503: ["NOT_CONFIGURED"],
+    }
+  },
+  {
+    id: "applySnapshotRetention",
+    method: "POST",
+    path: "/backup-sets/{source}/{set}/snapshot-retention/apply",
+    authenticated: true,
+    csrfRequired: true,
+    idempotencyKey: "none",
+    destructiveGate: true,
+    insecureTransportAck: false,
+    concurrency: "inventory_revision+config_revision",
+    requestSchema: "ApplyRetentionRequest",
+    responseSchema: "SnapshotRetentionResponse",
+    successStatus: 200,
+    errorCodes: {
+      400: ["INVALID_REQUEST", "BACKUP_SET_NOT_INCREMENTAL"],
+      401: ["UNAUTHENTICATED"],
+      403: ["CSRF_TOKEN_MISSING", "CSRF_TOKEN_MISMATCH", "DESTRUCTIVE_OPERATIONS_DISABLED", "INSECURE_TRANSPORT_ACK_REQUIRED"],
+      404: ["BACKUP_SET_NOT_FOUND", "RETENTION_PLAN_NOT_FOUND"],
+      409: ["RETENTION_PLAN_STALE", "RETENTION_APPLY_BUSY", "INCREMENTAL_ENGINE_DISABLED"],
       500: ["INTERNAL"],
       503: ["NOT_CONFIGURED"],
     }
@@ -5836,6 +5859,7 @@ export interface WireRetentionOverride {
   daily_days?: number;
   monthly_months?: number;
   protect_last_known_good?: boolean;
+  selection?: "overlapping" | "additional";
   tiers?: WireRetentionTier[];
   timezone?: string;
   week_starts_on?: string;
@@ -5857,6 +5881,7 @@ export interface WireRetentionPlan {
   reclaim_bytes: number;
   retention: WireRetentionSettings;
   retention_is_override: boolean;
+  slots?: WireRetentionTierSlots[];
   unconfirmed_placements?: string[];
   verdicts: WireRetentionVerdict[];
 }
@@ -5868,7 +5893,10 @@ export interface WireRetentionSchema {
   granularities: string[];
   keep_max: number;
   period_days_max: number;
+  recommended_selection?: string;
+  recommended_tiers?: WireRetentionTier[];
   reserved_tier_name: string;
+  selections?: string[];
   tier_name_pattern: string;
   window_units: string[];
 }
@@ -5877,9 +5905,19 @@ export interface WireRetentionSchema {
  *  RESOLVED chain. */
 export interface WireRetentionSettings {
   protect_last_known_good: boolean;
+  selection?: "overlapping" | "additional";
   tiers: WireRetentionTier[];
   timezone: string;
   week_starts_on: string;
+}
+
+/** One slot of a tier. An empty slot carries only its number. */
+export interface WireRetentionSlot {
+  backup?: string;
+  bucket?: string;
+  date?: string;
+  run_id?: string;
+  slot: number;
 }
 
 /** One link in the retention chain, on the wire. The same shape is
@@ -5910,10 +5948,23 @@ export interface WireRetentionTierSelection {
   tier: string;
 }
 
+/** One tier's slots under selection additional (#1699). keep slots in
+ *  all: the filled ones first, newest bucket first, then one empty
+ *  slot for each backup the set does not have yet. The slots are the
+ *  discovery placement's count; a backup only the producer's own
+ *  timestamp keeps is kept all the same and shows in the verdicts. */
+export interface WireRetentionTierSlots {
+  granularity: string;
+  keep: number;
+  slots: WireRetentionSlot[];
+  tier: string;
+}
+
 /** What the plan decided for one artifact, and why. */
 export interface WireRetentionVerdict {
   action: string;
   artifact: string;
+  displaced_by?: string;
   medium?: string;
   reason: string;
   tier_selections?: WireRetentionTierSelection[];
@@ -6363,7 +6414,16 @@ export interface WireSnapshotRestoreRequest {
  *  one is the per-snapshot verdict the incremental engine's own
  *  pruner would reach. */
 export interface WireSnapshotRetentionResponse {
+  config_revision?: string;
+  delete_count?: number;
+  expires_at?: string;
   generated_at: string;
+  inventory_revision?: string;
+  keep_count?: number;
+  operation_id?: string;
+  plan_id?: string;
+  selection?: "overlapping" | "additional";
+  slots?: WireRetentionTierSlots[];
   verdicts: WireSnapshotRetentionVerdict[];
 }
 
@@ -6382,6 +6442,7 @@ export interface WireSnapshotRetentionTier {
  *  needs somebody to look at it. */
 export interface WireSnapshotRetentionVerdict {
   action: string;
+  displaced_by?: string;
   hold_reason?: string;
   holds?: WireSnapshotHold[];
   reason: string;
@@ -6832,6 +6893,7 @@ export interface WireUpdateObservabilitySettingsRequest {
  *  and a legacy file's own spelling of it, untouched. */
 export interface WireUpdateRetentionSettings {
   protect_last_known_good?: boolean;
+  selection?: "overlapping" | "additional";
   tiers?: WireRetentionTier[];
   timezone?: string;
   week_starts_on?: string;

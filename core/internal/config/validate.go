@@ -1855,9 +1855,28 @@ func (v *validator) validateRetention(r *Retention) {
 	// defaulted when no tiers list is present, a second call over an
 	// already-resolved Retention finds the same branch and changes
 	// nothing.
+	switch r.Selection {
+	case "", RetentionSelectionOverlapping:
+	case RetentionSelectionAdditional:
+		// The scalars are refused rather than expanded: weekly_months is a
+		// window in months, which says nothing about how many weekly
+		// backups to hold, and expanding an absent block into 7/3/12 would
+		// hand the counting rule a chain nobody wrote for it.
+		if len(r.Tiers) == 0 {
+			v.addf("retention.selection: %q counts backups per tier, so it needs an explicit tiers list rather than daily_days, weekly_months and monthly_months (weekly_months is a window in months, not a number of weekly backups); "+
+				"write, for example, tiers: [{name: daily, granularity: day, keep: 7}, {name: weekly, granularity: week, keep: 5}, {name: monthly, granularity: month, keep: 12}]",
+				r.Selection)
+		}
+	default:
+		v.addf("retention.selection: %q is not one of: %s", r.Selection, strings.Join(RetentionSelections(), ", "))
+	}
+
+	// An additional policy with no tiers list was refused above, and
+	// resolving the scalars for it would only add defaults to a policy that
+	// is not going to load.
 	if len(r.Tiers) > 0 {
 		v.validateRetentionTiers(r)
-	} else {
+	} else if r.Selection != RetentionSelectionAdditional {
 		// A tier left at zero, whether because the key was omitted or
 		// written as 0, falls back to FR-18's documented default rather
 		// than being read literally: a literal zero would mean "keep none
@@ -2039,6 +2058,7 @@ func (v *validator) validateRetentionTiers(r *Retention) {
 		v.addf("retention.monthly_months: cannot be combined with retention.tiers; monthly_months is sugar for the default tiers chain, so write one or the other")
 	}
 
+	additional := r.Selection == RetentionSelectionAdditional
 	seen := map[string]int{} // tier name -> the index that first claimed it
 	for i := range r.Tiers {
 		path := fmt.Sprintf("retention.tiers[%d]", i)
@@ -2109,7 +2129,50 @@ func (v *validator) validateRetentionTiers(r *Retention) {
 		case !validRetentionGranularities[t.WindowUnit]:
 			v.addf("%s: window_unit %q is not one of: %s", path, t.WindowUnit, retentionGranularityList)
 		}
+
+		if !additional {
+			continue
+		}
+		// Under additional, keep counts backups, so a window measured in
+		// some other unit has nothing to measure.
+		if t.WindowUnit != "" {
+			v.addf("%s: window_unit has no meaning under selection %q, where keep is a number of backups rather than a look-back window; remove it", path, RetentionSelectionAdditional)
+		}
+		// A finer tier skips nothing a coarser one already holds, so the
+		// order is the rule rather than a presentation detail, and two
+		// tiers of one period length would compete for the same buckets.
+		if i > 0 {
+			prev := r.Tiers[i-1]
+			if p, c := retentionNominalDays(prev), retentionNominalDays(*t); p > 0 && c > 0 && c <= p {
+				v.addf("%s: under selection %q the tiers must run strictly fine to coarse, and %q (%s) is not coarser than %q (%s) before it",
+					path, RetentionSelectionAdditional, t.Name, t.Granularity, prev.Name, prev.Granularity)
+			}
+		}
 	}
+}
+
+// retentionNominalDays is a tier's period length in days, near enough to
+// order granularities fine to coarse: a month is 30, a quarter 91, a year
+// 365. Zero means the granularity is not one this package knows, which is
+// refused elsewhere.
+func retentionNominalDays(t RetentionTier) int {
+	switch t.Granularity {
+	case GranularityDay:
+		return 1
+	case GranularityWeek:
+		return 7
+	case GranularityMonth:
+		return 30
+	case GranularityQuarter:
+		return 91
+	case GranularityHalfYear:
+		return 182
+	case GranularityYear:
+		return 365
+	case GranularityDays:
+		return t.PeriodDays
+	}
+	return 0
 }
 
 // validateMaxMovesPerCycle checks FR-30's per-cycle move bound.

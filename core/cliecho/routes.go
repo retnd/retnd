@@ -637,6 +637,12 @@ var routes = map[string]entry{
 					c.assigned("protect-last-known-good", *req.ProtectLastKnownGood)
 					wrote = true
 				}
+				// A selection without a chain (#1699). With a chain it is
+				// inside the --policy-file block, like the timezone.
+				if req.Selection != "" {
+					c.flag("selection", req.Selection)
+					wrote = true
+				}
 			}
 			// The acknowledgement consents to a policy write, and the CLI
 			// refuses it on a command line that writes no policy, so it
@@ -690,6 +696,13 @@ var routes = map[string]entry{
 		},
 		examples: []Action{{Params: map[string]string{"source": "api-server", "set": "var-backups"},
 			Body: []byte(`{"plan_id":"plan_01HX"}`)}},
+	},
+	key("POST", "/backup-sets/{source}/{set}/snapshot-retention/apply"): {
+		build: func(a Action) *cmd {
+			return newCmd("snapshot", "retention", "apply", setID(a)).bare("acknowledge")
+		},
+		examples: []Action{{Params: map[string]string{"source": "api-server", "set": "var-backups"},
+			Body: []byte(`{"plan_id":"snapplan_01HX"}`)}},
 	},
 	// All three are commands now. #600 built `backup-set edit-hold
 	// <source/backup-set> [--release]`, which reports a hold and gives one
@@ -1524,6 +1537,12 @@ var routes = map[string]entry{
 					}
 					if r.ProtectLastKnownGood != nil {
 						c.assigned("protect-last-known-good", *r.ProtectLastKnownGood)
+						policy = true
+					}
+					// #1699: switching how the chain counts, alone. With a
+					// chain it is inside the --policy-file block.
+					if r.Selection != nil {
+						c.flag("selection", *r.Selection)
 						policy = true
 					}
 				}

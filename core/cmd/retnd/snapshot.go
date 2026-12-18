@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/retnd/retnd/core/cliecho"
+	"github.com/retnd/retnd/core/internal/app"
 	"github.com/retnd/retnd/core/service"
 )
 
@@ -277,9 +278,18 @@ func snapshotHolds(args []string) int {
 func snapshotRetention(args []string) int {
 	fs, cfgPath := newFlagSet("snapshot retention")
 	asJSON := fs.Bool("json", false, "print the API's SnapshotRetentionResponse instead of text")
+	acknowledge := fs.Bool("acknowledge", false,
+		"confirm that snapshot retention apply deletes the snapshots no retention tier keeps (apply only)")
 	operands, err := parseFlagsAroundOperands(fs, args)
 	if err != nil {
 		return 2
+	}
+
+	if len(operands) >= 2 && operands[1] == "apply" {
+		return snapshotRetentionApply(*cfgPath, operands, *acknowledge, *asJSON)
+	}
+	if *acknowledge {
+		return usageError("snapshot retention: --acknowledge belongs to `snapshot retention apply`; this command only previews")
 	}
 
 	rest, code := snapshotOperand("retention", operands, 1)
@@ -304,6 +314,64 @@ func snapshotRetention(args []string) int {
 	}
 
 	fmt.Printf("as of %s (this is a preview; nothing is deleted)\n", preview.GeneratedAt.UTC().Format(time.RFC3339))
+	printSnapshotRetention(preview)
+
+	return 0
+}
+
+func snapshotRetentionApply(cfgPath string, operands []string, acknowledge, asJSON bool) int {
+	if len(operands) != 3 {
+		return usageError(`snapshot retention apply: expected "retention apply <source/backup-set>" and exactly one backup set id`)
+	}
+	source, name, ok := splitBackupSetID(operands[2])
+	if !ok {
+		return usageError("snapshot retention apply: %q is not a backup set id; a backup set id is exactly source/name", operands[2])
+	}
+	if asJSON {
+		return usageError("snapshot retention apply: --json is not supported; the apply prints the plan it carried out")
+	}
+	if !acknowledge {
+		return usageError("snapshot retention apply: --acknowledge is required. This deletes every snapshot of the set that no retention tier keeps, and a deleted snapshot is not recoverable from here, so this asks once rather than assuming. `"+cliecho.Binary+" snapshot retention %s` prints what it would delete", operands[2])
+	}
+
+	ctx := context.Background()
+	svc, cleanup, err := openBackupService(ctx, cfgPath, readsConfig)
+	if err != nil {
+		return fail(err)
+	}
+	defer cleanup()
+
+	logStartup(ctx, logger(), app.BuildVersionInfo(version, commit))
+
+	plan, err := svc.SnapshotRetention(ctx, operands[2])
+	if err != nil {
+		return fail(err)
+	}
+	fmt.Printf("%s: about to apply plan %s\n", operands[2], plan.PlanID)
+	printSnapshotRetention(plan)
+
+	applied, err := svc.ApplySnapshotRetentionPlan(ctx, service.ApplyRetentionRequest{
+		PlanID: plan.PlanID,
+		Source: source,
+		Set:    name,
+		Actor:  "cli",
+	})
+	if err != nil {
+		return failRetentionApply(err)
+	}
+
+	fmt.Printf("%s: applied plan %s\n", operands[2], applied.PlanID)
+	printSnapshotRetention(applied)
+	fmt.Printf("operation: %s\n", applied.OperationID)
+
+	return 0
+}
+
+func printSnapshotRetention(preview service.SnapshotRetentionPreview) {
+	// Under selection: additional, the slots first: which snapshot each
+	// tier holds as its own fallback, and which slots are still empty
+	// (#1699). Nothing is printed under the overlapping union.
+	printSlots("", preview.Slots)
 	for _, v := range preview.Verdicts {
 		fmt.Printf("%-8s %-24s %s\n", v.Action, v.RunID, v.StartedAt.UTC().Format(time.RFC3339))
 		fmt.Printf("    %s\n", v.Reason)
@@ -324,9 +392,10 @@ func snapshotRetention(args []string) int {
 		if v.HoldReason != "" {
 			fmt.Printf("    set-wide refusal: %s\n", v.HoldReason)
 		}
+		if v.DisplacedBy != "" {
+			fmt.Printf("    displaced by %s, which took its slot and is checked again right before the delete\n", v.DisplacedBy)
+		}
 	}
-
-	return 0
 }
 
 func snapshotVerify(args []string) int {

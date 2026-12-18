@@ -93,6 +93,12 @@ type PrunePlan struct {
 	// RetentionSetReport gives: a second pass would decide against a chain
 	// a hot reload could have replaced in between.
 	HomePlan retention.HomePlan
+
+	// Slots is each tier's slots under selection: additional
+	// (retention.GFSSlots), nil under the overlapping union. Reported, not
+	// decided from: the verdicts already carry every keep and every
+	// DisplacedBy, so the staleness fingerprint needs nothing from here.
+	Slots []retention.GFSTierSlots
 }
 
 // PrunePreview computes set's current FR-20 KEEP/DELETE/REFUSE verdicts via
@@ -150,7 +156,11 @@ func (s *Service) PrunePreviewAt(ctx context.Context, set model.BackupSetID, at 
 	if err != nil {
 		return PrunePlan{}, fmt.Errorf("app: prune preview: %s: %w", set, err)
 	}
-	return PrunePlan{Set: set, Verdicts: verdicts, Records: records, RetentionIsOverride: bs.RetentionIsOverride(), Retention: bs.Retention, HomePlan: homePlan}, nil
+	slots, err := retention.GFSSlots(at, bs.Retention, set, records)
+	if err != nil {
+		return PrunePlan{}, fmt.Errorf("app: prune preview: %s: %w", set, err)
+	}
+	return PrunePlan{Set: set, Verdicts: verdicts, Records: records, RetentionIsOverride: bs.RetentionIsOverride(), Retention: bs.Retention, HomePlan: homePlan, Slots: slots}, nil
 }
 
 // PruneApply computes set's current FR-20 verdicts and deletes the local
@@ -186,13 +196,16 @@ func (s *Service) PruneApply(ctx context.Context, set model.BackupSetID) (PruneP
 // delete safety re-check (path containment, symlinks, last-known-good,
 // against the real current disk state) still runs on every artifact, so
 // pinning the decision does not pin the safety check to stale evidence:
-// the decision is the reviewed one, the disk check is fresh.
+// the decision is the reviewed one, the disk check is fresh. Under
+// selection: additional the backup that took a slot is read fresh from the
+// journal too (currentRecord), since the snapshot it came out of cannot
+// show it going bad after the review.
 func (s *Service) PruneApplySnapshot(ctx context.Context, set model.BackupSetID, at time.Time, records []state.Record) (PrunePlan, error) {
 	_, bs, ok := s.backupSetConfigFor(set)
 	if !ok {
 		return PrunePlan{}, &NotFoundError{Kind: "backup set", Name: set.String()}
 	}
-	verdicts, err := retention.PruneApply(ctx, at, bs.Retention, bs, records, ActiveMediumFromRecords(records), s.mediumPruner())
+	verdicts, err := retention.PruneApplyWithCurrent(ctx, at, bs.Retention, bs, records, ActiveMediumFromRecords(records), s.mediumPruner(), s.currentRecord)
 	if err != nil {
 		return PrunePlan{}, fmt.Errorf("app: prune apply: %s: %w", set, err)
 	}
@@ -200,9 +213,27 @@ func (s *Service) PruneApplySnapshot(ctx context.Context, set model.BackupSetID,
 	if err != nil {
 		return PrunePlan{}, fmt.Errorf("app: prune apply: %s: %w", set, err)
 	}
+	// Counted over the same records and instant the deletes were decided
+	// from, so the applied plan reports the slots its verdicts came from.
+	slots, err := retention.GFSSlots(at, bs.Retention, set, records)
+	if err != nil {
+		return PrunePlan{}, fmt.Errorf("app: prune apply: %s: %w", set, err)
+	}
 	s.reportRetentionHold(ctx, set, verdicts)
 	s.recordRetentionRun(set)
-	return PrunePlan{Set: set, Verdicts: verdicts, Records: records, RetentionIsOverride: bs.RetentionIsOverride(), Retention: bs.Retention, HomePlan: homePlan}, nil
+	return PrunePlan{Set: set, Verdicts: verdicts, Records: records, RetentionIsOverride: bs.RetentionIsOverride(), Retention: bs.Retention, HomePlan: homePlan, Slots: slots}, nil
+}
+
+// currentRecord is retention.CurrentRecord over this Service's journal:
+// the row as it is now, and its location read from that row's own
+// placements the way ActiveMediumFromRecords reads a whole snapshot, so
+// the slot holder's state and its location come from one read.
+func (s *Service) currentRecord(ctx context.Context, id model.ArtifactID) (state.Record, retention.Location, error) {
+	rec, err := s.Journal.Get(ctx, id)
+	if err != nil {
+		return state.Record{}, retention.Location{}, err
+	}
+	return rec, ActiveMediumFromRecords([]state.Record{rec})(id), nil
 }
 
 // reportRetentionHold logs FR-30's hold once, at warn, when a pass this

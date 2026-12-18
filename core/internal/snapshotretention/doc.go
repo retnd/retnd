@@ -40,6 +40,16 @@
 // is not a bucket selection -- rather than as a filter applied afterwards,
 // so a preview can say a snapshot is kept BY the hold and name it.
 //
+// # Under selection: additional
+//
+// The counting rule is internal/retention's, like every other part of the
+// policy. Two rules sit here because they are about catalog rows (#1699):
+// only a run whose verification passed can hold a slot (a SUCCESS run that
+// did not is refused and takes none), and a snapshot released because a
+// newer one took its slot is deleted only while that newer one is still a
+// verified backup, which Apply reads again from the catalog immediately
+// before the delete. Neither applies to the overlapping union.
+//
 // # The three things this package must never do
 //
 // It never enables a competing retention schedule inside the engine. The

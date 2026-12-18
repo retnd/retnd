@@ -1584,6 +1584,43 @@ type Retention struct {
 	// per-set override means "inherit the deployment's posture" and at the
 	// top level means the documented default of true.
 	ProtectLastKnownGood *bool `yaml:"protect_last_known_good,omitempty"`
+
+	// Selection says how the tiers of the chain count (#1699, D13 in
+	// docs/EPIC-W-incremental-by-default.md). Empty means
+	// RetentionSelectionOverlapping, today's union of look-back windows
+	// exactly, and it stays empty rather than being resolved into the
+	// struct, for the round-trip reason the fields above give: a config
+	// file that never chose a selection must not come back from a
+	// settings save carrying one, which an older binary refuses under
+	// Load's KnownFields(true).
+	//
+	// RetentionSelectionAdditional makes each tier's keep a count of
+	// backups beyond what the finer tiers already hold: tiers run fine to
+	// coarse, each keeps the newest valid backup of each calendar bucket,
+	// newest bucket first, and a bucket whose newest is already held by a
+	// finer tier, or that holds no valid backup, uses no slot. So a 7/5/12
+	// chain is up to 24 distinct restore points, one tier each, and
+	// nothing is released because time passed. It needs an explicit tiers
+	// list without window_unit (validateRetentionTiers says why).
+	//
+	// It belongs to the chain, not to the calendar: a per-set override
+	// that names its own chain and no selection is overlapping, whatever
+	// the deployment's selection is, because its keep numbers were
+	// written against that meaning.
+	Selection string `yaml:"selection,omitempty"`
+}
+
+// The values Retention.Selection accepts, spelled as they are written in
+// YAML. RetentionSelections lists them in a fixed order.
+const (
+	RetentionSelectionOverlapping = "overlapping"
+	RetentionSelectionAdditional  = "additional"
+)
+
+// RetentionSelections returns every value Retention.Selection accepts, as
+// a fresh slice, so a form can offer the same closed set Validate checks.
+func RetentionSelections() []string {
+	return []string{RetentionSelectionOverlapping, RetentionSelectionAdditional}
 }
 
 // Retention granularity names. These are the values RetentionTier's
@@ -1764,6 +1801,27 @@ const (
 // anything that comes later.
 func DefaultRetentionTiers() []RetentionTier {
 	return DefaultTierChain(DefaultDailyDays, DefaultWeeklyMonths, DefaultMonthlyMonths)
+}
+
+// RecommendedRetentionSelection and RecommendedRetentionTiers are the
+// chain a new backup set or a new install is offered (#1699, D13): 7
+// daily, 5 weekly and 12 monthly, counted under selection: additional, so
+// up to 24 distinct restore points with one tier each.
+//
+// It is an offer, not a default. An omitted retention block still means
+// DefaultRetentionTiers under the overlapping union, and nothing here
+// rewrites an existing policy; a form writes this out explicitly when an
+// operator picks it, so the file says what it decides.
+const RecommendedRetentionSelection = RetentionSelectionAdditional
+
+// RecommendedRetentionTiers is the chain RecommendedRetentionSelection
+// counts, as a fresh slice.
+func RecommendedRetentionTiers() []RetentionTier {
+	return []RetentionTier{
+		{Name: "daily", Granularity: GranularityDay, Keep: 7},
+		{Name: "weekly", Granularity: GranularityWeek, Keep: 5},
+		{Name: "monthly", Granularity: GranularityMonth, Keep: 12},
+	}
 }
 
 // RetentionIsOverride reports whether this backup set declares its own

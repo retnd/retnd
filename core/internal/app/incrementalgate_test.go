@@ -189,7 +189,7 @@ func TestSnapshotSurfaces_AreRefusedByTheGateWithoutOpeningAnything(t *testing.T
 			return err
 		}},
 		{"retention preview", func() error {
-			_, err := svc.SnapshotRetentionPreview(ctx, "production", incremental.Name)
+			_, err := svc.SnapshotRetentionPreview(ctx, "production", incremental.Name, time.Now())
 
 			return err
 		}},

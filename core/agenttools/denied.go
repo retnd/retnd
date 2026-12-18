@@ -59,6 +59,7 @@ var denied = []struct{ method, pattern string }{
 	{"DELETE", "/storage-mediums/{id}"},
 	{"POST", "/catalog/rebuild"},
 	{"POST", "/backup-sets/{source}/{set}/retention/apply"},
+	{"POST", "/backup-sets/{source}/{set}/snapshot-retention/apply"},
 	{"POST", "/quarantine/{source}/{set}/{name}/reinstate"},
 }
 

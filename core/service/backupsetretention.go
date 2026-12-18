@@ -88,6 +88,16 @@ type RetentionOverride struct {
 	// posture, which is what an omitted key means one level down too.
 	ProtectLastKnownGood *bool
 
+	// Selection is the set's own config.Retention.Selection, as written:
+	// empty means overlapping, and a set's chain never inherits the
+	// deployment's selection (that field's own doc). It is carried both
+	// ways because this type is read and written back whole: a field it
+	// could not hold is a field saving a policy deletes from the file,
+	// which turned an additional chain into an overlapping one with the
+	// same numbers (#1699). namesNothing does not count it, since a
+	// selection on its own names no chain.
+	Selection string
+
 	// AcknowledgeMediumDisclosure is the operator's acknowledgment of
 	// StorageSchema().MediumDisclosure (EPIC E, FR-27), on this write for
 	// exactly the reason UpdateSettingsRequest carries it: an override is
@@ -454,6 +464,7 @@ func toRetentionOverride(r config.Retention) RetentionOverride {
 		DailyDays:     r.DailyDays,
 		WeeklyMonths:  r.WeeklyMonths,
 		MonthlyMonths: r.MonthlyMonths,
+		Selection:     r.Selection,
 	}
 	if len(r.Tiers) > 0 {
 		o.Tiers = toRetentionTiers(r.Tiers)
@@ -479,6 +490,9 @@ func toConfigRetention(o RetentionOverride) config.Retention {
 		DailyDays:     o.DailyDays,
 		WeeklyMonths:  o.WeeklyMonths,
 		MonthlyMonths: o.MonthlyMonths,
+		// As written, unresolved: whether additional fits this chain is
+		// config.Validate's question, like every other field here.
+		Selection: o.Selection,
 	}
 	for _, t := range o.Tiers {
 		r.Tiers = append(r.Tiers, config.RetentionTier{
@@ -545,5 +559,9 @@ func ParseRetentionOverride(data []byte) (RetentionOverride, error) {
 		}
 		return RetentionOverride{}, fmt.Errorf("%w: %v", ErrInvalidRequest, err)
 	}
+	// selection is carried like every other key here (#1699): a
+	// RetentionOverride holds it, so both --policy-file commands write the
+	// chain counted the way the file says. Whether it fits the chain is
+	// config.Validate's question, asked when the policy is written.
 	return toRetentionOverride(r), nil
 }

@@ -115,6 +115,11 @@ type RetentionSettings struct {
 	WeekStartsOn         string
 	Tiers                []RetentionTier
 	ProtectLastKnownGood bool
+
+	// Selection is how Tiers is counted, resolved: overlapping (which an
+	// absent key means) or additional (#1699). Resolved here for the
+	// reason Tiers is, so a form never has to know what absence means.
+	Selection string
 }
 
 // CapacitySettings is FR-21's configuration as it is actually deciding
@@ -286,6 +291,15 @@ type RetentionUpdate struct {
 	// was never asked, so it honours the value exactly as written rather
 	// than pretending to be a second gate.
 	ProtectLastKnownGood *bool
+
+	// Selection switches how the chain is counted (#1699), and nil leaves
+	// it alone. A chain written without it keeps the file's selection,
+	// because the fold edits the re-read file in place. Overlapping onto a
+	// file that names no selection writes nothing: absence already means
+	// overlapping, and a key the file never had is one an older binary
+	// refuses under KnownFields. Whether additional fits the chain is
+	// config.Validate's question.
+	Selection *string
 }
 
 // namesNothing reports a retention section that carries no field at all,
@@ -297,7 +311,8 @@ func (u RetentionUpdate) namesNothing() bool {
 	return u.Timezone == nil &&
 		u.WeekStartsOn == nil &&
 		u.Tiers == nil &&
-		u.ProtectLastKnownGood == nil
+		u.ProtectLastKnownGood == nil &&
+		u.Selection == nil
 }
 
 // UpdateSettingsRequest is one settings write. One optional pointer per
@@ -392,6 +407,15 @@ type RetentionSchemaInfo struct {
 	// otherwise have tracked, possibly onto a NARROWER policy. Every other
 	// closed value set in this struct is served for the same reason.
 	DefaultTiers []RetentionTier
+
+	// Selections is every value a selection accepts, and
+	// RecommendedSelection with RecommendedTiers is the chain a new set or
+	// install is offered (config.RecommendedRetentionTiers, #1699): 7/5/12
+	// counted additionally. Served for DefaultTiers' reason, so a form
+	// fills itself from the product rather than from a copy.
+	Selections           []string
+	RecommendedSelection string
+	RecommendedTiers     []RetentionTier
 }
 
 // RetentionSchema reports the rules a retention chain is validated
@@ -407,6 +431,10 @@ func RetentionSchema() RetentionSchemaInfo {
 		KeepMax:          config.RetentionTierKeepMax,
 		PeriodDaysMax:    config.RetentionTierPeriodDaysMax,
 		DefaultTiers:     toRetentionTiers(config.DefaultRetentionTiers()),
+
+		Selections:           config.RetentionSelections(),
+		RecommendedSelection: config.RecommendedRetentionSelection,
+		RecommendedTiers:     toRetentionTiers(config.RecommendedRetentionTiers()),
 	}
 }
 
@@ -705,6 +733,9 @@ func applyRetentionUpdate(r *config.Retention, u RetentionUpdate) {
 		protect := *u.ProtectLastKnownGood
 		r.ProtectLastKnownGood = &protect
 	}
+	if u.Selection != nil && (*u.Selection != config.RetentionSelectionOverlapping || r.Selection != "") {
+		r.Selection = *u.Selection
+	}
 }
 
 // toRetentionTiers projects internal/config's tier shape into the
@@ -746,5 +777,14 @@ func toRetentionSettings(r config.Retention) RetentionSettings {
 		// rather than an accidental protection-off, exactly as
 		// LastKnownGoodDecide does.
 		ProtectLastKnownGood: r.ProtectLastKnownGood == nil || *r.ProtectLastKnownGood,
+		Selection:            resolvedSelection(r.Selection),
 	}
+}
+
+// resolvedSelection is what an empty config.Retention.Selection means.
+func resolvedSelection(s string) string {
+	if s == "" {
+		return config.RetentionSelectionOverlapping
+	}
+	return s
 }

@@ -44,6 +44,12 @@ const snapshotSetID = "production/uploads-tree"
 func openRestoreTestService(t *testing.T) *BackupService {
 	t.Helper()
 
+	return openRestoreTestServiceWithRetention(t, "retention:\n  timezone: UTC\n  week_starts_on: monday\n")
+}
+
+func openRestoreTestServiceWithRetention(t *testing.T, retentionBlock string) *BackupService {
+	t.Helper()
+
 	dir := t.TempDir()
 
 	passphrase := filepath.Join(dir, "repo.passphrase")
@@ -52,7 +58,7 @@ func openRestoreTestService(t *testing.T) *BackupService {
 	}
 
 	configPath := writeTestConfigFileWithRetention(t,
-		"retention:\n  timezone: UTC\n  week_starts_on: monday\n"+
+		retentionBlock+
 			// EPIC K's production gate (#789) open. Off by default, so a
 			// fixture that omitted it would be testing the gate rather
 			// than the restore: see TestSubmitSnapshotRestore_IsRefused
