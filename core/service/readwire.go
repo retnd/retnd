@@ -138,15 +138,18 @@ func SnapshotRetentionWire(p SnapshotRetentionPreview) apicontract.SnapshotReten
 	out := apicontract.SnapshotRetentionResponse{
 		GeneratedAt: readWireTime(p.GeneratedAt),
 		Verdicts:    make([]apicontract.SnapshotRetentionVerdict, 0, len(p.Verdicts)),
+		Selection:   p.Selection,
+		Slots:       RetentionSlotsWire(p.Slots),
 	}
 	for _, v := range p.Verdicts {
 		verdict := apicontract.SnapshotRetentionVerdict{
-			Action:     v.Action,
-			HoldReason: v.HoldReason,
-			Reason:     v.Reason,
-			RunID:      v.RunID,
-			SnapshotID: v.SnapshotID,
-			StartedAt:  readWireTime(v.StartedAt),
+			Action:      v.Action,
+			DisplacedBy: v.DisplacedBy,
+			HoldReason:  v.HoldReason,
+			Reason:      v.Reason,
+			RunID:       v.RunID,
+			SnapshotID:  v.SnapshotID,
+			StartedAt:   readWireTime(v.StartedAt),
 		}
 		for _, t := range v.Tiers {
 			verdict.Tiers = append(verdict.Tiers, apicontract.SnapshotRetentionTier{SelectedBy: t.SelectedBy, Tier: t.Tier})
@@ -239,10 +242,29 @@ func retentionTiersWire(tiers []RetentionTier) []apicontract.RetentionTier {
 func RetentionSettingsWire(r RetentionSettings) apicontract.RetentionSettings {
 	return apicontract.RetentionSettings{
 		ProtectLastKnownGood: r.ProtectLastKnownGood,
+		Selection:            r.Selection,
 		Tiers:                retentionTiersWire(r.Tiers),
 		Timezone:             r.Timezone,
 		WeekStartsOn:         r.WeekStartsOn,
 	}
+}
+
+// RetentionSlotsWire is a preview's slots on the wire, nil (and so absent)
+// under the overlapping union. Shared by the two previews so a slot is
+// spelled one way.
+func RetentionSlotsWire(in []RetentionTierSlots) []apicontract.RetentionTierSlots {
+	if in == nil {
+		return nil
+	}
+	out := make([]apicontract.RetentionTierSlots, 0, len(in))
+	for _, ts := range in {
+		t := apicontract.RetentionTierSlots{Granularity: ts.Granularity, Keep: ts.Keep, Tier: ts.Tier, Slots: make([]apicontract.RetentionSlot, 0, len(ts.Slots))}
+		for _, s := range ts.Slots {
+			t.Slots = append(t.Slots, apicontract.RetentionSlot{Backup: s.Backup, Bucket: s.Bucket, Date: s.Date, RunID: s.RunID, Slot: s.Slot})
+		}
+		out = append(out, t)
+	}
+	return out
 }
 
 // SettingsReadWire is GET /settings. firstRun is the handler's own question
@@ -294,13 +316,16 @@ func SettingsReadWire(s Settings, firstRun bool) apicontract.SettingsResponse {
 		Retention: RetentionSettingsWire(s.Retention),
 		Schema: apicontract.SettingsSchema{
 			Retention: apicontract.RetentionSchema{
-				DefaultTiers:     retentionTiersWire(retention.DefaultTiers),
-				Granularities:    retention.Granularities,
-				KeepMax:          retention.KeepMax,
-				PeriodDaysMax:    retention.PeriodDaysMax,
-				ReservedTierName: retention.ReservedTierName,
-				TierNamePattern:  retention.TierNamePattern,
-				WindowUnits:      retention.WindowUnits,
+				DefaultTiers:         retentionTiersWire(retention.DefaultTiers),
+				Granularities:        retention.Granularities,
+				KeepMax:              retention.KeepMax,
+				PeriodDaysMax:        retention.PeriodDaysMax,
+				RecommendedSelection: retention.RecommendedSelection,
+				RecommendedTiers:     retentionTiersWire(retention.RecommendedTiers),
+				ReservedTierName:     retention.ReservedTierName,
+				Selections:           retention.Selections,
+				TierNamePattern:      retention.TierNamePattern,
+				WindowUnits:          retention.WindowUnits,
 			},
 			Service: apicontract.ServiceSchema{
 				MinPollIntervalSeconds: int(ServiceSchema().MinPollInterval / time.Second),
@@ -346,6 +371,7 @@ func BackupSetRetentionWire(r BackupSetRetention) apicontract.BackupSetRetention
 		o := apicontract.RetentionOverride{
 			DailyDays:     r.Override.DailyDays,
 			MonthlyMonths: r.Override.MonthlyMonths,
+			Selection:     r.Override.Selection,
 			Timezone:      r.Override.Timezone,
 			WeekStartsOn:  r.Override.WeekStartsOn,
 			WeeklyMonths:  r.Override.WeeklyMonths,
@@ -380,6 +406,7 @@ func RetentionPlanWire(p RetentionPlan) apicontract.RetentionPlan {
 		verdicts[i] = apicontract.RetentionVerdict{
 			Action:         v.Action,
 			Artifact:       v.Artifact,
+			DisplacedBy:    v.DisplacedBy,
 			Medium:         medium,
 			Reason:         v.Reason,
 			TierSelections: selections,
@@ -403,6 +430,7 @@ func RetentionPlanWire(p RetentionPlan) apicontract.RetentionPlan {
 		ReclaimBytes:          p.ReclaimBytes,
 		Retention:             RetentionSettingsWire(p.Retention),
 		RetentionIsOverride:   p.RetentionIsOverride,
+		Slots:                 RetentionSlotsWire(p.Slots),
 		UnconfirmedPlacements: p.UnconfirmedPlacements,
 		Verdicts:              verdicts,
 	}

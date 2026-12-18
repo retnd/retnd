@@ -1948,6 +1948,9 @@ func (f *settingsFakeBackend) UpdateSettings(_ context.Context, req service.Upda
 		if req.Retention.ProtectLastKnownGood != nil {
 			f.settings.Retention.ProtectLastKnownGood = *req.Retention.ProtectLastKnownGood
 		}
+		if req.Retention.Selection != nil {
+			f.settings.Retention.Selection = *req.Retention.Selection
+		}
 	}
 	return f.settings, nil
 }

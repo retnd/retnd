@@ -650,6 +650,7 @@ func (r *engineRoute) UpdateSettings(ctx context.Context, req service.UpdateSett
 			Timezone:             req.Retention.Timezone,
 			WeekStartsOn:         req.Retention.WeekStartsOn,
 			ProtectLastKnownGood: req.Retention.ProtectLastKnownGood,
+			Selection:            req.Retention.Selection,
 		}
 		// Tiers used to be nil from this CLI, which did not expose a
 		// whole-chain replacement, and was mapped anyway so that the one
@@ -705,6 +706,7 @@ func settingsFromWire(s apicontract.SettingsResponse) service.Settings {
 			Timezone:             s.Retention.Timezone,
 			WeekStartsOn:         s.Retention.WeekStartsOn,
 			ProtectLastKnownGood: s.Retention.ProtectLastKnownGood,
+			Selection:            s.Retention.Selection,
 		},
 		Capacity: service.CapacitySettings{
 			CapBytes:             s.Capacity.CapBytes,

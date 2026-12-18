@@ -93,6 +93,12 @@ type PrunePlan struct {
 	// RetentionSetReport gives: a second pass would decide against a chain
 	// a hot reload could have replaced in between.
 	HomePlan retention.HomePlan
+
+	// Slots is each tier's slots under selection: additional
+	// (retention.GFSSlots), nil under the overlapping union. Reported, not
+	// decided from: the verdicts already carry every keep and every
+	// DisplacedBy, so the staleness fingerprint needs nothing from here.
+	Slots []retention.GFSTierSlots
 }
 
 // PrunePreview computes set's current FR-20 KEEP/DELETE/REFUSE verdicts via
@@ -150,7 +156,11 @@ func (s *Service) PrunePreviewAt(ctx context.Context, set model.BackupSetID, at 
 	if err != nil {
 		return PrunePlan{}, fmt.Errorf("app: prune preview: %s: %w", set, err)
 	}
-	return PrunePlan{Set: set, Verdicts: verdicts, Records: records, RetentionIsOverride: bs.RetentionIsOverride(), Retention: bs.Retention, HomePlan: homePlan}, nil
+	slots, err := retention.GFSSlots(at, bs.Retention, set, records)
+	if err != nil {
+		return PrunePlan{}, fmt.Errorf("app: prune preview: %s: %w", set, err)
+	}
+	return PrunePlan{Set: set, Verdicts: verdicts, Records: records, RetentionIsOverride: bs.RetentionIsOverride(), Retention: bs.Retention, HomePlan: homePlan, Slots: slots}, nil
 }
 
 // PruneApply computes set's current FR-20 verdicts and deletes the local
@@ -203,9 +213,15 @@ func (s *Service) PruneApplySnapshot(ctx context.Context, set model.BackupSetID,
 	if err != nil {
 		return PrunePlan{}, fmt.Errorf("app: prune apply: %s: %w", set, err)
 	}
+	// Counted over the same records and instant the deletes were decided
+	// from, so the applied plan reports the slots its verdicts came from.
+	slots, err := retention.GFSSlots(at, bs.Retention, set, records)
+	if err != nil {
+		return PrunePlan{}, fmt.Errorf("app: prune apply: %s: %w", set, err)
+	}
 	s.reportRetentionHold(ctx, set, verdicts)
 	s.recordRetentionRun(set)
-	return PrunePlan{Set: set, Verdicts: verdicts, Records: records, RetentionIsOverride: bs.RetentionIsOverride(), Retention: bs.Retention, HomePlan: homePlan}, nil
+	return PrunePlan{Set: set, Verdicts: verdicts, Records: records, RetentionIsOverride: bs.RetentionIsOverride(), Retention: bs.Retention, HomePlan: homePlan, Slots: slots}, nil
 }
 
 // currentRecord is retention.CurrentRecord over this Service's journal:

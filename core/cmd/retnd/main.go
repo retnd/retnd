@@ -314,6 +314,7 @@ commands:
                                                   needed for the plain set name (#569)
   retention [--dry-run] [--timezone T] [--week-starts-on D] [--daily-days N] [--weekly-months N] [--monthly-months N] [--protect-last-known-good]
             [--tier NAME:GRANULARITY:KEEP[:WINDOW_UNIT]] [--tier-medium NAME=MEDIUM_ID]
+            [--selection overlapping|additional]
                                                   preview GFS/last-known-good retention decisions. It deletes nothing in
                                                   either mode, so --dry-run is accepted and inert here; FR-20 deletion runs
                                                   through the API's retention preview/apply pair, against a reviewed plan_id.
@@ -324,6 +325,10 @@ commands:
                                                   against the destinations it names rather than silently against the local
                                                   backup root. A supplied chain that names none, beside a deployment whose
                                                   own chain does, says so before the plan (#595)
+                                                  --selection additional counts each tier's keep as its own backups, so
+                                                  7/5/12 is up to 24 distinct restore points; the preview prints each
+                                                  tier's slots and says how many backups kept today would become delete
+                                                  candidates. It needs a --tier chain on a legacy-scalar deployment (#1699)
   retention <source/backup-set> [--dry-run] [the same retention override flags]
                                                   preview that one backup set's decisions instead of every configured
                                                   set's. An id that names no configured backup set is refused and
@@ -1003,6 +1008,7 @@ commands:
                                                   monitoring job that moves to --json keeps its alarm (#1152)
   settings [patch [--timezone T] [--week-starts-on D] [--protect-last-known-good=BOOL]
                    [--policy-file F] [--acknowledge-medium-disclosure]
+                   [--selection overlapping|additional]
                    [--cap-bytes N] [--warning-free-bytes N] [--critical-free-bytes N] [--safety-margin-bytes N]]
                                                   report the live retention/capacity settings, or change one in place.
                                                   --policy-file replaces the deployment's whole retention chain from a
@@ -1011,6 +1017,8 @@ commands:
                                                   A chain that sends a tier somewhere new needs
                                                   --acknowledge-medium-disclosure, and without it the refusal carries the
                                                   disclosure (#595)
+                                                  --selection switches how the chain is counted and leaves the chain
+                                                  alone; it may go beside --policy-file (#1699)
   settings patch --poll-interval D               set the deployment-wide poll interval, how often each source is checked
                                                   for new backup files. A backup set follows it unless it pins its own
                                                   with backup-set patch --poll-interval, and nothing under a minute is
@@ -1049,6 +1057,7 @@ commands:
                        [--timezone T] [--week-starts-on D]
                        [--daily-days N] [--weekly-months N] [--monthly-months N]
                        [--protect-last-known-good=BOOL] [--acknowledge-medium-disclosure]
+                       [--selection overlapping|additional]
                                                   report which retention policy this backup set is retained under and
                                                   where it came from; with a policy flag, give the set a whole policy of
                                                   its own; with --inherit, remove that policy so it is retained under the

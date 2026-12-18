@@ -801,7 +801,7 @@ export function chainKey(tiers: RetentionTierSetting[]): string {
 }
 
 export function settingsKey(r: RetentionSettings): string {
-  return [r.timezone, r.weekStartsOn, String(r.protectLastKnownGood), chainKey(r.tiers)].join("~");
+  return [r.timezone, r.weekStartsOn, String(r.protectLastKnownGood), r.selection ?? "overlapping", chainKey(r.tiers)].join("~");
 }
 
 /**

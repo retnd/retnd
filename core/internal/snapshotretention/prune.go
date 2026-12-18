@@ -281,13 +281,28 @@ func (p Pruner) historyLimit() int {
 // history reads and the order Apply deletes in: a pass interrupted halfway
 // has removed the oldest snapshots rather than an arbitrary half.
 func (p Pruner) Decide(ctx context.Context, now time.Time, bs config.BackupSet) ([]Verdict, error) {
-	verdicts, _, err := p.plan(ctx, now, bs)
+	verdicts, _, err := p.plan(ctx, now, bs, nil)
 	return verdicts, err
 }
 
+// Preview is Decide plus each tier's slots under selection: additional
+// (retention.GFSSlots), counted in the same pass over the same snapshot
+// rows, so the slots a preview shows can never describe a different
+// history from the verdicts beside them. Slots is nil under the
+// overlapping union.
+func (p Pruner) Preview(ctx context.Context, now time.Time, bs config.BackupSet) ([]Verdict, []retention.GFSTierSlots, error) {
+	var slots []retention.GFSTierSlots
+	verdicts, _, err := p.plan(ctx, now, bs, &slots)
+	if err != nil {
+		return nil, nil, err
+	}
+	return verdicts, slots, nil
+}
+
 // plan is Decide, plus the run rows the delete path needs, so that Apply
-// does not read the lineage twice.
-func (p Pruner) plan(ctx context.Context, now time.Time, bs config.BackupSet) ([]Verdict, map[string]state.SnapshotRun, error) {
+// does not read the lineage twice. A non-nil slots receives the tiers'
+// slots, for Preview; the decision never reads them.
+func (p Pruner) plan(ctx context.Context, now time.Time, bs config.BackupSet, slots *[]retention.GFSTierSlots) ([]Verdict, map[string]state.SnapshotRun, error) {
 	if err := p.preflight(bs); err != nil {
 		return nil, nil, err
 	}
@@ -317,6 +332,11 @@ func (p Pruner) plan(ctx context.Context, now time.Time, bs config.BackupSet) ([
 	keep, lkg, err := retention.DecideKeep(now, bs.Retention, bs.ID, records)
 	if err != nil {
 		return nil, nil, fmt.Errorf("snapshotretention: classifying %s's snapshots: %w", bs.ID, err)
+	}
+	if slots != nil {
+		if *slots, err = retention.GFSSlots(now, bs.Retention, bs.ID, records); err != nil {
+			return nil, nil, fmt.Errorf("snapshotretention: counting %s's slots: %w", bs.ID, err)
+		}
 	}
 
 	holds, err := p.Catalog.ActiveSnapshotHolds(ctx, bs.UUID)
@@ -688,6 +708,9 @@ func holdEveryDelete(verdicts []Verdict, why string) {
 		}
 		verdicts[i].Action = Refuse
 		verdicts[i].HoldReason = why
+		// The run that took this one's slot is a note about a delete,
+		// and this delete is not happening (#1699).
+		verdicts[i].DisplacedBy = ""
 		verdicts[i].Reason = fmt.Sprintf(
 			"refusing to delete snapshot %s: %s. Deleting anything in this backup set now would remove a restore point while the one it advertises is not one, "+
 				"so nothing here is deleted until reconciliation settles what this set actually holds",
@@ -725,7 +748,7 @@ func holdEveryDelete(verdicts []Verdict, why string) {
 // intent cleared, so that a delete this product no longer means to perform
 // stops being reported as one it owes. See withdrawStaleIntent.
 func (p Pruner) Apply(ctx context.Context, now time.Time, bs config.BackupSet) ([]Verdict, error) {
-	verdicts, byRun, err := p.plan(ctx, now, bs)
+	verdicts, byRun, err := p.plan(ctx, now, bs, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -797,6 +820,14 @@ func (p Pruner) Apply(ctx context.Context, now time.Time, bs config.BackupSet) (
 		}
 	}
 
+	// A delete this pass refused keeps no DisplacedBy: the note says the
+	// slot holder is checked again right before the delete, and there is
+	// no delete. The refusal's own reason names the run when it matters.
+	for i := range verdicts {
+		if verdicts[i].Action != Delete {
+			verdicts[i].DisplacedBy = ""
+		}
+	}
 	return verdicts, nil
 }
 

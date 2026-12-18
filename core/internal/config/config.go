@@ -1803,6 +1803,27 @@ func DefaultRetentionTiers() []RetentionTier {
 	return DefaultTierChain(DefaultDailyDays, DefaultWeeklyMonths, DefaultMonthlyMonths)
 }
 
+// RecommendedRetentionSelection and RecommendedRetentionTiers are the
+// chain a new backup set or a new install is offered (#1699, D13): 7
+// daily, 5 weekly and 12 monthly, counted under selection: additional, so
+// up to 24 distinct restore points with one tier each.
+//
+// It is an offer, not a default. An omitted retention block still means
+// DefaultRetentionTiers under the overlapping union, and nothing here
+// rewrites an existing policy; a form writes this out explicitly when an
+// operator picks it, so the file says what it decides.
+const RecommendedRetentionSelection = RetentionSelectionAdditional
+
+// RecommendedRetentionTiers is the chain RecommendedRetentionSelection
+// counts, as a fresh slice.
+func RecommendedRetentionTiers() []RetentionTier {
+	return []RetentionTier{
+		{Name: "daily", Granularity: GranularityDay, Keep: 7},
+		{Name: "weekly", Granularity: GranularityWeek, Keep: 5},
+		{Name: "monthly", Granularity: GranularityMonth, Keep: 12},
+	}
+}
+
 // RetentionIsOverride reports whether this backup set declares its own
 // retention policy rather than inheriting the deployment's (issue #333).
 //

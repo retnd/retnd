@@ -158,6 +158,56 @@ type RetentionArtifactVerdict struct {
 	// artifact, each paired with which of FR-18's two placements selected
 	// it there; empty for a DELETE or REFUSE verdict.
 	Tiers []RetentionTierSelection
+
+	// DisplacedBy is set on a DELETE under selection: additional only: the
+	// name of the backup that took this one's slot, which the apply checks
+	// again immediately before deleting (#1699).
+	DisplacedBy string
+}
+
+// RetentionTierSlots is one tier's slots under selection: additional
+// (internal/retention.GFSTierSlots): Keep slots in all, the filled ones
+// first, newest bucket first.
+type RetentionTierSlots struct {
+	Tier        string
+	Granularity string
+	Keep        int
+	Slots       []RetentionSlot
+}
+
+// RetentionSlot is one slot. An empty slot carries only Slot.
+type RetentionSlot struct {
+	Slot int
+	// Backup is the artifact name, or the snapshot id on the snapshot
+	// preview, and RunID is that snapshot's run.
+	Backup string
+	RunID  string
+	// Bucket is the bucket's first calendar day and Date the day the
+	// backup was placed on, both YYYY-MM-DD in the policy's timezone.
+	Bucket string
+	Date   string
+}
+
+// toRetentionTierSlots projects the engine's slots. runOf names a slot
+// holder's run on the snapshot preview, and is nil for artifacts.
+func toRetentionTierSlots(in []retention.GFSTierSlots, runOf map[string]string) []RetentionTierSlots {
+	if in == nil {
+		return nil
+	}
+	out := make([]RetentionTierSlots, 0, len(in))
+	for _, ts := range in {
+		t := RetentionTierSlots{Tier: string(ts.Tier), Granularity: ts.Granularity, Keep: ts.Keep, Slots: make([]RetentionSlot, 0, len(ts.Slots))}
+		for _, s := range ts.Slots {
+			slot := RetentionSlot{Slot: s.Number, Bucket: s.Bucket, Date: s.Date}
+			if s.Artifact != nil {
+				slot.Backup = s.Artifact.Name
+				slot.RunID = runOf[s.Artifact.Name]
+			}
+			t.Slots = append(t.Slots, slot)
+		}
+		out = append(out, t)
+	}
+	return out
 }
 
 // RetentionTierSelection is one tier's claim on an artifact within a
@@ -293,6 +343,12 @@ type RetentionPlan struct {
 	// verdict without the reader having to resolve it themselves.
 	Retention           RetentionSettings
 	RetentionIsOverride bool
+
+	// Slots is each tier's slots under selection: additional, in chain
+	// order, and nil under the overlapping union (#1699). It is on the plan
+	// for Retention's reason: it describes the same decision, so it has to
+	// come from the same pass.
+	Slots []RetentionTierSlots
 }
 
 // ApplyRetentionRequest is what a caller submits to ApplyRetentionPlan.
@@ -764,6 +820,9 @@ func summarizeRetentionPlan(set model.BackupSetID, planID, inventoryRevision, co
 			Reason:   v.Reason,
 			Tiers:    tiers,
 		}
+		if v.Action == retention.PruneDelete && v.DisplacedBy != nil {
+			verdicts[i].DisplacedBy = v.DisplacedBy.Name
+		}
 	}
 
 	// FR-27's moves, rendered the same way every other name on this
@@ -807,6 +866,7 @@ func summarizeRetentionPlan(set model.BackupSetID, planID, inventoryRevision, co
 		// did not decide them.
 		Retention:           toRetentionSettings(plan.Retention),
 		RetentionIsOverride: plan.RetentionIsOverride,
+		Slots:               toRetentionTierSlots(plan.Slots, nil),
 	}
 }
 

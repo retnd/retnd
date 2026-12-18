@@ -1,0 +1,29 @@
+# retention.selection: additional on the deployment (#1699): 7 daily, 5
+# weekly, 12 monthly as up to 24 distinct fallbacks, one tier each. It
+# resolves to the chain as written, with the selection carried through.
+poll_interval: 15m
+
+state:
+  database: /var/lib/retnd/state.db
+
+sources:
+  - id: production
+    backup_sets:
+      - id: postgres-primary
+        remote:
+          type: local
+        remote_path: /srv/exports/postgres
+        local_path: /backups/production/postgres
+        completion:
+          strategy: stable
+          stable_for: 10m
+        stale_after: 30h
+
+retention:
+  timezone: UTC
+  week_starts_on: monday
+  selection: additional
+  tiers:
+    - {name: daily, granularity: day, keep: 7}
+    - {name: weekly, granularity: week, keep: 5}
+    - {name: monthly, granularity: month, keep: 12}

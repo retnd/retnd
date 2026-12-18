@@ -127,11 +127,18 @@ type snapshotRetentionVerdictResponse struct {
 	Holds      []snapshotHoldResponse          `json:"holds,omitempty"`
 	Reason     string                          `json:"reason"`
 	HoldReason string                          `json:"hold_reason,omitempty"`
+	// DisplacedBy is the run that took this snapshot's slot, on a DELETE
+	// under selection: additional only (#1699).
+	DisplacedBy string `json:"displaced_by,omitempty"`
 }
 
 type snapshotRetentionResponse struct {
 	GeneratedAt string                             `json:"generated_at"`
 	Verdicts    []snapshotRetentionVerdictResponse `json:"verdicts"`
+	// Selection and Slots: how the set's chain is counted, and each tier's
+	// slots under additional (absent under overlapping), #1699.
+	Selection string                   `json:"selection,omitempty"`
+	Slots     []retentionTierSlotsBody `json:"slots,omitempty"`
 }
 
 // listBackupSetSnapshots is GET .../snapshots. Read-only (§50), so no
@@ -213,15 +220,18 @@ func (h *handlers) getBackupSetSnapshotRetention(w http.ResponseWriter, r *http.
 	out := snapshotRetentionResponse{
 		GeneratedAt: formatTime(preview.GeneratedAt),
 		Verdicts:    make([]snapshotRetentionVerdictResponse, 0, len(preview.Verdicts)),
+		Selection:   preview.Selection,
+		Slots:       toRetentionSlotsBody(preview.Slots),
 	}
 	for _, v := range preview.Verdicts {
 		verdict := snapshotRetentionVerdictResponse{
-			RunID:      v.RunID,
-			SnapshotID: v.SnapshotID,
-			Action:     v.Action,
-			StartedAt:  formatTime(v.StartedAt),
-			Reason:     v.Reason,
-			HoldReason: v.HoldReason,
+			RunID:       v.RunID,
+			SnapshotID:  v.SnapshotID,
+			Action:      v.Action,
+			StartedAt:   formatTime(v.StartedAt),
+			Reason:      v.Reason,
+			HoldReason:  v.HoldReason,
+			DisplacedBy: v.DisplacedBy,
 		}
 		for _, t := range v.Tiers {
 			verdict.Tiers = append(verdict.Tiers, snapshotRetentionTierResponse{Tier: t.Tier, SelectedBy: t.SelectedBy})

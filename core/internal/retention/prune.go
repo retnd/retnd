@@ -233,6 +233,12 @@ type PruneVerdict struct {
 	// BuildHealthReport). Matching on a sentence would make an operator's
 	// wording change into an alerting change.
 	HoldReason string
+
+	// DisplacedBy is set on a PruneDelete under selection: additional, and
+	// only there: the backup that took this one's slot, which is what
+	// justifies the delete (GFSVerdict.DisplacedBy). A preview shows it so
+	// an operator can see which fallback replaces the one going.
+	DisplacedBy *model.ArtifactID
 }
 
 // LocationStatus is how well an ArtifactLocator could answer "where is
@@ -638,6 +644,9 @@ func pruneEvaluate(bs config.BackupSet, rec state.Record, keepVerdict GFSVerdict
 		Path:     safePath,
 		Medium:   localBranchMedium(loc),
 		Reason:   pruneDeleteReason(keepVerdict),
+		// Copied from the decided verdict, so the preview names the same
+		// backup PruneApply re-checks.
+		DisplacedBy: keepVerdict.DisplacedBy,
 	}
 }
 
@@ -734,9 +743,10 @@ func pruneEvaluateOnMedium(rec state.Record, keepVerdict GFSVerdict, lkg LastKno
 	}
 
 	return PruneVerdict{
-		Artifact: rec.Artifact,
-		Action:   PruneDelete,
-		Medium:   medium,
+		Artifact:    rec.Artifact,
+		Action:      PruneDelete,
+		Medium:      medium,
+		DisplacedBy: keepVerdict.DisplacedBy,
 		Reason: fmt.Sprintf("%s; its durable copy is an object on %q, which is where the deletion would happen, "+
 			"after re-checking immediately beforehand that the object there is still the one this journal recorded",
 			pruneDeleteReason(keepVerdict), medium),
@@ -1126,6 +1136,9 @@ func pruneHoldEveryDelete(verdicts []PruneVerdict, why string) {
 		}
 		verdicts[i].Action = PruneRefuse
 		verdicts[i].HoldReason = why
+		// The backup that took this one's slot is a note about a delete,
+		// and this delete is not happening (#1699).
+		verdicts[i].DisplacedBy = nil
 		verdicts[i].Reason = fmt.Sprintf(
 			"refusing to delete %s: %s. Deleting anything in this backup set now would remove a copy while the restore point FR-19 reports as protected is not one, "+
 				"so nothing here is deleted until a reconciliation (FR-17) settles what this set actually holds",
@@ -1328,6 +1341,14 @@ func PruneApplyWithCurrent(ctx context.Context, now time.Time, cfg config.Retent
 		}
 	}
 
+	// A delete this pass refused keeps no DisplacedBy, for the reason
+	// pruneHoldEveryDelete gives: there is no delete for the note to be
+	// about. The refusal's own reason names the slot holder when it matters.
+	for i := range verdicts {
+		if verdicts[i].Action != PruneDelete {
+			verdicts[i].DisplacedBy = nil
+		}
+	}
 	return verdicts, nil
 }
 

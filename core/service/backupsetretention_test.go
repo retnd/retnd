@@ -640,27 +640,21 @@ func TestPreviewRetention_AnIdenticalChainIsStillAnOverride(t *testing.T) {
 	}
 }
 
-// TestParseRetentionOverride_RefusesSelectionUntilItIsCarried pins the
-// stopgap for #1699. config.Retention knows the selection key now, so a
-// strict decode accepts it, and the projection into a RetentionOverride has
-// nowhere to put it: an operator who wrote "selection: additional" for 24
-// distinct fallbacks would get a policy that decides under the overlapping
-// union and keeps about 13. Until this layer carries selection through, a
-// policy file naming it is refused by name, either value, rather than
-// parsed into a policy the operator did not write.
-func TestParseRetentionOverride_RefusesSelectionUntilItIsCarried(t *testing.T) {
+// TestParseRetentionOverride_CarriesSelection replaces the stopgap that
+// refused a policy naming selection while nothing here could carry it
+// (#1699). Now a RetentionOverride holds it, so the policy is parsed as
+// written, either value, and an operator who asked for 24 distinct
+// fallbacks gets them rather than the overlapping union.
+func TestParseRetentionOverride_CarriesSelection(t *testing.T) {
 	for _, sel := range []string{"additional", "overlapping"} {
 		t.Run(sel, func(t *testing.T) {
 			src := "selection: " + sel + "\ntiers:\n  - {name: daily, granularity: day, keep: 7}\n"
 			o, err := ParseRetentionOverride([]byte(src))
-			if err == nil {
-				t.Fatalf("ParseRetentionOverride(selection: %s) = %+v, nil; a policy naming selection has to be refused while nothing here carries it", sel, o)
+			if err != nil {
+				t.Fatalf("ParseRetentionOverride(selection: %s): %v", sel, err)
 			}
-			if !errors.Is(err, ErrInvalidRequest) {
-				t.Errorf("the refusal is not an ErrInvalidRequest, so a caller cannot tell it from a failure of its own: %v", err)
-			}
-			if !strings.Contains(err.Error(), "selection") {
-				t.Errorf("the refusal does not name selection, so it does not say what was submitted: %v", err)
+			if o.Selection != sel {
+				t.Errorf("Selection = %q, want %q", o.Selection, sel)
 			}
 		})
 	}

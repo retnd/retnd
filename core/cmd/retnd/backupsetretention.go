@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/retnd/retnd/core/internal/app"
+	"github.com/retnd/retnd/core/internal/config"
 	"github.com/retnd/retnd/core/service"
 )
 
@@ -66,6 +67,10 @@ func cmdBackupSetRetention(args []string) int {
 	monthlyMonths := fs.Int("monthly-months", 0, "set: monthly_months")
 	protect := fs.Bool("protect-last-known-good", true,
 		"set: this policy's own FR-19 protection; omitted inherits the deployment's, and an explicit =false is a materially more dangerous configuration")
+	selection := fs.String("selection", "",
+		"set: how this policy's chain is counted (#1699): overlapping, or additional, where each tier keeps its own backups. "+
+			"additional needs a tiers chain, so it goes beside --policy-file (the one flag that may) and is refused beside "+
+			"--daily-days, --weekly-months and --monthly-months, which are look-back windows rather than counts")
 	acknowledge := fs.Bool("acknowledge-medium-disclosure", false,
 		"set: acknowledge the storage-medium disclosure, which a policy needs the first time it sends one of this set's tiers to a non-local medium; without it that write is refused, and the refusal is the disclosure")
 
@@ -99,11 +104,18 @@ func cmdBackupSetRetention(args []string) int {
 	if contains(named, "policy-file") && *policyFile == "" {
 		return usageError(`backup-set retention: --policy-file needs a path, or "-" to read the policy from standard input`)
 	}
-	if *policyFile != "" && len(named) > 1 {
+	if others := without(without(named, "policy-file"), "selection"); *policyFile != "" && len(others) > 0 {
 		return usageError(
 			"backup-set retention: --policy-file carries the whole policy, so it cannot be combined with --%s; "+
 				"put those values in the file instead",
-			strings.Join(without(named, "policy-file"), ", --"))
+			strings.Join(others, ", --"))
+	}
+	// Checked here, in the command line's own words, before the config
+	// layer refuses the same thing in a file's: weekly_months is a window
+	// in months, not a number of weekly backups (#1699).
+	if *selection == config.RetentionSelectionAdditional && (contains(named, "daily-days") || contains(named, "weekly-months") || contains(named, "monthly-months")) {
+		return usageError("backup-set retention: --selection additional counts backups in a tiers chain, and --daily-days, --weekly-months and --monthly-months are look-back windows; " +
+			"write the chain as tiers (for example daily day 7, weekly week 5, monthly month 12) in a --policy-file instead")
 	}
 	// The acknowledgment consents to a write. On a command line that
 	// writes nothing it acknowledges nothing, and silently accepting it
@@ -127,6 +139,12 @@ func cmdBackupSetRetention(args []string) int {
 		override, code = buildRetentionOverride(fs, *policyFile, timezone, weekStartsOn, dailyDays, weeklyMonths, monthlyMonths, protect)
 		if code != 0 {
 			return code
+		}
+		if contains(named, "selection") {
+			if override.Selection != "" && override.Selection != *selection {
+				return usageError("backup-set retention: --selection %s contradicts the policy file's selection: %s; say it once", *selection, override.Selection)
+			}
+			override.Selection = *selection
 		}
 		// A consent, not a policy field, so it rides beside the policy
 		// rather than inside the file: a policy file that could carry its
@@ -183,6 +201,7 @@ func cmdBackupSetRetention(args []string) int {
 var retentionPolicyFlagNames = []string{
 	"policy-file", "timezone", "week-starts-on",
 	"daily-days", "weekly-months", "monthly-months", "protect-last-known-good",
+	"selection",
 }
 
 // visitedRetentionPolicyFlags returns the policy-writing flags actually
@@ -338,6 +357,7 @@ func printRetentionPolicyBlock(indent string, p service.RetentionSettings) {
 	fmt.Printf("%stimezone: %s\n", indent, p.Timezone)
 	fmt.Printf("%sweek_starts_on: %s\n", indent, p.WeekStartsOn)
 	fmt.Printf("%sprotect_last_known_good: %v\n", indent, p.ProtectLastKnownGood)
+	printSelectionLine(indent, p.Selection)
 	fmt.Printf("%stiers:\n", indent)
 	for _, t := range p.Tiers {
 		fmt.Printf("%s  - name=%s granularity=%s keep=%d", indent, t.Name, t.Granularity, t.Keep)
@@ -359,5 +379,16 @@ func printRetentionPolicyBlock(indent string, p service.RetentionSettings) {
 			fmt.Printf(" medium=%s", t.Medium)
 		}
 		fmt.Println()
+	}
+}
+
+// printSelectionLine names the selection a chain is counted under, and
+// only when it is additional (#1699). Overlapping is what every policy
+// written before the field existed means, so it prints nothing: that keeps
+// the output an existing deployment gets exactly what it was, which the
+// black-box CLI suite pins, the same asymmetry the medium column uses.
+func printSelectionLine(indent, selection string) {
+	if selection == config.RetentionSelectionAdditional {
+		fmt.Printf("%sselection: %s (each tier keeps its own backups)\n", indent, selection)
 	}
 }

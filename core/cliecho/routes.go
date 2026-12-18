@@ -637,6 +637,12 @@ var routes = map[string]entry{
 					c.assigned("protect-last-known-good", *req.ProtectLastKnownGood)
 					wrote = true
 				}
+				// A selection without a chain (#1699). With a chain it is
+				// inside the --policy-file block, like the timezone.
+				if req.Selection != "" {
+					c.flag("selection", req.Selection)
+					wrote = true
+				}
 			}
 			// The acknowledgement consents to a policy write, and the CLI
 			// refuses it on a command line that writes no policy, so it
@@ -1524,6 +1530,12 @@ var routes = map[string]entry{
 					}
 					if r.ProtectLastKnownGood != nil {
 						c.assigned("protect-last-known-good", *r.ProtectLastKnownGood)
+						policy = true
+					}
+					// #1699: switching how the chain counts, alone. With a
+					// chain it is inside the --policy-file block.
+					if r.Selection != nil {
+						c.flag("selection", *r.Selection)
 						policy = true
 					}
 				}

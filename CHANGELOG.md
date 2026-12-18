@@ -2,6 +2,32 @@
 
 ## [Unreleased]
 
+Worth reading before you upgrade:
+
+- A config that sets the new `retention.selection` key is refused by 0.8.1 and older as an
+  unknown key, so take the key out before rolling back. A config that doesn't set it is
+  untouched.
+
+### Added
+
+- **`retention.selection: additional`: tiers that count distinct fallbacks** (#1699). Each tier
+  keeps its own backups, fine to coarse: a tier keeps the newest valid backup of each day, week
+  or month that a finer tier doesn't already hold, so 7 daily, 5 weekly, 12 monthly is at most
+  24 distinct restore points, one tier each. Nothing is deleted because time passed, only when a
+  newer valid backup takes a slot, so a set whose source stops keeps all of them. For snapshots
+  only a verified run holds a slot, and a delete is refused when the backup that took its slot
+  is no longer good. It's off unless you set it: an absent `selection` (`overlapping`) decides
+  exactly as before, the 7/3/12 default doesn't change, and no existing set or stored policy is
+  translated. `--selection` is on `settings patch`, `backup-set retention` and `retnd
+  retention` (a what-if that counts what switching would release, for sets that inherit the
+  deployment's policy only: a set with its own retention block and a snapshot set get no
+  what-if), the previews print each
+  tier's slots and what displaced a released backup, and the API adds `selection`, `slots`
+  and `displaced_by` (all optional, so the contract change is additive). The web form for it
+  comes in a later stage; until then saving a set's retention card or the retention settings
+  keeps the selection that is already there. See
+  [`docs/incremental-engine.md`](docs/incremental-engine.md#snapshot-retention-holds-and-the-restore-point).
+
 ## [0.8.1] - 2026-11-22
 
 Worth reading before you upgrade:

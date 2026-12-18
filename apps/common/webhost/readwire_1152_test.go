@@ -162,8 +162,10 @@ func TestIssue1152_SnapshotRetentionWireIsTheHandlersPreviewFieldForField(t *tes
 		"every optional field set": {GeneratedAt: at, Verdicts: []service.SnapshotRetentionVerdict{{
 			RunID: "run_a", SnapshotID: "k1", Action: "KEEP", StartedAt: at, Reason: "kept",
 			Tiers: []service.SnapshotRetentionTier{{Tier: "daily", SelectedBy: "NEWEST"}, {Tier: "weekly"}},
-			Holds: []service.SnapshotHold{activeHold()}, HoldReason: "set-wide",
-		}}},
+			Holds: []service.SnapshotHold{activeHold()}, HoldReason: "set-wide", DisplacedBy: "run_z",
+		}}, Selection: "additional", Slots: []service.RetentionTierSlots{{Tier: "WEEKLY", Granularity: "week", Keep: 1, Slots: []service.RetentionSlot{
+			{Slot: 1, Backup: "k1", RunID: "run_a", Bucket: "2026-09-28", Date: "2026-09-30"},
+		}}}},
 		"every optional field absent": {GeneratedAt: at, Verdicts: []service.SnapshotRetentionVerdict{{
 			RunID: "run_b", Action: "DELETE", StartedAt: at, Reason: "nothing keeps it",
 		}}},
@@ -305,7 +307,7 @@ func (b *wireFixtureBackend) get(t *testing.T, target string) *httptest.Response
 func fullSettings() service.Settings {
 	return service.Settings{
 		Retention: service.RetentionSettings{
-			Timezone: "America/Vancouver", WeekStartsOn: "sunday", ProtectLastKnownGood: false,
+			Timezone: "America/Vancouver", WeekStartsOn: "sunday", ProtectLastKnownGood: false, Selection: "additional",
 			Tiers: []service.RetentionTier{
 				{Name: "daily", Granularity: "day", Keep: 14, Medium: "local"},
 				{Name: "quarterly", Granularity: "days", PeriodDays: 90, Keep: 8, WindowUnit: "month", Medium: "cold"},
@@ -358,7 +360,7 @@ func TestIssue1152_BackupSetRetentionWireIsTheHandlersGETFieldForField(t *testin
 			Override: &service.RetentionOverride{
 				Timezone: "Europe/Paris", WeekStartsOn: "sunday", DailyDays: 3, WeeklyMonths: 1, MonthlyMonths: 2,
 				Tiers: []service.RetentionTier{{Name: "d", Granularity: "day", Keep: 3}}, ProtectLastKnownGood: &protect,
-				AcknowledgeMediumDisclosure: true,
+				AcknowledgeMediumDisclosure: true, Selection: "additional",
 			},
 		},
 		"inheriting": {BackupSetID: "src/set-1", Deployment: deployment, Effective: deployment},
@@ -387,11 +389,14 @@ func TestIssue1152_RetentionPlanWireIsTheHandlersPreviewFieldForField(t *testing
 			KeepCount: 1, DeleteCount: 2, ReclaimBytes: 4096, OperationID: "op_9", Retention: chain, RetentionIsOverride: true,
 			Verdicts: []service.RetentionArtifactVerdict{
 				{Artifact: "a.dump", Action: "KEEP", Medium: "cold", Reason: "kept", Tiers: []service.RetentionTierSelection{{Tier: "daily", SelectedBy: "DISCOVERED"}, {Tier: "LAST_KNOWN_GOOD", SelectedBy: "PRODUCER"}}},
-				{Artifact: "b.dump", Action: "DELETE", Medium: "local", Reason: "expired"},
+				{Artifact: "b.dump", Action: "DELETE", Medium: "local", Reason: "expired", DisplacedBy: "a.dump"},
 				{Artifact: "c.dump", Action: "REFUSE", Reason: "last known good"},
 			},
 			Moves:                 []service.RetentionMove{{Artifact: "a.dump", FromMedium: "local", ToMedium: "cold"}},
 			UnconfirmedPlacements: []string{"c.dump"},
+			Slots: []service.RetentionTierSlots{{Tier: "DAILY", Granularity: "day", Keep: 2, Slots: []service.RetentionSlot{
+				{Slot: 1, Backup: "a.dump", Bucket: "2026-08-20", Date: "2026-08-20"}, {Slot: 2},
+			}}},
 		},
 		"every optional field absent": {PlanID: "retplan_2", BackupSetID: "src/set-1", ExpiresAt: at, Retention: chain},
 	} {

@@ -88,6 +88,16 @@ type RetentionOverride struct {
 	// posture, which is what an omitted key means one level down too.
 	ProtectLastKnownGood *bool
 
+	// Selection is the set's own config.Retention.Selection, as written:
+	// empty means overlapping, and a set's chain never inherits the
+	// deployment's selection (that field's own doc). It is carried both
+	// ways because this type is read and written back whole: a field it
+	// could not hold is a field saving a policy deletes from the file,
+	// which turned an additional chain into an overlapping one with the
+	// same numbers (#1699). namesNothing does not count it, since a
+	// selection on its own names no chain.
+	Selection string
+
 	// AcknowledgeMediumDisclosure is the operator's acknowledgment of
 	// StorageSchema().MediumDisclosure (EPIC E, FR-27), on this write for
 	// exactly the reason UpdateSettingsRequest carries it: an override is
@@ -454,6 +464,7 @@ func toRetentionOverride(r config.Retention) RetentionOverride {
 		DailyDays:     r.DailyDays,
 		WeeklyMonths:  r.WeeklyMonths,
 		MonthlyMonths: r.MonthlyMonths,
+		Selection:     r.Selection,
 	}
 	if len(r.Tiers) > 0 {
 		o.Tiers = toRetentionTiers(r.Tiers)
@@ -479,6 +490,9 @@ func toConfigRetention(o RetentionOverride) config.Retention {
 		DailyDays:     o.DailyDays,
 		WeeklyMonths:  o.WeeklyMonths,
 		MonthlyMonths: o.MonthlyMonths,
+		// As written, unresolved: whether additional fits this chain is
+		// config.Validate's question, like every other field here.
+		Selection: o.Selection,
 	}
 	for _, t := range o.Tiers {
 		r.Tiers = append(r.Tiers, config.RetentionTier{
@@ -545,16 +559,9 @@ func ParseRetentionOverride(data []byte) (RetentionOverride, error) {
 		}
 		return RetentionOverride{}, fmt.Errorf("%w: %v", ErrInvalidRequest, err)
 	}
-	// Refused rather than dropped (#1699). config.Retention knows the key,
-	// so the strict decode above accepts it, and a RetentionOverride has no
-	// field to carry it into: dropping it would write a chain that decides
-	// under the overlapping union while the operator asked for distinct
-	// fallbacks, and report success. Every caller of this function (both
-	// --policy-file commands) gets this refusal. The stage that carries
-	// selection through the service replaces it with the real handling.
-	if r.Selection != "" {
-		return RetentionOverride{}, fmt.Errorf("%w: the policy names selection: %s, and a policy given here cannot set selection yet, so its chain would be written without it and counted the overlapping way; "+
-			"leave selection out of the file to keep the overlapping union, or set retention.selection in config.yaml", ErrInvalidRequest, r.Selection)
-	}
+	// selection is carried like every other key here (#1699): a
+	// RetentionOverride holds it, so both --policy-file commands write the
+	// chain counted the way the file says. Whether it fits the chain is
+	// config.Validate's question, asked when the policy is written.
 	return toRetentionOverride(r), nil
 }
