@@ -1062,6 +1062,16 @@ case "$OUT" in
   *) fail "and it says what it did about the remote host" "$OUT" ;;
 esac
 
+repo="$(new_shard_repo pf-slice)"
+printf 'static\nui-browser-1\nui-browser-2\nui-browser-selftest\n' >"$repo/scripts/release/gate-shards.txt"
+git_in "$repo" add -A
+git_in "$repo" commit -qm "browser slices"
+git_in "$repo" update-ref refs/remotes/origin/main HEAD
+RECORDER_ARGS="--preflight --shards --only ui-browser-2" run_recorder "$repo" STUB_DOCKER=down STUB_GH=out STUB_NODE_VERSION=v18.0.0
+expect "--preflight for one browser slice, which runs on mars on its own, does not ask the local docker, node or gh" 0 "preflight: ok"
+RECORDER_ARGS="--preflight --shards --only ui-browser-selftest" run_recorder "$repo" STUB_DOCKER=down STUB_GH=out STUB_NODE_VERSION=v18.0.0
+expect "and neither does the browser self-test shard" 0 "preflight: ok"
+
 # P0.2 the recorder lock. A second recorder while the first is mid-gate exits
 # 2, names the holder, and leaves the first one's worktree where it is.
 repo="$(new_repo lock-race)"
