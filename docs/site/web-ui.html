@@ -267,13 +267,23 @@
   </section>
 
   <section>
+    <h2 id="observability">Pointing other software at it: the Observability card</h2>
+    <p>One card on Settings holds the three things an operator points other software at: a Prometheus scrape endpoint, the engine's log level and where alerts are delivered. None of it is per backup set. The scrape endpoint is off until you turn it on, the engine always writes its log (at info unless you choose another level here), and alerts go through the platform's own notifier until you choose a webhook, in the generic format or the Alertmanager one. The refresh and expiry seconds only appear for the Alertmanager format, and plain http to a webhook is refused unless you allow it. Every control shows the <code>retnd settings observability</code> command it is equivalent to.</p>
+    <p>The scrape token is minted from this card and shown once, so the clip leaves it alone: this site never pictures a credential. The webhook address is the one knob with no browser control. It is a credential too, so the card says where it is kept (<code>url_ref</code> in <code>config.yaml</code>) and never shows it.</p>
+    <figure class="wide" id="observability-card">
+      <img src="screens/ui-observability.gif" alt="Settings, Observability: turning the scrape endpoint on, setting the log level to debug, then choosing webhook delivery and the Alertmanager format, each change with its equivalent retnd command under it" loading="lazy">
+      <figcaption><span class="clip-tag">clip</span>The scrape endpoint, the log level and the alert delivery on one card. The card grows when the webhook rows appear, and the Workflow card below it is what the empty space is before that.</figcaption>
+    </figure>
+  </section>
+
+  <section>
     <h2 id="recording">Why these are clips and not videos</h2>
     <p>A clip here is not a video of a browser. It is a list of frames with how long to hold each one, captured between real interactions with the running application. That is a deliberate choice and it buys three things. A video samples at a fixed rate, so how many frames a step gets depends on how fast the machine ran it, and the same script produces a different file every time. A video spends most of its frames on nothing happening, which is most of its bytes. And a video gives a reader no time on the frame that matters, because these interactions happen at typing speed and are being read by somebody trying to see what changed.</p>
     <p>So the same script produces the same frame count with the same durations on any machine, and a re-record differs only where the application's own rendering differs. The clock, the timezone, the locale and the port the development server runs on are all pinned for the same reason: every time on screen goes through <code>toLocaleTimeString</code> and the terminal's first line is built from the address the page was loaded from, so without pinning them a re-record differs in every frame carrying a stamp or an address.</p>
     <p>That is not the same as pixel-identical, and I would rather name the exception than claim otherwise: a panel the application animates on its own, such as the spinner and progress bar on a running backup set, is caught at whatever phase it happened to be in. Those clips move by a few kilobytes between runs. Everything that was moving for no reason has stopped.</p>
     <div class="note">
       <span class="note-label">What it costs</span>
-      <p>The eight clips on this page come to about 1.6&nbsp;MB between them, and they are loaded lazily. That budget is why the palette is 64 colours and why dithering is off: this is flat interface with hard text edges, and a dither pattern across a solid panel is both uglier and several times larger.</p>
+      <p>The nine clips on this page come to about 1.9&nbsp;MB between them, and they are loaded lazily. That budget is why the palette is 64 colours and why dithering is off: this is flat interface with hard text edges, and a dither pattern across a solid panel is both uglier and several times larger.</p>
     </div>
   </section>
 

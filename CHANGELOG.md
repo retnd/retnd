@@ -184,6 +184,7 @@ Worth reading before you upgrade:
   receiver before the resolve did, and the resolve then closed the alert the recurrence had just
   opened. A recurrence now waits for its predecessor's pending resolve before its first delivery,
   for that one condition only.
+- **The site shows the Observability card** (#1615). `docs/site/tools/capture-web-ui.mjs` gains the step #903 left out, a `ui-observability` clip of Settings recorded against the mock API with the clock pinned, and `docs/site/web-ui.html` embeds it with a short section. The clip never mints a scrape token.
 
 ## [0.8.1] - 2026-11-22
 

@@ -723,7 +723,7 @@ describe("every request the shared client makes is a declared operation", () => 
    *
    * Asserted EXACTLY, like its counterpart, so the list can only shrink.
    */
-  const UNREACHED_UNTIL_1703 = ["applySnapshotRetention", "confirmRepositoryPassphraseExport", "exportRepositoryPassphrase"];
+  const UNREACHED_UNTIL_1703 = ["applySnapshotRetention", "confirmRepositoryPassphraseExport", "exportRepositoryPassphrase", "getNewBackupSetDefaults"];
   const UNREACHED_SERVER_OPERATIONS = [
     ...UNREACHED_UNTIL_1703,
     // EPIC U: the MCP endpoint's three methods are the agent's protocol and

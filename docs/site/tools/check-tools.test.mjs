@@ -7,7 +7,7 @@
 // it stands passes. No browser and no dev server: the gate has to be cheap
 // enough for every PR that touches ui/shared or docs/site/tools.
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
@@ -69,4 +69,12 @@ test("every label a capture script drives still exists in the shipped UI", () =>
     if (stale.length) bad[f] = stale;
   }
   assert.deepEqual(bad, {});
+});
+
+test("the Observability card has a capture step, a committed clip and a place on the web UI page (#1615)", () => {
+  const script = readFileSync(join(HERE, "capture-web-ui.mjs"), "utf8");
+  assert.match(script, /new Clip\(page, "ui-observability"/);
+  assert.ok(existsSync(resolve(HERE, "../screens/ui-observability.gif")), "docs/site/screens/ui-observability.gif is not committed");
+  const page = readFileSync(resolve(HERE, "../web-ui.html"), "utf8");
+  assert.ok(page.includes('src="screens/ui-observability.gif"'), "docs/site/web-ui.html does not embed the clip");
 });

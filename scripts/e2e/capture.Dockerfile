@@ -1,6 +1,3 @@
-# The capture rig's image (#998, #1543): the pinned Playwright image plus
-# ffmpeg, which docs/site/tools/harness.mjs needs for the GIFs.
-#
 # Until #1543 this was `retnd-capture:1.62.1`, built by hand on the
 # maintainer's Mac with no Dockerfile anywhere, so the capture controls of the
 # agents and encryption self-tests could not run on any other machine. Now
@@ -36,6 +33,8 @@ RUN rm -f /etc/apt/sources.list /etc/apt/sources.list.d/* \
  && printf 'Types: deb\nURIs: https://snapshot.ubuntu.com/ubuntu/%s\nSuites: noble noble-updates noble-security\nComponents: main universe\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n' \
       "${APT_SNAPSHOT}" >/etc/apt/sources.list.d/snapshot.sources \
  && apt-get update \
- && apt-get install -y --no-install-recommends ffmpeg \
+ && apt-get install -y --no-install-recommends ffmpeg imagemagick \
+ && ln -s /usr/bin/convert /usr/local/bin/magick \
  && rm -rf /var/lib/apt/lists/* \
- && ffmpeg -hide_banner -version | head -n 1
+ && ffmpeg -hide_banner -version | head -n 1 \
+ && magick -version | head -n 1
