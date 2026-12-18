@@ -1003,7 +1003,7 @@
     },
     {
       "name": "github.com/pkg/sftp",
-      "version": "v1.13.11",
+      "version": "v1.13.13",
       "ecosystem": "go",
       "licenseId": "BSD-2-Clause",
       "licenseFile": "LICENSE",
@@ -1075,7 +1075,7 @@
     },
     {
       "name": "github.com/rclone/rclone",
-      "version": "v1.76.0",
+      "version": "v1.76.1",
       "ecosystem": "go",
       "licenseId": "MIT",
       "licenseFile": "COPYING",
@@ -1267,7 +1267,19 @@
     },
     {
       "name": "go.opentelemetry.io/otel",
-      "version": "v1.45.0",
+      "version": "v1.47.0",
+      "ecosystem": "go",
+      "licenseId": "Apache-2.0",
+      "licenseFile": "LICENSE",
+      "licenseSha256": "1ae07514be1d7bb33f0698f8d91fb51b8b9fe1463157ec1c72081a49b9bc6f40",
+      "linkedInto": [
+        "retnd",
+        "retnd-web"
+      ]
+    },
+    {
+      "name": "go.opentelemetry.io/otel/log",
+      "version": "v1.47.0",
       "ecosystem": "go",
       "licenseId": "Apache-2.0",
       "licenseFile": "LICENSE",
@@ -1279,7 +1291,7 @@
     },
     {
       "name": "go.opentelemetry.io/otel/metric",
-      "version": "v1.45.0",
+      "version": "v1.47.0",
       "ecosystem": "go",
       "licenseId": "Apache-2.0",
       "licenseFile": "LICENSE",
@@ -1291,7 +1303,7 @@
     },
     {
       "name": "go.opentelemetry.io/otel/trace",
-      "version": "v1.45.0",
+      "version": "v1.47.0",
       "ecosystem": "go",
       "licenseId": "Apache-2.0",
       "licenseFile": "LICENSE",
@@ -1362,7 +1374,7 @@
     },
     {
       "name": "golang.org/x/crypto",
-      "version": "v0.60.0",
+      "version": "v0.61.0",
       "ecosystem": "go",
       "licenseId": "BSD-3-Clause",
       "licenseFile": "LICENSE",
@@ -1396,7 +1408,7 @@
     },
     {
       "name": "golang.org/x/net",
-      "version": "v0.63.0",
+      "version": "v0.64.0",
       "ecosystem": "go",
       "licenseId": "BSD-3-Clause",
       "licenseFile": "LICENSE",
@@ -1459,7 +1471,17 @@
       "licenseFile": "LICENSE",
       "licenseSha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
       "linkedInto": [
-        "retnd",
+        "retnd"
+      ]
+    },
+    {
+      "name": "golang.org/x/term",
+      "version": "v0.49.0",
+      "ecosystem": "go",
+      "licenseId": "BSD-3-Clause",
+      "licenseFile": "LICENSE",
+      "licenseSha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
+      "linkedInto": [
         "retnd-web"
       ]
     },
@@ -1471,7 +1493,17 @@
       "licenseFile": "LICENSE",
       "licenseSha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
       "linkedInto": [
-        "retnd",
+        "retnd"
+      ]
+    },
+    {
+      "name": "golang.org/x/text",
+      "version": "v0.45.0",
+      "ecosystem": "go",
+      "licenseId": "BSD-3-Clause",
+      "licenseFile": "LICENSE",
+      "licenseSha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
+      "linkedInto": [
         "retnd-web"
       ]
     },
