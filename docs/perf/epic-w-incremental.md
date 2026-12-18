@@ -114,10 +114,13 @@ heap sampler or the process's resident size. All measurement lives in
 
 ## Running it (the owner starts this)
 
-Nothing here has been run. Disk needed per workload is roughly three times the
-logical size plus directory overhead, so about 15 GB for `wide-1m`, less for the
-others, and seeding a million files takes a while before any phase is timed. The
-turn is held only for the measurement: the push and the build happen before it.
+Nothing here has been run. MERCURY is reserved for benchmarks, so every command
+below that touches it is part of the queued turn and nothing runs there outside
+the queue. The tree is pushed with `dh.sh push`, which only writes a volume. Disk
+needed per workload is roughly three times the logical size plus directory
+overhead, so about 15 GB for `wide-1m`, less for the others, and the build and
+the seeding of a million files happen inside the turn before any phase is timed
+(the harness times phases, never the build or the seed).
 
 ```sh
 /Users/rom/workspace/bench-queue.sh status
@@ -130,25 +133,15 @@ measured:
 ```sh
 W=wide-1m
 /Users/rom/workspace/dh.sh push mercury retnd-w24-$W /path/to/retnd --exclude=.git --exclude=node_modules
-/Users/rom/workspace/dh.sh run mercury retnd-w24-$W golang:1.27-bookworm sh -c 'cd /work/core && go test -c -tags kopiabench -o /work/w24.test ./tests/e2eproduction'
-```
-
-Then the measurement, which is the only part that holds the turn. Five
-iterations, each in its own process, appended to one file:
-
-```sh
-W=wide-1m
-/Users/rom/workspace/bench-queue.sh dh retnd-w24-$W golang:1.27-bookworm sh -c 'mkdir -p /work/tmp && cd /work/core/tests/e2eproduction && for i in 1 2 3 4 5; do TMPDIR=/work/tmp RETND_W24_RECORD=/work/records.jsonl RETND_W24_ITERATION=$i /work/w24.test -test.run "^TestEpicWBaseline$/^'$W'$" -test.v -test.timeout 12h || exit 1; done'
+/Users/rom/workspace/bench-queue.sh dh retnd-w24-$W golang:1.27-bookworm sh -c 'cd /work/core && go test -c -tags kopiabench -o /work/w24.test ./tests/e2eproduction && mkdir -p /work/tmp && cd /work/core/tests/e2eproduction && for i in 1 2 3 4 5; do TMPDIR=/work/tmp RETND_W24_RECORD=/work/records.jsonl RETND_W24_ITERATION=$i /work/w24.test -test.run "^TestEpicWBaseline$/^'$W'$" -test.v -test.timeout 12h || exit 1; done'
+/Users/rom/workspace/bench-queue.sh dh retnd-w24-$W golang:1.27-bookworm sh -c 'cat /work/records.jsonl' > records-$W.jsonl
+/Users/rom/workspace/dh.sh clean mercury retnd-w24-$W
 ```
 
 The three jobs are `retnd-w24-wide-100k`, `retnd-w24-wide-1m` and
 `retnd-w24-mostly-directories-1m`, and they take their turns one after the
-other. Pull each file back and remove the volume:
-
-```sh
-/Users/rom/workspace/dh.sh run mercury retnd-w24-$W golang:1.27-bookworm sh -c 'cat /work/records.jsonl' > records-$W.jsonl
-/Users/rom/workspace/dh.sh clean mercury retnd-w24-$W
-```
+other. The second queued command only reads the records back, and the last line
+removes the volume the job made.
 
 The medians and the memory comparison come out of those files:
 
