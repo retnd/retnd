@@ -32,7 +32,7 @@ import type {
   WireSmtpSettings,
   WireSmtpSettingsView
 } from "./generated/contract";
-import type { BackupArtifact, BackupSet, CompletionMethod, RetentionPlan } from "@shared/types/backup";
+import type { BackupArtifact, BackupSet, BackupSetTwin, CompletionMethod, RetentionPlan, TwinRequest } from "@shared/types/backup";
 import type {
   AgentAuditFilter, AgentAuditPage, AgentCatalogue, AgentConfirmation, AgentToken,
   MintAgentTokenRequest, MintedAgentToken
@@ -3838,6 +3838,7 @@ export interface RetndApi {
   getSnapshotRetention(source: string, set: string): Promise<SnapshotRetentionPreview>;
   applySnapshotRetention(source: string, set: string, planId: string): Promise<SnapshotRetentionPreview>;
   getNewBackupSetDefaults(): Promise<NewBackupSetDefaults[]>;
+  twinBackupSet(source: string, set: string, request: TwinRequest): Promise<BackupSetTwin>;
   runRepositoryMaintenance(domain: string, full: boolean): Promise<RepositoryMaintenanceRun>;
   exportRepositoryPassphrase(domain: string, destination: string, opts?: StepUpOptions): Promise<RepositoryPassphraseCustody>;
   confirmRepositoryPassphraseExport(domain: string): Promise<RepositoryPassphraseCustody>;

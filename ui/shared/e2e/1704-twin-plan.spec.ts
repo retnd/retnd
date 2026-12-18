@@ -49,7 +49,7 @@ test.describe("#1704 the plan", () => {
     }
     await expect(plan.getByTestId("twin-first-run")).toContainText("the first run reads all of /srv/auth-config");
     await expect(plan.getByTestId("twin-first-run")).toContainText("repository domain " + DOMAIN);
-    await expect(plan.getByTestId("twin-first-run")).toContainText("stay where they are");
+    await expect(plan.getByTestId("twin-first-run")).toContainText("artifact the old set holds stays where it is");
   });
 
   test("says the hooks run twice while both sets are enabled", async ({ page }) => {

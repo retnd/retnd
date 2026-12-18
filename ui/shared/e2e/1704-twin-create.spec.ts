@@ -10,7 +10,7 @@ test.describe("#1704 the confirmation", () => {
     await expect(dialog.getByTestId("twin-confirm-warning")).toContainText(OLD + " keeps deleting each file it copies");
     await expect(dialog.getByTestId("twin-confirm-warning")).toContainText("backup-set read-only " + OLD + " on");
     await expect(confirmCreate(page)).toBeDisabled();
-    await expect(confirmCreate(page)).toHaveClass(/btn--destructive(?!-)/);
+    await expect(confirmCreate(page)).toHaveClass(/btn--destructive-confirm/);
     await dialog.getByRole("checkbox").check();
     await expect(confirmCreate(page)).toBeEnabled();
   });
@@ -23,7 +23,7 @@ test.describe("#1704 the confirmation", () => {
     await expect(dialog.getByTestId("twin-confirm-warning")).toHaveCount(0);
     await expect(dialog.getByRole("checkbox")).toHaveCount(0);
     await expect(confirmCreate(page)).toBeEnabled();
-    await expect(confirmCreate(page)).not.toHaveClass(/btn--destructive(?!-)/);
+    await expect(confirmCreate(page)).not.toHaveClass(/btn--destructive/);
   });
 
   test("the dialog names the twin, the domain and the command, and says the old set is not touched", async ({ page }) => {

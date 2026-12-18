@@ -155,6 +155,8 @@ import type {
   WireListSnapshotsResponse,
   WireRepositoryHealth,
   WireNewBackupSetDefaultsResponse,
+  WireBackupSetTwin,
+  WireTwinBackupSetRequest,
   WireRepositoryMaintenance,
   WireRepositoryMaintenanceRun,
   WireRepositoryPassphraseCustody,
@@ -298,6 +300,7 @@ import type {
   BackupArtifact,
   BackupPlacement,
   BackupSet,
+  BackupSetTwin,
   CompletionMethod,
   QuarantineReason,
   RetentionClass,
@@ -1864,6 +1867,20 @@ function fromWireNewSetDefaults(r: WireNewBackupSetDefaultsResponse): NewBackupS
     verificationFullEverySeconds: d.verification_full_every_seconds,
     verificationRestoreDrillEverySeconds: d.verification_restore_drill_every_seconds
   }));
+}
+
+function fromWireBackupSetTwin(r: WireBackupSetTwin): BackupSetTwin {
+  return {
+    sourceId: r.source_id,
+    twinId: r.twin_id,
+    repositoryDomain: r.repository_domain,
+    applied: r.applied,
+    carries: r.carries ?? [],
+    cannotCarry: r.cannot_carry ?? [],
+    firstRun: r.first_run,
+    artifactsStaying: r.artifacts_staying,
+    createdUuid: r.created?.uuid
+  };
 }
 
 function fromWireSnapshotRetention(r: WireSnapshotRetentionResponse): SnapshotRetentionPreview {
@@ -4226,6 +4243,17 @@ export const httpApi: RetndApi = {
       method: "POST",
       body: JSON.stringify({ plan_id: planId })
     }).then(fromWireSnapshotRetention),
+  twinBackupSet: (source, set, req) => {
+    const body: WireTwinBackupSetRequest = {
+      repository_domain: req.repositoryDomain,
+      ...(req.name ? { name: req.name } : {}),
+      ...(req.apply ? { apply: true } : {})
+    };
+    return request<WireBackupSetTwin>(backupSetPath(source, set) + "/twin", {
+      method: "POST",
+      body: JSON.stringify(body)
+    }).then(fromWireBackupSetTwin);
+  },
   getNewBackupSetDefaults: () =>
     request<WireNewBackupSetDefaultsResponse>("/backup-sets/defaults").then(fromWireNewSetDefaults),
   runRepositoryMaintenance: (domain, full) =>

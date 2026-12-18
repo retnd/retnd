@@ -8,7 +8,7 @@ type Surface = { name: string; selector: string; drive: (page: Page) => Promise<
 const surfaces: Surface[] = [
   {
     name: "twin form",
-    selector: "main, #root",
+    selector: '[data-testid="twin-form"]',
     drive: async (page) => {
       await open(page, "/sets/" + OLD + "/twin", LOCAL);
       await page.getByLabel("Repository domain").selectOption(DOMAIN);
