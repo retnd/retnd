@@ -16,7 +16,7 @@ export const API_BASE_PATH = "/api/v1";
  *  A contract edited without regenerating changes this value, so the
  *  change is visible in review as well as to
  *  scripts/api/check-contract-drift.sh. */
-export const CONTRACT_SHA256 = "4ae3cb73fd7c375ce45c3ad2a94f3e86a35a40780992346411b5efc1956af8d1";
+export const CONTRACT_SHA256 = "a9fd13b864834b7ccc6759e194aaa0d258e40f6fad395e2abb651e650e75990a";
 
 /** Codes a server may actually put on the wire. */
 export const WIRE_ERROR_CODES = [
@@ -4838,6 +4838,8 @@ export interface WireForgotPasswordRequest {
 export interface WireHealthResponse {
   backup_sets: WireBackupSetHealth[];
   generated_at: string;
+  pre_migration_copy_path?: string;
+  pre_migration_copy_problem?: string;
   retained_count: number;
 }
 

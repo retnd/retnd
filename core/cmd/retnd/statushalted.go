@@ -60,12 +60,15 @@ type statusReportJSON struct {
 
 // printStatusJSON emits the health report and keeps status's exit
 // convention: 0 only when every set is HEALTHY.
-func printStatusJSON(report health.Report) int {
+func printStatusJSON(report health.Report, copyPath, copyProblem string) int {
 	out := statusReportJSON{
 		HealthResponse: apicontract.HealthResponse{
 			GeneratedAt:   formatActivityTime(report.GeneratedAt),
 			BackupSets:    make([]apicontract.BackupSetHealth, 0, len(report.BackupSets)),
 			RetainedCount: report.RetainedCount,
+
+			PreMigrationCopyPath:    copyPath,
+			PreMigrationCopyProblem: copyProblem,
 		},
 		Process: statusProcess{
 			BinaryVersion: report.Process.BinaryVersion,

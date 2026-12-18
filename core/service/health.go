@@ -257,6 +257,9 @@ type HealthReport struct {
 	// removed sets included: the figure the sidebar's Backups badge reads
 	// (issue #1186). See internal/health.Report.RetainedCount.
 	RetainedCount int
+
+	PreMigrationCopyPath    string
+	PreMigrationCopyProblem string
 }
 
 // Health computes the FR-24 health report for every configured backup set.
@@ -298,6 +301,9 @@ func (b *BackupService) Health(ctx context.Context) (HealthReport, error) {
 		GeneratedAt:   report.GeneratedAt,
 		BackupSets:    make([]BackupSetHealth, 0, len(report.BackupSets)),
 		RetainedCount: report.RetainedCount,
+
+		PreMigrationCopyPath:    b.preMigrationCopy.Path,
+		PreMigrationCopyProblem: b.preMigrationCopy.Problem,
 	}
 	for _, bs := range report.BackupSets {
 		set := toServiceBackupSetHealth(bs)
