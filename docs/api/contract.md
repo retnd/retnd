@@ -690,7 +690,8 @@ when the snapshots, a hold, the selection, the configuration or the clock moved 
 preview, `409` `RETENTION_APPLY_BUSY` while a cycle runs, and `404`
 `RETENTION_PLAN_NOT_FOUND` for a plan it does not hold. The new response fields
 (`plan_id`, `expires_at`, `config_revision`, `inventory_revision`,
-`keep_count`, `delete_count`, `operation_id`) are optional, so the change is additive.
+`keep_count`, `delete_count`, `operation_id`) are optional, so the change is additive. `keep_count`
+and `delete_count` are always written, zero included.
 Bearer tokens are refused on it whatever their scope.
 
 ## Recorded decision: #862 adds the one mutating repository route, and it declares only

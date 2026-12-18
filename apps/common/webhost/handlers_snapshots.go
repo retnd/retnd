@@ -1,6 +1,7 @@
 package webhost
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -146,8 +147,8 @@ type snapshotRetentionResponse struct {
 	InventoryRevision string `json:"inventory_revision,omitempty"`
 	ConfigRevision    string `json:"config_revision,omitempty"`
 	ExpiresAt         string `json:"expires_at,omitempty"`
-	KeepCount         int    `json:"keep_count,omitempty"`
-	DeleteCount       int    `json:"delete_count,omitempty"`
+	KeepCount         int    `json:"keep_count"`
+	DeleteCount       int    `json:"delete_count"`
 	OperationID       string `json:"operation_id,omitempty"`
 }
 
@@ -243,7 +244,7 @@ func (h *handlers) applySnapshotRetention(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	applied, err := h.backend.ApplySnapshotRetentionPlan(r.Context(), service.ApplyRetentionRequest{
+	applied, err := h.backend.ApplySnapshotRetentionPlan(context.WithoutCancel(r.Context()), service.ApplyRetentionRequest{
 		PlanID: body.PlanID,
 		Source: chi.URLParam(r, "source"),
 		Set:    chi.URLParam(r, "set"),

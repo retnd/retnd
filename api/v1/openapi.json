@@ -5781,14 +5781,12 @@
           "keep_count": {
             "type": "integer",
             "format": "int32",
-            "description": "How many verdicts are KEEP.",
-            "x-go-omitempty": true
+            "description": "How many verdicts are KEEP. Always present, zero included."
           },
           "delete_count": {
             "type": "integer",
             "format": "int32",
-            "description": "How many verdicts are DELETE: the snapshots the plan would delete, or on an apply the ones it did.",
-            "x-go-omitempty": true
+            "description": "How many verdicts are DELETE: the snapshots the plan would delete, or on an apply the ones it did. Always present, zero included."
           },
           "operation_id": {
             "type": "string",

@@ -37,7 +37,7 @@ const (
 // hashes api/v1/openapi.json and compares. The full byte-for-byte
 // comparison still lives in scripts/api/check-contract-drift.sh, which is
 // the only thing that can also catch a hand edit to the body of this file.
-const ContractSHA256 = "e5e9f9d9d1c67dbace7ef8287a78273784b585406b338f17d2e4a1c671dafd0a"
+const ContractSHA256 = "11df04f8cb7c14ff93b5ce75cc5d5d2fc9a001a6922f4ba4bb5c49582e333247"
 
 // ErrorCode is a stable, machine-readable failure token. The human-readable
 // message beside it on the wire MAY change without notice; this may not.
@@ -5171,11 +5171,11 @@ type SnapshotRestoreRequest struct {
 // pruner would reach.
 type SnapshotRetentionResponse struct {
 	ConfigRevision    string                     `json:"config_revision,omitempty"`
-	DeleteCount       int                        `json:"delete_count,omitempty"`
+	DeleteCount       int                        `json:"delete_count"`
 	ExpiresAt         string                     `json:"expires_at,omitempty"`
 	GeneratedAt       string                     `json:"generated_at"`
 	InventoryRevision string                     `json:"inventory_revision,omitempty"`
-	KeepCount         int                        `json:"keep_count,omitempty"`
+	KeepCount         int                        `json:"keep_count"`
 	OperationID       string                     `json:"operation_id,omitempty"`
 	PlanID            string                     `json:"plan_id,omitempty"`
 	Selection         string                     `json:"selection,omitempty"`

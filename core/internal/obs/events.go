@@ -179,6 +179,8 @@ const (
 	// it.
 	EventRetentionHold = "retention_hold"
 
+	EventSnapshotRetentionApply = "snapshot_retention_apply"
+
 	// EventRetry records one FR-22 bounded-backoff retry attempt.
 	EventRetry = "retry"
 
@@ -810,6 +812,29 @@ func (l *Logger) SnapshotStats(
 func (l *Logger) RetentionHold(ctx context.Context, backupSet, reason string) {
 	l.emitMarked(ctx, LevelWarn, mark{result: ResultWarn}, EventRetentionHold, "retention held: no confirmed copy of this backup set's last known good",
 		slog.String("backup_set", backupSet),
+		slog.String("reason", reason),
+	)
+}
+
+const (
+	SnapshotRetentionApplied = "applied"
+	SnapshotRetentionPartial = "partial"
+	SnapshotRetentionRefused = "refused"
+)
+
+func (l *Logger) SnapshotRetentionApply(ctx context.Context, backupSet, planID, operationID, actor, outcome string, deleted, refused int, reason string) {
+	level, result := LevelWarn, ResultWarn
+	if outcome == SnapshotRetentionApplied {
+		level, result = LevelInfo, ResultSuccess
+	}
+	l.emitMarked(ctx, level, mark{result: result}, EventSnapshotRetentionApply, "snapshot retention apply "+outcome,
+		slog.String("backup_set", backupSet),
+		slog.String("plan_id", planID),
+		slog.String("operation_id", operationID),
+		slog.String("actor", actor),
+		slog.String("outcome", outcome),
+		slog.Int("deleted", deleted),
+		slog.Int("refused", refused),
 		slog.String("reason", reason),
 	)
 }

@@ -791,9 +791,11 @@ func (p Pruner) Apply(ctx context.Context, now time.Time, bs config.BackupSet, c
 		// The plan is the reviewed decision; the evidence is fresh. See
 		// this function's doc for why each of these is asked per delete
 		// rather than once for the pass.
-		if why, err := p.restorePointUnconfirmed(ctx, bs); err != nil {
-			return verdicts, err
-		} else if why != "" {
+		why, err := p.restorePointUnconfirmed(ctx, bs)
+		if err != nil {
+			why = fmt.Sprintf("the catalog could not be read to confirm the restore point (%v)", err)
+		}
+		if why != "" {
 			holdEveryDelete(verdicts[i:], why)
 			continue
 		}
@@ -930,6 +932,14 @@ func (p Pruner) refusesNow(ctx context.Context, bs config.BackupSet, planned sta
 		return fmt.Sprintf(
 			"refusing to delete snapshot %s: run %s started at %s, and the plan was drawn against a row that started at %s",
 			v.Snapshot, run.RunID, run.StartedAt.UTC().Format(time.RFC3339), planned.StartedAt.UTC().Format(time.RFC3339))
+	}
+
+	if run.DeleteRequestedAt == nil {
+		if _, err := p.Repository.LookupSnapshot(ctx, v.Snapshot); errors.Is(err, backupengine.ErrSnapshotNotFound) {
+			return fmt.Sprintf(
+				"refusing to delete snapshot %s: its manifest is already missing from the repository and this product never recorded an intent to delete it, so it is a lost snapshot for reconciliation to settle, not a delete retention made",
+				v.Snapshot)
+		}
 	}
 
 	holds, err := p.Catalog.ActiveSnapshotHolds(ctx, bs.UUID)

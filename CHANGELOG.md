@@ -16,9 +16,10 @@ Worth reading before you upgrade:
   issues a `plan_id`, a changed set, hold, selection, configuration or clock refuses the apply
   with nothing deleted, the run that took a deleted snapshot's slot is read again from the journal
   and the repository right before the delete, the intent is journalled first so a crash between
-  the steps settles on the next confirmed pass, and every delete is a `DELETED` transition, an
-  event and a line in the operation's result. Agents may preview and never apply. The contract
-  change is additive (optional plan fields on `SnapshotRetentionResponse`, one new route).
+  the steps settles on the next confirmed pass, every delete is a `DELETED` transition and a line
+  in the operation's result, and every attempt (stale refusals included) writes one
+  `snapshot_retention_apply` event with an outcome of applied, partial or refused. Agents may
+  preview and never apply. The contract change is additive (optional plan fields on `SnapshotRetentionResponse`, one new route).
 - **`retention.selection: additional`: tiers that count distinct fallbacks** (#1699). Each tier
   keeps its own backups, fine to coarse: a tier keeps the newest valid backup of each day, week
   or month that a finer tier doesn't already hold, so 7 daily, 5 weekly, 12 monthly is at most

@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"sort"
 	"time"
 
@@ -81,7 +80,7 @@ func (b *BackupService) newSnapshotRetentionPlan(set model.BackupSetID, configRe
 	out.InventoryRevision = inventory
 
 	b.retentionMu.Lock()
-	b.evictRetentionPlansLocked(created)
+	b.evictRetentionPlansLocked(created, true)
 	b.retentionPlans[out.PlanID] = retentionPlanRecord{
 		planID:            out.PlanID,
 		set:               set,
@@ -105,7 +104,7 @@ type snapshotRetentionApplySummary struct {
 	RefusedRuns []string `json:"refused_runs"`
 }
 
-func (b *BackupService) ApplySnapshotRetentionPlan(ctx context.Context, req ApplyRetentionRequest) (SnapshotRetentionPreview, error) {
+func (b *BackupService) ApplySnapshotRetentionPlan(ctx context.Context, req ApplyRetentionRequest) (result SnapshotRetentionPreview, err error) {
 	if req.PlanID == "" {
 		return SnapshotRetentionPreview{}, fmt.Errorf("%w: snapshot retention apply requires a plan_id", ErrInvalidRequest)
 	}
@@ -113,6 +112,21 @@ func (b *BackupService) ApplySnapshotRetentionPlan(ctx context.Context, req Appl
 	if err != nil {
 		return SnapshotRetentionPreview{}, fmt.Errorf("%w: %v", ErrInvalidRequest, err)
 	}
+
+	var opID, firstRefusal string
+	var deleted, refused int
+	defer func() {
+		outcome, reason := obs.SnapshotRetentionApplied, ""
+		switch {
+		case err != nil:
+			outcome, reason = obs.SnapshotRetentionRefused, err.Error()
+		case refused > 0 && deleted > 0:
+			outcome, reason = obs.SnapshotRetentionPartial, firstRefusal
+		case refused > 0:
+			outcome, reason = obs.SnapshotRetentionRefused, firstRefusal
+		}
+		b.logger.SnapshotRetentionApply(ctx, want.String(), req.PlanID, opID, req.Actor, outcome, deleted, refused, reason)
+	}()
 
 	if !b.runOnce.TryLock() {
 		return SnapshotRetentionPreview{}, fmt.Errorf("%w: backup set %s", ErrRetentionApplyBusy, want)
@@ -143,7 +157,7 @@ func (b *BackupService) ApplySnapshotRetentionPlan(ctx context.Context, req Appl
 		return SnapshotRetentionPreview{}, fmt.Errorf("%w: backup set %s changed since plan %s was previewed", ErrRetentionPlanStale, stored.set, req.PlanID)
 	}
 
-	opID := "op_" + uuid.New().String()
+	opID = "op_" + uuid.New().String()
 	outcome, err := b.journal.CreateOperation(ctx, state.OperationRequest{
 		OperationID:    opID,
 		IdempotencyKey: "snapshot_retention_apply_" + req.PlanID,
@@ -181,7 +195,7 @@ func (b *BackupService) ApplySnapshotRetentionPlan(ctx context.Context, req Appl
 
 	b.invalidateRetentionPlansFor(stored.set)
 
-	result := toSnapshotRetentionPreview(want.String(), nowT, app.SnapshotRetentionPreview{Verdicts: applied, Slots: current.Slots, Selection: current.Selection})
+	result = toSnapshotRetentionPreview(want.String(), nowT, app.SnapshotRetentionPreview{Verdicts: applied, Slots: current.Slots, Selection: current.Selection})
 	result.PlanID = req.PlanID
 	result.ExpiresAt = stored.expiresAt
 	result.ConfigRevision = stored.configRevision
@@ -199,22 +213,16 @@ func (b *BackupService) ApplySnapshotRetentionPlan(ctx context.Context, req Appl
 		if !approved[v.Run] {
 			continue
 		}
-		attrs := []slog.Attr{
-			slog.String("backup_set", want.String()),
-			slog.String("plan_id", req.PlanID),
-			slog.String("operation_id", opID),
-			slog.String("actor", req.Actor),
-			slog.String("run_id", v.Run),
-			slog.String("snapshot_id", string(v.Snapshot)),
-			slog.String("displaced_by", v.DisplacedBy),
-		}
 		if v.Action == snapshotretention.Delete {
 			summary.DeletedRuns = append(summary.DeletedRuns, v.Run)
-			b.logger.Event(ctx, obs.LevelInfo, "snapshot_retention_deleted", "a snapshot was deleted by a confirmed retention plan", append(attrs, slog.String("reason", v.Reason))...)
+			deleted++
 			continue
 		}
 		summary.RefusedRuns = append(summary.RefusedRuns, v.Run)
-		b.logger.Event(ctx, obs.LevelWarn, "snapshot_retention_delete_refused", "a delete the confirmed plan named was refused at apply time", append(attrs, slog.String("reason", v.Reason))...)
+		if refused == 0 {
+			firstRefusal = v.Reason
+		}
+		refused++
 	}
 
 	encoded, err := json.Marshal(summary)

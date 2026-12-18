@@ -644,10 +644,15 @@ nothing else:
   leaves a run the next pass either deletes (a fresh plan still names it) or withdraws the intent
   from (it is kept now). A crash after the delete and before it is recorded reads as a delete
   that completed. Neither deletes anything a new plan does not name.
-- Every delete is a `DELETED` transition in the run's log with its reason, a
-  `snapshot_retention_deleted` event naming the plan, the operation and the actor, and the
-  operation's result lists the runs it deleted and the ones it refused. A delete the plan named
-  and the apply refused is a `snapshot_retention_delete_refused` warning.
+- Every delete is a `DELETED` transition in the run's log with its reason, and the operation's
+  result lists the runs it deleted and the ones it refused. Every apply attempt writes one
+  `snapshot_retention_apply` event naming the plan, the operation and the actor, with an
+  `outcome` of `applied`, `partial` or `refused` and the counts: `applied` is info, `partial` and
+  `refused` are warnings, and a plan refused as stale writes one too. A catalog that stops
+  answering partway through a pass holds the deletes that are left and reports what was
+  deleted, as `partial`. A planned snapshot whose manifest is already missing, with no recorded
+  intent to delete it, is refused as a lost snapshot for reconciliation to settle, never booked
+  as a delete retention made.
 - Under `selection: additional` a delete with no snapshot that took its slot, and a snapshot
   dated after the apply's clock, are refused. Bearer tokens (agents) may read the preview and are
   refused on the apply whatever their scope.
