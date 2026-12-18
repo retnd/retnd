@@ -439,7 +439,7 @@ if [ "$mode" = shards ]; then
     "")
       if [ "$only" = ui-browser ]; then
         mac_placed=0; remote_hosts=mars
-      elif [ -z "$only" ] && git show HEAD:scripts/release/gate-shards.txt 2>/dev/null | grep -q '^ui-browser'; then
+      elif [ -z "$only" ] && grep -q '^ui-browser' < <(git show HEAD:scripts/release/gate-shards.txt 2>/dev/null); then
         remote_hosts=mars
       fi
       ;;
@@ -573,7 +573,7 @@ else
       pf_refuse "RETND_GATE_KEY ($GATE_KEY, ${key_fp:-unreadable}) is not the key $TRUST_REF:provenance/allowed_signers trusts ($trusted_fp)." \
         "Fix: point RETND_GATE_KEY at the release key, ~/.ssh/retnd-release-attest by default."
     fi
-    if ssh-add -L 2>/dev/null | awk '{print $1 " " $2}' | grep -qxF "$trusted_key"; then
+    if grep -qxF "$trusted_key" < <(ssh-add -L 2>/dev/null | awk '{print $1 " " $2}'); then
       pf_ok "ssh-agent holds the release key ($trusted_fp)"
     else
       key_ok=0
@@ -673,7 +673,7 @@ fi
 
 for remote in $remote_hosts; do
   if grep -q '"probe"' "$SCRIPT_DIR/../bdtools/release/gate_shards.py" 2>/dev/null; then
-    if probe_out="$(python3 "$SCRIPT_DIR/../bdtools/release/gate_shards.py" probe "$remote" 2>&1)"; then
+    if probe_out="$(python3 "$SCRIPT_DIR/../bdtools/release/gate_shards.py" probe --manifest "$toplevel/scripts/release/gate-shards.txt" --host "$remote" 2>&1)"; then
       pf_ok "$remote: $probe_out"
     else
       pf_refuse "$remote does not answer the probe: $probe_out"
