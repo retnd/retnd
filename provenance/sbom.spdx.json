@@ -243,9 +243,9 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-Package-go-github.com-aws-aws-sdk-go-v2-aws-protocol-eventstream-v1.7.27",
+      "SPDXID": "SPDXRef-Package-go-github.com-aws-aws-sdk-go-v2-aws-protocol-eventstream-v1.7.31",
       "name": "github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream",
-      "versionInfo": "v1.7.27",
+      "versionInfo": "v1.7.31",
       "downloadLocation": "NOASSERTION",
       "filesAnalyzed": false,
       "licenseConcluded": "Apache-2.0",
@@ -255,7 +255,7 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:golang/github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream@v1.7.27"
+          "referenceLocator": "pkg:golang/github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream@v1.7.31"
         }
       ],
       "checksums": [
@@ -450,9 +450,9 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-Package-go-github.com-aws-aws-sdk-go-v2-service-internal-checksum-v1.11.13",
+      "SPDXID": "SPDXRef-Package-go-github.com-aws-aws-sdk-go-v2-service-internal-checksum-v1.11.18",
       "name": "github.com/aws/aws-sdk-go-v2/service/internal/checksum",
-      "versionInfo": "v1.11.13",
+      "versionInfo": "v1.11.18",
       "downloadLocation": "NOASSERTION",
       "filesAnalyzed": false,
       "licenseConcluded": "Apache-2.0",
@@ -462,7 +462,7 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:golang/github.com/aws/aws-sdk-go-v2/service/internal/checksum@v1.11.13"
+          "referenceLocator": "pkg:golang/github.com/aws/aws-sdk-go-v2/service/internal/checksum@v1.11.18"
         }
       ],
       "checksums": [
@@ -496,9 +496,9 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-Package-go-github.com-aws-aws-sdk-go-v2-service-internal-s3shared-v1.20.12",
+      "SPDXID": "SPDXRef-Package-go-github.com-aws-aws-sdk-go-v2-service-internal-s3shared-v1.20.17",
       "name": "github.com/aws/aws-sdk-go-v2/service/internal/s3shared",
-      "versionInfo": "v1.20.12",
+      "versionInfo": "v1.20.17",
       "downloadLocation": "NOASSERTION",
       "filesAnalyzed": false,
       "licenseConcluded": "Apache-2.0",
@@ -508,7 +508,7 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:golang/github.com/aws/aws-sdk-go-v2/service/internal/s3shared@v1.20.12"
+          "referenceLocator": "pkg:golang/github.com/aws/aws-sdk-go-v2/service/internal/s3shared@v1.20.17"
         }
       ],
       "checksums": [
@@ -519,9 +519,9 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-Package-go-github.com-aws-aws-sdk-go-v2-service-s3-v1.114.10",
+      "SPDXID": "SPDXRef-Package-go-github.com-aws-aws-sdk-go-v2-service-s3-v1.119.0",
       "name": "github.com/aws/aws-sdk-go-v2/service/s3",
-      "versionInfo": "v1.114.10",
+      "versionInfo": "v1.119.0",
       "downloadLocation": "NOASSERTION",
       "filesAnalyzed": false,
       "licenseConcluded": "Apache-2.0",
@@ -531,7 +531,7 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:golang/github.com/aws/aws-sdk-go-v2/service/s3@v1.114.10"
+          "referenceLocator": "pkg:golang/github.com/aws/aws-sdk-go-v2/service/s3@v1.119.0"
         }
       ],
       "checksums": [
@@ -3325,7 +3325,7 @@
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
-      "relatedSpdxElement": "SPDXRef-Package-go-github.com-aws-aws-sdk-go-v2-aws-protocol-eventstream-v1.7.27"
+      "relatedSpdxElement": "SPDXRef-Package-go-github.com-aws-aws-sdk-go-v2-aws-protocol-eventstream-v1.7.31"
     },
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
@@ -3370,7 +3370,7 @@
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
-      "relatedSpdxElement": "SPDXRef-Package-go-github.com-aws-aws-sdk-go-v2-service-internal-checksum-v1.11.13"
+      "relatedSpdxElement": "SPDXRef-Package-go-github.com-aws-aws-sdk-go-v2-service-internal-checksum-v1.11.18"
     },
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
@@ -3380,12 +3380,12 @@
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
-      "relatedSpdxElement": "SPDXRef-Package-go-github.com-aws-aws-sdk-go-v2-service-internal-s3shared-v1.20.12"
+      "relatedSpdxElement": "SPDXRef-Package-go-github.com-aws-aws-sdk-go-v2-service-internal-s3shared-v1.20.17"
     },
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
-      "relatedSpdxElement": "SPDXRef-Package-go-github.com-aws-aws-sdk-go-v2-service-s3-v1.114.10"
+      "relatedSpdxElement": "SPDXRef-Package-go-github.com-aws-aws-sdk-go-v2-service-s3-v1.119.0"
     },
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
