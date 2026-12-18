@@ -80,7 +80,9 @@ waiting" and retries every `RETND_GATE_KEY_POLL_S` seconds (15) for up to
 Nothing unsigned is ever picked up from disk by a later process. When the wait
 runs out the shard is INCOMPLETE (exit 3), its log stays as
 `<shard>.attempt-<n>.log`, nothing is reusable, and the next run runs it again.
-A rehearsal has no key and never waits.
+A rehearsal has no key and never waits. Both signings run `ssh-keygen` with
+no terminal, so a key file that needs its passphrase fails at once instead of
+stopping the run at an `Enter passphrase` prompt.
 
 ## Failover
 

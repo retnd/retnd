@@ -476,7 +476,8 @@ def sign(path: Path, key: str) -> None:
     sig = Path(str(path) + ".sig")
     if sig.exists():
         sig.unlink()
-    proc = subprocess.run(["ssh-keygen", "-Y", "sign", "-n", NAMESPACE, "-f", key, str(path)], capture_output=True)
+    proc = subprocess.run(["ssh-keygen", "-Y", "sign", "-n", NAMESPACE, "-f", key, str(path)], capture_output=True,
+                          stdin=subprocess.DEVNULL, start_new_session=True)
     if proc.returncode != 0 or not sig.is_file():
         raise GateError(f"ssh-keygen could not sign {path.name} with {key}")
 
@@ -486,7 +487,7 @@ def key_usable(key: str) -> bool:
         probe = Path(tmp) / "probe"
         probe.write_text("retnd gate key probe\n", encoding="utf-8")
         proc = subprocess.run(["ssh-keygen", "-Y", "sign", "-n", "retnd-preflight", "-f", key, str(probe)],
-                              capture_output=True, stdin=subprocess.DEVNULL)
+                              capture_output=True, stdin=subprocess.DEVNULL, start_new_session=True)
         return proc.returncode == 0 and Path(str(probe) + ".sig").is_file()
 
 
