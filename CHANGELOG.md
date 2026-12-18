@@ -38,6 +38,13 @@ Worth reading before you upgrade:
   keeps the selection that is already there. See
   [`docs/incremental-engine.md`](docs/incremental-engine.md#snapshot-retention-holds-and-the-restore-point).
 
+### Fixed
+
+- **The Actions button on the Backups page keeps the same margin as the row checkbox** (#1652).
+  In the retained backups table the button sat about 3.5px closer to the card's right edge than
+  the checkbox does to its left edge. The Actions column now has the same gutter on the right
+  that the select column has on the left. Nothing else on the page moves, and no colour changes.
+
 ## [0.8.1] - 2026-11-22
 
 Worth reading before you upgrade:
