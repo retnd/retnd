@@ -4,12 +4,37 @@
 
 Worth reading before you upgrade:
 
+- Repository maintenance now runs on its own (#1700). The daemon of the deployment that owns a
+  repository domain runs quick maintenance hourly and full maintenance daily. A config that sets
+  the new `repository_maintenance` block, or `maintenance` under a repository domain, is
+  refused by 0.8.1 and older as an unknown key, so take it out before rolling back. A config
+  that doesn't set either is untouched.
+- A repository domain declared with `repository create --owner another-instance` (or
+  `maintenance_owner: another-instance` on the route) before this release has nothing in
+  `config.yaml` that says so, because that answer used to be written nowhere. Add
+  `maintenance: {enabled: false}` under that domain before you upgrade, or this deployment's
+  daemon can claim it before the instance that really looks after it does, and there's no verb
+  yet that moves a claim.
 - A config that sets the new `retention.selection` key is refused by 0.8.1 and older as an
   unknown key, so take the key out before rolling back. A config that doesn't set it is
   untouched.
 
 ### Added
 
+- **Repository maintenance runs** (#1700). The daemon runs `Runner.RunDue` for every repository
+  domain this deployment owns, on the engine's own cadence (quick hourly, full daily, 30 minutes
+  after a failed window) and at its own safety margins, which stay untouchable. `retnd repository
+  maintenance run <domain> [--full]` and `POST /repositories/{domain}/maintenance/run` run one
+  window now. A domain another instance owns is refused before its repository is opened.
+  `repository_maintenance.enabled` turns the schedule off for the deployment and
+  `repository_domains[].maintenance.enabled` for one domain; off means nothing runs and
+  `repository health` says `DEGRADED`, overdue. `repository create --owner another-instance`
+  now writes the domain with maintenance off, and its health then follows the owning instance's
+  record instead of reading overdue. Each window writes a `repository_maintenance` event,
+  and the scrape gains `retnd_repository_maintenance_overdue`, `_scheduled`,
+  `_last_full_timestamp_seconds` and `_reclaimed_bytes` per domain. A snapshot retention apply's
+  deletes and a full window never overlap inside one process. The contract change is additive
+  (one new route, `scheduled` on `RepositoryMaintenance`).
 - **A repository domain a fresh install can get without hand-editing secrets** (#1701).
   `retnd repository create <domain> --isolation shared|isolated --generate-passphrase` and
   `generate_passphrase` on `POST /repositories` draw 32 random bytes and keep them as a 0600 file
