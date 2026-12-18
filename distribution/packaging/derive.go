@@ -145,12 +145,6 @@ type AdapterRuntime struct {
 // services retnd/web-ui; a check keyed on the name would silently stop
 // checking the moment someone renamed one, which #891 did to all eleven
 // adapters at once.
-//
-// The command is matched against every spelling the image answers to
-// (CommandSpellings), which for one release includes the pre-rename
-// entrypoint canonical.json retains: an operator's own pinned copy of a
-// provider file still names /retnd-web, and it really does run the same
-// inode as /retnd-web (renameoverlap.go).
 func ReduceToRoles(platform string, svcs []Service, c Canonical) (AdapterRuntime, []Drift) {
 	out := AdapterRuntime{Platform: platform}
 	var drift []Drift
@@ -202,8 +196,8 @@ func runsCommand(got, want []string) bool {
 	return true
 }
 
-// RunsCommand is runsCommand over every spelling of want the canonical
-// image answers to, and it is the one place this decision is made.
+// RunsCommand is runsCommand against want, and it is the one place this
+// decision is made.
 //
 // It used to be made twice: this package's runsCommand and the
 // conformance suite's own runsCanonicalCommand were the same rule
@@ -212,12 +206,7 @@ func runsCommand(got, want []string) bool {
 // the wrong subcommand or publishes the engine on its edge port, and
 // neither of those is a flag or a retained entrypoint name.
 func (c Canonical) RunsCommand(got, want []string) bool {
-	for _, spelling := range c.CommandSpellings(want) {
-		if runsCommand(got, spelling) {
-			return true
-		}
-	}
-	return false
+	return runsCommand(got, want)
 }
 
 // CheckDerivation holds one adapter to every derived field.
@@ -535,24 +524,9 @@ func waitingOnHealthOf(a AdapterRuntime, service string) []string {
 // sameTest compares two compose healthcheck test vectors, tolerating the
 // CMD prefix being present on one side only, because that is a spelling
 // and not a difference in what runs.
-//
-// A retained entrypoint name is a spelling in the same sense. #890 moved
-// the canonical commands to /retnd-web and #891 moved all eleven
-// adapters' healthcheck tests, so nothing in this tree names
-// /retnd-web any more -- but an operator's own pinned copy of a
-// provider file does, and it runs the same inode the contract names
-// (renameoverlap.go), which is what the retained spelling is still for
-// until #895 drops it. What this comparison exists to catch is a check
-// that asks a DIFFERENT question, so it walks every spelling the image
-// answers to rather than pinning the one the contract prefers.
 func (c Canonical) sameTest(got, want []string) bool {
 	gotJoined := strings.Join(stripCMD(got), " ")
-	for _, spelling := range c.CommandSpellings(stripCMD(want)) {
-		if gotJoined == strings.Join(spelling, " ") {
-			return true
-		}
-	}
-	return false
+	return gotJoined == strings.Join(stripCMD(want), " ")
 }
 
 // stripCMD drops compose's optional CMD / CMD-SHELL prefix. It matters

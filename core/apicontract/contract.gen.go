@@ -37,7 +37,7 @@ const (
 // hashes api/v1/openapi.json and compares. The full byte-for-byte
 // comparison still lives in scripts/api/check-contract-drift.sh, which is
 // the only thing that can also catch a hand edit to the body of this file.
-const ContractSHA256 = "28ff95250484a2561d30e89d7b48b870a13f564e921ea25cc6dd53284739ba4a"
+const ContractSHA256 = "a9fd13b864834b7ccc6759e194aaa0d258e40f6fad395e2abb651e650e75990a"
 
 // ErrorCode is a stable, machine-readable failure token. The human-readable
 // message beside it on the wire MAY change without notice; this may not.
@@ -2465,12 +2465,9 @@ type ActivityEvent struct {
 	To           string `json:"to"`
 }
 
-// AdoptedPath is one of this deployment's locations that is being served from a
-// pre-rename path, and the renamed path it would otherwise have
-// used. A location is adopted only when the renamed path holds
-// nothing and the pre-rename path holds the data; two populated
-// locations that are different directories make the runtime refuse
-// to start instead, and are therefore never reported here.
+// AdoptedPath is the entry shape of VersionResponse.adopted_paths, which is
+// deprecated and always empty (#1547). Kept so that field's items
+// still name a schema.
 type AdoptedPath struct {
 	Renamed string `json:"renamed"`
 	Serving string `json:"serving"`

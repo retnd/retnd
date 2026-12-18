@@ -200,6 +200,16 @@ Worth reading before you upgrade:
   status don't change, and the fields are absent on any start that migrated nothing. The contract
   change is additive.
 
+### Removed
+
+- **The rename leftovers that did nothing** (#1547). `install_docker_host.py migrate-identity` is gone, with the installer's
+  `LEGACY_*` names, the half-renamed-units refusal (exit 22) and the second firewall-rule tag, because the pre-rename
+  spellings they handled had become the current ones. A deployment still mounted at the pre-rename paths is refused at
+  startup as before (#1546). `core/legacypath` and packaging's `renameoverlap.go` with `retainedBinaries` are deleted too.
+  `retnd check` and `retnd version --engine` no longer print adopted paths, since nothing has been adopted since the
+  window closed. `GET /system/version` still returns `adopted_paths`, always as an empty array, and its contract
+  description now says it is deprecated: removing a field is an `/api/v2` change, so it comes out there and not before.
+
 ## [0.8.1] - 2026-11-22
 
 Worth reading before you upgrade:

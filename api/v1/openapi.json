@@ -636,7 +636,7 @@
           },
           "adopted_paths": {
             "type": "array",
-            "description": "Which of this deployment's locations, if any, are being served from a pre-rename path. Empty on every deployment whose paths are the ones this release resolves, which is the normal case. A non-empty entry means the renamed path holds nothing and the pre-rename one holds the data, so the pre-rename one is what is live: this is the third of the three surfaces that report that (the others are `retnd check` and the startup log), and it is the one a client or a support transcript can read without a shell on the host. Each entry is reported rather than warned about because the warning is printed once per start and an operator asks the question months later.",
+            "description": "Deprecated, and always an empty array. It reported a location served from a pre-rename path while the rename's compatibility window was open. That window is closed (#1547): nothing is adopted any more, and a deployment still mounted at a pre-rename path is refused at startup instead. It stays on v1 because removing a field is a /api/v2 change, and it comes out there.",
             "items": {
               "$ref": "#/components/schemas/AdoptedPath"
             }
@@ -657,20 +657,20 @@
       },
       "AdoptedPath": {
         "type": "object",
-        "description": "One of this deployment's locations that is being served from a pre-rename path, and the renamed path it would otherwise have used. A location is adopted only when the renamed path holds nothing and the pre-rename path holds the data; two populated locations that are different directories make the runtime refuse to start instead, and are therefore never reported here.",
+        "description": "The entry shape of VersionResponse.adopted_paths, which is deprecated and always empty (#1547). Kept so that field's items still name a schema.",
         "additionalProperties": false,
         "properties": {
           "what": {
             "type": "string",
-            "description": "Which location this is, in the words the runtime uses for it: \"configuration\" or \"state database\". The two are resolved by different code and are reported separately, because a deployment can have adopted one and not the other."
+            "description": "Which location this was: \"configuration\" or \"state database\"."
           },
           "serving": {
             "type": "string",
-            "description": "The absolute path actually in use: the pre-rename one."
+            "description": "The pre-rename path that was in use."
           },
           "renamed": {
             "type": "string",
-            "description": "The absolute path this release resolves, which holds nothing. This is the path an operator's compose file and persisted configuration should be moved to."
+            "description": "The path this release resolves."
           }
         },
         "required": [

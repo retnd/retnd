@@ -4,11 +4,9 @@
 //
 // The rename moved the container's configuration directory, and with it any
 // path an operator chose that carried the product's name as one component
-// (/etc/<name>/config, /var/lib/<name>, /volume1/<name>/state). Until #947
-// closed the deprecation window, core/legacypath adopted the old path with a
-// warning. With that adoption gone, an upgraded deployment whose compose file
-// still mounts the old path resolves the new one, finds nothing there, and
-// every branch after that reads it as a fresh install: the web host writes a
+// (/etc/<name>/config, /var/lib/<name>, /volume1/<name>/state). An upgraded
+// deployment whose compose file still mounts the old path resolves the new
+// one, finds nothing there, and every branch after that reads it as a fresh install: the web host writes a
 // default configuration and serves the setup flow, and the operator sees an
 // empty retnd with no word about where their catalogue went.
 //
@@ -24,11 +22,6 @@
 //	absent/empty   holds it                        refuse, naming both and the fix
 //	holds it       holds a DIFFERENT one           refuse, naming the conflict
 //	absent/empty   absent/empty                    start (a fresh install)
-//
-// This package owns its own copy of the pre-rename spelling on purpose.
-// core/legacypath's counterpart function already returns "" and #1547
-// deletes that package together with the installer's LEGACY_* constants, so
-// nothing here may lean on either.
 package prerename
 
 import (

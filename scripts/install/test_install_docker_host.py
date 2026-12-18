@@ -163,12 +163,12 @@ class Fixture:
         parse time.
         """
         argv = [command, "--prefix", str(self.prefix)]
-        # --ssh-key/--known-hosts/--compose-file only exist on preflight,
-        # install and migrate-identity's own subparsers (issue #330, #890):
-        # only Preflight's checks and the two commands that STAGE a payload
-        # ever read a credential path or the canonical compose file, so the
-        # other commands no longer declare them.
-        if command in ("preflight", "install", "migrate-identity"):
+        # --ssh-key/--known-hosts/--compose-file only exist on preflight and
+        # install's own subparsers (issue #330): only Preflight's checks and
+        # the command that STAGES a payload ever read a credential path or
+        # the canonical compose file, so the other commands no longer
+        # declare them.
+        if command in ("preflight", "install"):
             argv += ["--ssh-key", str(self.key), "--known-hosts", str(self.known),
                     "--compose-file", str(CANONICAL_COMPOSE)]
         argv += list(extra)
@@ -2952,8 +2952,8 @@ class TestRemediationIsSafe(unittest.TestCase):
         d = self.doctor()
         for line in d.delete_script().splitlines():
             if "-D" in line:
-                self.assertTrue(any(tag in line for tag in installer.RULE_TAGS),
-                                f"a delete that does not name the tag can remove somebody else's rule: {line}")
+                self.assertIn(installer.RULE_TAG, line,
+                              f"a delete that does not name the tag can remove somebody else's rule: {line}")
 
     def test_insert_and_delete_describe_the_same_rules(self):
         """Anything the installer adds it has to be able to take back."""
@@ -7132,6 +7132,40 @@ class TestTheValidatorDirectoriesAreStaged(unittest.TestCase):
         args = fx.args(command="install")
         installer.stage_payload(args)
         self.assertFalse(installer.deployment_has_hooks(args))
+
+
+class TestThePreRenameCompatibilityIsGone(unittest.TestCase):
+    def test_migrate_identity_is_not_a_subcommand(self):
+        with contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit) as raised:
+                installer.build_parser().parse_args(["migrate-identity", "--prefix", "/tmp/x"])
+        self.assertEqual(raised.exception.code, 2)
+
+    def test_the_help_and_the_usage_never_mention_it(self):
+        self.assertNotIn("migrate-identity", installer.build_parser().format_help())
+        self.assertNotIn("migrate-identity", installer.__doc__)
+
+    def test_no_legacy_name_is_left_at_module_level(self):
+        left = sorted(name for name in vars(installer) if name.startswith("LEGACY_"))
+        self.assertEqual(left, [])
+
+    def test_the_bridge_doctor_carries_no_legacy_unit_names(self):
+        left = sorted(name for name in vars(installer.BridgeDoctor) if "LEGACY" in name.upper())
+        self.assertEqual(left, [])
+
+    def test_the_migration_machinery_is_gone(self):
+        names = (
+            "cmd_migrate_identity", "migrate_units", "rename_runner_binaries",
+            "rewrite_container_paths", "rewrite_persisted_config", "config_path_complaints",
+            "moved_container_path", "CONTAINER_PATH_MOVES", "CONFIG_PATH_LINE",
+            "renamed_units", "EXIT_HALF_MIGRATED_UNITS", "RULE_TAGS",
+        )
+        left = [name for name in names if hasattr(installer, name)]
+        self.assertEqual(left, [])
+
+    def test_preflight_has_no_half_renamed_units_check(self):
+        self.assertFalse(hasattr(installer.Preflight, "check_unit_rename_is_not_half_done"))
+        self.assertNotIn("half way through the unit rename", Path(installer.__file__).read_text(encoding="utf-8"))
 
 
 class TestACandidateGoesInThroughTheOfflinePath(unittest.TestCase):

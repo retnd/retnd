@@ -187,13 +187,11 @@ group- or world-writable, since anyone holding that bit can replace the key what
 key file's own mode says. Ancestors *above* `--prefix` belong to whoever set the machine
 up, so those are named in a warning with the exact `chmod go-w` rather than changed.
 
-Eight subcommands: `preflight` checks and creates nothing, `install` checks then
+Seven subcommands: `preflight` checks and creates nothing, `install` checks then
 installs, `status` reports, `enroll-link` mints a fresh enrollment link,
 `uninstall` removes what the installer made, `network-doctor` diagnoses (and,
-asked to, repairs) Docker bridge networking, `network-undo` removes exactly
-what a repair added, and `migrate-identity` moves an already-installed
-deployment onto the current container paths and unit names in one transaction.
-See [Known-good, and known-bad](#known-good-and-known-bad) below for what the
+asked to, repairs) Docker bridge networking, and `network-undo` removes exactly
+what a repair added. See [Known-good, and known-bad](#known-good-and-known-bad) below for what the
 two network commands are for.
 
 Flags are scoped to the subcommand that reads them, so `<subcommand> --help` lists only
@@ -904,71 +902,10 @@ with no mode flag at all is the other case, and that one exits 20 and names `--m
 ## Upgrading a deployment installed before the rename
 
 EPIC R (#885) renamed the product to `retnd`. The image entrypoints, the compose
-service, the container-internal paths and the systemd units moved with it (#890), and
-this is what each of the three upgrade paths does about it.
-
-**Through this installer, which moves everything in one transaction.**
-
-```bash
-python3 install_docker_host.py migrate-identity --prefix ~/retnd
-```
-
-It takes the stack down first — the engine opens the state database with
-`journal_mode=WAL`, so nothing here edits a file the engine still holds open — then
-restages the deployment so the mounts become `/etc/retnd/...`, rewrites every absolute
-container path the installed `config.yaml` names, renames `retnd-bridge.service`,
-`retnd-bridge.timer` and `retnd-workflow-runner.service` to their `retnd-`
-spellings, and brings the stack back up. The mounts move **before** `config.yaml` is
-rewritten, which is the opposite of the intuitive order and is the whole reason the
-intermediate state starts: the staged payload mounts your one host configuration
-directory at both `/etc/retnd/config` and `/etc/retnd/config` for the rollback
-window, so the un-rewritten `config.yaml` still resolves every path it names. Anything
-that fails after the rewrite puts `config.yaml` back byte for byte and brings the stack
-up on the pre-migration configuration. Re-running it on a deployment that has already
-moved finds nothing to move and says so.
-
-Two refusals it can produce, and each names its own fix:
-
-- **Exit 31**, when the configuration mount has moved and the persisted `config.yaml`
-  still names a pre-rename path in a shape the rewriter will not touch blind: a list
-  entry, a flow mapping or a multi-line scalar. It prints the line number and the line,
-  and leaves `config.yaml` exactly as it was. Change that one line to name `/etc/retnd`
-  and re-run. It refuses rather than skipping the line because the mount has already
-  moved by then, and a surviving `/etc/retnd` value is a deployment that starts,
-  reports healthy, and fails at the first backup cycle on a path nothing is mounted at.
-- **Exit 22**, when both spellings of a renamed unit are enabled on this host, which
-  happens if somebody copied a unit file across by hand or re-enabled an old one from a
-  saved command line. Both would start at boot, two oneshots would re-assert the same
-  four firewall rules against each other, and which one you are debugging would depend
-  on which systemd started last. Either let `migrate-identity` finish the rename, or
-  disable the pre-rename unit yourself with the `sudo systemctl disable --now
-  retnd-bridge.service` line the refusal prints for each pair it found.
-
-**With an unedited compose file you pinned yourself.** It still starts and still works,
-for one release. The old image reference resolves through the mirror published from the
-retained organisation, the image carries `/retnd-web` as a hardlink beside
-`/retnd-web`, and your `volumes:` lines still land on `/etc/retnd` and
-`/var/lib/retnd` — which the engine **adopts**: when the current path holds no state
-and the pre-rename path holds it, the deployment is served from the pre-rename path and
-warns on every start, naming the compose line to change and this installer's
-`migrate-identity` command. Nothing first-runs over an existing journal (FR-38), so the
-setup wizard is not a thing an upgrade can show you. The warning is the whole signal,
-and the window is one release: #895 deletes the adoption, the entrypoint hardlink and
-the image mirror together.
-
-**The one refusal an upgrade can meet instead of a warning** is two *different*
-populated directories, one at each container path. The engine refuses to start and
-names both, because choosing one journal silently is the worst option available. Keep
-the directory this deployment should serve, move the other aside, and start again. One
-host directory bind-mounted at both container paths — which is exactly what
-`migrate-identity` writes for the rollback window — is not that case: it is one device
-and one inode, and it starts normally.
-
-**On a `--cli-only` host**, the command is `retnd` and the wrapper is
-`<prefix>/bin/retnd`. An existing `<prefix>/bin/retnd` is rewritten with the same
-body rather than left alone or deleted, so the command already in your shell history
-keeps working for the same one release; left alone it would exec a `/retnd` the image
-no longer has.
+service, the container-internal paths and the systemd units moved with it (#890). The
+compatibility window for all of that is closed, so there is no installer command that
+moves an old deployment and no adoption of old paths: an install made before the rename
+upgrades by getting its compose file and its mounts onto the current names.
 
 **If your volumes still land on the pre-rename paths**, `retnd daemon` and
 `retnd-web serve` refuse to start rather than come up empty (#1546). The refusal names
