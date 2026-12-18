@@ -914,9 +914,10 @@ else
   gate_github_ledger_open
   # --stall-min 50 for the reason given on the CI_LOCAL_FAST step above (#1540).
   gate_docker_step "core/ go test -race ./... (excluding tests/crashmatrix + tests/sftpintegration + tests/sshexecintegration + tests/miniointegration + tests/conformance + tests/machinegate + tests/containerhooks and cmd/gotestwatch, all run next)" --stall-min 50
-  # shellcheck disable=SC2046  # the package list from `go list` is meant to split into one word each
+  core_test_packages="$(cd core && GOWORK=off go list ./... | grep -vE '/(tests/(crashmatrix|sftpintegration|sshexecintegration|miniointegration|conformance|machinegate|containerhooks|logpipeline)|cmd/gotestwatch)$')" || true
   set +e
-  bash scripts/architecture/run-core-tests.sh --shard "${GATE_SHARD:-}"
+  # shellcheck disable=SC2086  # the package list is meant to split into one word each
+  bash scripts/architecture/run-core-tests.sh --shard "${GATE_SHARD:-}" -- $core_test_packages
   core_tests_status=$?
   set -e
   case "$core_tests_status" in

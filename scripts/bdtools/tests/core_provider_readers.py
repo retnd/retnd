@@ -108,11 +108,10 @@ def main() -> int:
                 "C the real tree and the list disagree", "\n".join(real))
 
     paths = [MODULE, *(f"{MODULE}/{p}" for p in (
-        "internal/a", "internal/backupengine/kopia", "service", "tests/crashmatrix", "tests/machinegate", "cmd/gotestwatch",
-        "tests/machinegate/sub"))]
+        "internal/a", "internal/backupengine/kopia", "service", "tests/machinegate/sub"))]
     real_pkgs, deletion_pkgs = runner.split_packages(MODULE, paths, {"service": "r"}, "")
     suite.check(real_pkgs == ["./service"] and deletion_pkgs == [".", "./internal/a", "./internal/backupengine/kopia", "./tests/machinegate/sub"],
-                "D readers run in the real tree, the rest in the deletion tree, the Docker-backed ones in neither",
+                "D readers run in the real tree, the rest in the deletion tree",
                 "D the split is wrong", f"{real_pkgs} {deletion_pkgs}")
     kopia_real, kopia = runner.split_packages(MODULE, paths, {"service": "r"}, "core-kopia")
     rest_real, rest = runner.split_packages(MODULE, paths, {"service": "r"}, "core-rest")
@@ -141,10 +140,10 @@ def main() -> int:
         calls.clear()
         with ExitStack() as patches:
             patches.enter_context(mock.patch.object(runner, "tree_is_dirty", return_value=dirty))
-            patches.enter_context(mock.patch.object(runner, "list_packages", return_value=(MODULE, paths)))
+            patches.enter_context(mock.patch.object(runner, "module_path", return_value=MODULE))
             patches.enter_context(mock.patch.object(arch, "worktree", fake_worktree))
             patches.enter_context(mock.patch.object(harness, "sh", record))
-            return int(runner.run(REPO, ""))
+            return int(runner.run(REPO, "", paths))
 
     status = run_with(False)
     tests = [(argv, kw) for argv, kw in calls if argv[:2] == ["go", "test"]]
@@ -183,7 +182,7 @@ def main() -> int:
 
     gate = (SCRIPTS / "ci-local.sh").read_text(encoding="utf-8")
     step = gate.split("gate_seg_core_test() {")[1].split("\n}\n")[0]
-    suite.check("scripts/architecture/run-core-tests.sh" in step and "go list ./..." not in step,
+    suite.check("scripts/architecture/run-core-tests.sh" in step and "go test -race -timeout 45m $(" not in step and "grep -vE '/(tests/(" in step,
                 "G the core test step is the one run, not a real-tree go test over every package",
                 "G the core test step still runs every package in the real tree")
     suite.check(re.search(r"^\s*bash scripts/architecture/check-core-provider-readers\.sh$", gate, re.M) is not None,

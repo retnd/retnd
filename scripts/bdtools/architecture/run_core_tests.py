@@ -18,11 +18,9 @@ def tree_is_dirty(root: Path) -> bool:
     return bool(harness.sh_out(["git", "-C", str(root), "status", "--porcelain"], check=False).strip())
 
 
-def list_packages(core: Path) -> tuple[str, list[str]]:
+def module_path(core: Path) -> str:
     env = {**os.environ, "GOWORK": "off"}
-    module = harness.sh(["go", "list", "-m"], cwd=core, env=env).stdout.strip()
-    listed = harness.sh(["go", "list", "./..."], cwd=core, env=env).stdout.split()
-    return module, listed
+    return str(harness.sh(["go", "list", "-m"], cwd=core, env=env).stdout.strip())
 
 
 def split_packages(
@@ -32,8 +30,6 @@ def split_packages(
     deletion: list[str] = []
     for package in packages:
         kopia = "/internal/backupengine/kopia" in package
-        if core_readers.DOCKER_BACKED.search(package):
-            continue
         if (shard == "core-kopia" and not kopia) or (shard == "core-rest" and kopia):
             continue
         relative = package.removeprefix(module).lstrip("/")
@@ -41,13 +37,12 @@ def split_packages(
     return real, deletion
 
 
-def run(root: Path, shard: str) -> int:
+def run(root: Path, shard: str, packages: list[str]) -> int:
     readers, problems = core_readers.read_readers(root)
     if problems:
         harness.die(problems[0], *problems[1:])
     core = root / "core"
-    module, packages = list_packages(core)
-    real, deletion = split_packages(module, packages, readers, shard)
+    real, deletion = split_packages(module_path(core), packages, readers, shard)
     env = {**os.environ, "GOWORK": "off"}
 
     if real:
@@ -79,8 +74,12 @@ def main(argv: list[str]) -> int:
     harness.set_program(PROGRAM)
     harness.install_signal_handlers()
     shard = argv[1] if len(argv) > 1 and argv[0] == "--shard" else ""
+    packages = argv[argv.index("--") + 1 :] if "--" in argv else []
+    if not packages:
+        print("usage: run-core-tests.sh --shard <name or empty> -- <core package import path>...", file=sys.stderr)
+        return harness.EXIT_USAGE
     root = arch.resolve_toplevel()
-    return harness.finish(lambda: run(root, shard))
+    return harness.finish(lambda: run(root, shard, packages))
 
 
 if __name__ == "__main__":

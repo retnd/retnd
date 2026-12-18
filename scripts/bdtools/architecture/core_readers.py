@@ -4,10 +4,6 @@ import re
 from pathlib import Path
 
 READERS_FILE = Path("scripts/architecture/core-provider-readers.txt")
-DOCKER_BACKED = re.compile(
-    r"/(tests/(crashmatrix|sftpintegration|sshexecintegration|miniointegration|conformance|machinegate|containerhooks)"
-    r"|cmd/gotestwatch)$"
-)
 MARKER = re.compile(r"CoreWithoutApps|RETND_CORE_WITHOUT_APPS")
 MARKER_DEFINITION = "internal/testenv/sourcetree.go"
 PROVIDER_LITERAL = re.compile(r"^(apps|distribution)(/|$)|(^|/)\.\./(\.\./)*(apps|distribution)(/|$)")
