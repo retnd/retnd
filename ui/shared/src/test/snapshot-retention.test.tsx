@@ -228,16 +228,15 @@ describe("snapshot retention", () => {
     expect(hold.mock.calls[2][0].idempotencyKey).not.toBe(hold.mock.calls[0][0].idempotencyKey);
   });
 
-  it("offers no apply control, because a snapshot-retention pass is not applied from here", async () => {
+  it("offers an apply control, and keeps it shut with the reason when the plan deletes nothing", async () => {
     const api = createMockApi();
     await seed(api);
 
     renderRetention(api);
     await screen.findByRole("button", { name: "Place a hold on run-2026-09-13-0400" });
 
-    // api/v1 has no apply route for snapshot retention; a button here
-    // would be a control that cannot do what it says.
-    expect(screen.queryByRole("button", { name: /Apply/ })).toBeNull();
-    expect(screen.getByText(/nothing is removed until the deployment's own pass runs/)).toBeTruthy();
+    expect(await screen.findByRole("button", { name: /^Apply plan/ })).toBeDisabled();
+    expect(screen.getByText("This plan deletes nothing")).toBeTruthy();
+    expect(screen.getByText(/nothing is removed until somebody applies a plan/)).toBeTruthy();
   });
 });
