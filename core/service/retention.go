@@ -16,6 +16,7 @@ import (
 	"github.com/retnd/retnd/core/internal/config"
 	"github.com/retnd/retnd/core/internal/model"
 	"github.com/retnd/retnd/core/internal/retention"
+	"github.com/retnd/retnd/core/internal/snapshotretention"
 	"github.com/retnd/retnd/core/internal/state"
 )
 
@@ -403,6 +404,9 @@ type retentionPlanRecord struct {
 
 	createdAt time.Time
 	expiresAt time.Time
+
+	snapshot bool
+	verdicts []snapshotretention.Verdict
 }
 
 // PreviewRetention computes backup set source/set's current FR-18/FR-19/
@@ -470,7 +474,7 @@ func (b *BackupService) newRetentionPlan(set model.BackupSetID, configRevision s
 	expiresAt := created.Add(retentionPlanTTL)
 
 	b.retentionMu.Lock()
-	b.evictRetentionPlansLocked(created)
+	b.evictRetentionPlansLocked(created, false)
 	b.retentionPlans[planID] = retentionPlanRecord{
 		planID:            planID,
 		set:               set,
@@ -492,17 +496,26 @@ func (b *BackupService) newRetentionPlan(set model.BackupSetID, configRevision s
 // held, from the one place a record is ever added — see maxRetentionPlans'
 // own doc for why a sweeper hanging off the existing critical section is
 // the whole fix rather than a background goroutine.
-func (b *BackupService) evictRetentionPlansLocked(nowT time.Time) {
+func (b *BackupService) evictRetentionPlansLocked(nowT time.Time, snapshot bool) {
 	for id, rec := range b.retentionPlans {
 		if nowT.After(rec.expiresAt) {
 			delete(b.retentionPlans, id)
 		}
 	}
 
-	for len(b.retentionPlans) >= maxRetentionPlans {
+	sameKind := 0
+	for _, rec := range b.retentionPlans {
+		if rec.snapshot == snapshot {
+			sameKind++
+		}
+	}
+	for sameKind >= maxRetentionPlans {
 		oldestID := ""
 		var oldestAt time.Time
 		for id, rec := range b.retentionPlans {
+			if rec.snapshot != snapshot {
+				continue
+			}
 			if oldestID == "" || rec.createdAt.Before(oldestAt) {
 				oldestID, oldestAt = id, rec.createdAt
 			}
@@ -511,6 +524,7 @@ func (b *BackupService) evictRetentionPlansLocked(nowT time.Time) {
 			return
 		}
 		delete(b.retentionPlans, oldestID)
+		sameKind--
 	}
 }
 
@@ -598,7 +612,7 @@ func (b *BackupService) ApplyRetentionPlan(ctx context.Context, req ApplyRetenti
 	}
 	defer b.runOnce.Unlock()
 
-	stored, err := b.claimRetentionPlan(req.PlanID, want)
+	stored, err := b.claimRetentionPlan(req.PlanID, want, false)
 	if err != nil {
 		return RetentionPlan{}, err
 	}
@@ -695,12 +709,12 @@ func (b *BackupService) ApplyRetentionPlan(ctx context.Context, req ApplyRetenti
 // refuses with ErrInvalidRequest and leaves the plan claimable, since the
 // caller submitted the wrong plan for this backup set rather than a plan
 // that is in any way wrong. See ApplyRetentionRequest.Source's own doc.
-func (b *BackupService) claimRetentionPlan(planID string, want model.BackupSetID) (retentionPlanRecord, error) {
+func (b *BackupService) claimRetentionPlan(planID string, want model.BackupSetID, snapshot bool) (retentionPlanRecord, error) {
 	b.retentionMu.Lock()
 	defer b.retentionMu.Unlock()
 
 	stored, ok := b.retentionPlans[planID]
-	if !ok {
+	if !ok || stored.snapshot != snapshot {
 		return retentionPlanRecord{}, fmt.Errorf("%w: %s", ErrRetentionPlanNotFound, planID)
 	}
 	if stored.set != want {

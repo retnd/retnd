@@ -45,7 +45,7 @@ func TestSetWideRefusalCarriesNoDisplacedBy_1699(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Preview: %v", err)
 	}
-	applied, err := p.Apply(ctx, pruneNow, bs)
+	applied, err := applyPlanned(ctx, p, pruneNow, bs)
 	if err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
@@ -70,7 +70,7 @@ func TestApplyRefusalCarriesNoDisplacedBy_1699(t *testing.T) {
 		return run
 	}
 	p := snapshotretention.Pruner{Catalog: rewritingCatalog{Journal: j, get: bad}, Repository: newFakeRepository()}
-	applied, err := p.Apply(ctx, pruneNow, bs)
+	applied, err := applyPlanned(ctx, p, pruneNow, bs)
 	if err != nil {
 		t.Fatalf("Apply: %v", err)
 	}

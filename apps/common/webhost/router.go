@@ -665,6 +665,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		r.Get("/backup-sets/{source}/{set}/snapshots/{run}", h.getBackupSetSnapshot)
 		r.Get("/backup-sets/{source}/{set}/holds", h.listBackupSetSnapshotHolds)
 		r.Get("/backup-sets/{source}/{set}/snapshot-retention", h.getBackupSetSnapshotRetention)
+		r.With(requireCSRF, requireRouteGate(h.enforce)).Post("/backup-sets/{source}/{set}/snapshot-retention/apply", h.applySnapshotRetention)
 		// EPIC L's per-set workflow surface (#813), registered ahead of
 		// the catch-all below in exactly the shape the snapshot reads
 		// above are: two named segments plus a static tail, which chi's

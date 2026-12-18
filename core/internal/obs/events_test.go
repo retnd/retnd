@@ -48,6 +48,7 @@ var eventNameCases = []struct {
 	{"EventArtifactUnretired", EventArtifactUnretired, "artifact_unretired"},
 	{"EventRetention", EventRetention, "retention"},
 	{"EventRetentionHold", EventRetentionHold, "retention_hold"},
+	{"EventSnapshotRetentionApply", EventSnapshotRetentionApply, "snapshot_retention_apply"},
 	{"EventRetry", EventRetry, "retry"},
 	{"EventStaleBackup", EventStaleBackup, "stale_backup"},
 	{"EventDiskPressure", EventDiskPressure, "disk_pressure"},
@@ -336,6 +337,36 @@ func TestRetentionEvent(t *testing.T) {
 	got := lines[0]
 	if got["event"] != EventRetention || got["tier"] != "daily" || got["decision"] != "keep" {
 		t.Errorf("got %#v", got)
+	}
+}
+
+func TestSnapshotRetentionApplyEventStatesItsOutcome(t *testing.T) {
+	cases := []struct {
+		outcome string
+		level   string
+		result  string
+	}{
+		{SnapshotRetentionApplied, "INFO", "success"},
+		{SnapshotRetentionPartial, "WARN", "warn"},
+		{SnapshotRetentionRefused, "WARN", "warn"},
+	}
+	for _, c := range cases {
+		t.Run(c.outcome, func(t *testing.T) {
+			l, buf := newRecorder(t)
+			l.SnapshotRetentionApply(context.Background(), "prod/photos", "snapplan_1", "op_1", "alice", c.outcome, 3, 1, "a hold")
+
+			lines := decodeLines(t, buf)
+			if len(lines) != 1 {
+				t.Fatalf("got %d lines, want 1", len(lines))
+			}
+			got := lines[0]
+			if got["event"] != EventSnapshotRetentionApply || got["level"] != c.level || got["result"] != c.result || got["outcome"] != c.outcome {
+				t.Errorf("got %#v, want level %s, result %s, outcome %s", got, c.level, c.result, c.outcome)
+			}
+			if got["backup_set"] != "prod/photos" || got["plan_id"] != "snapplan_1" || got["operation_id"] != "op_1" || got["actor"] != "alice" || got["deleted"] != float64(3) || got["refused"] != float64(1) || got["reason"] != "a hold" {
+				t.Errorf("got %#v, want the set, plan, operation, actor, counts and reason", got)
+			}
+		})
 	}
 }
 

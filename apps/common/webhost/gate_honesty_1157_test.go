@@ -73,6 +73,7 @@ func TestGateRefusal1157_EveryGatedRouteSaysThisReleaseRefusesAndWhereToGo(t *te
 		{"run_cycle", "/api/v1/operations", `{"action":"run_cycle","config_revision":"rev-1"}`},
 		{"restore_snapshot", "/api/v1/operations", `{"action":"restore_snapshot","config_revision":"rev-1","snapshot_restore":{"backup_set_id":"a/b","target_path":"/t"}}`},
 		{"retention apply", "/api/v1/backup-sets/a/b/retention/apply", `{"plan_id":"p"}`},
+		{"snapshot retention apply", "/api/v1/backup-sets/a/b/snapshot-retention/apply", `{"plan_id":"p"}`},
 	} {
 		rec := postJSON(t, router, tc.path, tc.body)
 		if rec.Code != http.StatusForbidden {
@@ -157,8 +158,8 @@ func TestGateRefusal1157_TheContractSaysWhoTheGateIsShutFor(t *testing.T) {
 	// gated too, and the count never said so. #1361 puts the dry runs and
 	// the runs of encrypt-existing (#1291) and reencrypt (#1317) behind the
 	// gate, four more.
-	if gated != 13 {
-		t.Errorf("found %d gated operations, want 13 (POST /operations, retention/apply, the source-host write check, the three recovery routes gated per target kind, the custom validator upload and edit, the key bundle export, and the dry run and run of encrypt-existing and reencrypt): the list this test guards moved", gated)
+	if gated != 14 {
+		t.Errorf("found %d gated operations, want 14 (POST /operations, retention/apply, snapshot-retention/apply, the source-host write check, the three recovery routes gated per target kind, the custom validator upload and edit, the key bundle export, and the dry run and run of encrypt-existing and reencrypt): the list this test guards moved", gated)
 	}
 
 	create := string(doc.Components.Schemas["CreateBackupSetRequest"])

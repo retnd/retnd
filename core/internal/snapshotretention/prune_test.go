@@ -50,6 +50,14 @@ func dailyOnly() config.Retention {
 	return config.Retention{Timezone: "UTC", WeekStartsOn: "monday", DailyDays: 7}
 }
 
+func applyPlanned(ctx context.Context, p snapshotretention.Pruner, now time.Time, bs config.BackupSet) ([]snapshotretention.Verdict, error) {
+	plan, err := p.Decide(ctx, now, bs)
+	if err != nil {
+		return nil, err
+	}
+	return p.Apply(ctx, now, bs, plan)
+}
+
 func mustSet(t *testing.T, source, name string) model.BackupSetID {
 	t.Helper()
 	set, err := model.NewBackupSetID(source, name)
@@ -378,7 +386,7 @@ func TestAHeldSnapshotSurvivesAPruneThatWouldOtherwiseDeleteIt(t *testing.T) {
 		t.Errorf("Tiers = %v, want it to name %s", held.Tiers, snapshotretention.TierHold)
 	}
 
-	applied, err := pruner.Apply(ctx, pruneNow, bs)
+	applied, err := applyPlanned(ctx, pruner, pruneNow, bs)
 	if err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
@@ -407,7 +415,7 @@ func TestAHeldSnapshotSurvivesAPruneThatWouldOtherwiseDeleteIt(t *testing.T) {
 	if err := j.ReleaseSnapshotHold(ctx, "hold-1", pruneNow, "ops@example.com"); err != nil {
 		t.Fatalf("ReleaseSnapshotHold: %v", err)
 	}
-	after, err := pruner.Apply(ctx, pruneNow, bs)
+	after, err := applyPlanned(ctx, pruner, pruneNow, bs)
 	if err != nil {
 		t.Fatalf("Apply after release: %v", err)
 	}
@@ -473,7 +481,7 @@ func TestAFailedVerificationNeverEvictsTheLastKnownGood(t *testing.T) {
 		}
 	}
 
-	applied, err := pruner.Apply(ctx, pruneNow, bs)
+	applied, err := applyPlanned(ctx, pruner, pruneNow, bs)
 	if err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
@@ -527,7 +535,7 @@ func TestThePreviewIsExactlyWhatThePassDeletes(t *testing.T) {
 		t.Fatal("the preview proposes no deletions, so this test compares nothing")
 	}
 
-	applied, err := pruner.Apply(ctx, pruneNow, bs)
+	applied, err := applyPlanned(ctx, pruner, pruneNow, bs)
 	if err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
@@ -604,7 +612,7 @@ func TestNothingIsDeletedWhileTheRestorePointCannotBeFound(t *testing.T) {
 		}
 	}
 
-	applied, err := pruner.Apply(ctx, pruneNow, bs)
+	applied, err := applyPlanned(ctx, pruner, pruneNow, bs)
 	if err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
@@ -659,7 +667,7 @@ func TestOnlyARetndApprovedManifestIsEverDeleted(t *testing.T) {
 	repo := newFakeRepository()
 	pruner := snapshotretention.Pruner{Catalog: j, Repository: repo}
 
-	applied, err := pruner.Apply(ctx, pruneNow, bs)
+	applied, err := applyPlanned(ctx, pruner, pruneNow, bs)
 	if err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
@@ -705,7 +713,7 @@ func TestAPassStopsWhenTheCatalogRefusesTheDurableIntent(t *testing.T) {
 	repo := newFakeRepository()
 	pruner := snapshotretention.Pruner{Catalog: refusingIntent{j}, Repository: repo}
 
-	applied, err := pruner.Apply(ctx, pruneNow, bs)
+	applied, err := applyPlanned(ctx, pruner, pruneNow, bs)
 	if err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
@@ -776,7 +784,7 @@ func TestProtectLastKnownGoodFalseLetsRetentionEmptyTheSet(t *testing.T) {
 			repo := newFakeRepository()
 			pruner := snapshotretention.Pruner{Catalog: j, Repository: repo}
 
-			applied, err := pruner.Apply(ctx, pruneNow, bs)
+			applied, err := applyPlanned(ctx, pruner, pruneNow, bs)
 			if err != nil {
 				t.Fatalf("Apply: %v", err)
 			}
@@ -817,7 +825,7 @@ func TestAStaleDeleteIntentIsWithdrawnWhenTheNextPassDecidesToKeep(t *testing.T)
 	repo.refuseDeletes = errors.New("the bucket denied the delete")
 	pruner := snapshotretention.Pruner{Catalog: j, Repository: repo}
 
-	if _, err := pruner.Apply(ctx, pruneNow, bs); err != nil {
+	if _, err := applyPlanned(ctx, pruner, pruneNow, bs); err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
 	run, err := j.GetSnapshotRun(ctx, "run-old")
@@ -833,7 +841,7 @@ func TestAStaleDeleteIntentIsWithdrawnWhenTheNextPassDecidesToKeep(t *testing.T)
 	wider.DailyDays = 90
 	kept := backupSet(t, set, bs.UUID, wider)
 
-	applied, err := pruner.Apply(ctx, pruneNow, kept)
+	applied, err := applyPlanned(ctx, pruner, pruneNow, kept)
 	if err != nil {
 		t.Fatalf("Apply under the wider policy: %v", err)
 	}
@@ -901,7 +909,7 @@ func TestAHoldPlacedDuringAPassStopsTheDeletesThatHaveNotHappened(t *testing.T) 
 		t.Fatalf("the plan deletes %v, want both old manifests: the hold has to arrive against a planned delete", got)
 	}
 
-	applied, err := pruner.Apply(ctx, pruneNow, bs)
+	applied, err := applyPlanned(ctx, pruner, pruneNow, bs)
 	if err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
@@ -955,7 +963,7 @@ func TestAHoldIsNeverPrunedThroughRepeatedPassesAndAReleasedOneOnlyByThePlan(t *
 	// Three passes with both holds in place: the held old one survives every
 	// time, and the old unheld one goes on the first.
 	for pass := 1; pass <= 3; pass++ {
-		if _, err := pruner.Apply(ctx, pruneNow, bs); err != nil {
+		if _, err := applyPlanned(ctx, pruner, pruneNow, bs); err != nil {
 			t.Fatalf("Apply, pass %d: %v", pass, err)
 		}
 		for _, id := range repo.deletedIDs() {
@@ -977,7 +985,7 @@ func TestAHoldIsNeverPrunedThroughRepeatedPassesAndAReleasedOneOnlyByThePlan(t *
 		}
 	}
 	for pass := 1; pass <= 2; pass++ {
-		if _, err := pruner.Apply(ctx, pruneNow, bs); err != nil {
+		if _, err := applyPlanned(ctx, pruner, pruneNow, bs); err != nil {
 			t.Fatalf("Apply after release, pass %d: %v", pass, err)
 		}
 	}

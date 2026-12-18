@@ -136,10 +136,17 @@ func SnapshotHoldsWire(holds []SnapshotHold) apicontract.ListSnapshotHoldsRespon
 // SnapshotRetentionWire is GET .../snapshot-retention.
 func SnapshotRetentionWire(p SnapshotRetentionPreview) apicontract.SnapshotRetentionResponse {
 	out := apicontract.SnapshotRetentionResponse{
-		GeneratedAt: readWireTime(p.GeneratedAt),
-		Verdicts:    make([]apicontract.SnapshotRetentionVerdict, 0, len(p.Verdicts)),
-		Selection:   p.Selection,
-		Slots:       RetentionSlotsWire(p.Slots),
+		GeneratedAt:       readWireTime(p.GeneratedAt),
+		Verdicts:          make([]apicontract.SnapshotRetentionVerdict, 0, len(p.Verdicts)),
+		Selection:         p.Selection,
+		Slots:             RetentionSlotsWire(p.Slots),
+		PlanID:            p.PlanID,
+		ExpiresAt:         readWireTime(p.ExpiresAt),
+		ConfigRevision:    p.ConfigRevision,
+		InventoryRevision: p.InventoryRevision,
+		KeepCount:         p.KeepCount,
+		DeleteCount:       p.DeleteCount,
+		OperationID:       p.OperationID,
 	}
 	for _, v := range p.Verdicts {
 		verdict := apicontract.SnapshotRetentionVerdict{

@@ -623,6 +623,40 @@ a `REFUSE` names what refused.
 retnd snapshot retention production/uploads-tree   # a preview; it deletes nothing
 ```
 
+**Applying it (#1699).** Snapshot deletes are real, and they go through the same
+steps as the artifact apply. The preview issues a `plan_id` (the API's
+`snapshot-retention` read carries it, with its expiry and the two revisions it was computed
+against), and
+`POST /backup-sets/{source}/{set}/snapshot-retention/apply` or
+`retnd snapshot retention apply <source/backup-set> --acknowledge` carries out that plan and
+nothing else:
+
+- The apply decides again and compares with what was confirmed, run by run (the snapshot, its
+  action and the run that took its slot). A new run, a hold, a changed selection or
+  configuration, a clock that crossed into another day, or a different slot holder refuses it
+  with `RETENTION_PLAN_STALE` and nothing deleted. A plan is single use, expires after ten
+  minutes, and is refused while a backup cycle is running.
+- Immediately before each delete it reads the run's row again, the holds again, and the run
+  that took the snapshot's slot, and asks the repository whether that slot holder's manifest is
+  there. A slot holder that is no longer a verified run, or not provably in the repository,
+  refuses the delete: the snapshot about to go may be the fallback that is left.
+- The intent is written to the journal before the repository is asked, so a crash between the two
+  leaves a run the next pass either deletes (a fresh plan still names it) or withdraws the intent
+  from (it is kept now). A crash after the delete and before it is recorded reads as a delete
+  that completed. Neither deletes anything a new plan does not name.
+- Every delete is a `DELETED` transition in the run's log with its reason, and the operation's
+  result lists the runs it deleted and the ones it refused. Every apply attempt writes one
+  `snapshot_retention_apply` event naming the plan, the operation and the actor, with an
+  `outcome` of `applied`, `partial` or `refused` and the counts: `applied` is info, `partial` and
+  `refused` are warnings, and a plan refused as stale writes one too. A catalog that stops
+  answering partway through a pass holds the deletes that are left and reports what was
+  deleted, as `partial`. A planned snapshot whose manifest is already missing, with no recorded
+  intent to delete it, is refused as a lost snapshot for reconciliation to settle, never booked
+  as a delete retention made.
+- Under `selection: additional` a delete with no snapshot that took its slot, and a snapshot
+  dated after the apply's clock, are refused. Bearer tokens (agents) may read the preview and are
+  refused on the apply whatever their scope.
+
 **Counting the tiers: `selection: additional`.** By default a chain is a
 union of look-back windows (`selection: overlapping`, which is also what
 an absent key means). Every tier keeps the newest backup of each bucket
@@ -691,8 +725,8 @@ selection stays as it is. Snapshot sets have no what-if at all:
 `selection` yet, but saving a set's retention card or the retention
 settings keeps whatever the policy already says.
 
-Under `additional`, `retnd retention`, `retnd retention apply` and
-`retnd snapshot retention` print each tier's slots before the verdicts
+Under `additional`, `retnd retention`, `retnd retention apply`,
+`retnd snapshot retention` and `retnd snapshot retention apply` print each tier's slots before the verdicts
 (the bucket, and the backup holding it or `(empty)`), and a released
 backup's line says which backup displaced it. The API carries the same as
 `slots` and `displaced_by` on both previews. A config that sets

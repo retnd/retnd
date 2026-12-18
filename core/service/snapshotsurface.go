@@ -8,6 +8,7 @@ import (
 
 	"github.com/retnd/retnd/core/internal/app"
 	"github.com/retnd/retnd/core/internal/health"
+	"github.com/retnd/retnd/core/internal/model"
 	"github.com/retnd/retnd/core/internal/repomaintenance"
 	"github.com/retnd/retnd/core/internal/snapshotretention"
 	"github.com/retnd/retnd/core/internal/state"
@@ -247,6 +248,14 @@ type SnapshotRetentionPreview struct {
 	// it.
 	Selection string
 	Slots     []RetentionTierSlots
+
+	PlanID            string
+	ExpiresAt         time.Time
+	ConfigRevision    string
+	InventoryRevision string
+	KeepCount         int
+	DeleteCount       int
+	OperationID       string
 }
 
 // RepositoryHealth is one repository domain's own verdict. See
@@ -425,27 +434,26 @@ func (b *BackupService) ListSnapshotHolds(ctx context.Context, id string) ([]Sna
 }
 
 // SnapshotRetention is what snapshot retention would decide about every
-// one of this set's snapshots right now. It deletes nothing.
+// one of this set's snapshots right now, and the plan_id the apply is
+// confirmed against. It deletes nothing.
 func (b *BackupService) SnapshotRetention(ctx context.Context, id string) (SnapshotRetentionPreview, error) {
 	sourceName, setName, ok := splitBackupSetID(id)
 	if !ok {
 		return SnapshotRetentionPreview{}, fmt.Errorf("%w: %s", ErrBackupSetNotFound, id)
 	}
+	set, err := model.NewBackupSetID(sourceName, setName)
+	if err != nil {
+		return SnapshotRetentionPreview{}, fmt.Errorf("%w: %s", ErrBackupSetNotFound, id)
+	}
 
-	preview, err := b.state.Load().inner.SnapshotRetentionPreview(ctx, sourceName, setName)
+	st := b.state.Load()
+	at := now()
+	preview, err := st.inner.SnapshotRetentionPreview(ctx, sourceName, setName, at)
 	if err != nil {
 		return SnapshotRetentionPreview{}, snapshotSurfaceError(id, err)
 	}
 
-	out := SnapshotRetentionPreview{GeneratedAt: now(), Selection: resolvedSelection(preview.Selection)}
-	runOf := map[string]string{}
-	for _, v := range preview.Verdicts {
-		out.Verdicts = append(out.Verdicts, toRetentionVerdict(id, v))
-		runOf[string(v.Snapshot)] = v.Run
-	}
-	out.Slots = toRetentionTierSlots(preview.Slots, runOf)
-
-	return out, nil
+	return b.newSnapshotRetentionPlan(set, st.revision, at, preview), nil
 }
 
 // ListRepositories probes every declared repository domain and reports

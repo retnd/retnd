@@ -82,6 +82,7 @@ var contractBindings = map[string]contractBinding{
 	"getOperation":            {nil, operationResponse{}, "/api/v1/operations/op_1"},
 	"previewRetention":        {nil, retentionPlanResponse{}, "/api/v1/backup-sets/src/set/retention/preview"},
 	"applyRetention":          {applyRetentionRequest{}, retentionPlanResponse{}, "/api/v1/backup-sets/src/set/retention/apply"},
+	"applySnapshotRetention":  {applyRetentionRequest{}, snapshotRetentionResponse{}, "/api/v1/backup-sets/src/set/snapshot-retention/apply"},
 	"listBackupSets":          {nil, listBackupSetsResponse{}, "/api/v1/backup-sets"},
 	"createBackupSet":         {backupSetRequest{}, createBackupSetResponse{}, "/api/v1/backup-sets"},
 	"testCandidateConnection": {testConnectionRequest{}, testConnectionResponse{}, "/api/v1/backup-sets/test-connection"},
