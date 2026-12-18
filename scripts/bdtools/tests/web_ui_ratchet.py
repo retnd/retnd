@@ -27,6 +27,13 @@ became the only gate. These cases pin its answers without Docker:
      refused report; the real list parses, is at the real pin, and holds
      no blocking spec; the gate calls the judge and writes the lane
      result the recorder reads
+  M  the case ids of a --list report, one per case, project included,
+     sorted, duplicates kept so the line count is the case count (#1446)
+  N  the gate lists the suite's case ids into .e2e-gate/web-ui-ids.txt
+     before the rig runs, and a list that fails leaves a note and no file
+     rather than failing the lane (#1446)
+  O  the lane asks for the blob report beside the JSON one, and the rig
+     hands the blob reporter a directory under the artifacts (#1446)
 
 # PORTED-CHECK HAZARD NOTE
 
@@ -57,13 +64,17 @@ the judge is never called
 from __future__ import annotations
 
 import datetime as dt
+import json
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(SCRIPTS))
 
-from bdtools.e2e import tests_pin, web_ui_ratchet  # noqa: E402
+from bdtools import harness  # noqa: E402
+from bdtools.e2e import run_tests_repo_gate, tests_pin, web_ui_ratchet  # noqa: E402
 from bdtools.tests import testkit  # noqa: E402
 
 GATE = SCRIPTS / "bdtools" / "e2e" / "run_tests_repo_gate.py"
@@ -311,7 +322,7 @@ def main() -> int:
                     and "scripts/bdtools/web_ui_ratchet.py" not in header and "scripts/tests-repo.pin" not in header,
                     "L the header names the judge and the pin by their real paths", "L the header names a path that does not exist")
     gate = GATE.read_text(encoding="utf-8")
-    suite.check("web_ui_ratchet.judge(" in gate and '"--reporter=list,json"' in gate,
+    suite.check("web_ui_ratchet.judge(" in gate and '"--reporter=list,json,blob"' in gate,
                 "L control: the gate judges the lane's report, and asks the rig for the JSON reporter",
                 "L control: the gate does not judge the lane's report with web_ui_ratchet.judge, or runs the rig without the JSON reporter")
     suite.check("web-ui-lane.json" in gate and "web-ui-lane.json" in RECORDER.read_text(encoding="utf-8"),
@@ -327,6 +338,73 @@ def main() -> int:
     suite.check("harness.cannot_run(" in half,
                 "L control: a lane that produced no report is INCOMPLETE, never ok",
                 "L control: browser_half never says cannot_run, so a crashed lane cannot end INCOMPLETE")
+    listed_report = {
+        "suites": [
+            {"title": "wizard.spec.ts", "file": "wizard.spec.ts", "suites": [
+                {"title": "steps", "specs": [
+                    {"title": "groups the flow", "file": "wizard.spec.ts", "tests": [
+                        {"projectName": "generic"}, {"projectName": "small-window"}]}]}]},
+            {"title": "shell.spec.ts", "file": "shell.spec.ts", "specs": [
+                {"title": "renders", "file": "shell.spec.ts", "tests": [{"projectName": "generic"}]}]},
+        ]
+    }
+    want_ids = [
+        "shell.spec.ts :: renders [generic]",
+        "wizard.spec.ts :: steps \u203a groups the flow [generic]",
+        "wizard.spec.ts :: steps \u203a groups the flow [small-window]",
+    ]
+    suite.check(getattr(web_ui_ratchet, "case_ids", lambda _report: None)(listed_report) == want_ids,
+                "M a --list report becomes one sorted id per case, project included",
+                "M case_ids does not turn a --list report into one sorted id per case with its project")
+    suite.check(getattr(web_ui_ratchet, "case_ids", lambda _report: [])("not a report") is None,
+                "M a file that is not a report has no ids",
+                "M case_ids answers for something that is not a Playwright report")
+    twice = {"suites": [{"title": "a.spec.ts", "file": "a.spec.ts", "specs": [
+        {"title": "same", "file": "a.spec.ts", "tests": [{"projectName": "generic"}]},
+        {"title": "same", "file": "a.spec.ts", "tests": [{"projectName": "generic"}]}]}]}
+    suite.check(len(getattr(web_ui_ratchet, "case_ids", lambda _report: [])(twice) or []) == 2,
+                "M two cases with one id stay two lines",
+                "M two cases with one id collapse into one line")
+
+    def listing_runner(report: object | None, status: int):
+        def sh(argv, **kwargs):
+            if report is not None:
+                Path(kwargs["env"]["PLAYWRIGHT_JSON_OUTPUT_NAME"]).write_text(json.dumps(report), encoding="utf-8")
+            return subprocess.CompletedProcess(argv, status, "", "listing noise")
+        return sh
+
+    real_sh = harness.sh
+    with tempfile.TemporaryDirectory() as scratch:
+        destination = Path(scratch) / "ids" / "web-ui-ids.txt"
+        record = getattr(run_tests_repo_gate, "record_id_baseline", None)
+        try:
+            harness.sh = listing_runner(listed_report, 0)
+            if record is not None:
+                record(Path(scratch), destination)
+            suite.check(destination.is_file() and destination.read_text(encoding="utf-8").splitlines() == want_ids,
+                        "N the baseline file holds one id per case",
+                        "N the gate does not write one id per case into the baseline file")
+            harness.sh = listing_runner(None, 1)
+            if record is not None:
+                record(Path(scratch), destination)
+            suite.check(record is not None and not destination.exists(),
+                        "N a list that fails leaves no stale baseline and does not raise",
+                        "N a list that fails leaves the old baseline in place, or raises")
+        finally:
+            harness.sh = real_sh
+    half_text = gate.split("def browser_half")[1].split("\ndef ")[0] if "def browser_half" in gate else ""
+    suite.check("record_id_baseline(" in half_text and "web-ui-ids.txt" in half_text
+                and half_text.index("record_id_baseline(") < half_text.index("three-machine-web-ui.sh"),
+                "N browser_half records the baseline before it drives the rig",
+                "N browser_half does not record the baseline before it drives the rig")
+
+    rig_text = (SCRIPTS / "e2e" / "three-machine-web-ui.sh").read_text(encoding="utf-8")
+    suite.check('"--reporter=list,json,blob"' in half_text and "blob-report" in half_text,
+                "O the lane asks for the blob report and says where it lands",
+                "O the lane does not ask for the blob report")
+    suite.check("PLAYWRIGHT_BLOB_OUTPUT_DIR=/artifacts/blob-report" in rig_text,
+                "O the rig points the blob reporter at a directory under the artifacts",
+                "O the rig does not point the blob reporter at the artifacts")
     return suite.finish()
 
 
