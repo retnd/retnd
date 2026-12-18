@@ -67,7 +67,7 @@ def positive(value: str, name: str) -> int:
     return int(value)
 
 
-def table(outcomes: dict[tuple[str, str], list[tuple[int, str]]], runs: int, empty: list[str]) -> tuple[str, int]:
+def table(outcomes: dict[tuple[str, str], list[tuple[int, str]]], runs: int, unjudged: list[str]) -> tuple[str, int]:
     rows = []
     for (file, title), seen in outcomes.items():
         ran_in = {run for run, status in seen if status != "skipped"}
@@ -80,20 +80,19 @@ def table(outcomes: dict[tuple[str, str], list[tuple[int, str]]], runs: int, emp
         which = ("run " if len(failed) == 1 else "runs ") + ", ".join(map(str, failed))
         out.append(f"{file}  {title}")
         out.append(f"    failed {count} of {ran} runs ({which})")
-    out.extend(empty)
+    out.extend(unjudged)
     noun = "test" if len(rows) == 1 else "tests"
     if rows:
         out.append(f"{PROGRAM}: {len(rows)} {noun} failed at least once in {runs} runs")
-    elif not empty:
+    elif not unjudged:
         out.append(f"{PROGRAM}: no test failed in {runs} runs")
     else:
-        out.append(f"{PROGRAM}: no test failed in {runs} runs, but a slice run left no report")
+        out.append(f"{PROGRAM}: no test failed in {runs} runs, but a slice run left no report or went red without one")
     return "\n".join(out) + "\n", len(rows)
 
 
 def soak(args: argparse.Namespace) -> int:
-    host_os = os.environ.get("RETND_GATE_HOST_OS") or platform.system()
-    if host_os == "Darwin":
+    if "Darwin" in (os.environ.get("RETND_GATE_HOST_OS"), platform.system()):
         print(
             f"{PROGRAM}: the soak runs the whole browser suite several times, and heavy steps stay off the Mac.\n"
             f"Run it on MARS: {MARS_COMMAND}",
@@ -120,7 +119,7 @@ def soak(args: argparse.Namespace) -> int:
         out_dir.mkdir(parents=True, exist_ok=True)
     env = {**os.environ, "RETND_UI_BROWSER_CPUS": str(cpus), "RETND_UI_BROWSER_SOAK": "1"}
     outcomes: dict[tuple[str, str], list[tuple[int, str]]] = {}
-    empty: list[str] = []
+    unjudged: list[str] = []
     for run in range(1, runs + 1):
         for number in chosen:
             print(f"{PROGRAM}: run {run} of {runs}, slice {number} (lane at {cpus} cpus)", flush=True)
@@ -147,14 +146,16 @@ def soak(args: argparse.Namespace) -> int:
                 return 3
             results = parse_results(text)
             if not results:
-                empty.append(f"slice {number}, run {run}: no report (lane exit {status})")
+                unjudged.append(f"slice {number}, run {run}: no report (lane exit {status})")
+            elif status != 0 and not any(result["status"] in FAILED for result in results):
+                unjudged.append(f"slice {number}, run {run}: the lane exited {status}, no failed test in its report")
             for result in results:
                 outcomes.setdefault((result["file"], result["title"]), []).append((run, result["status"]))
-    text, failing = table(outcomes, runs, empty)
+    text, failing = table(outcomes, runs, unjudged)
     print(text, end="")
     if out_dir:
         (out_dir / "table.txt").write_text(text)
-    return 1 if failing or empty else 0
+    return 1 if failing or unjudged else 0
 
 
 def main(argv: list[str]) -> int:
