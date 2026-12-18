@@ -234,6 +234,13 @@ def cases(report: object) -> list[tuple[str, str, str, str]] | None:
     return out
 
 
+def case_ids(report: object) -> list[str] | None:
+    listed = cases(report)
+    if listed is None:
+        return None
+    return sorted(f"{spec} [{project}]" for _file, spec, project, _status in listed)
+
+
 @dataclass(frozen=True)
 class Verdict:
     problems: tuple[str, ...]
