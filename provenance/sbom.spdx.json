@@ -289,9 +289,9 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-Package-go-github.com-aws-aws-sdk-go-v2-credentials-v1.21.1",
+      "SPDXID": "SPDXRef-Package-go-github.com-aws-aws-sdk-go-v2-credentials-v1.21.3",
       "name": "github.com/aws/aws-sdk-go-v2/credentials",
-      "versionInfo": "v1.21.1",
+      "versionInfo": "v1.21.3",
       "downloadLocation": "NOASSERTION",
       "filesAnalyzed": false,
       "licenseConcluded": "Apache-2.0",
@@ -301,7 +301,7 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:golang/github.com/aws/aws-sdk-go-v2/credentials@v1.21.1"
+          "referenceLocator": "pkg:golang/github.com/aws/aws-sdk-go-v2/credentials@v1.21.3"
         }
       ],
       "checksums": [
@@ -542,9 +542,9 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-Package-go-github.com-aws-aws-sdk-go-v2-service-signin-v1.13.1",
+      "SPDXID": "SPDXRef-Package-go-github.com-aws-aws-sdk-go-v2-service-signin-v1.14.0",
       "name": "github.com/aws/aws-sdk-go-v2/service/signin",
-      "versionInfo": "v1.13.1",
+      "versionInfo": "v1.14.0",
       "downloadLocation": "NOASSERTION",
       "filesAnalyzed": false,
       "licenseConcluded": "Apache-2.0",
@@ -554,7 +554,7 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:golang/github.com/aws/aws-sdk-go-v2/service/signin@v1.13.1"
+          "referenceLocator": "pkg:golang/github.com/aws/aws-sdk-go-v2/service/signin@v1.14.0"
         }
       ],
       "checksums": [
@@ -611,9 +611,9 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-Package-go-github.com-aws-aws-sdk-go-v2-service-sts-v1.52.0",
+      "SPDXID": "SPDXRef-Package-go-github.com-aws-aws-sdk-go-v2-service-sts-v1.53.0",
       "name": "github.com/aws/aws-sdk-go-v2/service/sts",
-      "versionInfo": "v1.52.0",
+      "versionInfo": "v1.53.0",
       "downloadLocation": "NOASSERTION",
       "filesAnalyzed": false,
       "licenseConcluded": "Apache-2.0",
@@ -623,7 +623,7 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:golang/github.com/aws/aws-sdk-go-v2/service/sts@v1.52.0"
+          "referenceLocator": "pkg:golang/github.com/aws/aws-sdk-go-v2/service/sts@v1.53.0"
         }
       ],
       "checksums": [
@@ -1278,9 +1278,9 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-Package-go-github.com-klauspost-compress-v1.20.4",
+      "SPDXID": "SPDXRef-Package-go-github.com-klauspost-compress-v1.20.5",
       "name": "github.com/klauspost/compress",
-      "versionInfo": "v1.20.4",
+      "versionInfo": "v1.20.5",
       "downloadLocation": "NOASSERTION",
       "filesAnalyzed": false,
       "licenseConcluded": "Apache-2.0 AND MIT",
@@ -1290,7 +1290,7 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:golang/github.com/klauspost/compress@v1.20.4"
+          "referenceLocator": "pkg:golang/github.com/klauspost/compress@v1.20.5"
         }
       ],
       "checksums": [
@@ -1682,6 +1682,29 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:golang/github.com/modelcontextprotocol/go-sdk@v1.8.0"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "af679003d933f045393a6a029f43da113f9ae364eac651d9ae268392985580f5"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-Package-go-github.com-modelcontextprotocol-go-sdk-v1.9.1",
+      "name": "github.com/modelcontextprotocol/go-sdk",
+      "versionInfo": "v1.9.1",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0 AND MIT",
+      "licenseDeclared": "Apache-2.0 AND MIT",
+      "supplier": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:golang/github.com/modelcontextprotocol/go-sdk@v1.9.1"
         }
       ],
       "checksums": [
@@ -2566,6 +2589,29 @@
       ]
     },
     {
+      "SPDXID": "SPDXRef-Package-go-golang.org-x-crypto-v0.60.0",
+      "name": "golang.org/x/crypto",
+      "versionInfo": "v0.60.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "BSD-3-Clause",
+      "licenseDeclared": "BSD-3-Clause",
+      "supplier": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:golang/golang.org/x/crypto@v0.60.0"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
+        }
+      ]
+    },
+    {
       "SPDXID": "SPDXRef-Package-go-golang.org-x-exp-v0.0.0-20260813180055-c1d0aacb2297",
       "name": "golang.org/x/exp",
       "versionInfo": "v0.0.0-20260813180055-c1d0aacb2297",
@@ -2602,6 +2648,29 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:golang/golang.org/x/net@v0.62.0"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-Package-go-golang.org-x-net-v0.63.0",
+      "name": "golang.org/x/net",
+      "versionInfo": "v0.63.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "BSD-3-Clause",
+      "licenseDeclared": "BSD-3-Clause",
+      "supplier": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:golang/golang.org/x/net@v0.63.0"
         }
       ],
       "checksums": [
@@ -2671,6 +2740,29 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:golang/golang.org/x/sys@v0.50.0"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-Package-go-golang.org-x-sys-v0.51.0",
+      "name": "golang.org/x/sys",
+      "versionInfo": "v0.51.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "BSD-3-Clause",
+      "licenseDeclared": "BSD-3-Clause",
+      "supplier": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:golang/golang.org/x/sys@v0.51.0"
         }
       ],
       "checksums": [
@@ -3243,7 +3335,7 @@
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
-      "relatedSpdxElement": "SPDXRef-Package-go-github.com-aws-aws-sdk-go-v2-credentials-v1.21.1"
+      "relatedSpdxElement": "SPDXRef-Package-go-github.com-aws-aws-sdk-go-v2-credentials-v1.21.3"
     },
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
@@ -3298,7 +3390,7 @@
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
-      "relatedSpdxElement": "SPDXRef-Package-go-github.com-aws-aws-sdk-go-v2-service-signin-v1.13.1"
+      "relatedSpdxElement": "SPDXRef-Package-go-github.com-aws-aws-sdk-go-v2-service-signin-v1.14.0"
     },
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
@@ -3313,7 +3405,7 @@
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
-      "relatedSpdxElement": "SPDXRef-Package-go-github.com-aws-aws-sdk-go-v2-service-sts-v1.52.0"
+      "relatedSpdxElement": "SPDXRef-Package-go-github.com-aws-aws-sdk-go-v2-service-sts-v1.53.0"
     },
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
@@ -3458,7 +3550,7 @@
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
-      "relatedSpdxElement": "SPDXRef-Package-go-github.com-klauspost-compress-v1.20.4"
+      "relatedSpdxElement": "SPDXRef-Package-go-github.com-klauspost-compress-v1.20.5"
     },
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
@@ -3544,6 +3636,11 @@
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
       "relatedSpdxElement": "SPDXRef-Package-go-github.com-modelcontextprotocol-go-sdk-v1.8.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-go-github.com-modelcontextprotocol-go-sdk-v1.9.1"
     },
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
@@ -3738,12 +3835,22 @@
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-go-golang.org-x-crypto-v0.60.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
       "relatedSpdxElement": "SPDXRef-Package-go-golang.org-x-exp-v0.0.0-20260813180055-c1d0aacb2297"
     },
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
       "relatedSpdxElement": "SPDXRef-Package-go-golang.org-x-net-v0.62.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-go-golang.org-x-net-v0.63.0"
     },
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
@@ -3759,6 +3866,11 @@
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
       "relatedSpdxElement": "SPDXRef-Package-go-golang.org-x-sys-v0.50.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-go-golang.org-x-sys-v0.51.0"
     },
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
