@@ -239,14 +239,14 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
   const defaults = useAsync(() => api.getNewBackupSetDefaults(), [api]);
   const suggestion = defaults.data?.find((d) => d.remoteType === sourceKind) ?? null;
   const [pickedEngine, setEngine] = useState<BackupEngine | null>(null);
-  const engine: BackupEngine = pickedEngine ?? suggestion?.engine ?? "artifact";
+  const engine: BackupEngine | null = pickedEngine ?? suggestion?.engine ?? null;
   const incremental = engine === "kopia";
   const [domainChoice, setDomainChoice] = useState("");
   const [newDomain, setNewDomain] = useState("");
   const [pickedConsistency, setConsistency] = useState<SourceConsistency | null>(null);
-  const consistency = pickedConsistency ?? suggestion?.sourceConsistency ?? "live_best_effort";
+  const consistency = pickedConsistency ?? suggestion?.sourceConsistency ?? null;
   const [pickedLevel, setVerificationLevel] = useState<VerificationLevel | null>(null);
-  const verificationLevel = pickedLevel ?? suggestion?.verificationLevel ?? "content_sample";
+  const verificationLevel = pickedLevel ?? suggestion?.verificationLevel ?? null;
   const [editedSample, setSamplePercent] = useState<string | null>(null);
   const samplePercent = editedSample ?? (suggestion ? String(suggestion.verificationSamplePercent) : "");
   const [editedFull, setFullEveryDays] = useState<string | null>(null);
@@ -776,15 +776,15 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
         // engine, because an artifact set has none of them and sending a
         // repository domain with one would be asking the service to
         // either refuse the request or ignore a field.
-        engine,
+        engine: engine ?? undefined,
         ...(incremental
           ? {
               // Omitted when empty, which is the "use this deployment's
               // default domain" request rather than a domain with no
               // name.
               repositoryDomain: repositoryDomain || undefined,
-              sourceConsistency: consistency,
-              verificationLevel,
+              sourceConsistency: consistency ?? undefined,
+              verificationLevel: verificationLevel ?? undefined,
               // Each parsed once, here, and omitted when the field was
               // left empty: an absent key inherits the deployment's own
               // setting, and a 0 is a real and different answer ("never
@@ -2056,7 +2056,7 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
                 <Summary
                   label="Engine"
                   tip="wizard.incremental.engine"
-                  lines={[ENGINE_COPY[engine].name, "engine=" + ENGINE_COPY[engine].wire, "fixed after creation"]}
+                  lines={engine === null ? ["the engine's answer", "fixed after creation"] : [ENGINE_COPY[engine].name, "engine=" + ENGINE_COPY[engine].wire, "fixed after creation"]}
                 />
                 <Summary
                   label="Repository domain"
@@ -2072,7 +2072,9 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
                   tip="wizard.incremental.consistency"
                   lines={
                     incremental
-                      ? [CONSISTENCY_COPY[consistency].name, CONSISTENCY_COPY[consistency].pointInTime]
+                      ? consistency === null
+                        ? ["the engine's answer"]
+                        : [CONSISTENCY_COPY[consistency].name, CONSISTENCY_COPY[consistency].pointInTime]
                       : ["not applicable"]
                   }
                 />
@@ -2082,7 +2084,7 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
                   lines={
                     incremental
                       ? [
-                          VERIFICATION_COPY[verificationLevel].name,
+                          verificationLevel === null ? "the engine's answer" : VERIFICATION_COPY[verificationLevel].name,
                           samplePercent.trim() === "" ? "sample inherited" : samplePercent.trim() + "% sampled",
                           fullEveryDays.trim() === "" ? "cadence inherited" : "every file every " + fullEveryDays.trim() + " days"
                         ]
@@ -2129,7 +2131,7 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
               </div>
 
               <p data-testid="review-engine" style={{ margin: "14px 0 0", fontSize: "var(--text-sm)", color: "var(--text-2)" }}>
-                {ENGINE_COPY[engine].name +
+                {(engine === null ? "The engine decides" : ENGINE_COPY[engine].name) +
                   (pickedEngine === null
                     ? ", chosen from what GET /backup-sets/defaults answered for this source, and fixed once saved."
                     : ", chosen by you on the Engine step, and fixed once saved.")}
@@ -2153,10 +2155,10 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
                       knownHostsLine: local ? undefined : (trustedKnownHostsLine ?? undefined),
                       completionStrategy: completionStrategyFor(completion),
                       include: includePatterns.split(",").map((p) => p.trim()).filter(Boolean),
-                      engine,
+                      engine: engine ?? undefined,
                       repositoryDomain: incremental ? repositoryDomain || undefined : undefined,
-                      sourceConsistency: incremental ? consistency : undefined,
-                      verificationLevel: incremental ? verificationLevel : undefined,
+                      sourceConsistency: incremental ? (consistency ?? undefined) : undefined,
+                      verificationLevel: incremental ? (verificationLevel ?? undefined) : undefined,
                       verificationSamplePercent: incremental ? optionalCount(samplePercent) : undefined,
                       verificationFullEverySeconds: incremental ? optionalDays(fullEveryDays) : undefined,
                       verificationRestoreDrillEverySeconds: incremental ? optionalDays(drillEveryDays) : undefined,
