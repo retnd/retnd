@@ -126,6 +126,12 @@ def partition_cases(suite: testkit.Suite) -> None:
             )
         ),
     )
+    paths = ("/w/e2e/b.spec.ts", "/w/e2e/ab.spec.ts", "/w/e2e/b.spec.ts.orig", "/w/e2e/bxspec.ts")
+    suite.assert_eq(
+        "P6 a slice pattern matches its own file, not one that ends or starts with its name or differs at a dot",
+        "/w/e2e/b.spec.ts",
+        " ".join(p for p in paths if re.search(ui_slices.pattern("b.spec.ts"), p, re.IGNORECASE)),
+    )
 
 
 def real_tree_cases(suite: testkit.Suite) -> None:
