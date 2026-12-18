@@ -103,6 +103,8 @@ type BackupService struct {
 	// encryption routes all reach one custodian.
 	keys *KeyCustody
 
+	preMigrationCopy migrationCopy
+
 	// rootDefault is where this process looks for a workflow root when
 	// config.yaml names none (#1246). Zero, which New leaves it, looks
 	// for none; OpenWith sets it from the caller's options.
@@ -486,6 +488,11 @@ func New(cfg *config.Config, journal *state.Journal, tr transport.Transport, log
 // BackupService is ever constructed and no daemon, API, scheduler tick or
 // transfer ever starts.
 func OpenConfigAndJournal(ctx context.Context, configPath string) (*config.Config, *state.Journal, func() error, error) {
+	var copied migrationCopy
+	return openConfigAndJournal(ctx, configPath, &copied)
+}
+
+func openConfigAndJournal(ctx context.Context, configPath string, copied *migrationCopy) (*config.Config, *state.Journal, func() error, error) {
 	configPath = config.ResolvePath(configPath)
 
 	// FR-38's preflight, and it sits HERE because this is the one door
@@ -576,7 +583,7 @@ func OpenConfigAndJournal(ctx context.Context, configPath string) (*config.Confi
 	// `migrate-identity` is what does.
 	cfg.State.Database = stateAdoption.Path
 
-	journal, releaseJournal, err := runStartupSequence(ctx, cfg.State.Database)
+	journal, releaseJournal, err := runStartupSequence(ctx, cfg.State.Database, copied)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -670,7 +677,8 @@ func OpenWith(ctx context.Context, configPath string, opts OpenOptions) (*Backup
 		return nil, nil, err
 	}
 
-	cfg, journal, releaseJournal, err := OpenConfigAndJournal(ctx, configPath)
+	var copied migrationCopy
+	cfg, journal, releaseJournal, err := openConfigAndJournal(ctx, configPath, &copied)
 	if err != nil {
 		// §46.1 asks for a failed startup to be actionable, not merely
 		// fatal. The process is about to exit without ever constructing a
@@ -700,6 +708,7 @@ func OpenWith(ctx context.Context, configPath string, opts OpenOptions) (*Backup
 	// known-hosts store) derives its own path from this field.
 	svc.configPath = config.ResolvePath(configPath)
 	svc.releaseJournal = releaseJournal
+	svc.preMigrationCopy = copied
 	// ready is set here, and only here: Open is the one constructor that
 	// runs §46.1's startup sequence, so it is the one constructor that can
 	// truthfully report the sequence completed. See the field's own doc.

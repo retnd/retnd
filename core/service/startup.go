@@ -165,7 +165,7 @@ const servingLockSuffix = ".serving-lock"
 //     a migration: the pre-migration snapshot is restored before returning,
 //     so whatever a partially applied attempt left behind is replaced by
 //     the exact bytes that were there beforehand.
-func runStartupSequence(ctx context.Context, dbPath string) (*state.Journal, func() error, error) {
+func runStartupSequence(ctx context.Context, dbPath string, copied *migrationCopy) (*state.Journal, func() error, error) {
 	if err := validateStateDir(dbPath); err != nil {
 		return nil, nil, err
 	}
@@ -184,7 +184,7 @@ func runStartupSequence(ctx context.Context, dbPath string) (*state.Journal, fun
 	if !pending {
 		return openUnderSharedLock(ctx, dbPath)
 	}
-	return migrateUnderExclusiveLock(ctx, dbPath)
+	return migrateUnderExclusiveLock(ctx, dbPath, copied)
 }
 
 // openUnderSharedLock is the ordinary start: the schema is already what
@@ -209,7 +209,7 @@ func openUnderSharedLock(ctx context.Context, dbPath string) (*state.Journal, fu
 // change the schema: a first-ever deployment, or an upgrade to a binary
 // carrying migrations this journal has not seen. It is the only path that
 // snapshots, and therefore the only one on which a restore can ever fire.
-func migrateUnderExclusiveLock(ctx context.Context, dbPath string) (*state.Journal, func() error, error) {
+func migrateUnderExclusiveLock(ctx context.Context, dbPath string, copied *migrationCopy) (*state.Journal, func() error, error) {
 	lock, err := acquireExclusiveJournalLock(dbPath + journalLockSuffix)
 	if err != nil {
 		return nil, nil, err
@@ -234,9 +234,7 @@ func migrateUnderExclusiveLock(ctx context.Context, dbPath string) (*state.Journ
 		return nil, nil, migrationFailure(snap, err)
 	}
 
-	// A copy for a person to put back by hand. It is on the success path only,
-	// after the commit, and it can never fail the start: premigrationcopy.go.
-	retainPreMigrationCopy(ctx, dbPath, schemaBefore, snap)
+	*copied = retainPreMigrationCopy(ctx, dbPath, schemaBefore, snap)
 
 	if err := lock.downgradeToShared(); err != nil {
 		_ = journal.Close()

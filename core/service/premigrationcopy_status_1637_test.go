@@ -75,7 +75,7 @@ func TestIssue1637_AStartThatMigratedNothingReportsNothing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Open (ordinary): %v", err)
 	}
-	defer cleanup()
+	defer func() { _ = cleanup() }()
 	report, err := svc.Health(context.Background())
 	if err != nil {
 		t.Fatalf("Health: %v", err)

@@ -38,6 +38,16 @@ Worth reading before you upgrade:
   keeps the selection that is already there. See
   [`docs/incremental-engine.md`](docs/incremental-engine.md#snapshot-retention-holds-and-the-restore-point).
 
+### Fixed
+
+- **`retnd status` and the health report say when the pre-migration journal copy was not kept**
+  (#1637). The copy is best effort, so when there was no room or the write failed the only trace
+  was a warning in the engine's log. `retnd status` now prints `pre-migration copy of the journal:
+  not kept, <why>` (or `kept at <path>`), and `GET /system/health` carries it as the optional
+  `pre_migration_copy_problem` and `pre_migration_copy_path`. A backup set's verdict and the exit
+  status don't change, and the fields are absent on any start that migrated nothing. The contract
+  change is additive.
+
 ## [0.8.1] - 2026-11-22
 
 Worth reading before you upgrade:
