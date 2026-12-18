@@ -37,7 +37,7 @@ const (
 // hashes api/v1/openapi.json and compares. The full byte-for-byte
 // comparison still lives in scripts/api/check-contract-drift.sh, which is
 // the only thing that can also catch a hand edit to the body of this file.
-const ContractSHA256 = "a576c3f17e17a9001415e2a02da05bbe0499c7baaff001d3426a7256a362bd08"
+const ContractSHA256 = "e18cf26f8f11a12b8c0cc532e5d2fadf774cd7251b14aa874b93bf8b481e7c61"
 
 // ErrorCode is a stable, machine-readable failure token. The human-readable
 // message beside it on the wire MAY change without notice; this may not.
@@ -3217,6 +3217,7 @@ type CreateRepositoryDomainRequest struct {
 	Isolation          string                        `json:"isolation"`
 	Location           string                        `json:"location"`
 	MaintenanceOwner   string                        `json:"maintenance_owner"`
+	Medium             string                        `json:"medium"`
 	Passphrase         RepositoryPassphraseReference `json:"passphrase"`
 }
 
@@ -3598,9 +3599,11 @@ type ForgotPasswordRequest struct {
 // verdict, computed fresh on every call. Build and process facts are
 // GET /system/version's, deliberately not restated here.
 type HealthResponse struct {
-	BackupSets    []BackupSetHealth `json:"backup_sets"`
-	GeneratedAt   string            `json:"generated_at"`
-	RetainedCount int               `json:"retained_count"`
+	BackupSets              []BackupSetHealth `json:"backup_sets"`
+	GeneratedAt             string            `json:"generated_at"`
+	PreMigrationCopyPath    string            `json:"pre_migration_copy_path,omitempty"`
+	PreMigrationCopyProblem string            `json:"pre_migration_copy_problem,omitempty"`
+	RetainedCount           int               `json:"retained_count"`
 }
 
 // HostKeyProbeRequest is POST /ssh/host-key-probe. Opens a real outbound connection, trusts
@@ -4667,6 +4670,7 @@ type RepositoryHealth struct {
 // needs to know whether that is because nobody owns it or because
 // the owner is somebody else.
 type RepositoryMaintenance struct {
+	BucketRequests string `json:"bucket_requests,omitempty"`
 	Domain         string `json:"domain"`
 	Due            bool   `json:"due"`
 	DueMode        string `json:"due_mode,omitempty"`

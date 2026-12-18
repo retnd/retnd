@@ -89,3 +89,28 @@ Things worth knowing before you do:
 - If Actions ever comes back, the same `scripts/ci-fast.sh` as a one-job
   workflow posting the same context replaces this script without changing the
   rule.
+
+## Burning in changed browser specs
+
+`scripts/merge-gate.sh` runs on a Mac and the fast tier never starts a browser,
+so a spec that only fails now and then gets through it. Before merging a pull
+request that adds or edits a spec in `ui/shared/e2e` (or a helper those specs
+import), burn the specs in on a Linux docker host, never on a Mac:
+
+```bash
+bash scripts/e2e/ui-burn-in.sh --list
+bash scripts/ci-docker.sh --host devshell@192.168.0.100 --exec bash scripts/e2e/ui-burn-in.sh <the specs>
+```
+
+With no spec named it asks git which specs the branch changed against
+`origin/main` (`--base` moves that): edited and added `*.spec.ts` files, plus every
+spec that imports a changed non-spec file in `ui/shared/e2e`, never a deleted
+spec. Inside `ci-docker.sh` there is no `origin/main`, so name the specs on the
+command line there. It runs only those files in the lane, `--repeat-each 10` at 2
+cpus (`--repeat`, `--cpus`), and prints each test that failed in any repeat with
+the repeats it failed in. Exit 1 means a spec failed a repeat, did not report, or
+the lane left no report or went red with no failed test in it. Exit 3 means the lane could not run on that host and
+nothing was judged. More than 20 affected specs (`--max-specs`) is refused:
+name the ones that matter, or soak the whole suite with `scripts/e2e/ui-soak.sh`.
+It does not catch a spec that only fails next to others in the full lane, which
+is what the soak is for. `--out <dir>` keeps the lane log and the table.

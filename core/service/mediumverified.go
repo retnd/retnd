@@ -349,6 +349,10 @@ func (b *BackupService) clearStorageMediumUnverified(ctx context.Context, id str
 		b.reportUnclearedMediumMark(ctx, id, "this deployment's validator catalog could not be resolved", err)
 		return
 	}
+	if err := b.refuseMovedRepositoryLocations(ctx, cfg); err != nil {
+		b.reportUnclearedMediumMark(ctx, id, "this deployment's configuration moves a repository domain that holds snapshots", err)
+		return
+	}
 	if err := writeConfigBytesAtomically(b.configPath, encoded); err != nil {
 		b.reportUnclearedMediumMark(ctx, id, "this deployment's configuration could not be written", err)
 		return

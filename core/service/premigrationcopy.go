@@ -84,12 +84,14 @@ var retainedCopyPattern = regexp.MustCompile(`^pre-migration-(\d{8}T\d{6}Z)-sche
 // It is a variable so the tests can stand in for a full disk.
 var premigrationFreeBytes = freeBytesUnder
 
-// retainPreMigrationCopy writes snap's captured files to a new directory next
-// to dbPath, then prunes past the cap. It never returns an error: see the
-// comment at the top of this file for why every failure is a warning.
-func retainPreMigrationCopy(ctx context.Context, dbPath string, schemaBefore int, snap *sqliteSnapshot) {
+type migrationCopy struct {
+	Path    string
+	Problem string
+}
+
+func retainPreMigrationCopy(ctx context.Context, dbPath string, schemaBefore int, snap *sqliteSnapshot) migrationCopy {
 	if !snap.existed[dbPath] {
-		return
+		return migrationCopy{}
 	}
 	dir := filepath.Dir(dbPath)
 	sweepStalePartialCopies(ctx, dir)
@@ -100,24 +102,23 @@ func retainPreMigrationCopy(ctx context.Context, dbPath string, schemaBefore int
 			total += int64(len(snap.content[p]))
 		}
 	}
-	// Room for the copy twice over (at least 1 MiB extra): the journal's own
-	// filesystem must still have space to write after the copy lands.
 	headroom := max(uint64(retainedMinHeadroomBytes), uint64(total))
 	if free, known := premigrationFreeBytes(dir); known && uint64(total)+headroom > free {
 		slog.WarnContext(ctx, "pre-migration copy of the journal skipped: not enough free space beside it",
 			"state_dir", dir, "needed_bytes", uint64(total)+headroom, "free_bytes", free)
-		return
+		return migrationCopy{Problem: fmt.Sprintf("there was not enough free space beside the journal in %s to keep a copy (%d bytes needed, %d free)", dir, uint64(total)+headroom, free)}
 	}
 
 	final, err := writeRetainedCopy(dir, dbPath, schemaBefore, snap, time.Now().UTC())
 	if err != nil {
 		slog.WarnContext(ctx, "pre-migration copy of the journal could not be written, the migration itself succeeded", "error", err)
-		return
+		return migrationCopy{Problem: fmt.Sprintf("the copy could not be written in %s: %v", dir, err)}
 	}
 	slog.InfoContext(ctx, "kept a copy of the journal as it was before the migration",
 		"path", final, "schema_before", schemaBefore, "bytes", total)
 
 	pruneRetainedCopies(ctx, dir, filepath.Base(final))
+	return migrationCopy{Path: final}
 }
 
 var partialCopyPattern = regexp.MustCompile(`^\.pre-migration-\d+$`)

@@ -296,7 +296,7 @@ var flagsThatEchoWhatTheRequestSaid = map[string]string{
 	"--selection":      "how a retention chain is counted, overlapping or additional (#1699)",
 
 	// The rest.
-	"--medium": "the id of the destination a restore reads from",
+	"--medium": "the id of a declared storage medium: the destination a restore reads from, or the bucket a repository domain is stored in",
 
 	// Recovery (EPIC Q). The copy is a medium id, a name from this
 	// deployment's own configuration; the target is a path under the
@@ -446,7 +446,7 @@ var flagRoutes = map[string][]string{
 	"--level":                       {"POST /operations"},
 	"--local-path":                  {"PATCH /backup-sets/{source}/{set}", "POST /backup-sets", "POST /system/first-run"},
 	"--location":                    {"POST /repositories"},
-	"--medium":                      {"POST /encryption/verify", "POST /operations"},
+	"--medium":                      {"POST /encryption/verify", "POST /operations", "POST /repositories"},
 	"--note":                        {"POST /backups/{source}/{set}/{name}/retire", "POST /backups/{source}/{set}/{name}/retry"},
 	"--superseded-by":               {"POST /backups/{source}/{set}/{name}/retire"},
 	"--owner":                       {"POST /repositories"},

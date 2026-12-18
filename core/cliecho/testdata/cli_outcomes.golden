@@ -658,6 +658,7 @@ POST /repositories
 	example {"id":"offsite-b2","isolation":"isolated","description":"Second copy, off site","passphrase":{"file":"/etc/retnd/offsite-b2.passphrase"}}: command
 	example {"id":"production","isolation":"shared","maintenance_owner":"another-instance","passphrase":{"env":"RETND_PRODUCTION_PASSPHRASE"}}: command
 	example {"id":"vault","isolation":"isolated","generate_passphrase":true}: command
+	example {"id":"offsite","isolation":"isolated","medium":"offsite_s3","passphrase":{"file":"/etc/retnd/offsite.passphrase"}}: command
 	body that isn't JSON: malformed: there is no verb that declares a repository domain from a request body
 
 POST /repositories/{domain}/maintenance/run
