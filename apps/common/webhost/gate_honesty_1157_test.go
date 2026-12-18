@@ -158,8 +158,8 @@ func TestGateRefusal1157_TheContractSaysWhoTheGateIsShutFor(t *testing.T) {
 	// gated too, and the count never said so. #1361 puts the dry runs and
 	// the runs of encrypt-existing (#1291) and reencrypt (#1317) behind the
 	// gate, four more.
-	if gated != 14 {
-		t.Errorf("found %d gated operations, want 14 (POST /operations, retention/apply, snapshot-retention/apply, the source-host write check, the three recovery routes gated per target kind, the custom validator upload and edit, the key bundle export, and the dry run and run of encrypt-existing and reencrypt): the list this test guards moved", gated)
+	if gated != 15 {
+		t.Errorf("found %d gated operations, want 15 (POST /operations, retention/apply, snapshot-retention/apply, the source-host write check, the three recovery routes gated per target kind, the custom validator upload and edit, the key bundle export, the repository passphrase export, and the dry run and run of encrypt-existing and reencrypt): the list this test guards moved", gated)
 	}
 
 	create := string(doc.Components.Schemas["CreateBackupSetRequest"])

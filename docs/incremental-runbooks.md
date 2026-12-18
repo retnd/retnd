@@ -529,6 +529,17 @@ content; the `command` form exits non-zero and its stdout is empty; the
 secret was rotated in a secrets manager and the repository was created
 with the old one.
 
+**If retnd generated the passphrase** (`repository create --generate-passphrase`,
+#1701), the reference points at `repository_passphrases/<domain>.passphrase`
+beside `config.yaml`, a 0600 file in a 0700 directory. If that file is gone
+or unreadable, `repository health` says the credentials are invalid and the
+domain reads `FAILING`, and no run creates a repository or a new passphrase
+while it's missing. Put back the copy you exported with
+`retnd repository passphrase export`, mode 0600, at the same path, and
+`repository health` goes back to `credentials_valid: true`. If you never
+exported it, there is no copy anywhere else, which is why the domain read
+`DEGRADED` until you confirmed one...
+
 **If the passphrase is genuinely lost, the snapshots are lost.** This is
 not a limitation to be worked around and there is no procedure below this
 line that recovers them. A repository this product creates is always
