@@ -55,6 +55,16 @@ func TestTheRoutesWhoseVerbsNowExistNameThem(t *testing.T) {
 			want:   Binary + " repository maintenance run production-vault",
 		},
 		{
+			name:   "planning a twin of an artifact set",
+			action: Action{Method: "POST", Route: "/backup-sets/{source}/{set}/twin", Params: map[string]string{"source": "api-server", "set": "var-backups"}, Body: []byte(`{"repository_domain":"vault"}`)},
+			want:   Binary + " backup-set twin api-server/var-backups --repository-domain vault",
+		},
+		{
+			name:   "creating a twin of an artifact set under a name",
+			action: Action{Method: "POST", Route: "/backup-sets/{source}/{set}/twin", Params: map[string]string{"source": "api-server", "set": "var-backups"}, Body: []byte(`{"repository_domain":"vault","name":"var-backups-incremental","apply":true}`)},
+			want:   Binary + " backup-set twin api-server/var-backups --repository-domain vault --name var-backups-incremental --apply",
+		},
+		{
 			name:   "applying a snapshot retention plan",
 			action: Action{Method: "POST", Route: "/backup-sets/{source}/{set}/snapshot-retention/apply", Params: map[string]string{"source": "api-server", "set": "var-backups"}, Body: []byte(`{"plan_id":"snapplan_01HX"}`)},
 			want:   Binary + " snapshot retention apply api-server/var-backups --acknowledge",

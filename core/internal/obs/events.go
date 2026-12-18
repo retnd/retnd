@@ -167,6 +167,8 @@ const (
 	// again (issue #1528).
 	EventArtifactUnretired = "artifact_unretired"
 
+	EventOwnCopyMovedAside = "own_copy_moved_aside"
+
 	// EventRetention records one FR-18/FR-19 GFS retention verdict for a
 	// single artifact.
 	EventRetention = "retention"
@@ -422,6 +424,8 @@ const (
 	// records the key; a refusal is logged with ResultError and the
 	// refusal's own text goes to the caller.
 	EventKeyRetired = "key_retired"
+
+	EventKeySuperseded = "key_superseded"
 
 	// EventEncryptionDefaultSuiteChanged records the first cycle under a
 	// build whose default encryption suite differs from the one this
@@ -709,6 +713,17 @@ func (l *Logger) ArtifactRetired(ctx context.Context, artifact, actorKind, actor
 func (l *Logger) ArtifactUnretired(ctx context.Context, artifact string) {
 	l.emitMarked(ctx, LevelWarn, mark{result: ResultWarn}, EventArtifactUnretired, "retired backup's source object is back; re-entering the pipeline",
 		slog.String("artifact", artifact),
+	)
+}
+
+func (l *Logger) OwnCopyMovedAside(ctx context.Context, artifact, asidePath string, bytes int64, recordedHash, found, note string) {
+	l.emitMarked(ctx, LevelWarn, mark{result: ResultWarn}, EventOwnCopyMovedAside, "own copy moved aside before a retry",
+		slog.String("artifact", artifact),
+		slog.String("aside_path", asidePath),
+		slog.Int64("bytes", bytes),
+		slog.String("recorded_hash", recordedHash),
+		slog.String("found", found),
+		slog.String("note", note),
 	)
 }
 
@@ -1417,7 +1432,13 @@ func (l *Logger) EncryptionDefaultSuiteChanged(ctx context.Context, previous, cu
 
 // KeyRetired logs EventKeyRetired for keyID.
 func (l *Logger) KeyRetired(ctx context.Context, keyID string, result Result) {
-	l.emitMarked(ctx, result.Level(), mark{result: result}, EventKeyRetired, "managed encryption key retired",
+	l.emitMarked(ctx, result.Level(), mark{result: result}, EventKeyRetired, "encryption key retired",
+		slog.String("key_id", keyID),
+	)
+}
+
+func (l *Logger) KeySuperseded(ctx context.Context, keyID string, result Result) {
+	l.emitMarked(ctx, result.Level(), mark{result: result}, EventKeySuperseded, "external encryption key superseded",
 		slog.String("key_id", keyID),
 	)
 }

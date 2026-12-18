@@ -121,6 +121,8 @@ type Registry interface {
 	// Confirm records a confirmation. The caller has already matched its
 	// digest to an export; the registry stores what it is given.
 	Confirm(ctx context.Context, c Confirmation) error
+
+	Supersede(ctx context.Context, id string) (bool, error)
 }
 
 // ErrDuplicateKey is returned when AddKey is handed an id the registry
@@ -181,6 +183,14 @@ func (r *JournalRegistry) AddKey(ctx context.Context, rec KeyRecord, supersede s
 		return fmt.Errorf("%w: %s", ErrUnknownKey, supersede)
 	}
 	return err
+}
+
+func (r *JournalRegistry) Supersede(ctx context.Context, id string) (bool, error) {
+	changed, err := r.j.SupersedeEncryptionKey(ctx, id)
+	if errors.Is(err, state.ErrEncryptionKeyNotFound) {
+		return false, fmt.Errorf("%w: %s", ErrUnknownKey, id)
+	}
+	return changed, err
 }
 
 // Exports implements Registry.

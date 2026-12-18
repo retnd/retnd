@@ -783,6 +783,27 @@ button and not the schedule would gate nothing. `RepositoryMaintenance` gains
 `scheduled`, false when `repository_maintenance.enabled` turns the schedule
 off.
 
+`POST /backup-sets/{source}/{set}/twin` (#1704) is the one way an artifact set
+gets an incremental one, and it never converts anything. The body names the
+declared `repository_domain`, and optionally a `name` (the default is the old
+name followed by `-incremental`) and `apply`. Without `apply` it answers a
+`BackupSetTwin` plan and writes nothing: `carries` (the source, the schedule,
+a retention override, the workflow hooks), `cannot_carry` (`include`,
+`completion`, `validation` and `local_path`, which the incremental engine
+refuses, and one `overrides` line saying an assurance or encryption override
+is not copied, plus a `delete_from_source` line when the old set is not
+read-only: it keeps deleting from the tree the twin reads, and the twin never
+deletes),
+`first_run` and `artifacts_staying`. With `apply: true` it creates the set,
+enabled, and answers the same object with `applied: true` and the set in
+`created`. The artifact set's configuration entry and its journal rows are not
+touched. The refusals are `BACKUP_SET_NOT_FOUND`, `INVALID_REQUEST` (no domain,
+an undeclared one, a name that is already a set, a set that is already
+incremental), `INCREMENTAL_ENGINE_DISABLED` and
+`BACKUP_SET_TWIN_SOURCE_NOT_WALKABLE`, a 409 whose message is the capability
+sentence and the advice (mount the tree, or keep the artifact engine). It sits
+outside the destructive gate because it adds a set and removes nothing.
+
 ## Recorded decision: recovery is a mint and a stream, and the stream is the first byte-range response in `/api/v1`
 
 EPIC Q (#976) adds two routes, and the second one is different from every other route in this document: it does not answer JSON.
@@ -856,6 +877,21 @@ rather than sending the row round a retry that can only fail. An agent may not s
 the own copy at its final name, the source still there, and the copy not matching it. Retry refuses and
 writes nothing, because the ordinary retry it used to fall through to can only meet the collision guard
 on the copy again. The message names the way out (move the file aside, it is kept, then retry).
+
+Issue #1639 makes that move something the operator can ask the engine for. The retry body takes
+`move_copy_aside`, and the `RETRY_OWN_COPY_MISMATCH` refusal now carries `error.overridable_with:
+move_copy_aside`, the same shape the retirement preview's refusal uses. The retry route's 409 is `RetryRefusedResponse`
+now, which is `ErrorResponse` with that one optional field; every other refusal leaves it out. With the acknowledgement, and only where the answer would
+otherwise be `RETRY_OWN_COPY_MISMATCH`, the engine renames the copy and its sidecar into `.aside/`
+inside the set's own local directory, with a UTC timestamp added to each name, writes an
+`own_copy_moved_aside` warn event naming where it went, and takes the ordinary retry. A source that is
+gone (`RETRY_OWN_COPY_UNVERIFIED`) and a retry that couldn't compare the copy with the source move
+nothing, and a rename that fails puts back whatever it had moved and returns the error. An agent's
+approved request carrying the acknowledgement is refused with `AGENT_RETIRE_ACK_REFUSED` (403), and the
+proposer refuses it before a person is asked. `GET /backup-sets/{source}/{set}/aside` lists what is
+aside (an agent may read it), and `DELETE /backup-sets/{source}/{set}/aside/{name}` removes one file
+behind the destructive gate, with `ASIDE_FILE_NOT_FOUND` (404) for a name that isn't there. No agent tool
+reaches the removal, and nothing sweeps the directory on its own.
 
 `ListArtifactsResponse` gained `next_cursor`, required and nullable, and `GET /backups` gained `state`,
 `limit` and `before` (`GET /quarantine` gained `setId`, `limit` and `before`). Without `limit` the answer

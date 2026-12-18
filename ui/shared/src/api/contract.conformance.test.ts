@@ -755,14 +755,18 @@ describe("every request the shared client makes is a declared operation", () => 
     // could call them without this list shrinking, which is the property
     // the exact assertion below enforces in both directions.
     "getSession",
+    "listAsideFiles",
     // The encrypt-existing pair (#1291) is API and CLI only in 0.8.0: no
     // screen offers retroactive encryption in this release. The #995 sweep
     // (encryptionCommands.test.ts) pins startEncryptExisting the same way,
     // so wiring a control has to shrink both lists together.
     "planEncryptExisting",
     "postAgentMcp",
+    "removeAsideFile",
     "runRepositoryMaintenance",
-    "startEncryptExisting"
+    "startEncryptExisting",
+    "supersedeEncryptionKey",
+    "twinBackupSet"
     //
     // EPIC T's suite listing (#1315) landed its route and verb before any
     // screen and was pinned here; the Settings suite choice (#1318) calls

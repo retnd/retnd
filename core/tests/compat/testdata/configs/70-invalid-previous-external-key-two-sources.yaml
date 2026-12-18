@@ -1,0 +1,25 @@
+poll_interval: 15m
+
+state:
+  database: /var/lib/retnd/state.db
+
+retained_copy_encryption:
+  mode: required
+  key_provider:
+    managed: true
+  previous_external_keys:
+    - file: /etc/retnd/keys/age-2024.txt
+      env: RETND_OLD_COPY_KEY
+
+sources:
+  - id: production
+    backup_sets:
+      - id: postgres-primary
+        remote:
+          type: local
+        remote_path: /srv/exports/postgres
+        local_path: /backups/production/postgres
+        completion:
+          strategy: stable
+          stable_for: 10m
+        stale_after: 30h
