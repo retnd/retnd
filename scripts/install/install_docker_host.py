@@ -122,6 +122,7 @@ import socket
 import stat
 import subprocess
 import sys
+import tarfile
 import time
 import urllib.error
 import urllib.request
@@ -1143,6 +1144,10 @@ class Preflight:
 
         if self.args.image_archive is not None:
             self.note(f"loaded from {self.args.image_archive}, so there is no registry to ask")
+            if CARRIED_RELEASE_DIGEST is None or image_tag(ref) != CARRIED_RELEASE:
+                self.warn(f"{ref} has no recorded digest here, so there is nothing to hold the archive "
+                          f"to. It goes in as built, and the image id it loads as is printed so you can "
+                          f"compare it with the one on the machine that built it.")
             return
         if self.args.no_pull:
             self.note("--no-pull, so nothing is resolved against a registry")
@@ -1272,6 +1277,15 @@ class Preflight:
                     EXIT_PREREQ_IMAGE,
                     f"--image-archive is {self.args.image_archive}, which is not a file.",
                     "Produce it with `docker save <ref> -o <file>` on a machine that has the image.",
+                )
+            held = archive_repo_tags(self.args.image_archive)
+            if held and not image_digest(ref) and normalized_tag(ref) not in {normalized_tag(h) for h in held}:
+                raise Refusal(
+                    EXIT_PREREQ_IMAGE,
+                    f"--image-archive {self.args.image_archive} holds {', '.join(held)} and this install "
+                    f"was told to run {ref}.",
+                    f"Save the image you mean with `docker save {ref} -o <file>` on the machine that "
+                    f"has it, or pass --image naming the tag the archive holds.",
                 )
             self.note(f"image will be loaded from {self.args.image_archive}")
             return
@@ -1636,6 +1650,67 @@ def image_tag(reference: str) -> str:
     name = reference.partition("@")[0]
     last = name.rsplit("/", 1)[-1]
     return last.split(":", 1)[1] if ":" in last else ""
+
+
+def normalized_tag(reference: str) -> str:
+    """A reference without the registry docker prints for a bare name.
+
+    `docker save retnd:0.8.2-rc.1` can come back as `retnd:0.8.2-rc.1` or as
+    `docker.io/library/retnd:0.8.2-rc.1` depending on the daemon's image store,
+    and they are the same image.
+    """
+    for prefix in ("docker.io/library/", "docker.io/"):
+        if reference.startswith(prefix):
+            return reference[len(prefix):]
+    return reference
+
+
+def archive_repo_tags(path: Path) -> list:
+    """The tags a `docker save` archive holds, or [] when it cannot say.
+
+    Read out of manifest.json without loading anything, so an archive saved
+    under another tag is refused before an upgrade has stopped the stack. An
+    archive this cannot read (an OCI layout, a truncated file, anything that
+    is not a tar) answers [] and is left for `docker load` to judge: not
+    knowing is not a refusal.
+    """
+    try:
+        with tarfile.open(path) as tar:
+            member = tar.extractfile("manifest.json")
+            if member is None:
+                return []
+            manifest = json.loads(member.read().decode("utf-8"))
+    except (OSError, KeyError, ValueError, tarfile.TarError):
+        return []
+    tags = []
+    for entry in manifest if isinstance(manifest, list) else []:
+        tags += [t for t in (entry.get("RepoTags") or []) if isinstance(t, str)]
+    return tags
+
+
+def load_image_archive(args) -> str:
+    """`docker load` the archive, and say which image it put on the host.
+
+    The id is printed because a candidate has no recorded digest to be held
+    to: it is what an operator compares against the build machine's. An
+    archive that loads and still does not leave the named reference behind
+    is refused here, because compose would otherwise fail later with a
+    message about a missing image rather than about the archive.
+    """
+    ref = args.image
+    say(f"==> Loading {args.image_archive}")
+    run(["docker", "load", "-i", str(args.image_archive)], timeout=1800)
+    proc = run(["docker", "image", "inspect", "--format", "{{.Id}}", ref], check=False, timeout=60)
+    image_id = (proc.stdout or "").strip()
+    if proc.returncode != 0 or not image_id:
+        raise Refusal(
+            EXIT_PREREQ_IMAGE,
+            f"{args.image_archive} loaded, and {ref} is not on this host afterwards.",
+            f"The archive holds a different tag than the one this install was told to run. Save "
+            f"the one you mean with `docker save {ref} -o <file>`.",
+        )
+    say(f"     {ref} is {image_id}")
+    return image_id
 
 
 def reference_version(reference: str) -> str:
@@ -2913,6 +2988,7 @@ services:
       # backup host down. See docs/deployment.md's "Turning on
       # diagnostics" for the browser's own half of this.
       LOG_LEVEL: ${LOG_LEVEL:-info}
+      RETND_INCREMENTAL_ENGINE: ${RETND_INCREMENTAL_ENGINE:-}
 
       # Retention is evaluated against calendar boundaries (FR-18's
       # daily/weekly/monthly tiers), so the timezone is not cosmetic: left
@@ -3320,7 +3396,7 @@ services:
 """
 
 # Written by scripts/install/embed_compose.py alongside the blob above.
-EMBEDDED_COMPOSE_SHA256 = "e8c7789d2677ccc040bd7a13153226d598927a5618ab320d38708e84f3d23429"
+EMBEDDED_COMPOSE_SHA256 = "cef1bb2b3927a8572057d3e5b77ecb7b2077c6cda04e9d0d65048f7b5e2db80b"
 
 
 def embedded_compose_bytes() -> bytes:
@@ -4860,8 +4936,7 @@ def cmd_install(args) -> int:
     prepare_engine_config_dirs(args)
 
     if args.image_archive is not None:
-        say(f"==> Loading {args.image_archive}")
-        run(["docker", "load", "-i", str(args.image_archive)], timeout=1800)
+        load_image_archive(args)
 
     if args.cli_only:
         return finish_cli_only_install(args)

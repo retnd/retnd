@@ -80,7 +80,7 @@ func gatedService(t *testing.T) (*Service, *fakeTransport, config.BackupSet, con
 	tr.failErr = errors.New("the gated incremental set's source was read, which a refused pass must never do")
 
 	cfg := testConfig(t, testSource("production", artifact, incremental))
-	cfg.IncrementalEngine.Enabled = false
+	cfg.IncrementalEngine.Enabled = new(false)
 
 	svc := New(cfg, openJournal(t), tr, nil)
 	svc.Now = fixedNow(epoch)
@@ -223,7 +223,7 @@ func TestRepositoryHealth_TheGateRefusesTheProbeItself(t *testing.T) {
 	t.Setenv(config.IncrementalEngineEnvVar, "")
 
 	svc := probeService(t, poisonEngine{t: t}, time.Date(2026, 9, 13, 12, 0, 0, 0, time.UTC))
-	svc.Config.IncrementalEngine.Enabled = false
+	svc.Config.IncrementalEngine.Enabled = new(false)
 
 	reports, err := svc.RepositoryHealth(context.Background())
 	if !errors.Is(err, config.ErrIncrementalEngineDisabled) {
@@ -242,7 +242,7 @@ func TestRepositoryAlertConditions_AGatedDeploymentIsSilent(t *testing.T) {
 	t.Setenv(config.IncrementalEngineEnvVar, "")
 
 	svc := probeService(t, poisonEngine{t: t}, time.Date(2026, 9, 13, 12, 0, 0, 0, time.UTC))
-	svc.Config.IncrementalEngine.Enabled = false
+	svc.Config.IncrementalEngine.Enabled = new(false)
 
 	if got := svc.RepositoryAlertConditions(context.Background()); len(got) != 0 {
 		t.Errorf("a gated deployment raised %d repository condition(s): %+v", len(got), got)

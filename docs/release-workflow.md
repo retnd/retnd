@@ -77,12 +77,21 @@ still valid for `HEAD` (read-only, it changes nothing).
    mars nas` takes both readings' numbers (`docs/reference/release-env.md`).
    MARS and the NAS share the same disks, so a busy NAS makes MARS slow too and
    "pick the other host" is not a way out (see the traps at the end).
+3. Soak the browser slices on MARS once the probe passes: `bash scripts/ci-docker.sh
+   --host devshell@192.168.0.100 --exec bash scripts/e2e/ui-soak.sh`. It runs every
+   `ui-browser-<n>` slice three times with the lane fenced to 2 cpus and prints
+   each test that failed in any run, with how many runs and which. Anything in
+   the table gets fixed on `main`, or an issue, before the freeze. `--runs`,
+   `--cpus`, `--slices 1,3` and `--out <dir>` (one log per run and slice, and
+   `table.txt`) narrow it. To soak the specs of another revision, check them out
+   over `ui/shared` in a scratch worktree of `main`
+   (`git checkout <rev> -- ui/shared`), because the soak runs the specs of the tree
+   it lives in. It never runs on a Mac, and it is not part of any record.
 
 Not built yet, so not in these steps: a rehearsal through the recorder
 (`gate_shards.py run --rehearse` exists, but `record-local-gate.sh` refuses any
-option it doesn't know, #1672 P2.1), the browser soak `ui-soak.sh` (P2.3), the
-record PR automation `--open-pr` (P2.4) and the ui-browser slices (P1.1, the
-manifest still has one `ui-browser` shard).
+option it doesn't know, #1672 P2.1) and the record PR automation `--open-pr`
+(P2.4).
 
 ### Freeze to release PR
 

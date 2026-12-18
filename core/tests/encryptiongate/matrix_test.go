@@ -68,6 +68,7 @@ var selfTests = []string{
 	"scripts/bdtools/encryption/controls_n_core.py",
 	"scripts/bdtools/encryption/controls_n_crash.py",
 	"scripts/bdtools/encryption/controls_n_docs.py",
+	"scripts/bdtools/encryption/controls_v.py",
 }
 
 var (

@@ -336,6 +336,7 @@ func (e *fakeEngine) api(w http.ResponseWriter, r *http.Request, path, token str
 	case e.serveAgentConfirmations(w, r, path):
 	// The encryption writes (#993), for the reason fakeengine_encryption_996_test.go gives.
 	case e.serveEncryption(w, r, path):
+	case e.serveRepositoryPassphrase(w, r, path):
 	// The eight config writes #1148 routes, ahead of everything below
 	// for the reason fakeengine_configwrites_1148_test.go gives.
 	case e.serveConfigWrite(w, r, path):
@@ -360,6 +361,8 @@ func (e *fakeEngine) api(w http.ResponseWriter, r *http.Request, path, token str
 		e.importKey(w, r)
 	case r.Method == http.MethodPost && path == "/ssh/host-key-probe":
 		e.probeHostKey(w, r)
+	case r.Method == http.MethodGet && path == "/backup-sets/defaults":
+		e.newBackupSetDefaults(w, r)
 	case r.Method == http.MethodPost && path == "/backup-sets":
 		e.createBackupSet(w, r)
 	case r.Method == http.MethodPatch && strings.HasPrefix(path, "/backup-sets/"):
@@ -411,6 +414,7 @@ func (e *fakeEngine) api(w http.ResponseWriter, r *http.Request, path, token str
 		e.configureMedium(w, r, strings.TrimSuffix(strings.TrimPrefix(path, "/storage-mediums/"), "/configuration"))
 	case r.Method == http.MethodPost && strings.HasPrefix(path, "/storage-mediums/") && strings.HasSuffix(path, "/configuration/preflight"):
 		e.preflightMediumConfiguration(w, r, strings.TrimSuffix(strings.TrimPrefix(path, "/storage-mediums/"), "/configuration/preflight"))
+	case e.serveStorageMediumWrites(w, r, path):
 	case r.Method == http.MethodGet && path == "/settings":
 		e.getSettings(w, r)
 	case r.Method == http.MethodPatch && path == "/settings":
@@ -479,6 +483,30 @@ func (e *fakeEngine) probeHostKey(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (e *fakeEngine) newBackupSetDefaults(w http.ResponseWriter, r *http.Request) {
+	defaults, err := e.svc.NewBackupSetDefaults(r.Context())
+	if err != nil {
+		refuseServiceError(w, "getNewBackupSetDefaults", err)
+		return
+	}
+	resp := apicontract.NewBackupSetDefaultsResponse{}
+	for _, d := range defaults {
+		resp.Defaults = append(resp.Defaults, apicontract.NewBackupSetDefaults{
+			RemoteType:                           d.RemoteType,
+			Backend:                              d.Backend,
+			BoundedListing:                       d.BoundedListing,
+			Engine:                               string(d.Engine),
+			EngineReason:                         d.EngineReason,
+			SourceConsistency:                    string(d.SourceConsistency),
+			VerificationLevel:                    string(d.VerificationLevel),
+			VerificationSamplePercent:            d.VerificationSamplePercent,
+			VerificationFullEverySeconds:         int64(d.VerificationFullEvery / time.Second),
+			VerificationRestoreDrillEverySeconds: int64(d.VerificationRestoreDrillEvery / time.Second),
+		})
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
 func (e *fakeEngine) createBackupSet(w http.ResponseWriter, r *http.Request) {
 	var body apicontract.CreateBackupSetRequest
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
@@ -523,8 +551,9 @@ func (e *fakeEngine) createBackupSet(w http.ResponseWriter, r *http.Request) {
 		SourceConsistency:             body.SourceConsistency,
 		VerificationLevel:             body.VerificationLevel,
 		VerificationSamplePercent:     body.VerificationSamplePercent,
-		VerificationFullEvery:         time.Duration(body.VerificationFullEverySeconds) * time.Second,
-		VerificationRestoreDrillEvery: time.Duration(body.VerificationRestoreDrillEverySeconds) * time.Second,
+		VerificationFullEvery:         wireDurationPointer(body.VerificationFullEverySeconds),
+		VerificationRestoreDrillEvery: wireDurationPointer(body.VerificationRestoreDrillEverySeconds),
+		RemoteType:                    body.RemoteType,
 	}
 	result, err := e.svc.CreateBackupSet(r.Context(), req)
 	if err != nil {
@@ -1421,4 +1450,11 @@ func (e *fakeEngine) handleUnauthenticated(route string, h http.HandlerFunc) {
 		e.unauthenticated = map[string]http.HandlerFunc{}
 	}
 	e.unauthenticated[route] = h
+}
+
+func wireDurationPointer(seconds *int64) *time.Duration {
+	if seconds == nil {
+		return nil
+	}
+	return new(time.Duration(*seconds) * time.Second)
 }

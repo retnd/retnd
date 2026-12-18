@@ -63,6 +63,8 @@ var ErrRepositoryNotFound = errors.New("backupengine: repository not found")
 // response differs: one is a configuration mistake, the other is a lost key.
 var ErrPassphrase = errors.New("backupengine: incorrect repository passphrase")
 
+var ErrPassphraseUnavailable = errors.New("backupengine: the repository passphrase could not be read from the source it is declared in")
+
 // ErrSnapshotNotFound is returned when a SnapshotID names nothing, including
 // the case where it named something that a previous DeleteSnapshot removed.
 var ErrSnapshotNotFound = errors.New("backupengine: snapshot not found")
@@ -933,6 +935,19 @@ type Engine interface {
 	// OpenRepository connects to an existing repository. The caller owns
 	// the returned Repository and must Close it.
 	OpenRepository(ctx context.Context, loc RepositoryLocation) (Repository, error)
+}
+
+type StoragePlace struct {
+	Kind     LocationKind
+	Path     string
+	Endpoint string
+	Bucket   string
+	Prefix   string
+}
+
+type ConnectionRecord interface {
+	PlaceOf(loc RepositoryLocation) (StoragePlace, error)
+	LastConnected(loc RepositoryLocation) (StoragePlace, bool)
 }
 
 // Repository is an open repository, and the only surface lifecycle code is

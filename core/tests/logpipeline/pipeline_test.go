@@ -11,7 +11,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -23,6 +22,7 @@ import (
 	"github.com/klauspost/compress/snappy"
 
 	"github.com/retnd/retnd/core/internal/obs"
+	"github.com/retnd/retnd/core/tests/machines"
 )
 
 const (
@@ -153,21 +153,9 @@ func capturedLog(t *testing.T) string {
 	return path
 }
 
-func docker(t *testing.T, args ...string) string {
+func run(t *testing.T, image, cfgDest string, cfg []byte, logFile string, args ...string) []stream {
 	t.Helper()
-	out, err := exec.Command("docker", args...).CombinedOutput()
-	if err != nil {
-		t.Fatalf("docker %s: %v\n%s", strings.Join(args, " "), err, out)
-	}
-	return strings.TrimSpace(string(out))
-}
-
-// receiverURL starts the receiver and returns a URL a sibling container can
-// reach it at. Inside a container (how scripts/observability/log-pipeline.sh
-// runs this) it joins the container to a fresh network and uses its address
-// there; on a plain host it uses the host gateway.
-func receiverURL(t *testing.T, r *receiver) (url, network string) {
-	t.Helper()
+	r := &receiver{}
 	ln, err := net.Listen("tcp", "0.0.0.0:0")
 	if err != nil {
 		t.Fatal(err)
@@ -175,30 +163,8 @@ func receiverURL(t *testing.T, r *receiver) (url, network string) {
 	srv := &http.Server{Handler: r}
 	go func() { _ = srv.Serve(ln) }()
 	t.Cleanup(func() { _ = srv.Close() })
-	port := ln.Addr().(*net.TCPAddr).Port
+	url, network := machines.ReceiverURL(t, ln.Addr().(*net.TCPAddr).Port)
 
-	if _, err := os.Stat("/.dockerenv"); err != nil {
-		return fmt.Sprintf("http://host.docker.internal:%d", port), ""
-	}
-	self, _ := os.Hostname()
-	network = fmt.Sprintf("o12-pipeline-%d", time.Now().UnixNano())
-	docker(t, "network", "create", network)
-	t.Cleanup(func() { _ = exec.Command("docker", "network", "rm", network).Run() })
-	docker(t, "network", "connect", network, self)
-	ip := docker(t, "inspect", "-f", fmt.Sprintf(`{{(index .NetworkSettings.Networks %q).IPAddress}}`, network), self)
-	return fmt.Sprintf("http://%s:%d", ip, port), network
-}
-
-// run executes one image over the captured log with the given config and
-// returns what it pushed. The config and the log travel by docker cp, so no
-// host path is mounted.
-func run(t *testing.T, image, cfgDest string, cfg []byte, logFile string, args ...string) []stream {
-	t.Helper()
-	r := &receiver{}
-	url, network := receiverURL(t, r)
-
-	// docker cp needs the destination's parent to exist, so both travel as
-	// a directory copied into the parent of where they belong.
 	cfgDir := filepath.Join(t.TempDir(), filepath.Base(filepath.Dir(cfgDest)))
 	if err := os.MkdirAll(cfgDir, 0o755); err != nil {
 		t.Fatal(err)
@@ -213,19 +179,16 @@ func run(t *testing.T, image, cfgDest string, cfg []byte, logFile string, args .
 	if err := os.WriteFile(filepath.Join(logDir, "engine.log"), []byte(mustRead(t, logFile)), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	create := []string{"create", "-e", "LOKI_URL=" + url, "-e", "INSTANCE=pipeline-test"}
-	if network != "" {
-		create = append(create, "--network", network)
-	} else {
-		create = append(create, "--add-host=host.docker.internal:host-gateway")
-	}
-	create = append(create, image)
-	create = append(create, args...)
-	id := docker(t, create...)
-	t.Cleanup(func() { _ = exec.Command("docker", "rm", "-f", id).Run() })
-	docker(t, "cp", cfgDir, id+":"+filepath.Dir(filepath.Dir(cfgDest))+"/")
-	docker(t, "cp", logDir, id+":/var/log/")
-	docker(t, "start", id)
+	shipper := machines.StartShipper(t, machines.ShipperSpec{
+		Image:   image,
+		Args:    args,
+		Env:     []string{"LOKI_URL=" + url, "INSTANCE=pipeline-test"},
+		Network: network,
+		Copies: []machines.ShipperCopy{
+			{From: cfgDir, To: filepath.Dir(filepath.Dir(cfgDest)) + "/"},
+			{From: logDir, To: "/var/log/"},
+		},
+	})
 
 	want := strings.Count(mustRead(t, logFile), "\n")
 	deadline := time.Now().Add(90 * time.Second)
@@ -241,8 +204,7 @@ func run(t *testing.T, image, cfgDest string, cfg []byte, logFile string, args .
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.lines < want {
-		logs, _ := exec.Command("docker", "logs", id).CombinedOutput()
-		t.Fatalf("%s pushed %d of %d lines within the deadline; its output:\n%s", image, r.lines, want, logs)
+		t.Fatalf("%s pushed %d of %d lines within the deadline; its output:\n%s", image, r.lines, want, shipper.Logs(t))
 	}
 	return append([]stream(nil), r.streams...)
 }

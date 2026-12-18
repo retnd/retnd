@@ -348,7 +348,15 @@ cd "$repo_root"
 
 # ---------------------------------------------------------------- output
 
-step() { echo ""; echo "==> three-machine: $*"; }
+step_clock_previous=""
+step() {
+  local now utc since
+  read -r now utc < <(date -u +'%s %Y-%m-%dT%H:%M:%SZ')
+  if [ -z "$step_clock_previous" ]; then since="run start"; else since="previous step $((now - step_clock_previous))s"; fi
+  step_clock_previous="$now"
+  echo ""
+  echo "==> three-machine: $* [$utc, $since]"
+}
 note() { echo "    $*"; }
 
 die() {
@@ -2202,7 +2210,7 @@ if [ "$workflows" = 1 ]; then
   # the suite looks, which is a better deployment to hand over than a
   # half-cycled one.
   cycle_finished() {
-    docker logs "$c_engine" 2>&1 | grep -q '"event":"cycle_end"'
+    grep -q '"event":"cycle_end"' <<<"$(docker logs "$c_engine" 2>&1)"
   }
   wait_or_die 600 "the engine's first poll cycle to finish, so a browser's run request is not queued behind it" \
     cycle_finished
@@ -2233,7 +2241,7 @@ if [ "$workflows" = 1 ]; then
   }
 
   # says <report> <extended regex>
-  says() { printf '%s' "$1" | grep -Eq "$2"; }
+  says() { grep -Eq "$2" <<<"$1"; }
 
   # first_line_about <report> <check id>, for a refusal that has to quote
   # what the product said rather than only that it disagreed.
@@ -2469,10 +2477,8 @@ client_env=(
   -e "RETND_ADMIN_USERNAME=$admin_user"
   -e "RETND_ADMIN_PASSWORD=$admin_pass"
   -e "RETND_ARTIFACTS_DIR=/artifacts"
-  # Where Playwright's JSON reporter writes when a run asks for it
-  # (`-- --reporter=list,json`). Harmless otherwise: nothing reads it unless
-  # that reporter is on.
   -e "PLAYWRIGHT_JSON_OUTPUT_NAME=/artifacts/playwright-report.json"
+  -e "PLAYWRIGHT_BLOB_OUTPUT_DIR=/artifacts/blob-report"
   -e "RETND_CHROMIUM_NO_SANDBOX=${RETND_CHROMIUM_NO_SANDBOX:-0}"
   # The same value under the name the SUITE reads. This rig's own
   # web-ui-smoke.mjs reads RETND_CHROMIUM_NO_SANDBOX and

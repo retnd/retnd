@@ -49,39 +49,40 @@ wire contract is `api/v1/openapi.json` and
 
 ## The production gate
 
-The incremental engine is **off by default** and has to be turned on
-deliberately. One block in `config.yaml`:
+The incremental engine is **on by default** (#1702, ADR 0037). A
+`config.yaml` with no `incremental_engine` block runs it, and one line
+turns it off:
 
 ```yaml
 incremental_engine:
-  enabled: true
+  enabled: false
 ```
 
-An absent block is disabled. One environment variable overrides the file,
-in **both** directions — `RETND_INCREMENTAL_ENGINE=1|true|yes|on`
-enables it even where the file says otherwise, and `0|false|no|off`
-disables it even where the file enables it:
+One environment variable overrides the file, in **both** directions:
+`RETND_INCREMENTAL_ENGINE=1|true|yes|on` enables it even where the file
+turns it off, and `0|false|no|off` disables it even where the file says
+nothing or enables it:
 
 ```bash
-RETND_INCREMENTAL_ENGINE=1 retnd run
+RETND_INCREMENTAL_ENGINE=0 retnd run
 ```
 
 Unset or empty defers to the file. A value that is neither spelling is
 **refused when the configuration is validated**, naming the variable and
-the spellings it accepts, rather than being quietly read as "off": a typo
-in the thing that decides whether backups happen must not resolve to the
-answer that means they do not.
+the spellings it accepts, rather than being quietly read either way.
+
+The daemon says once, on its `daemon_start` line, what the gate resolved
+to (`incremental_engine_enabled`) and where from
+(`incremental_engine_from`: `default`, `config_file` or `environment`).
 
 One function resolves it, `config.Config.IncrementalEngineEnabled()`, and
 nothing else re-derives it.
 
-The variable is read by the **engine** process — the one that runs the
-cycle — and not by the web host, so it only has to be set where `retnd`
-itself runs. On the standard container deployment that means it is a tool
-for a command you launch (`docker compose exec -e …`), a CLI-only install,
-or a systemd unit; `container/compose.yaml` declares the environment it
-passes through by name and does not pass this one, so the place to enable
-the engine on a compose or appliance deployment is `config.yaml`. See
+The variable is read by the **engine** process, the one that runs the
+cycle, and not by the web host. `container/compose.yaml` passes it through
+to the engine service by name, so on a compose deployment
+`RETND_INCREMENTAL_ENGINE=0` in `container/.env` and a restart is the kill
+switch, with no edit to `config.yaml`. See
 [`docs/deployment.md`](deployment.md#the-incremental-engines-gate-and-where-to-set-it-in-a-container-deployment).
 
 ### What the gate stops, and what it deliberately does not
@@ -97,14 +98,23 @@ With the gate **off**:
 | repository maintenance | the journal, the API, the web interface |
 | the repository probes and their alerts | |
 
-The refusal is one sentence, from one place
-(`config.IncrementalEngineDisabledMessage()`):
+The refusal names the one setting that turned the engine off
+(`config.Config.IncrementalEngineRefusal()`), so it reads either
 
 ```text
-the incremental (kopia) backup engine is disabled in this deployment: set
-incremental_engine.enabled: true in config.yaml, or
-RETND_INCREMENTAL_ENGINE=1 in the environment, to enable it; existing
-artifact backup sets are unaffected
+the incremental (kopia) backup engine is turned off in this deployment by
+incremental_engine.enabled: false in config.yaml: set
+incremental_engine.enabled: true, or remove the line, to turn it back on;
+existing artifact backup sets are unaffected
+```
+
+or, when the environment did it,
+
+```text
+the incremental (kopia) backup engine is turned off in this deployment by
+RETND_INCREMENTAL_ENGINE=0 in the environment: unset RETND_INCREMENTAL_ENGINE,
+or set it to 1, to turn it back on; existing artifact backup sets are
+unaffected
 ```
 
 It reaches a caller as `config.ErrIncrementalEngineDisabled`, an HTTP
@@ -507,8 +517,10 @@ runbook](incremental-runbooks.md#runbook-1-moving-a-source-onto-the-incremental-
 
 ## Where a repository's bytes live
 
-In this build, one place: a **local** repository under the backup root, in
-a reserved namespace.
+In one of two places: a **local** repository under the backup root, in a
+reserved namespace, or a bucket on a declared **s3** storage medium (#1705).
+A domain that names no medium is local, which is every domain written before
+this build.
 
 ```text
 <backup_root>/.retnd/repositories/<domain>/    the repository's own blobs
@@ -529,13 +541,90 @@ and artifact management may not enter it.
 If you exclude one path from an SMB share, a virus scanner, or a backup
 of the backup, exclude `.retnd`.
 
-The engine's repository adapter also speaks **S3** natively, and that path
-is exercised against a real object store in the repository's own
-integration tests. It is not reachable from `config.yaml` in this build:
-`repository_domains` has no location field, and every domain resolves to a
-local repository under the backup root. A deployment that wants its
-snapshots off-site today puts the backup root on storage that is itself
-off-site.
+### A domain on an s3 medium
+
+`repository_domains[].medium` names a storage medium EPIC E already
+declares, and the domain's repository goes into that medium's bucket:
+
+```yaml
+storage_mediums:
+  - id: offsite_s3
+    type: s3
+    region: eu-central-1
+    bucket: nas-backups
+    prefix: retnd
+    credentials:
+      file: /var/lib/retnd/secrets/offsite_s3.credentials
+
+repository_domains:
+  - id: offsite
+    isolation: isolated
+    medium: offsite_s3
+    passphrase:
+      file: /var/lib/retnd/secrets/offsite.passphrase
+```
+
+```text
+<medium prefix>/.retnd/repositories/<domain>/   the repository's own blobs, in the medium's bucket
+<backup_root>/.retnd/state/                     connection config, index caches, maintenance ownership, still local
+```
+
+The repository sits under `.retnd/repositories` inside the medium's prefix
+for the same reason the local one does: the medium's artifact keys are
+`<prefix>/<source>/<set>/<artifact>`, and pack blobs next to them would be
+pack blobs something eventually lists as artifacts. The bucket is reached
+with the medium's own credential reference, so nothing new holds a key, and
+the adapter speaks S3 natively rather than through rclone.
+
+`retnd repository create <domain> --isolation ... --medium offsite_s3` and
+`medium` on `POST /repositories` write the same entry. The medium has to
+be declared and has to be `s3`: a `local_volume` medium is refused, and
+so is `medium: local`, because a domain under the backup root names no
+medium at all.
+
+**The location is fixed once the domain holds a snapshot.** A moved
+location looks exactly like an empty repository, and the next run would
+start a second history beside the first. So a configuration write that would move it
+(`medium edit` changing the bucket, endpoint or prefix of the medium a
+domain names, or any write that would persist a hand edit of `medium`) is
+refused with the domain named, on the CLI and on the API. The guard anchors
+on where this deployment last opened the repository, which is the
+connection the engine keeps in `<backup_root>/.retnd/state/<domain>.config`
+and only rewrites after a successful connect. So after a restart over a
+hand edit that typed the wrong bucket, putting the bucket back is accepted,
+and a move anywhere else is refused naming the bucket the repository was
+last opened in. When there is no such record (nothing has opened the
+repository on this machine, or the engine dropped the record after a
+passphrase it could not open the repository with), the refusal names what
+the running configuration says and the bucket the write asks for, and says
+it can't tell which of the two holds the snapshots.
+Removing a medium a domain names is refused too, snapshots or not. Before
+the first snapshot a domain can still move, because there is nothing to
+lose track of. If a hand edit reaches the daemon anyway, the run refuses to
+create a repository over a history the journal remembers, which is the rule
+that was already there.
+
+A bucket that doesn't answer, or refuses the credential, is `FAILING` with
+`reachable: false`. A bucket that answers 404, because the bucket doesn't
+exist or the prefix holds nothing, is `FAILING` with `reachable: true` and
+"the storage answered and holds no repository": the S3 client reports a
+missing bucket and a missing object with the same 404, so the adapter can't
+tell the two apart. Nothing is created in either case while the journal
+remembers snapshots in the domain.
+
+**A bucket bills per request.** A full maintenance pass lists every object
+under the repository's prefix, and a quick one skips that listing (ADR
+0017). `retnd repository maintenance <domain>` and `GET
+/repositories/{domain}/maintenance` (`bucket_requests`) say so for a
+bucket-backed domain, and `repository maintenance run` prints it before the
+window starts.
+
+What is proven here is a MinIO container
+(`core/tests/miniointegration:TestABucketBackedRepositoryDomain_1705`): a
+first run, a second run over a tree that changed by one percent writing
+roughly that one percent, a run whose network is cut mid-upload ending
+`FAILED`, the next run settling it, and a restore out of the bucket byte for
+byte. No real provider's bucket has been run from here.
 
 ## Verification
 
@@ -788,6 +877,7 @@ nothing, so it answers while the repository itself is unreachable:
 $ retnd repository maintenance production
 production
   owner:         nobody has claimed maintenance for this repository
+  schedule:      quick hourly and full daily, run by the daemon of the deployment that owns it
   last quick:    never
   last full:     never
   next eligible: never
@@ -801,12 +891,60 @@ Quick and full are not interchangeable: **full maintenance is what
 actually reclaims storage**, and a repository with recent quick runs and
 no full run is growing.
 
-In this build there is no scheduled maintenance window and no verb that
-starts one: `repomaintenance` is implemented, fenced and tested, and
-nothing in the daemon, the API or the CLI calls it yet. What the surfaces
-give you is the decision — due, overdue, who owns it, what the retained
-history reclaimed — and an overdue repository raises the alert condition
-rather than quietly compacting itself.
+The daemon runs it. Every five minutes it looks at each declared domain
+this deployment owns (an unclaimed one is claimed by the first window),
+and runs whatever is due: quick hourly, full daily, and 30 minutes after a
+window that failed. A pass with nothing due opens no repository. A domain
+another instance owns is refused before its repository is opened. Each
+window writes a `repository_maintenance` event with its outcome (`ran`,
+`failed` or `refused`), and for a full window the bytes it reclaimed. A
+failed window raises the maintenance alert until a window succeeds.
+
+To run one now:
+
+```text
+$ retnd repository maintenance run production --full
+production: full maintenance finished in 1.4s (the engine did work: true)
+  storage:       52428800 bytes before, 41943040 after, 10485760 reclaimed. ...
+```
+
+`POST /api/v1/repositories/{domain}/maintenance/run` with `{"full": true}` is
+the same window. Without `--full` it's a quick one. It runs whether or not a
+window is due, and it exits 1 when the window fails.
+
+Reclaiming is slow on purpose. A snapshot that snapshot retention deleted
+today frees its storage over several daily full windows (four, in the
+fixture ADR 0017 measures), because that's how long the safety margins
+take to agree that nothing references the content. A delete from a
+retention apply and a full window on the same domain never overlap inside
+one process: the apply's deletes take the shared side of the same fence
+full maintenance holds exclusively.
+
+To turn the schedule off:
+
+```yaml
+repository_maintenance:
+  enabled: false        # the deployment default; absent means true
+
+repository_domains:
+  - id: offsite
+    isolation: isolated
+    maintenance:
+      enabled: false    # one domain; this wins over the deployment's setting
+```
+
+Off means the daemon runs nothing for that domain and writes no claim. The
+surfaces keep reporting due, the state reads overdue whenever a window is
+due, and `repository health` says `DEGRADED` with a reason naming the
+setting, because storage freed by deleted snapshots is never reclaimed. A
+window run by hand still runs. `repository create --owner another-instance`
+(and `maintenance_owner: another-instance` on the route) declares the domain
+with its maintenance turned off, so this deployment never claims a store
+somebody else looks after. While the record names that other instance, its
+health follows the owner's progress instead, so the domain isn't overdue
+unless the owner goes 14 days without a full window. There is no setting
+for the cadence and none for the safety margins: an unknown key under
+either block is refused when the file loads.
 
 `repository health` is the other half, and it reports every probe
 separately rather than reducing them to one boolean, because the remedies
@@ -924,7 +1062,7 @@ Deployment level:
 
 ```yaml
 incremental_engine:
-  enabled: true                    # default false. RETND_INCREMENTAL_ENGINE overrides, both ways
+  enabled: false                   # default true. RETND_INCREMENTAL_ENGINE overrides, both ways
 
 repository_domains:
   - id: production
@@ -991,11 +1129,14 @@ Stated as limitations rather than left to be discovered:
   another machine is what that engine is for, and it is not a downgrade
   to use it. The incremental engine is for a tree this deployment can
   walk: a local volume, a mounted export, an object-store prefix.
-- **A repository's storage is local, under the backup root.** The adapter
-  speaks S3 and is tested against it; `config.yaml` has no field to place
-  a domain anywhere else.
-- **No verb runs maintenance.** The decision is reported; the pass is not
-  scheduled.
+- **A repository lives in one place.** Under the backup root, or in one s3
+  medium's bucket. There is no second copy, no tier ladder and no
+  replication of a repository, and its location is fixed once it holds a
+  snapshot.
+- **A bucket-backed domain is proven against MinIO only.** No real
+  provider's bucket has been run from here, so what one bills for a full
+  maintenance pass, and how it behaves under a cut network, is what the
+  provider documents rather than something this project has observed.
 - **No route creates a repository domain.** `config.yaml` is where a
   domain is declared.
 - **No engine change in place, and no automatic migration.** An

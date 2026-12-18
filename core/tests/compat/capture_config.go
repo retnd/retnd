@@ -118,6 +118,17 @@ func captureConfigValidation(fixtureDir string) (Cell, error) {
 			lines = append(lines, fmt.Sprintf("%s   deployment observability: metrics.enabled=%v min_rebuild_interval=%s logs.level=%s alerts.delivery=%s webhook.dialect=%s url_ref=%s allow_insecure_http=%v refresh_interval=%s resolve_ttl=%s",
 				base, o.Metrics.Enabled, o.Metrics.MinRebuildInterval, o.Logs.Level, o.Alerts.Delivery, w.Dialect, ref, w.AllowInsecureHTTP, w.RefreshInterval, w.ResolveTTL))
 		}
+		if strings.Contains(base, "repository-maintenance") {
+			lines = append(lines, fmt.Sprintf("%s   deployment repository_maintenance: enabled=%v", base, cfg.RepositoryMaintenanceEnabled(config.RepositoryDomainConfig{})))
+			for _, d := range cfg.RepositoryDomains {
+				lines = append(lines, fmt.Sprintf("%s   domain %s repository_maintenance: enabled=%v override=%v", base, d.ID, cfg.RepositoryMaintenanceEnabled(d), d.Maintenance.Enabled != nil))
+			}
+		}
+		if strings.Contains(base, "repository-domain") {
+			for _, d := range cfg.RepositoryDomains {
+				lines = append(lines, fmt.Sprintf("%s   domain %s medium=%q", base, d.ID, d.Medium))
+			}
+		}
 		// Assurance (EPIC Q, #982) is printed only for the fixtures that are
 		// about it, so every earlier fixture's lines stay exactly as they
 		// were captured.

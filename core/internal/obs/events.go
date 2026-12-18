@@ -181,6 +181,8 @@ const (
 
 	EventSnapshotRetentionApply = "snapshot_retention_apply"
 
+	EventRepositoryMaintenance = "repository_maintenance"
+
 	// EventRetry records one FR-22 bounded-backoff retry attempt.
 	EventRetry = "retry"
 
@@ -836,6 +838,31 @@ func (l *Logger) SnapshotRetentionApply(ctx context.Context, backupSet, planID, 
 		slog.Int("deleted", deleted),
 		slog.Int("refused", refused),
 		slog.String("reason", reason),
+	)
+}
+
+const (
+	RepositoryMaintenanceRan     = "ran"
+	RepositoryMaintenanceFailed  = "failed"
+	RepositoryMaintenanceRefused = "refused"
+)
+
+func (l *Logger) RepositoryMaintenance(ctx context.Context, domain, trigger, mode, outcome, reason string, reclaimed int64, duration time.Duration) {
+	level, result := LevelWarn, ResultWarn
+	switch outcome {
+	case RepositoryMaintenanceRan:
+		level, result = LevelInfo, ResultSuccess
+	case RepositoryMaintenanceFailed:
+		level, result = LevelError, ResultError
+	}
+	l.emitMarked(ctx, level, mark{result: result}, EventRepositoryMaintenance, "repository maintenance "+outcome,
+		slog.String("repository_domain", domain),
+		slog.String("trigger", trigger),
+		slog.String("mode", mode),
+		slog.String("outcome", outcome),
+		slog.String("reason", reason),
+		slog.Int64("reclaimed_bytes", reclaimed),
+		slog.Int64("duration_ms", duration.Milliseconds()),
 	)
 }
 

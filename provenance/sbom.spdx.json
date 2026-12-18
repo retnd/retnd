@@ -1899,9 +1899,9 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-Package-go-github.com-pkg-sftp-v1.13.11",
+      "SPDXID": "SPDXRef-Package-go-github.com-pkg-sftp-v1.13.13",
       "name": "github.com/pkg/sftp",
-      "versionInfo": "v1.13.11",
+      "versionInfo": "v1.13.13",
       "downloadLocation": "NOASSERTION",
       "filesAnalyzed": false,
       "licenseConcluded": "BSD-2-Clause",
@@ -1911,7 +1911,7 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:golang/github.com/pkg/sftp@v1.13.11"
+          "referenceLocator": "pkg:golang/github.com/pkg/sftp@v1.13.13"
         }
       ],
       "checksums": [
@@ -2037,9 +2037,9 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-Package-go-github.com-rclone-rclone-v1.76.0",
+      "SPDXID": "SPDXRef-Package-go-github.com-rclone-rclone-v1.76.1",
       "name": "github.com/rclone/rclone",
-      "versionInfo": "v1.76.0",
+      "versionInfo": "v1.76.1",
       "downloadLocation": "NOASSERTION",
       "filesAnalyzed": false,
       "licenseConcluded": "MIT",
@@ -2049,7 +2049,7 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:golang/github.com/rclone/rclone@v1.76.0"
+          "referenceLocator": "pkg:golang/github.com/rclone/rclone@v1.76.1"
         }
       ],
       "checksums": [
@@ -2405,9 +2405,9 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-Package-go-go.opentelemetry.io-otel-v1.45.0",
+      "SPDXID": "SPDXRef-Package-go-go.opentelemetry.io-otel-v1.47.0",
       "name": "go.opentelemetry.io/otel",
-      "versionInfo": "v1.45.0",
+      "versionInfo": "v1.47.0",
       "downloadLocation": "NOASSERTION",
       "filesAnalyzed": false,
       "licenseConcluded": "Apache-2.0",
@@ -2417,7 +2417,7 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:golang/go.opentelemetry.io/otel@v1.45.0"
+          "referenceLocator": "pkg:golang/go.opentelemetry.io/otel@v1.47.0"
         }
       ],
       "checksums": [
@@ -2428,9 +2428,32 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-Package-go-go.opentelemetry.io-otel-metric-v1.45.0",
+      "SPDXID": "SPDXRef-Package-go-go.opentelemetry.io-otel-log-v1.47.0",
+      "name": "go.opentelemetry.io/otel/log",
+      "versionInfo": "v1.47.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0",
+      "licenseDeclared": "Apache-2.0",
+      "supplier": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:golang/go.opentelemetry.io/otel/log@v1.47.0"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "1ae07514be1d7bb33f0698f8d91fb51b8b9fe1463157ec1c72081a49b9bc6f40"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-Package-go-go.opentelemetry.io-otel-metric-v1.47.0",
       "name": "go.opentelemetry.io/otel/metric",
-      "versionInfo": "v1.45.0",
+      "versionInfo": "v1.47.0",
       "downloadLocation": "NOASSERTION",
       "filesAnalyzed": false,
       "licenseConcluded": "Apache-2.0",
@@ -2440,7 +2463,7 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:golang/go.opentelemetry.io/otel/metric@v1.45.0"
+          "referenceLocator": "pkg:golang/go.opentelemetry.io/otel/metric@v1.47.0"
         }
       ],
       "checksums": [
@@ -2451,9 +2474,9 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-Package-go-go.opentelemetry.io-otel-trace-v1.45.0",
+      "SPDXID": "SPDXRef-Package-go-go.opentelemetry.io-otel-trace-v1.47.0",
       "name": "go.opentelemetry.io/otel/trace",
-      "versionInfo": "v1.45.0",
+      "versionInfo": "v1.47.0",
       "downloadLocation": "NOASSERTION",
       "filesAnalyzed": false,
       "licenseConcluded": "Apache-2.0",
@@ -2463,7 +2486,7 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:golang/go.opentelemetry.io/otel/trace@v1.45.0"
+          "referenceLocator": "pkg:golang/go.opentelemetry.io/otel/trace@v1.47.0"
         }
       ],
       "checksums": [
@@ -2589,9 +2612,9 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-Package-go-golang.org-x-crypto-v0.60.0",
+      "SPDXID": "SPDXRef-Package-go-golang.org-x-crypto-v0.61.0",
       "name": "golang.org/x/crypto",
-      "versionInfo": "v0.60.0",
+      "versionInfo": "v0.61.0",
       "downloadLocation": "NOASSERTION",
       "filesAnalyzed": false,
       "licenseConcluded": "BSD-3-Clause",
@@ -2601,7 +2624,7 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:golang/golang.org/x/crypto@v0.60.0"
+          "referenceLocator": "pkg:golang/golang.org/x/crypto@v0.61.0"
         }
       ],
       "checksums": [
@@ -2658,9 +2681,9 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-Package-go-golang.org-x-net-v0.63.0",
+      "SPDXID": "SPDXRef-Package-go-golang.org-x-net-v0.64.0",
       "name": "golang.org/x/net",
-      "versionInfo": "v0.63.0",
+      "versionInfo": "v0.64.0",
       "downloadLocation": "NOASSERTION",
       "filesAnalyzed": false,
       "licenseConcluded": "BSD-3-Clause",
@@ -2670,7 +2693,7 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:golang/golang.org/x/net@v0.63.0"
+          "referenceLocator": "pkg:golang/golang.org/x/net@v0.64.0"
         }
       ],
       "checksums": [
@@ -2796,6 +2819,29 @@
       ]
     },
     {
+      "SPDXID": "SPDXRef-Package-go-golang.org-x-term-v0.49.0",
+      "name": "golang.org/x/term",
+      "versionInfo": "v0.49.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "BSD-3-Clause",
+      "licenseDeclared": "BSD-3-Clause",
+      "supplier": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:golang/golang.org/x/term@v0.49.0"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
+        }
+      ]
+    },
+    {
       "SPDXID": "SPDXRef-Package-go-golang.org-x-text-v0.44.0",
       "name": "golang.org/x/text",
       "versionInfo": "v0.44.0",
@@ -2809,6 +2855,29 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:golang/golang.org/x/text@v0.44.0"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-Package-go-golang.org-x-text-v0.45.0",
+      "name": "golang.org/x/text",
+      "versionInfo": "v0.45.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "BSD-3-Clause",
+      "licenseDeclared": "BSD-3-Clause",
+      "supplier": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:golang/golang.org/x/text@v0.45.0"
         }
       ],
       "checksums": [
@@ -3685,7 +3754,7 @@
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
-      "relatedSpdxElement": "SPDXRef-Package-go-github.com-pkg-sftp-v1.13.11"
+      "relatedSpdxElement": "SPDXRef-Package-go-github.com-pkg-sftp-v1.13.13"
     },
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
@@ -3715,7 +3784,7 @@
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
-      "relatedSpdxElement": "SPDXRef-Package-go-github.com-rclone-rclone-v1.76.0"
+      "relatedSpdxElement": "SPDXRef-Package-go-github.com-rclone-rclone-v1.76.1"
     },
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
@@ -3795,17 +3864,22 @@
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
-      "relatedSpdxElement": "SPDXRef-Package-go-go.opentelemetry.io-otel-v1.45.0"
+      "relatedSpdxElement": "SPDXRef-Package-go-go.opentelemetry.io-otel-v1.47.0"
     },
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
-      "relatedSpdxElement": "SPDXRef-Package-go-go.opentelemetry.io-otel-metric-v1.45.0"
+      "relatedSpdxElement": "SPDXRef-Package-go-go.opentelemetry.io-otel-log-v1.47.0"
     },
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
-      "relatedSpdxElement": "SPDXRef-Package-go-go.opentelemetry.io-otel-trace-v1.45.0"
+      "relatedSpdxElement": "SPDXRef-Package-go-go.opentelemetry.io-otel-metric-v1.47.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-go-go.opentelemetry.io-otel-trace-v1.47.0"
     },
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
@@ -3835,7 +3909,7 @@
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
-      "relatedSpdxElement": "SPDXRef-Package-go-golang.org-x-crypto-v0.60.0"
+      "relatedSpdxElement": "SPDXRef-Package-go-golang.org-x-crypto-v0.61.0"
     },
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
@@ -3850,7 +3924,7 @@
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
-      "relatedSpdxElement": "SPDXRef-Package-go-golang.org-x-net-v0.63.0"
+      "relatedSpdxElement": "SPDXRef-Package-go-golang.org-x-net-v0.64.0"
     },
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
@@ -3880,7 +3954,17 @@
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-go-golang.org-x-term-v0.49.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
       "relatedSpdxElement": "SPDXRef-Package-go-golang.org-x-text-v0.44.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-go-golang.org-x-text-v0.45.0"
     },
     {
       "spdxElementId": "SPDXRef-DOCUMENT",

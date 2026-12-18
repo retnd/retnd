@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 
 	"github.com/retnd/retnd/core/internal/config"
 	"github.com/retnd/retnd/core/internal/health"
 	"github.com/retnd/retnd/core/internal/model"
+	"github.com/retnd/retnd/core/internal/obs"
 )
 
 // Declaring a repository domain (issue #862): the write half of EPIC K's
@@ -104,6 +106,10 @@ type CreateRepositoryDomainRequest struct {
 	// "this". It declares nothing durable -- see the ADR 0017 check in
 	// CreateRepositoryDomain for what it does and why it cannot do more.
 	MaintenanceOwner string
+
+	GeneratePassphrase bool
+
+	Medium string
 }
 
 // The two maintenance-owner answers this request understands.
@@ -155,17 +161,18 @@ func (b *BackupService) CreateRepositoryDomain(ctx context.Context, req CreateRe
 	if err := repositoryDomainIDIsWellFormed(req.ID); err != nil {
 		return RepositoryHealth{}, err
 	}
-	// Asked here rather than left to config.Validate because config has
-	// no field for it: a domain declared with no passphrase at all is a
-	// legal configuration (an operator building a boundary up before
-	// pointing anything at it), and the refusal an API caller would
-	// otherwise meet is the one raised about the BACKUP SET that names
-	// the domain, later, somewhere else. A create that cannot say "this
-	// domain needs a passphrase" would be a create whose result is a
-	// domain nothing may use.
-	if req.Passphrase.isZero() {
+	switch {
+	case req.GeneratePassphrase && !req.Passphrase.isZero():
 		return RepositoryHealth{}, fmt.Errorf(
-			"%w: a repository domain needs a passphrase reference (file, env or command); a repository this product creates is always encrypted",
+			"%w: name a passphrase reference or ask for a generated passphrase, not both", ErrInvalidRequest)
+	case req.GeneratePassphrase:
+		if _, err := model.ParseRepositoryIsolation(strings.TrimSpace(req.Isolation)); err != nil {
+			return RepositoryHealth{}, fmt.Errorf(
+				"%w: a generated passphrase still needs the isolation answer, shared or isolated, and there is no default: %v", ErrInvalidRequest, err)
+		}
+	case req.Passphrase.isZero():
+		return RepositoryHealth{}, fmt.Errorf(
+			"%w: a repository domain needs a passphrase reference (file, env or command) or a generated passphrase; a repository this product creates is always encrypted",
 			ErrInvalidRequest)
 	}
 
@@ -198,6 +205,11 @@ func (b *BackupService) CreateRepositoryDomain(ctx context.Context, req CreateRe
 		}
 	}
 
+	medium := strings.TrimSpace(req.Medium)
+	if medium != "" && strings.TrimSpace(req.Location) != "" {
+		return RepositoryHealth{}, fmt.Errorf("%w: name a storage medium or a location, not both; a domain on a medium is stored in that medium's bucket", ErrInvalidRequest)
+	}
+
 	if err := refuseForeignLocation(cfg, req.Location); err != nil {
 		return RepositoryHealth{}, err
 	}
@@ -216,16 +228,33 @@ func (b *BackupService) CreateRepositoryDomain(ctx context.Context, req CreateRe
 		}
 	}
 
-	cfg.RepositoryDomains = append(cfg.RepositoryDomains, config.RepositoryDomainConfig{
+	passphrase := config.Passphrase{
+		File:    req.Passphrase.File,
+		Env:     req.Passphrase.Env,
+		Command: req.Passphrase.Command,
+	}
+	discardGenerated := func() {}
+	if req.GeneratePassphrase {
+		path, cleanup, err := b.generateRepositoryPassphrase(ctx, id)
+		if err != nil {
+			return RepositoryHealth{}, err
+		}
+		passphrase = config.Passphrase{File: path}
+		discardGenerated = cleanup
+	}
+
+	declared := config.RepositoryDomainConfig{
 		ID:          id,
 		Description: strings.TrimSpace(req.Description),
 		Isolation:   strings.TrimSpace(req.Isolation),
-		Passphrase: config.Passphrase{
-			File:    req.Passphrase.File,
-			Env:     req.Passphrase.Env,
-			Command: req.Passphrase.Command,
-		},
-	})
+		Passphrase:  passphrase,
+		Medium:      medium,
+	}
+	if owner == maintenanceOwnerAnother {
+		maintainedElsewhere := false
+		declared.Maintenance.Enabled = &maintainedElsewhere
+	}
+	cfg.RepositoryDomains = append(cfg.RepositoryDomains, declared)
 
 	// The shared encode / validate / write / hot-reload tail. Everything
 	// about the domain's own shape -- the id, the isolation word, the
@@ -236,10 +265,23 @@ func (b *BackupService) CreateRepositoryDomain(ctx context.Context, req CreateRe
 	// submitted value; the passphrase is not, and there is no field here
 	// one could have arrived in).
 	if err := b.persistConfig(cfg); err != nil {
+		discardGenerated()
 		return RepositoryHealth{}, err
 	}
 
-	return declaredRepositoryHealth(id, strings.TrimSpace(req.Isolation)), nil
+	created := declaredRepositoryHealth(id, strings.TrimSpace(req.Isolation))
+	created.PassphraseCustody = passphraseCustodyReference
+	if medium != "" {
+		created.Detail += fmt.Sprintf(" Its repository is stored in the bucket of storage medium %s, and that location is fixed once the domain holds a snapshot.", medium)
+	}
+	if req.GeneratePassphrase {
+		created.PassphraseCustody = passphraseCustodyGenerated
+		created.Detail += " " + passphraseCustodySentence(id, passphraseCustodyGenerated)
+		b.logger.Event(ctx, obs.LevelInfo, "repository_passphrase_generated", "a repository domain was declared with a passphrase this deployment generated",
+			slog.String("domain", id))
+	}
+
+	return created, nil
 }
 
 // declaredRepositoryHealth is the 201's body: one repository domain as
@@ -306,15 +348,6 @@ func maintenanceOwnerOf(word string) (string, error) {
 	}
 }
 
-// refuseForeignLocation refuses a location that is not this deployment's
-// own storage location.
-//
-// The configuration has no per-domain location key: where a domain's
-// bytes live is derived from the deployment's backup root, for every
-// domain it declares. A request naming somewhere else is therefore
-// something this build cannot honour, and it is refused rather than
-// accepted and dropped -- a field that silently did nothing is how an
-// operator ends up believing their second copy is off site.
 func refuseForeignLocation(cfg *config.Config, location string) error {
 	wanted := strings.TrimSpace(location)
 	if wanted == "" {
@@ -333,7 +366,7 @@ func refuseForeignLocation(cfg *config.Config, location string) error {
 	}
 
 	return fmt.Errorf(
-		"%w: this deployment stores every repository domain it declares under %s, and a per-domain storage location is not part of its configuration; leave the location empty to declare the domain there",
+		"%w: this deployment stores a repository domain under %s unless the domain names a storage medium; leave the location empty to declare the domain there, or name a declared s3 medium to store it in that bucket",
 		ErrInvalidRequest, root)
 }
 
