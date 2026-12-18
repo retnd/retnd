@@ -34,6 +34,9 @@ func fakeDocker(t *testing.T, imagePresent bool) (logPath string) {
 	if err := os.WriteFile(filepath.Join(dir, "docker"), []byte(script), 0o755); err != nil {
 		t.Fatalf("writing the fake docker: %v", err)
 	}
+	if err := os.WriteFile(logPath, nil, 0o644); err != nil {
+		t.Fatalf("creating the call log: %v", err)
+	}
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	return logPath
 }
