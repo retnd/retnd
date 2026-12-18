@@ -361,6 +361,8 @@ type Service struct {
 	// leaves it nil and gets the refusal.
 	Repositories backupengine.Engine
 
+	MaintenanceOwner backupengine.MaintenanceOwner
+
 	// The only mutable state on a Service, and the only reason it needs a
 	// lock at all.
 	//
