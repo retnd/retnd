@@ -64,6 +64,8 @@ SH
 cat > "$bin/tar" <<'SH'
 #!/usr/bin/env bash
 echo "tar $*" >> "$FAKE_LOG/tar"
+# FAKE_REAL_TAR=1: the keep-on-failure cases (R19) need real archives.
+[ "${FAKE_REAL_TAR:-0}" != 1 ] || exec /usr/bin/tar "$@"
 case "$*" in *" -T -"*) tr '\0' '\n' >> "$FAKE_LOG/tar-list" ;; esac
 exit 0
 SH
@@ -72,6 +74,14 @@ cat > "$bin/ssh" <<'SH'
 cmd="${*: -1}"
 echo "ssh $*" >> "$FAKE_LOG/ssh"
 case "$cmd" in
+  # FAKE_REMOTE_REPO stands in for the scratch copy's repo on the remote disk:
+  # a command that packs files up there (R19) runs here against that directory.
+  *"tar -c"*)
+    if [ -n "${FAKE_REMOTE_REPO:-}" ]; then
+      [ "${FAKE_KEEP_FAIL:-0}" != 1 ] || { echo "ssh: connection reset" >&2; exit 255; }
+      bash -c "$(printf '%s' "$cmd" | sed -E "s#/home/fake/workspace/nas-work/ci-docker-[0-9]+-[0-9]+/repo#$FAKE_REMOTE_REPO#g")"
+      exit $?
+    fi ;;
   *"stat -f -c %T /tmp"*) [ "${FAKE_TMP_FS:-ext4}" != tmpfs ] || echo tmpfs ;;
   *"command -v docker"*) echo "${FAKE_REMOTE_DOCKER:-docker}" ;;
   *"id -u"*) echo "${FAKE_UID:-1000}" ;;
@@ -105,7 +115,7 @@ host="ssh://runner@builder.example"
 # --- R0 control: local mode is unchanged ------------------------------------
 run_script bash "$script" --fast
 if [ "$(rc)" = 0 ] && [ -z "$(cat "$log/ssh" "$log/rsync" "$log/tar")" ] \
-   && gate_line | grep -q -- "-v $repo_root:$repo_root" && ! grep -q 'DOCKER_HOST=ssh' "$log/docker"; then
+   && gate_line | grep -- "-v $repo_root:$repo_root" >/dev/null && ! grep -q 'DOCKER_HOST=ssh' "$log/docker"; then
   pass "R0 without a host the gate runs locally, mounts the repo at its own path, and touches no ssh or rsync"
 else
   fail "R0 local mode is unchanged" "rc=$(rc) $(head -c 400 "$work/out")"
@@ -117,19 +127,19 @@ fi
 # says what this machine is; a remote run is on the daemon's machine, never
 # this one, so it says Linux whatever this machine is.
 run_script env FAKE_UNAME_S=Darwin bash "$script" --fast
-if [ "$(rc)" = 0 ] && gate_line | grep -q -- ' RETND_GATE_HOST_OS=Darwin '; then
+if [ "$(rc)" = 0 ] && gate_line | grep -- ' RETND_GATE_HOST_OS=Darwin ' >/dev/null; then
   pass "R0b a local run on a Mac hands the gate RETND_GATE_HOST_OS=Darwin"
 else
   fail "R0b a local run on a Mac names Darwin" "rc=$(rc) $(gate_line)"
 fi
 run_script env FAKE_UNAME_S=Linux bash "$script" --fast
-if [ "$(rc)" = 0 ] && gate_line | grep -q -- ' RETND_GATE_HOST_OS=Linux '; then
+if [ "$(rc)" = 0 ] && gate_line | grep -- ' RETND_GATE_HOST_OS=Linux ' >/dev/null; then
   pass "R0b control: a local run on Linux says Linux"
 else
   fail "R0b control: Linux says Linux" "rc=$(rc) $(gate_line)"
 fi
 run_script env FAKE_UNAME_S=Darwin bash "$script" --host "ssh://runner@builder.example" --fast
-if [ "$(rc)" = 0 ] && gate_line | grep -q -- ' RETND_GATE_HOST_OS=Linux ' && ! gate_line | grep -q 'RETND_GATE_HOST_OS=Darwin'; then
+if [ "$(rc)" = 0 ] && gate_line | grep -- ' RETND_GATE_HOST_OS=Linux ' >/dev/null && ! gate_line | grep 'RETND_GATE_HOST_OS=Darwin' >/dev/null; then
   pass "R0b a remote run from a Mac says Linux: the gate is not on the Mac"
 else
   fail "R0b a remote run says Linux" "rc=$(rc) $(gate_line)"
@@ -145,18 +155,18 @@ else
 fi
 # One line per call starts with DOCKER_HOST=; the others are the rest of a
 # multi-line `bash -c` script (prepare, bootstrap) and name no daemon.
-if grep -q '^DOCKER_HOST=' "$log/docker" && ! grep '^DOCKER_HOST=' "$log/docker" | grep -v '^DOCKER_HOST=ssh://runner@builder.example ' | grep -q .; then
+if grep -q '^DOCKER_HOST=' "$log/docker" && ! grep '^DOCKER_HOST=' "$log/docker" | grep -v '^DOCKER_HOST=ssh://runner@builder.example ' | grep . >/dev/null; then
   pass "R1b every docker call is made against the remote daemon"
 else
   fail "R1b every docker call is made against the remote daemon" "$(grep '^DOCKER_HOST=' "$log/docker" | grep -v '^DOCKER_HOST=ssh://runner@builder.example ' | head -3)"
 fi
-if ! printf '%s' "$gl" | grep -q -- "$repo_root"; then
+if ! printf '%s' "$gl" | grep -- "$repo_root" >/dev/null; then
   pass "R1c the gate mounts the copy on the remote disk, never the local repo path"
 else
   fail "R1c the gate mounts the copy on the remote disk" "$gl"
 fi
-if printf '%s' "$gl" | grep -q -- '--user 1000:1000' && printf '%s' "$gl" | grep -q -- '--platform linux/amd64' \
-   && printf '%s' "$gl" | grep -q -- 'scripts/ci-local.sh --fast'; then
+if printf '%s' "$gl" | grep -- '--user 1000:1000' >/dev/null && printf '%s' "$gl" | grep -- '--platform linux/amd64' >/dev/null \
+   && printf '%s' "$gl" | grep -- 'scripts/ci-local.sh --fast' >/dev/null; then
   pass "R1d it runs as the remote user's uid and gid, defaults to amd64, and passes the gate's own flags through"
 else
   fail "R1d remote uid, platform and flag pass-through" "$gl"
@@ -196,7 +206,7 @@ else
   fail "R3 a pre-existing image is kept" "$(cat "$log/docker")"
 fi
 run_script env FAKE_VOLUMES=$'rcm-ci-u1000-gocache\n' bash "$script" --host "$host"
-if grep -q 'docker volume rm' "$log/docker" && ! grep 'docker volume rm' "$log/docker" | grep -q 'u1000-gocache'; then
+if grep -q 'docker volume rm' "$log/docker" && ! grep 'docker volume rm' "$log/docker" | grep 'u1000-gocache' >/dev/null; then
   pass "R3 cache volumes this run created are dropped, one that existed before is not touched"
 else
   fail "R3 volume cleanup" "$(grep volume "$log/docker")"
@@ -247,27 +257,27 @@ fx_script="$fx/scripts/ci-docker.sh"
 
 run_script env GITHUB_TOKEN=tok-should-not-travel NPM_TOKEN=npm-should-not-travel bash "$fx_script" --host "$host"
 list="$(cat "$log/rsync-list")"
-if printf '%s\n' "$list" | grep -qx 'src/token.go' && printf '%s\n' "$list" | grep -qx 'scripts/ci-docker.sh'; then
+if printf '%s\n' "$list" | grep -x 'src/token.go' >/dev/null && printf '%s\n' "$list" | grep -x 'scripts/ci-docker.sh' >/dev/null; then
   pass "R5a the file list comes from git, so a source file called token.go is sent"
 else
   fail "R5a the file list comes from git" "rc=$(rc) list=[$list] $(head -c 300 "$work/out")"
 fi
-if ! printf '%s\n' "$list" | grep -qE '^(\.env|\.npmrc|node_modules/.*)$'; then
+if ! printf '%s\n' "$list" | grep -E '^(\.env|\.npmrc|node_modules/.*)$' >/dev/null; then
   pass "R5b .env (untracked), .npmrc (tracked) and the ignored node_modules are left out of the list"
 else
   fail "R5b secrets and node_modules are left out" "$list"
 fi
-if printf '%s\n' "$list" | grep -qx 'container/.env.example'; then
+if printf '%s\n' "$list" | grep -x 'container/.env.example' >/dev/null; then
   pass "R5g a tracked .env.example is sent (a self-test copies it)"
 else
   fail "R5g a tracked .env.example is sent" "$list"
 fi
-if ! printf '%s\n' "$list" | grep -qE '(^|/)\.env(\.local|\.prod)$'; then
+if ! printf '%s\n' "$list" | grep -E '(^|/)\.env(\.local|\.prod)$' >/dev/null; then
   pass "R5h an untracked .env.local and an ignored .env.prod are never sent"
 else
   fail "R5h untracked or ignored .env files are never sent" "$list"
 fi
-if ! cat "$log"/ssh "$log"/ssh-stdin "$log"/rsync "$log"/docker | grep -q should-not-travel; then
+if ! cat "$log"/ssh "$log"/ssh-stdin "$log"/rsync "$log"/docker | grep should-not-travel >/dev/null; then
   pass "R5f a token in the caller's environment appears in no ssh, rsync or docker argument"
 else
   fail "R5f token leaked into an argument" "$(grep -l should-not-travel "$log"/*)"
@@ -282,7 +292,7 @@ if grep -q 'gitdir: ' "$log/ssh-stdin" && ! grep -q 'url = ' "$log/ssh-stdin"; t
 else
   fail "R5d remote git config is written fresh" "$(cat "$log/ssh-stdin")"
 fi
-if grep -F -- '--exclude=config' "$log/rsync" | grep -qF -- '--exclude=hooks'; then
+if grep -F -- '--exclude=config' "$log/rsync" | grep -F -- '--exclude=hooks' >/dev/null; then
   pass "R5e the local .git/config and hooks are excluded from the sync"
 else
   fail "R5e the local .git/config and hooks are excluded from the sync" "$(cat "$log/rsync")"
@@ -295,7 +305,7 @@ fi
 # and still succeed. Control: where rsync works, tar is never used.
 run_script env FAKE_RSYNC_FAIL=1 bash "$script" --host "$host"
 if [ "$(rc)" = 0 ] && [ -s "$log/tar-list" ] && grep -q 'falling back to tar' "$work/out" \
-   && gate_line | grep -q .; then
+   && gate_line | grep . >/dev/null; then
   pass "R5i a refused rsync falls back to tar with a message, and the gate still runs"
 else
   fail "R5i a refused rsync falls back to tar" "rc=$(rc) $(head -c 400 "$work/out")"
@@ -332,14 +342,14 @@ done
 # gate run cannot take the machine down with it. The env vars move the numbers.
 run_script bash "$script" --fast
 mem="$(gate_line | sed -nE 's/.*--memory[ =]([0-9]+[gGmM]).*/\1/p' | head -1)"
-if [ -n "$mem" ] && gate_line | grep -qE -- "--memory-swap[ =]$mem( |\$)" \
-   && gate_line | grep -qE -- '--cpus[ =][0-9.]+'; then
+if [ -n "$mem" ] && gate_line | grep -E -- "--memory-swap[ =]$mem( |\$)" >/dev/null \
+   && gate_line | grep -E -- '--cpus[ =][0-9.]+' >/dev/null; then
   pass "R6b the gate container gets a memory limit, memory-swap equal to it, and a cpu quota"
 else
   fail "R6b the gate container gets a memory limit, no swap and a cpu quota" "$(gate_line | head -c 500)"
 fi
 run_script env CI_DOCKER_MEMORY=3g CI_DOCKER_CPUS=2 bash "$script" --fast
-if gate_line | grep -qE -- '--memory[ =]3g' && gate_line | grep -qE -- '--memory-swap[ =]3g' && gate_line | grep -qE -- '--cpus[ =]2( |$)'; then
+if gate_line | grep -E -- '--memory[ =]3g' >/dev/null && gate_line | grep -E -- '--memory-swap[ =]3g' >/dev/null && gate_line | grep -E -- '--cpus[ =]2( |$)' >/dev/null; then
   pass "R6b CI_DOCKER_MEMORY and CI_DOCKER_CPUS set the limits"
 else
   fail "R6b CI_DOCKER_MEMORY and CI_DOCKER_CPUS set the limits" "$(gate_line | head -c 500)"
@@ -350,19 +360,19 @@ fi
 # VM would fail every gate run. The numbers are clamped to `docker info`, the
 # flags sit in their own fence, and a pids limit comes with them.
 run_script env FAKE_NCPU=4 bash "$script" --fast
-if gate_line | grep -qE -- '--cpus[ =]4( |$)' && gate_line | grep -qE -- '--pids-limit[ =]4096( |$)'; then
+if gate_line | grep -E -- '--cpus[ =]4( |$)' >/dev/null && gate_line | grep -E -- '--pids-limit[ =]4096( |$)' >/dev/null; then
   pass "R6c a daemon with 4 CPUs gets --cpus 4 (the default 6 is clamped) and --pids-limit 4096"
 else
   fail "R6c the cpu quota is clamped to the daemon's NCPU" "$(gate_line | head -c 500)"
 fi
 run_script env FAKE_NCPU=4 CI_DOCKER_CPUS=2 bash "$script" --fast
-if gate_line | grep -qE -- '--cpus[ =]2( |$)'; then
+if gate_line | grep -E -- '--cpus[ =]2( |$)' >/dev/null; then
   pass "R6c a quota below the daemon's CPU count is kept as asked"
 else
   fail "R6c a lower CI_DOCKER_CPUS is kept" "$(gate_line | head -c 500)"
 fi
 run_script env FAKE_MEMTOTAL=2147483648 bash "$script" --fast
-if gate_line | grep -qE -- '--memory[ =]2147483648( |$)' && gate_line | grep -qE -- '--memory-swap[ =]2147483648( |$)'; then
+if gate_line | grep -E -- '--memory[ =]2147483648( |$)' >/dev/null && gate_line | grep -E -- '--memory-swap[ =]2147483648( |$)' >/dev/null; then
   pass "R6c a daemon with 2 GiB gets that as the memory limit, and memory-swap equal to it"
 else
   fail "R6c the memory limit is clamped to the daemon's MemTotal" "$(gate_line | head -c 500)"
@@ -391,7 +401,7 @@ fi
 # on the host while the scratch directory is deleted under it.
 run_script bash "$script" --host "$host" --fast
 name="$(gate_line | sed -nE 's/.*--name ([^ ]+).*/\1/p' | head -1)"
-if case "$name" in ci-docker-*) true ;; *) false ;; esac && gate_line | grep -q -- '--label retnd.ci-docker=1' \
+if case "$name" in ci-docker-*) true ;; *) false ;; esac && gate_line | grep -- '--label retnd.ci-docker=1' >/dev/null \
    && grep -q "docker rm -f $name" "$log/docker"; then
   pass "R6e a remote run names its container ci-docker-<pid>-<epoch>, labels it, and docker rm -f's it on cleanup"
 else
@@ -404,7 +414,7 @@ else
   fail "R6e container removed on a red gate" "$(grep 'rm -f' "$log/docker" | head -2)"
 fi
 run_script bash "$script" --fast
-if ! gate_line | grep -q -- '--name '; then
+if ! gate_line | grep -- '--name ' >/dev/null; then
   pass "R6e a local run does not name its container"
 else
   fail "R6e local run unnamed" "$(gate_line | head -c 300)"
@@ -460,8 +470,8 @@ fi
 # else changes. This is the Mac path and it has to stay exactly as it was.
 run_script env FAKE_SOCK_GID=0 "FAKE_DAEMON_OS=Docker Desktop" bash "$script" --fast
 gl="$(gate_line)"
-if [ "$(rc)" = 0 ] && printf '%s' "$gl" | grep -q -- '--group-add 0 ' \
-   && ! printf '%s' "$gl" | grep -q -- '--network' && ! printf '%s' "$gl" | grep -q -- '-v /tmp:/tmp'; then
+if [ "$(rc)" = 0 ] && printf '%s' "$gl" | grep -- '--group-add 0 ' >/dev/null \
+   && ! printf '%s' "$gl" | grep -- '--network' >/dev/null && ! printf '%s' "$gl" | grep -- '-v /tmp:/tmp' >/dev/null; then
   pass "R11a Docker Desktop: group 0 for the socket, no host network, no shared /tmp"
 else
   fail "R11a Docker Desktop is unchanged" "rc=$(rc) $gl"
@@ -469,30 +479,30 @@ fi
 # A Linux host: root:docker with that machine's own gid.
 run_script env FAKE_SOCK_GID=116 "FAKE_DAEMON_OS=Debian GNU/Linux 13 (trixie)" bash "$script" --host "$host" --fast
 gl="$(gate_line)"
-if [ "$(rc)" = 0 ] && printf '%s' "$gl" | grep -q -- '--group-add 116 ' && ! printf '%s' "$gl" | grep -q -- '--group-add 0 ' \
-   && printf '%s' "$gl" | grep -q -- '--network host' && printf '%s' "$gl" | grep -q -- '-v /tmp:/tmp'; then
+if [ "$(rc)" = 0 ] && printf '%s' "$gl" | grep -- '--group-add 116 ' >/dev/null && ! printf '%s' "$gl" | grep -- '--group-add 0 ' >/dev/null \
+   && printf '%s' "$gl" | grep -- '--network host' >/dev/null && printf '%s' "$gl" | grep -- '-v /tmp:/tmp' >/dev/null; then
   pass "R11b a Linux daemon: the socket's own gid, the host's network and the host's /tmp"
 else
   fail "R11b a Linux daemon gets the socket gid, host network and /tmp" "rc=$(rc) $gl"
 fi
 run_script env FAKE_SOCK_GID=121 "FAKE_DAEMON_OS=Debian GNU/Linux 12 (bookworm)" bash "$script" --host "$host" --exec true
 el="$(grep -E 'docker run .* true$' "$log/docker" | grep -v -- '--user 0:0' || true)"
-if [ "$(rc)" = 0 ] && printf '%s' "$el" | grep -q -- '--group-add 121 ' && printf '%s' "$el" | grep -q -- '--network host'; then
+if [ "$(rc)" = 0 ] && printf '%s' "$el" | grep -- '--group-add 121 ' >/dev/null && printf '%s' "$el" | grep -- '--network host' >/dev/null; then
   pass "R11c --exec gets the same group and network as the gate"
 else
   fail "R11c --exec gets the same group and network" "rc=$(rc) $el"
 fi
 run_script env CI_DOCKER_SHARE_HOST=0 FAKE_SOCK_GID=116 "FAKE_DAEMON_OS=Debian GNU/Linux 13 (trixie)" bash "$script" --host "$host" --fast
 gl="$(gate_line)"
-if [ "$(rc)" = 0 ] && ! printf '%s' "$gl" | grep -q -- '--network' && ! printf '%s' "$gl" | grep -q -- '-v /tmp:/tmp' \
-   && printf '%s' "$gl" | grep -q -- '--group-add 116 '; then
+if [ "$(rc)" = 0 ] && ! printf '%s' "$gl" | grep -- '--network' >/dev/null && ! printf '%s' "$gl" | grep -- '-v /tmp:/tmp' >/dev/null \
+   && printf '%s' "$gl" | grep -- '--group-add 116 ' >/dev/null; then
   pass "R11d CI_DOCKER_SHARE_HOST=0 turns the host network and /tmp off and keeps the socket group"
 else
   fail "R11d CI_DOCKER_SHARE_HOST=0" "rc=$(rc) $gl"
 fi
 run_script env CI_DOCKER_SHARE_HOST=1 FAKE_SOCK_GID=0 "FAKE_DAEMON_OS=Docker Desktop" bash "$script" --fast
 gl="$(gate_line)"
-if [ "$(rc)" = 0 ] && printf '%s' "$gl" | grep -q -- '--network host'; then
+if [ "$(rc)" = 0 ] && printf '%s' "$gl" | grep -- '--network host' >/dev/null; then
   pass "R11e CI_DOCKER_SHARE_HOST=1 forces it on"
 else
   fail "R11e CI_DOCKER_SHARE_HOST=1" "rc=$(rc) $gl"
@@ -558,7 +568,7 @@ fi
 # --- R15 a linked worktree's admin dir points at the copy, not the local path
 run_script bash "$script" --host "$host" --fast
 if grep -q -- "--- stdin for: cat > '.*/git/worktrees/[^']*/gitdir'" "$log/ssh-stdin" \
-   && grep -A1 -- "/gitdir'" "$log/ssh-stdin" | grep -qE '/ci-docker-[^/]*/repo/\.git$'; then
+   && grep -A1 -- "/gitdir'" "$log/ssh-stdin" | grep -E '/ci-docker-[^/]*/repo/\.git$' >/dev/null; then
   pass "R15 the copied worktree's gitdir names the copy, so a git worktree prune there keeps it"
 elif [ "$(git -C "$repo_root" rev-parse --git-dir)" = "$(git -C "$repo_root" rev-parse --git-common-dir)" ]; then
   pass "R15 (not a linked worktree here, so there is no admin dir to point back)"
@@ -588,8 +598,8 @@ gl="$(gate_line)"
 xdg_src="$(printf '%s' "$gl" | grep -oE -- '-v [^ ]*/ci-docker-[^ ]*/xdg:[^ ]*' | head -1)"
 xdg_dir="${xdg_src#-v }"; xdg_dir="${xdg_dir%%:*}"
 if [ -n "$xdg_dir" ] && [ "$(printf '%s' "$xdg_src" | cut -d: -f2)" = "$xdg_dir" ] \
-   && printf '%s' "$gl" | grep -q -- " env XDG_CACHE_HOME=$xdg_dir " \
-   && ! printf '%s' "$gl" | grep -q -- '-xdg:/ci/.cache/retnd-tests-gate'; then
+   && printf '%s' "$gl" | grep -- " env XDG_CACHE_HOME=$xdg_dir " >/dev/null \
+   && ! printf '%s' "$gl" | grep -- '-xdg:/ci/.cache/retnd-tests-gate' >/dev/null; then
   pass "R16a remote mode mounts the tests cache from the scratch copy at the same path and points XDG_CACHE_HOME at it through env, not a -e flag"
 else
   fail "R16a remote tests cache is a same-path bind mount" "$gl"
@@ -600,7 +610,7 @@ else
   fail "R16b the cache directory is made over ssh" "$(head -5 "$log/ssh")"
 fi
 run_script bash "$script" --fast
-if gate_line | grep -q -- '-xdg:/ci/.cache/retnd-tests-gate' && ! gate_line | grep -q XDG_CACHE_HOME; then
+if gate_line | grep -- '-xdg:/ci/.cache/retnd-tests-gate' >/dev/null && ! gate_line | grep XDG_CACHE_HOME >/dev/null; then
   pass "R16c local mode keeps the named cache volume"
 else
   fail "R16c local mode keeps the named cache volume" "$(gate_line)"
@@ -610,7 +620,7 @@ fi
 # The stall watchdog records step durations under the hostname, and a
 # container's own hostname is its id, new every run.
 run_script bash "$script" --host "$host" --fast
-if gate_line | grep -q -- '--hostname ci-docker-builder.example '; then
+if gate_line | grep -- '--hostname ci-docker-builder.example ' >/dev/null; then
   pass "R17a a remote gate container is named for the remote host"
 else
   fail "R17a a remote gate container is named for the remote host" "$(gate_line)"
@@ -622,7 +632,7 @@ else
 fi
 run_script bash "$script" --fast
 r17_want="ci-docker-$(printf '%s' "$(hostname -s 2>/dev/null || hostname)" | tr -c 'A-Za-z0-9.-' '-')"
-if gate_line | grep -qF -- "--hostname $r17_want "; then
+if gate_line | grep -F -- "--hostname $r17_want " >/dev/null; then
   pass "R17c a local gate container is named for this machine"
 else
   fail "R17c a local gate container is named for this machine ($r17_want)" "$(gate_line)"
@@ -645,8 +655,8 @@ gl="$(gate_line)"
 tmp_src="$(printf '%s' "$gl" | grep -oE -- '-v [^ ]*/ci-docker-[^ ]*/tmp:[^ ]*' | head -1)"
 tmp_dir="${tmp_src#-v }"; tmp_dir="${tmp_dir%%:*}"
 if [ "$(rc)" = 0 ] && [ -n "$tmp_dir" ] && [ "$(printf '%s' "$tmp_src" | cut -d: -f2)" = "$tmp_dir" ] \
-   && printf '%s' "$gl" | grep -q -- " TMPDIR=$tmp_dir " \
-   && printf '%s' "$gl" | grep -q -- '-v /tmp:/tmp'; then
+   && printf '%s' "$gl" | grep -- " TMPDIR=$tmp_dir " >/dev/null \
+   && printf '%s' "$gl" | grep -- '-v /tmp:/tmp' >/dev/null; then
   pass "R18a a remote Linux host with a tmpfs /tmp gets TMPDIR in the scratch copy on disk, same path inside and out, and still shares /tmp"
 else
   fail "R18a remote TMPDIR is a same-path bind mount of the scratch copy" "rc=$(rc) $gl"
@@ -658,34 +668,117 @@ else
 fi
 run_script env FAKE_TMP_FS=tmpfs FAKE_SOCK_GID=121 "FAKE_DAEMON_OS=Debian GNU/Linux 12 (bookworm)" bash "$script" --host "$host" --exec true
 el="$(grep -E 'docker run .* true$' "$log/docker" | grep -v -- '--user 0:0' || true)"
-if [ "$(rc)" = 0 ] && printf '%s' "$el" | grep -qE -- ' TMPDIR=[^ ]*/ci-docker-[^ ]*/tmp '; then
+if [ "$(rc)" = 0 ] && printf '%s' "$el" | grep -E -- ' TMPDIR=[^ ]*/ci-docker-[^ ]*/tmp ' >/dev/null; then
   pass "R18c --exec gets the same TMPDIR as the gate"
 else
   fail "R18c --exec gets the same TMPDIR" "rc=$(rc) $el"
 fi
 run_script bash "$script" --fast
-if ! gate_line | grep -q TMPDIR; then
+if ! gate_line | grep TMPDIR >/dev/null; then
   pass "R18d local mode leaves TMPDIR alone"
 else
   fail "R18d local mode leaves TMPDIR alone" "$(gate_line)"
 fi
 run_script env FAKE_TMP_FS=ext4 FAKE_SOCK_GID=116 "FAKE_DAEMON_OS=Debian GNU/Linux 13 (trixie)" bash "$script" --host "$host" --fast
 gl="$(gate_line)"
-if [ "$(rc)" = 0 ] && ! printf '%s' "$gl" | grep -q TMPDIR && ! printf '%s' "$gl" | grep -qE -- '/ci-docker-[^ ]*/tmp:' \
-   && printf '%s' "$gl" | grep -q -- '-v /tmp:/tmp'; then
+if [ "$(rc)" = 0 ] && ! printf '%s' "$gl" | grep TMPDIR >/dev/null && ! printf '%s' "$gl" | grep -E -- '/ci-docker-[^ ]*/tmp:' >/dev/null \
+   && printf '%s' "$gl" | grep -- '-v /tmp:/tmp' >/dev/null; then
   pass "R18e a remote host whose /tmp is on disk (colima's VM, a NAS) keeps TMPDIR as it was"
 else
   fail "R18e a remote host whose /tmp is not tmpfs keeps TMPDIR as it was" "rc=$(rc) $gl"
 fi
 run_script env FAKE_TMP_FS=tmpfs FAKE_SOCK_GID=0 "FAKE_DAEMON_OS=Docker Desktop" bash "$script" --host "$host" --fast
-if [ "$(rc)" = 0 ] && ! gate_line | grep -q TMPDIR; then
+if [ "$(rc)" = 0 ] && ! gate_line | grep TMPDIR >/dev/null; then
   pass "R18f a remote Docker Desktop, whose container /tmp is its own, keeps TMPDIR as it was"
 else
   fail "R18f a remote Docker Desktop keeps TMPDIR as it was" "rc=$(rc) $(gate_line)"
 fi
 
+# --- R19 a red remote run keeps its Playwright artifacts (#1451) --------------
+# The scratch copy goes on every exit path, and with it the traces, videos and
+# screenshots the browser lane wrote under .e2e-gate. Two red release runs of
+# 0.8.1 left nothing to look at. --keep-on-failure <repo-relative path> copies
+# the reports, the lane summary, the rig's validate-*.txt and every
+# test-results directory that holds a failure back into this checkout's git
+# dir before the copy goes. A green run keeps nothing, the exit status is the
+# gate's, and a tree over the cap is cut rather than copied whole. Run on the
+# fixture checkout, so nothing lands in this repository's own git dir.
+rr="$work/remote-repo"
+mk_remote() {
+  rm -rf "$rr"; mkdir -p "$rr/.e2e-gate/web-ui-artifacts/test-results/backups-row-click-chromium" \
+    "$rr/.e2e-gate/web-ui-artifacts/test-results/shell-ok-chromium" "$rr/.e2e-gate/fresh-artifacts"
+  printf '{"passed":254,"failed":4}\n' > "$rr/.e2e-gate/web-ui-lane.json"
+  printf '{"suites":[]}\n' > "$rr/.e2e-gate/web-ui-artifacts/playwright-report.json"
+  printf 'happy\n' > "$rr/.e2e-gate/web-ui-artifacts/validate-happy.txt"
+  printf 'trace\n' > "$rr/.e2e-gate/web-ui-artifacts/test-results/backups-row-click-chromium/trace.zip"
+  printf 'png\n' > "$rr/.e2e-gate/web-ui-artifacts/test-results/backups-row-click-chromium/test-failed-1.png"
+  printf 'passed, nothing to see\n' > "$rr/.e2e-gate/web-ui-artifacts/test-results/shell-ok-chromium/note.txt"
+  printf '{"suites":[]}\n' > "$rr/.e2e-gate/fresh-artifacts/playwright-report.json"
+}
+kept_root="$fx/.git/ci-docker-kept"
+keep_env=(env FAKE_REAL_TAR=1 FAKE_REMOTE_REPO="$rr")
+mk_remote; rm -rf "$kept_root"
+run_script "${keep_env[@]}" FAKE_GATE_RC=1 bash "$fx_script" --host "$host" --keep-on-failure .e2e-gate
+kd="$(ls -d "$kept_root"/ci-docker-* 2>/dev/null | head -n 1)"
+if [ "$(rc)" = 1 ] && [ -n "$kd" ] && [ -f "$kd/web-ui-lane.json" ] && [ -f "$kd/web-ui-artifacts/playwright-report.json" ] \
+   && [ -f "$kd/web-ui-artifacts/validate-happy.txt" ] && [ -f "$kd/fresh-artifacts/playwright-report.json" ] \
+   && [ -f "$kd/web-ui-artifacts/test-results/backups-row-click-chromium/trace.zip" ]; then
+  pass "R19a a red run keeps the lane summary, both reports, validate-*.txt and the failed test's trace on this side"
+else
+  fail "R19a a red run keeps its artifacts" "rc=$(rc) kept=[$kd] $(find "$kept_root" -type f 2>/dev/null | head -8 | tr '\n' ' ') $(tail -c 400 "$work/out")"
+fi
+if [ -n "$kd" ] && [ ! -e "$kd/web-ui-artifacts/test-results/shell-ok-chromium" ]; then
+  pass "R19b a test-results directory with no failure in it is not kept"
+else
+  fail "R19b only failed tests' directories are kept" "$(find "$kd" -type d 2>/dev/null | head -8 | tr '\n' ' ')"
+fi
+if grep -qE 'docker run .*rm -rf -- /ws/ci-docker-' "$log/docker" && [ -n "$kd" ] && grep -qF -- "/ci-docker-kept/${kd##*/}" "$work/out"; then
+  pass "R19c the scratch copy is still removed, and the output names where the artifacts were kept"
+else
+  fail "R19c scratch removed and the kept path named" "$(grep -c 'rm -rf' "$log/docker") $(tail -c 300 "$work/out")"
+fi
+mk_remote; rm -rf "$kept_root"
+run_script "${keep_env[@]}" FAKE_GATE_RC=0 bash "$fx_script" --host "$host" --keep-on-failure .e2e-gate
+if [ "$(rc)" = 0 ] && [ -z "$(ls -A "$kept_root" 2>/dev/null)" ] && ! grep -q 'tar -c' "$log/ssh"; then
+  pass "R19d control: a green run keeps nothing and asks the remote for nothing"
+else
+  fail "R19d a green run keeps nothing" "rc=$(rc) $(ls -A "$kept_root" 2>/dev/null) $(grep -c 'tar -c' "$log/ssh")"
+fi
+mk_remote; rm -rf "$kept_root"
+dd if=/dev/zero of="$rr/.e2e-gate/web-ui-artifacts/test-results/backups-row-click-chromium/video.webm" bs=1024 count=3072 2>/dev/null
+run_script "${keep_env[@]}" FAKE_GATE_RC=1 bash "$fx_script" --host "$host" --keep-on-failure .e2e-gate --keep-max-mb 1
+kd="$(ls -d "$kept_root"/ci-docker-* 2>/dev/null | head -n 1)"
+if [ "$(rc)" = 1 ] && [ -n "$kd" ] && [ -f "$kd/web-ui-lane.json" ] && [ -f "$kd/web-ui-artifacts/playwright-report.json" ] \
+   && [ ! -e "$kd/web-ui-artifacts/test-results/backups-row-click-chromium" ] && grep -q 'backups-row-click-chromium' "$work/out"; then
+  pass "R19e over the cap (--keep-max-mb), the 3 MiB directory is left out and named, the small reports are still kept"
+else
+  fail "R19e the cap cuts what is kept" "rc=$(rc) $(find "$kept_root" -type f 2>/dev/null | head -8 | tr '\n' ' ') $(tail -c 400 "$work/out")"
+fi
+mk_remote; rm -rf "$kept_root"
+run_script "${keep_env[@]}" FAKE_KEEP_FAIL=1 FAKE_GATE_RC=7 bash "$fx_script" --host "$host" --keep-on-failure .e2e-gate
+if [ "$(rc)" = 7 ] && grep -qi 'could not keep' "$work/out" && grep -qE 'docker run .*rm -rf -- /ws/ci-docker-' "$log/docker"; then
+  pass "R19f a copy that fails says so loudly, the gate's exit 7 is still the exit, and the scratch still goes"
+else
+  fail "R19f a failed copy is loud and changes nothing else" "rc=$(rc) $(tail -c 400 "$work/out")"
+fi
+for bad in /etc ../outside 'a b' '.e2e-gate;id' ''; do
+  run_script bash "$fx_script" --host "$host" --keep-on-failure "$bad"
+  if [ "$(rc)" = 2 ] && [ -z "$(cat "$log/rsync" "$log/docker")" ]; then
+    pass "R19g keep path [$bad] is refused before anything is sent"
+  else
+    fail "R19g keep path [$bad] is refused" "rc=$(rc) $(head -c 200 "$work/out")"
+  fi
+done
+run_script bash "$fx_script" --keep-on-failure .e2e-gate --fast
+if [ "$(rc)" = 2 ] && [ -z "$(gate_line)" ] && grep -q 'remote' "$work/out"; then
+  pass "R19h a local run refuses --keep-on-failure (the files are already on this disk)"
+else
+  fail "R19h a local run refuses --keep-on-failure" "rc=$(rc) $(head -c 200 "$work/out")"
+fi
+rm -rf "$kept_root" "$rr"
+
 # --- R10 the page documents the knobs ---------------------------------------
-for v in CI_DOCKER_HOST CI_DOCKER_REMOTE_DIR CI_DOCKER_MIN_FREE_MB CI_DOCKER_KEEP_CACHE CI_DOCKER_SYNC CI_DOCKER_SHARE_HOST; do
+for v in CI_DOCKER_HOST CI_DOCKER_REMOTE_DIR CI_DOCKER_MIN_FREE_MB CI_DOCKER_KEEP_CACHE CI_DOCKER_SYNC CI_DOCKER_SHARE_HOST --keep-on-failure; do
   if grep -q "\`$v\`" "$repo_root/docs/reference/local-gate.md"; then
     pass "R10 docs/reference/local-gate.md documents $v"
   else

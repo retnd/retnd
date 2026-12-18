@@ -423,7 +423,7 @@ as the normal release path or as an automatic retry.
   out of the PR that merges the cut into `main`, or the release issue closes
   before anything is published.
 - **Known-red expiry.** The two entries in `scripts/e2e/known-red.txt` are good
-  through 2026-11-30 and the ratchet fails the gate the day after. If the release
+  through 2027-01-30 and the ratchet fails the gate the day after. If the release
   slips past that, re-judge them first: re-run the two specs at the pin, and if
   they pass, remove the lines (and lower `cap=`). If they still fail, renew them
   in retnd-tests with a reason. The baseline check refuses an expiry that moves

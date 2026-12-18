@@ -302,7 +302,7 @@ def main() -> int:
         suite.check(all("/issues/1260" not in e.issue for e in real.entries),
                     "L no real entry cites #1260, which the PR that wrote the list closes", "L a real entry cites #1260")
         # Staggering means something with three or more entries to stagger; #913 left two,
-        # both flaky and both dated 2026-11-30, and a list that short has nothing to spread.
+        # both flaky and both dated 2027-01-30, and a list that short has nothing to spread.
         suite.check((len(real.entries) < 3 or len({e.expiry for e in real.entries}) >= 3)
                     and all(e.expiry < dt.date(2027, 1, 31) for e in real.entries),
                     "L the real expiries are staggered and all before 2027-01-31", "L the real expiries are one date, or reach 2027-01-31")
