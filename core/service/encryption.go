@@ -417,6 +417,9 @@ func (b *BackupService) writeEncryptionConfig(mutate func(*config.Config) error)
 	if err != nil {
 		return nil, err
 	}
+	if err := b.refuseMovedRepositoryLocations(context.Background(), cfg); err != nil {
+		return nil, err
+	}
 	if err := writeConfigBytesAtomically(b.configPath, encoded); err != nil {
 		return nil, fmt.Errorf("service: persisting configuration: %w", err)
 	}

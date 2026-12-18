@@ -161,7 +161,7 @@ func (c *Config) Validate() error {
 	}
 
 	declaredMediums := v.validateStorageMediums(c.StorageMediums)
-	declaredDomains := v.validateRepositoryDomains(c.RepositoryDomains)
+	declaredDomains := v.validateRepositoryDomains(c.RepositoryDomains, c.StorageMediums)
 	v.validateMaxMovesPerCycle(c.MaxMovesPerCycle, len(c.StorageMediums))
 	v.validateRetention(&c.Retention)
 
@@ -872,7 +872,7 @@ func sourceEndpointKind(remoteType string) (model.SourceEndpointKind, bool) {
 // domain is "not declared" would be a second complaint about the same
 // mistake. Phase 2 skips the co-tenancy check for such a domain (see
 // validateEngineReferences).
-func (v *validator) validateRepositoryDomains(domains []RepositoryDomainConfig) map[string]model.RepositoryDomain {
+func (v *validator) validateRepositoryDomains(domains []RepositoryDomainConfig, mediums []StorageMedium) map[string]model.RepositoryDomain {
 	declared := make(map[string]model.RepositoryDomain, len(domains))
 	claimedBy := make(map[string]string, len(domains))
 
@@ -920,11 +920,37 @@ func (v *validator) validateRepositoryDomains(domains []RepositoryDomainConfig) 
 			}
 		}
 
+		if d.Medium != "" {
+			v.validateRepositoryDomainMedium(path, d.Medium, mediums)
+		}
+
 		d.Domain = model.RepositoryDomain{ID: id, Description: d.Description, Isolation: isolation}
 		declared[id.String()] = d.Domain
 	}
 
 	return declared
+}
+
+func (v *validator) validateRepositoryDomainMedium(path, id string, mediums []StorageMedium) {
+	if id == MediumLocal {
+		v.addf("%s: medium %q is the drive under the backup root, which is where a domain's repository lives when it names no medium; leave medium out to keep it there", path, id)
+
+		return
+	}
+
+	for _, m := range mediums {
+		if m.ID != id {
+			continue
+		}
+
+		if m.Type != StorageMediumTypeS3 {
+			v.addf("%s: medium %q is a %s medium, and a repository can only be placed in an s3 bucket", path, id, m.Type)
+		}
+
+		return
+	}
+
+	v.addf("%s: medium %q is not declared in storage_mediums; this domain's repository lives on that medium, so it has to stay declared for as long as the domain names it", path, id)
 }
 
 // validateEngineReferences is the whole-file half of the engine seam: the

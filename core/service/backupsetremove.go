@@ -262,6 +262,9 @@ func (b *BackupService) RemoveBackupSet(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
+	if err := b.refuseMovedRepositoryLocations(ctx, cfg); err != nil {
+		return err
+	}
 
 	if err := writeConfigBytesAtomically(b.configPath, encoded); err != nil {
 		return fmt.Errorf("service: persisting configuration: %w", err)
