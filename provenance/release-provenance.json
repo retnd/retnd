@@ -18,15 +18,15 @@
   "imageReference": "ghcr.io/retnd/retnd:0.8.1",
   "releaseManifest": {
     "path": "container/release-manifest.json",
-    "sha256": "ed095594974499e840f8caf24d097608237eca208814d7a335be0426ea8e82e8",
+    "sha256": "b5c8ebf913a13d8e984747835dcc540967409868ec0ca7b2d40937f966e0d524",
     "commit": "5ca3cbce54d0c238d08b8ec3a342176150cc7291",
     "recordedBuildVersion": "0.8.1",
     "architectures": [
       "amd64"
     ],
-    "published": false,
+    "published": true,
     "registryDigests": {
-      "amd64": null
+      "amd64": "sha256:29fa352aa5f9ebaa4c3aad804198753509953c4064262c5b99a41606d194758e"
     },
     "versionIsABuildStamp": false
   },
@@ -38,23 +38,23 @@
     },
     "notice": {
       "path": "NOTICE",
-      "sha256": "d369cee1d1c654a736e0d40c6ebe37b1981a6f41c4ceb13db705914abccd030c"
+      "sha256": "971af13053c30f8f4c56c70fac64399da8797a26f3574e7fa4495a2f2e17d7a5"
     },
     "inventory": {
       "path": "provenance/third-party-licenses.json",
-      "sha256": "a4aa008ffcb4fda2bdd401360f48a65020a866784ae5e4755d0f3fd3f7039910",
+      "sha256": "37e9286c9d21c2302ba35eb0a21a5e237f081f0c42875e02deede808c47a8ef9",
       "format": "retnd/third-party-licenses/1"
     },
-    "componentCount": 140
+    "componentCount": 144
   },
   "sbom": {
     "path": "provenance/sbom.spdx.json",
-    "sha256": "2aa501a354c8c7d0b16fbc174ef1ead3a9dad4323548e2a2a310f71aa883598f",
+    "sha256": "5bc21d4a002b6638b0ee9467a518ee2cf20334326677b26bb7f9092001c64249",
     "format": "SPDX-2.3"
   },
   "checksums": {
     "path": "provenance/checksums.txt",
-    "sha256": "76a275dafaeab5548bf34d449c5441b10b0ebb9e6648c40de1ba201b6e22a71d",
+    "sha256": "9d219092899381316a14d8bd6252fa161e15cb444098217dc5edca9b033081eb",
     "format": "sha256sum"
   },
   "artifacts": [
@@ -188,14 +188,12 @@
     "reason": "the source repository is public, so every declared link resolves for a reviewer outside the project"
   },
   "signing": {
-    "status": "unsigned",
+    "status": "signed",
     "method": "sigstore-keyless",
     "identity": "https://github.com/retnd/retnd/.github/workflows/release.yml@refs/heads/release",
     "transparencyLog": "https://rekor.sigstore.dev",
     "note": [
-      "Nothing has been pushed to ghcr.io/retnd/retnd:0.8.1, so there is no digest to sign and no signature to verify.",
-      "The mechanism is scripts/release/publish-image.sh; the key design is in docs/compliance/release-provenance.md.",
-      "There is no signing key to store, rotate or leak: the workflow's OIDC identity is exchanged for a short-lived Fulcio certificate at signing time."
+      "Verify with: cosign verify --certificate-oidc-issuer https://token.actions.githubusercontent.com --certificate-identity https://github.com/retnd/retnd/.github/workflows/release.yml@refs/heads/release ghcr.io/retnd/retnd:0.8.1"
     ]
   },
   "performance": {
