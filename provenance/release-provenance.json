@@ -54,7 +54,7 @@
   },
   "checksums": {
     "path": "provenance/checksums.txt",
-    "sha256": "3d5d47bb15bbf4644118bb63cdd7fce750e1be4a4407fed724bfb02941d44780",
+    "sha256": "444720d4a6702e686a04a59a3e78c75e453196f9964adb0ed7e8f73ec9d4bcdb",
     "format": "sha256sum"
   },
   "artifacts": [
@@ -81,7 +81,7 @@
     {
       "target": "portainer",
       "path": "apps/portainer/compose/retnd.env",
-      "sha256": "64a0899f35f3df79f80d41a7297d0f23e2d632276251e7fc7f6069c97c735332"
+      "sha256": "fa8afae4fe8692bfa2e70d24b79869e1845f2414da2a26dc5d916a3818eed8f3"
     },
     {
       "target": "portainer",

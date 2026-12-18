@@ -3092,6 +3092,7 @@ services:
       # backup host down. See docs/deployment.md's "Turning on
       # diagnostics" for the browser's own half of this.
       LOG_LEVEL: ${LOG_LEVEL:-info}
+      RETND_INCREMENTAL_ENGINE: ${RETND_INCREMENTAL_ENGINE:-}
 
       # Retention is evaluated against calendar boundaries (FR-18's
       # daily/weekly/monthly tiers), so the timezone is not cosmetic: left
@@ -3499,7 +3500,7 @@ services:
 """
 
 # Written by scripts/install/embed_compose.py alongside the blob above.
-EMBEDDED_COMPOSE_SHA256 = "e8c7789d2677ccc040bd7a13153226d598927a5618ab320d38708e84f3d23429"
+EMBEDDED_COMPOSE_SHA256 = "cef1bb2b3927a8572057d3e5b77ecb7b2077c6cda04e9d0d65048f7b5e2db80b"
 
 
 def embedded_compose_bytes() -> bytes:
