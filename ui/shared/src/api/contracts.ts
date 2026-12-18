@@ -4343,6 +4343,7 @@ export interface RetndApi {
   rotateEncryptionKey(suite?: string): Promise<EncryptionKey>;
   /** REJECTS with ENCRYPTION_KEY_IN_USE (409) naming the copies that still record the key. */
   retireEncryptionKey(id: string): Promise<EncryptionKey>;
+  supersedeEncryptionKey(id: string): Promise<EncryptionKey>;
   /** POST .../export: gated like a validator upload. Saves the bundle as a
    *  file and answers with a receipt; the material is never returned. */
   exportRecoveryBundle(id: string, opts?: StepUpOptions): Promise<BundleReceipt>;

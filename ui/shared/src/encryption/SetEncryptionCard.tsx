@@ -33,6 +33,7 @@ import type { BackupEngine } from "@shared/types/snapshot";
 import { EMPTY_REFERENCE, ExternalReferenceFields, referenceOf } from "./ExternalReferenceFields";
 import type { ReferenceDraft } from "./ExternalReferenceFields";
 import { setEncryptionCommand, setEncryptionResetCommand } from "./encryptionCommands";
+import { keyUnresolvable } from "./keyStates";
 import { readKeys, readPolicy } from "./offered";
 import "./encryption.css";
 
@@ -105,7 +106,7 @@ export function SetEncryptionCard({
   if (!mine) {
     return frame(<p style={{ margin: 0, fontSize: 13, color: "var(--text-2)" }}>The engine did not report this set's encryption policy.</p>);
   }
-  const unresolvable = (keys.data ?? []).filter((k) => k.status !== "retired" && !k.resolvable);
+  const unresolvable = (keys.data ?? []).filter(keyUnresolvable);
   const refusing = mine.effectiveMode === "required" && unresolvable.length > 0;
 
   const change = async (work: () => Promise<unknown>, fallback: string) => {

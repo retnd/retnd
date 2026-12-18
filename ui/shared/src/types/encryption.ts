@@ -40,10 +40,17 @@ export interface SetEncryption {
   satisfiedBy?: "repository";
 }
 
+export interface KeptReference {
+  index: number;
+  source: string;
+  lastKeyId: string | null;
+}
+
 export interface EncryptionPolicy {
   mode: EncryptionMode;
   keyProvider: KeyProviderState;
   sets: SetEncryption[];
+  previousExternalKeys?: KeptReference[];
   /** The suite new copies are written under (EPIC T, #1318): the resolved id,
    *  or null from a server older than the suite registry. */
   suite?: string | null;
@@ -62,6 +69,8 @@ export interface EncryptionPolicyPatch {
   keyProvider?: KeyProviderInput;
   /** A suite id from the registry, or "default". */
   suite?: string;
+  keepPrevious?: boolean;
+  forgetPrevious?: { index: number; source: string };
 }
 
 /**
@@ -110,8 +119,16 @@ export interface ReencryptPlanCopy {
   reason: string | null;
 }
 
+export interface ReencryptMedium {
+  medium: string;
+  bytesRead: number;
+  bytesWritten: number;
+}
+
 export interface ReencryptPlan {
   copies: ReencryptPlanCopy[];
+  media: ReencryptMedium[];
+  sizesUnknown: number;
 }
 
 export interface ReencryptStart {
@@ -126,6 +143,8 @@ export interface EncryptionOverride {
 
 export type KeyStatus = "active" | "superseded" | "retired";
 export type Resolvability = "resolves" | "unreachable" | "not_declared";
+export type KeyResolvability = Resolvability | "not_checked";
+export type KeyHolder = "managed" | "external";
 
 /** One managed key's identity and condition. Never material, a recipient or a fingerprint. */
 export interface EncryptionKey {
@@ -134,9 +153,11 @@ export interface EncryptionKey {
   createdAt: string;
   retiredAt: string | null;
   resolvable: boolean;
-  resolvability: Resolvability;
+  resolvability: KeyResolvability;
   /** Why it does not resolve, naming the source and never its content. */
   reason: string | null;
+  checkedAt?: string | null;
+  provider?: KeyHolder;
   bundleConfirmed: boolean;
   bundleConfirmedAt: string | null;
   /** When a bundle was last exported for this key, or null if never. */

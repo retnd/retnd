@@ -2710,7 +2710,8 @@ function perSetHealth(): Promise<Map<string, WireBackupSetHealth>> {
 // ----------------------------------------------------------------------------
 
 const PROVIDER_KINDS = new Set(["managed", "external", "none"]);
-const RESOLVABILITIES = new Set(["resolves", "unreachable", "not_declared"]);
+const PROBE_STATES = new Set(["resolves", "unreachable", "not_declared"]);
+const RESOLVABILITIES = new Set([...PROBE_STATES, "not_checked"]);
 
 function fromWireKeyProvider(p: WireEncryptionKeyProviderState): KeyProviderState {
   return {
@@ -2770,7 +2771,11 @@ function fromWireReencryptPlan(w: WireReencryptPlan): ReencryptPlan {
       });
     }
   }
-  return { copies };
+  return {
+    copies,
+    media: (w.media ?? []).map((m) => ({ medium: m.medium, bytesRead: m.bytes_read, bytesWritten: m.bytes_written })),
+    sizesUnknown: w.sizes_unknown ?? 0
+  };
 }
 
 function reencryptQuery(req: ReencryptRequest): string {
@@ -2792,6 +2797,7 @@ function fromWireEncryptionPolicy(w: WireEncryptionPolicy): EncryptionPolicy {
     sets: (w.sets ?? []).map(fromWireSetEncryption),
     suite: w.suite ?? null,
     suiteConfigured: w.suite_configured ?? null,
+    previousExternalKeys: (w.previous_external_keys ?? []).map((r) => ({ index: r.index, source: r.source, lastKeyId: r.last_key_id ?? null })),
     ...(w.rotation_needed !== undefined ? { rotationNeeded: w.rotation_needed === true, rotateCommand: w.rotate_command ?? null } : {})
   };
 }
@@ -2807,6 +2813,8 @@ function fromWireEncryptionKey(w: WireEncryptionKeyStatus): EncryptionKey {
     resolvable: w.resolvable,
     resolvability: (RESOLVABILITIES.has(w.resolvability) ? w.resolvability : "unreachable") as EncryptionKey["resolvability"],
     reason: w.reason ?? null,
+    checkedAt: w.checked_at ?? null,
+    provider: w.provider === "external" ? "external" : "managed",
     bundleConfirmed: w.bundle_confirmed,
     bundleConfirmedAt: w.bundle_confirmed_at ?? null,
     bundleExportedAt: w.bundle_exported_at ?? null,
@@ -2820,7 +2828,7 @@ function fromWireEncryptionKey(w: WireEncryptionKeyStatus): EncryptionKey {
 
 function fromWireProviderProbe(w: WireEncryptionProviderProbe): ProviderProbe {
   return {
-    state: (RESOLVABILITIES.has(w.state) ? w.state : "unreachable") as ProviderProbe["state"],
+    state: (PROBE_STATES.has(w.state) ? w.state : "unreachable") as ProviderProbe["state"],
     source: w.source,
     reason: w.reason ?? null
   };
@@ -4917,7 +4925,9 @@ export const httpApi: RetndApi = {
     const body: WireEncryptionPolicyPatch = {
       ...(patch.mode !== undefined ? { mode: patch.mode } : {}),
       ...(patch.keyProvider !== undefined ? { key_provider: toWireKeyProvider(patch.keyProvider) } : {}),
-      ...(patch.suite !== undefined ? { suite: patch.suite } : {})
+      ...(patch.suite !== undefined ? { suite: patch.suite } : {}),
+      ...(patch.keepPrevious ? { keep_previous: true } : {}),
+      ...(patch.forgetPrevious ? { forget_previous: patch.forgetPrevious } : {})
     };
     return request<WireEncryptionPolicy>("/encryption/policy", { method: "PATCH", body: JSON.stringify(body) }).then(
       fromWireEncryptionPolicy
@@ -4986,6 +4996,8 @@ export const httpApi: RetndApi = {
   },
   retireEncryptionKey: (id) =>
     request<WireEncryptionKeyStatus>(encryptionKeyPath(id) + "/retire", { method: "POST" }).then(fromWireEncryptionKey),
+  supersedeEncryptionKey: (id) =>
+    request<WireEncryptionKeyStatus>(encryptionKeyPath(id) + "/supersede", { method: "POST" }).then(fromWireEncryptionKey),
   exportRecoveryBundle: (id, opts) =>
     saveRecoveryBundle(() =>
       request<WireRecoveryBundle>(encryptionKeyPath(id) + "/export", {

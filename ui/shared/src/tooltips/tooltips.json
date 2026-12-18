@@ -2109,7 +2109,7 @@
   },
   "encryption.key.retire": {
     "label": "Retire",
-    "html": "Takes a key out of service. Refused, naming the copies, while any active copy still records the key, because retiring it would make them unreadable. The active key cannot be retired: rotate first."
+    "html": "Takes a key out of service. Refused, naming the copies, while any active copy still records the key, because retiring it would make them unreadable. The active key cannot be retired: rotate first. An external key is superseded first."
   },
   "encryption.set.mode": {
     "label": "Encryption for this set",
@@ -2190,6 +2190,22 @@
   "encryption.reencrypt": {
     "label": "Re-encrypt under current suite",
     "html": "Asks for a dry run first: each copy under the suite, the medium it would move to, and every copy the engine will not move with its reason (same medium only, key unavailable, already current). Running it moves each copy to another medium under the active suite and key, and retires the old copy only after the new one decrypt-verifies. No plaintext is written to local disk. It is never automatic."
+  },
+  "encryption.key.supersede": {
+    "label": "Supersede",
+    "html": "Marks an external key as no longer written: nothing new goes under it, and copies already under it stay readable while a reference that yields it is kept for reading. Refused while any key provider, the deployment's or a backup set's, still yields it, and a managed key is superseded by a rotation instead. It cannot be undone, and it re-encrypts nothing."
+  },
+  "encryption.key.reencrypt": {
+    "label": "Re-encrypt these copies",
+    "html": "Asks for a dry run scoped to this key first: each copy under it, the medium it would move to, why a copy will not move, and the bytes a run would read and write per medium. Nothing starts until you press Re-encrypt. A run moves each copy to another medium under the active key and retires the old copy only after the new one decrypt-verifies."
+  },
+  "encryption.previous.keep": {
+    "label": "Keep the current reference",
+    "html": "Moves the reference you are replacing into the references kept for reading in the same configuration write, so copies already written under its key keep opening. Nothing is ever written under a kept reference. Without it, those copies stop opening the moment the reference is replaced."
+  },
+  "encryption.previous.forget": {
+    "label": "Forget",
+    "html": "Removes this reference from the ones kept for reading. Refused while it still opens active copies, because they would stop opening, and refused when the engine cannot count them. A reference that resolves to nothing can always be forgotten."
   },
   "agents.card": {
     "label": "Agents",

@@ -126,7 +126,7 @@ export function EncryptionHealthRows() {
           </WarningBanner>
         )
       )}
-      {reencrypt ? <ReencryptDialog suite={reencrypt} onClose={() => setReencrypt(null)} /> : null}
+      {reencrypt ? <ReencryptDialog selector={{ suite: reencrypt }} onClose={() => setReencrypt(null)} /> : null}
     </div>
   );
 }

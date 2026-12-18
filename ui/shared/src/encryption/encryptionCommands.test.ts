@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { API_OPERATIONS } from "@shared/api/generated/contract";
 import {
   copiesCommand, keyConfirmCommand, keyCreateCommand, keyExportCommand, keyListCommand, keyRetireCommand,
-  keyRotateCommand, policyPatchCommand, policyResetCommand, policyShowCommand, providerTestCommand,
+  keyRotateCommand, keySupersedeCommand, policyPatchCommand, policyResetCommand, policyShowCommand, providerTestCommand,
   reencryptCommand, setEncryptionCommand, setEncryptionResetCommand, verifyCommand
 } from "./encryptionCommands";
 
@@ -29,6 +29,16 @@ describe("the echo says what core/cliecho prints for the same route (#995)", () 
       "retnd encryption verify api-server/var-backups/a.dump --medium offsite --allow-egress"
     );
     expect(copiesCommand("api-server/var-backups/a.dump")).toBe("retnd encryption copies api-server/var-backups/a.dump");
+  });
+
+  it("echoes the lifecycle the external key card offers (#1516), spelled as core/cliecho prints it", () => {
+    expect(keySupersedeCommand("xk-1")).toBe("retnd encryption key supersede xk-1");
+    expect(policyPatchCommand({ keyProvider: { external: { file: "/etc/retnd/keys/new.txt" } }, keepPrevious: true })).toBe(
+      "retnd encryption policy patch --external-file /etc/retnd/keys/new.txt --keep-previous"
+    );
+    expect(policyPatchCommand({ forgetPrevious: 1 })).toBe("retnd encryption policy patch --forget-previous 1");
+    expect(reencryptCommand({ key: "mk-1", dryRun: true })).toBe("retnd encryption reencrypt --key mk-1 --dry-run");
+    expect(reencryptCommand({ key: "mk-1", to: "offsite_cold" })).toBe("retnd encryption reencrypt --key mk-1 --to offsite_cold");
   });
 
   it("never echoes a command reference's arguments, only the stand-in", () => {
@@ -61,11 +71,12 @@ const CONTROLS: Record<string, { control: string; echo: () => string }> = {
   createEncryptionKey: { control: "Enable and create key (Settings card)", echo: keyCreateCommand },
   rotateEncryptionKey: { control: "Rotate key (Settings card)", echo: keyRotateCommand },
   retireEncryptionKey: { control: "Retire (key table)", echo: () => keyRetireCommand("k") },
+  supersedeEncryptionKey: { control: "Supersede (key table, #1516)", echo: () => keySupersedeCommand("k") },
   exportRecoveryBundle: { control: "Export recovery bundle", echo: () => keyExportCommand("k") },
   confirmRecoveryBundle: { control: "I have stored the bundle safely", echo: () => keyConfirmCommand("k") },
   testEncryptionProvider: { control: "Test reference", echo: () => providerTestCommand({ external: { env: "X" } }) },
   startDecryptVerify: { control: "Verify recoverable", echo: () => verifyCommand("a/b/c", { medium: "m" }) },
-  startReencrypt: { control: "Re-encrypt under current suite (Dashboard, #1318)", echo: () => reencryptCommand({ suite: "age/v1", to: "offsite_cold" }) }
+  startReencrypt: { control: "Re-encrypt under current suite (Dashboard, #1318) and by key (key table, #1516)", echo: () => reencryptCommand({ suite: "age/v1", to: "offsite_cold" }) }
 };
 
 /**
@@ -74,7 +85,7 @@ const CONTROLS: Record<string, { control: string; echo: () => string }> = {
  * contract conformance test pins the same pair as unreached, so the two
  * lists agree and wiring a control has to shrink both.
  */
-const API_AND_CLI_ONLY = ["startEncryptExisting", "supersedeEncryptionKey"];
+const API_AND_CLI_ONLY = ["startEncryptExisting"];
 
 describe("no browser action without a command, and no command without an action (#995 sweep)", () => {
   const mutating = API_OPERATIONS.filter((op) => op.method !== "GET" && /encryption/.test(op.path) && !API_AND_CLI_ONLY.includes(op.id))

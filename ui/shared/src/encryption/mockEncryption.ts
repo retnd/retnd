@@ -22,7 +22,9 @@ import type {
   EncryptionKey,
   EncryptionPolicy,
   EncryptionSuite,
+  KeptReference,
   KeyProviderState,
+  ReencryptMedium,
   ReencryptPlanCopy,
   SetEncryption
 } from "@shared/types/encryption";
@@ -52,7 +54,12 @@ export const ENCRYPTION_SCENARIOS = [
   // A 2000-character recipient-shaped string planted where a careless server
   // could put one: a suite sentence, a retired suite's reason, and a copy's
   // key id. No page may hold its tail.
-  "encryption-suite-canary"
+  "encryption-suite-canary",
+  "encryption-external-rotation",
+  "encryption-external-unchecked",
+  "encryption-external-writer",
+  "encryption-external-replace",
+  "encryption-external-orphan"
 ] as const;
 
 /** Scenarios whose key has a confirmed bundle. */
@@ -102,6 +109,66 @@ const startingSuite = (scenario: string) => (scenario === "encryption-suite-chan
 export const PASSED_ID = "mock-decrypt-verify-passed";
 export const FAILED_ID = "mock-decrypt-verify-failed";
 
+const X_NEW = "xk-2026-11-02-a";
+const X_OLD = "xk-2026-06-14-a";
+const X_SUPERSEDED = "xk-2026-03-20-a";
+const X_UNCHECKED = "xk-2026-12-17-a";
+const M_SUPERSEDED = "mk-2026-09-03-a";
+const M_UNREACHABLE = "mk-2026-05-05-a";
+const M_RETIRED = "mk-2026-02-11-a";
+const CURRENT_REFERENCE = "file: /etc/retnd/keys/age-2026.txt";
+const OLD_REFERENCE = "file: /etc/retnd/keys/age-2025.txt";
+const CHECKED_AT = "2026-08-29T06:10:00Z";
+
+const isExternalScenario = (scenario: string) => scenario.startsWith("encryption-external-");
+
+const keyOf = (id: string, over: Partial<EncryptionKey>): EncryptionKey => ({
+  id, status: "active", createdAt: "2026-01-01T00:00:00Z", retiredAt: null, resolvable: true, resolvability: "resolves", reason: null,
+  checkedAt: null, provider: "managed", bundleConfirmed: true, bundleConfirmedAt: "2026-01-01T01:00:00Z", bundleExportedAt: "2026-01-01T00:30:00Z",
+  copiesRecording: 0, suite: AGE, ...over
+});
+
+const externalKey = (id: string, over: Partial<EncryptionKey>): EncryptionKey =>
+  keyOf(id, { provider: "external", bundleConfirmed: false, bundleConfirmedAt: null, bundleExportedAt: null, checkedAt: CHECKED_AT, ...over });
+
+function externalKeys(scenario: string): EncryptionKey[] {
+  if (scenario === "encryption-external-unchecked") {
+    return [externalKey(X_UNCHECKED, {
+      createdAt: "2026-12-17T08:00:00Z", resolvable: false, resolvability: "not_checked", checkedAt: null,
+      reason: "not resolved yet: no backup cycle or alert pass has used this key"
+    })];
+  }
+  const old = externalKey(X_OLD, { createdAt: "2026-06-14T08:00:00Z", copiesRecording: 12 });
+  if (scenario === "encryption-external-replace") return [old];
+  if (scenario === "encryption-external-orphan") return [keyOf("mk-2026-11-20-a", { createdAt: "2026-11-20T08:00:00Z", copiesRecording: 31 }), old];
+  return [
+    keyOf(M_RETIRED, { status: "retired", createdAt: "2026-02-11T08:00:00Z", retiredAt: "2026-10-30T08:00:00Z" }),
+    externalKey(X_SUPERSEDED, { status: "superseded", createdAt: "2026-03-20T08:00:00Z" }),
+    keyOf(M_UNREACHABLE, {
+      status: "superseded", createdAt: "2026-05-05T08:00:00Z", resolvable: false, resolvability: "unreachable",
+      reason: "the key file is missing from this host", copiesRecording: 3
+    }),
+    old,
+    keyOf(M_SUPERSEDED, { status: "superseded", createdAt: "2026-09-03T08:00:00Z", copiesRecording: 9 }),
+    externalKey(X_NEW, { createdAt: "2026-11-02T08:00:00Z", copiesRecording: 31 })
+  ];
+}
+
+function keptReferences(scenario: string): KeptReference[] {
+  if (scenario === "encryption-external-rotation" || scenario === "encryption-external-writer") {
+    return [
+      { index: 0, source: OLD_REFERENCE, lastKeyId: X_OLD },
+      { index: 1, source: "env: RETND_OLD_KEY", lastKeyId: null }
+    ];
+  }
+  return [];
+}
+
+const WRITER_REFUSAL =
+  "keycustody: a key provider still yields this key, so new copies would be written under it: backup set production/auth-config's key provider (" +
+  OLD_REFERENCE + ") still yields key " + X_OLD +
+  "; point it at the new key first: `retnd encryption backup-set production/auth-config --mode required --external-file NEW --keep-previous`";
+
 const NONE: KeyProviderState = { kind: "none", source: null };
 const MANAGED: KeyProviderState = { kind: "managed", source: null };
 const KEY_A = "mk-2026-11-09-a";
@@ -114,13 +181,23 @@ const later = <T,>(v: T): Promise<T> => new Promise((r) => setTimeout(() => r(v)
 
 export function createMockEncryption(scenario: string, setIds: () => string[]) {
   const on = scenario.startsWith("encryption-");
+  const ext = isExternalScenario(scenario);
+  const externalProvider = ext && scenario !== "encryption-external-orphan";
   let mode: EncryptionPolicy["mode"] = on ? "required" : "off";
-  let provider: KeyProviderState = on ? MANAGED : NONE;
-  let suite = startingSuite(scenario);
+  let provider: KeyProviderState = on
+    ? externalProvider
+      ? { kind: "external", source: scenario === "encryption-external-unchecked" ? "env: RETND_KEY_2027" : scenario === "encryption-external-replace" ? OLD_REFERENCE : CURRENT_REFERENCE }
+      : MANAGED
+    : NONE;
+  let providerKeyId: string | null = externalProvider ? (scenario === "encryption-external-replace" ? X_OLD : scenario === "encryption-external-unchecked" ? X_UNCHECKED : X_NEW) : null;
+  const previous: KeptReference[] = keptReferences(scenario);
+  let suite = ext ? AGE : startingSuite(scenario);
   let suiteConfigured = scenario === "encryption-suite-change" ? AGE : "default";
   const suites = suitesFor(scenario);
   const overrides = new Map<string, { mode: SetEncryption["mode"]; provider: KeyProviderState }>();
-  const keys: EncryptionKey[] = on
+  const keys: EncryptionKey[] = ext
+    ? externalKeys(scenario)
+    : on
     ? [
         {
           id: KEY_A, status: "active", createdAt: "2026-11-09T09:12:00Z", retiredAt: null,
@@ -154,7 +231,10 @@ export function createMockEncryption(scenario: string, setIds: () => string[]) {
       effectiveKeyProvider: o && o.provider.kind !== "none" ? o.provider : provider
     };
   };
-  const policy = (): EncryptionPolicy => ({ mode, keyProvider: provider, sets: setIds().map(resolveSet), suite, suiteConfigured });
+  const policy = (): EncryptionPolicy => ({
+    mode, keyProvider: provider, sets: setIds().map(resolveSet), suite, suiteConfigured,
+    ...(previous.length > 0 ? { previousExternalKeys: structuredClone(previous) } : {})
+  });
   const activeUnder = (id: string) => keys.some((k) => k.status === "active" && k.suite === id);
   const key = (id: string) => {
     const k = keys.find((x) => x.id === id);
@@ -166,13 +246,37 @@ export function createMockEncryption(scenario: string, setIds: () => string[]) {
     RetndApi,
     | "getEncryptionPolicy" | "patchEncryptionPolicy" | "resetEncryptionPolicy" | "setBackupSetEncryption"
     | "clearBackupSetEncryption" | "listEncryptionKeys" | "createEncryptionKey" | "rotateEncryptionKey"
-    | "retireEncryptionKey" | "exportRecoveryBundle" | "confirmRecoveryBundle" | "testEncryptionProvider"
+    | "retireEncryptionKey" | "supersedeEncryptionKey" | "exportRecoveryBundle" | "confirmRecoveryBundle" | "testEncryptionProvider"
     | "listEncryptionCopies" | "startDecryptVerify" | "listEncryptionSuites" | "planReencrypt" | "startReencrypt"
   > = {
     getEncryptionPolicy: () => later(policy()),
     patchEncryptionPolicy: (patch) => {
-      if (patch.mode === undefined && patch.keyProvider === undefined && patch.suite === undefined) {
-        return Promise.reject(new RetndError({ code: "INVALID_REQUEST", message: "A policy change names a mode, a key provider or a suite.", status: 400 }));
+      if (patch.mode === undefined && patch.keyProvider === undefined && patch.suite === undefined && patch.forgetPrevious === undefined) {
+        return Promise.reject(new RetndError({ code: "INVALID_REQUEST", message: "A policy change names a mode, a key provider, a suite or a kept reference to forget.", status: 400 }));
+      }
+      if (patch.forgetPrevious !== undefined) {
+        const kept = previous.find((r) => r.index === patch.forgetPrevious?.index);
+        if (!kept || kept.source !== patch.forgetPrevious.source) {
+          return Promise.reject(new RetndError({ code: "INVALID_REQUEST", message: "No kept reference at index " + patch.forgetPrevious.index + " has that description; read the policy again.", status: 400 }));
+        }
+        const holder = kept.lastKeyId ? keys.find((k) => k.id === kept.lastKeyId) : undefined;
+        if (holder && holder.copiesRecording > 0) {
+          return Promise.reject(refuse(
+            "ENCRYPTION_KEY_IN_USE",
+            "keycustody: the reference at index " + kept.index + " (" + kept.source + ") still opens " + holder.copiesRecording + " ACTIVE copies under key " + holder.id +
+              "; move them first with `retnd encryption reencrypt --key " + holder.id + " --dry-run`, or keep it"
+          ));
+        }
+        previous.splice(previous.indexOf(kept), 1);
+        previous.forEach((r, i) => { r.index = i; });
+        return later(policy());
+      }
+      if (patch.keepPrevious && provider.kind !== "external") {
+        return Promise.reject(new RetndError({
+          code: "INVALID_REQUEST",
+          message: "keep_previous keeps the external reference a new provider replaces, and the current provider is not an external reference.",
+          status: 400
+        }));
       }
       if (patch.suite !== undefined && patch.suite !== "default") {
         const named = suites.find((x) => x.id === patch.suite);
@@ -197,6 +301,16 @@ export function createMockEncryption(scenario: string, setIds: () => string[]) {
           message: "retained_copy_encryption: mode required needs a key_provider (a managed key or an external reference).",
           status: 400
         }));
+      }
+      if (ext && patch.keyProvider && "external" in patch.keyProvider && provider.kind === "external") {
+        if (patch.keepPrevious && provider.source) previous.push({ index: previous.length, source: provider.source, lastKeyId: providerKeyId });
+        const created = new Date().toISOString();
+        const fresh = externalKey("xk-" + created.slice(0, 10) + "-" + String.fromCharCode(97 + keys.length), {
+          createdAt: created, resolvable: false, resolvability: "not_checked", checkedAt: null,
+          reason: "not resolved yet: no backup cycle or alert pass has used this key"
+        });
+        keys.push(fresh);
+        providerKeyId = fresh.id;
       }
       mode = nextMode;
       provider = nextProvider;
@@ -260,6 +374,12 @@ export function createMockEncryption(scenario: string, setIds: () => string[]) {
       } catch (e) {
         return Promise.reject(e);
       }
+      if (k.status === "active" && k.provider === "external") {
+        return Promise.reject(refuse(
+          "ENCRYPTION_KEY_IN_USE",
+          "placement: key " + id + " is an external key that is still active; supersede it first: `retnd encryption key supersede " + id + "`"
+        ));
+      }
       if (k.status === "active") {
         return Promise.reject(refuse("ENCRYPTION_KEY_STATE", "Key " + id + " is the active key. Rotate first, then retire it."));
       }
@@ -269,8 +389,43 @@ export function createMockEncryption(scenario: string, setIds: () => string[]) {
           "Cannot retire " + id + ": 41 copies still need it, among them production/postgres-primary/postgres-prod-20261108.dump.zst on offsite_s3."
         ));
       }
+      if (ext && k.copiesRecording > 0) {
+        return Promise.reject(refuse(
+          "ENCRYPTION_KEY_IN_USE",
+          "placement: key in use: refusing to retire key " + id + ", " + k.copiesRecording + " ACTIVE copies still record it: production/postgres-primary/postgres-prod-20260810.dump.zst on offsite_s3" +
+            (k.copiesRecording > 1 ? ", and " + (k.copiesRecording - 1) + " more" : "") +
+            "; to move them under the active key, start with `retnd encryption reencrypt --key " + id + " --dry-run`, which says per copy whether it can move and what it would read and write"
+        ));
+      }
       k.status = "retired";
       k.retiredAt = new Date().toISOString();
+      return later(structuredClone(k));
+    },
+    supersedeEncryptionKey: (id) => {
+      let k: EncryptionKey;
+      try {
+        k = key(id);
+      } catch (e) {
+        return Promise.reject(e);
+      }
+      if (k.provider !== "external") {
+        return Promise.reject(refuse(
+          "ENCRYPTION_KEY_STATE",
+          "keycustody: a managed key is superseded by a rotation, not by supersede: " + id + " is a managed key, and `retnd encryption key rotate` supersedes a managed key"
+        ));
+      }
+      if (k.status === "retired") {
+        return Promise.reject(refuse("ENCRYPTION_KEY_STATE", "keycustody: the key is not in a state that can be superseded: " + id + " was retired at " + k.retiredAt));
+      }
+      if (scenario === "encryption-external-writer" && id === X_OLD) return Promise.reject(refuse("ENCRYPTION_KEY_IN_USE", WRITER_REFUSAL));
+      if (id === providerKeyId) {
+        return Promise.reject(refuse(
+          "ENCRYPTION_KEY_IN_USE",
+          "keycustody: a key provider still yields this key, so new copies would be written under it: the deployment's key provider (" + provider.source + ") still yields key " + id +
+            "; point it at the new key first: `retnd encryption policy patch --external-file NEW --keep-previous`"
+        ));
+      }
+      k.status = "superseded";
       return later(structuredClone(k));
     },
     exportRecoveryBundle: (id) => {
@@ -297,7 +452,7 @@ export function createMockEncryption(scenario: string, setIds: () => string[]) {
       if ("managedKeyId" in req) {
         const k = keys.find((x) => x.id === req.managedKeyId);
         return later(k
-          ? { state: k.resolvability, source: "managed key " + k.id, reason: k.reason }
+          ? { state: k.resolvability === "not_checked" ? ("not_declared" as const) : k.resolvability, source: "managed key " + k.id, reason: k.reason }
           : { state: "not_declared" as const, source: "managed key " + req.managedKeyId, reason: null });
       }
       const source = describeReference(req.external) ?? "";
@@ -336,12 +491,36 @@ export function createMockEncryption(scenario: string, setIds: () => string[]) {
     // The dry run (T2.2): every active copy under the suite, where it would
     // go, and the ones the engine refuses with its reason. Nothing changes.
     planReencrypt: (req) => {
+      if (req.key) {
+        const k = keys.find((x) => x.id === req.key);
+        const n = k?.copiesRecording ?? 0;
+        const unknown = Math.min(2, n);
+        const destinations = ["offsite_cold", "offsite_b2"];
+        const moved = new Map<string, { read: number; written: number }>();
+        const copies: ReencryptPlanCopy[] = Array.from({ length: n }, (_, i) => {
+          const to = req.to ?? destinations[i % destinations.length];
+          const sized = i < n - unknown;
+          if (sized) {
+            const size = 4_000_000_000 + i * 120_000_000;
+            const stored = size + Math.ceil(size / 65536) * 16 + 4096;
+            const prior = moved.get(to) ?? { read: 0, written: 0 };
+            moved.set(to, { read: prior.read + stored, written: prior.written + stored });
+          }
+          return {
+            artifactId: "production/postgres-primary/postgres-prod-202608" + String(10 + i) + ".dump.zst",
+            medium: "offsite_s3", suite: k?.suite ?? AGE, keyId: req.key ?? "", to, refusal: null, reason: null
+          };
+        });
+        const source = [...moved.values()].reduce((sum, m) => sum + m.read, 0);
+        const media: ReencryptMedium[] = [
+          { medium: "offsite_s3", bytesRead: source, bytesWritten: 0 },
+          ...[...moved.entries()].map(([medium, m]) => ({ medium, bytesRead: m.written, bytesWritten: m.written }))
+        ];
+        return later({ copies, media: n === 0 ? [] : media, sizesUnknown: unknown });
+      }
       const under = suites.find((x) => x.id === req.suite);
       const n = under?.activeCopies ?? 0;
       const key = req.suite === AGE ? KEY_OLD : "mk-2026-05-02-a";
-      // Every copy here sits on offsite_s3, so a run onto offsite_s3 refuses
-      // them all; onto anything else the last two age/v1 copies are refused
-      // because that medium already holds their backup.
       const copies: ReencryptPlanCopy[] = Array.from({ length: n }, (_, i) => {
         const sameMedium = req.to === "offsite_s3" || (req.suite === AGE && i >= n - 2);
         return {
@@ -352,11 +531,11 @@ export function createMockEncryption(scenario: string, setIds: () => string[]) {
           reason: sameMedium ? "same medium only: " + (req.to ?? "offsite_cold") + " already holds this backup, and a copy is never rewritten in place" : null
         };
       });
-      return later({ copies });
+      return later({ copies, media: [], sizesUnknown: 0 });
     },
     startReencrypt: (req) => {
       if (!req.to) return Promise.reject(new RetndError({ code: "INVALID_REQUEST", message: "A re-encryption names the medium the new copies go to.", status: 400 }));
-      return later({ backupSetId: "production/postgres-primary", operationId: "mock-reencrypt" });
+      return later({ backupSetId: "production/postgres-primary", operationId: req.key ? "mock-reencrypt-key" : "mock-reencrypt" });
     }
   };
   return methods;
@@ -387,7 +566,7 @@ export function overlayEncryption(scenario: string, a: BackupArtifact): BackupAr
             ...p, encrypted: true,
             // In the lifecycle scenario the age/v1 copy records the old age/v1
             // key; every other copy records the scenario's active key.
-            encryptionKeyId: scenario === "encryption-suite-canary" ? PQ_CANARY : missing || (scenario === "encryption-suite-lifecycle" && p.medium === "offsite_s3") ? KEY_OLD : KEY_A,
+            encryptionKeyId: isExternalScenario(scenario) ? X_NEW : scenario === "encryption-suite-canary" ? PQ_CANARY : missing || (scenario === "encryption-suite-lifecycle" && p.medium === "offsite_s3") ? KEY_OLD : KEY_A,
             encryptionKeyResolvable: !missing,
             encryptionSuite: copySuite(scenario, p.medium),
             // The only copy with a decrypt-verify on record: a content class with a time.

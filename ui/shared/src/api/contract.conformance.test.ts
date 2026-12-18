@@ -587,6 +587,7 @@ describe("every request the shared client makes is a declared operation", () => 
       ["createEncryptionKey", () => httpApi.createEncryptionKey()],
       ["rotateEncryptionKey", () => httpApi.rotateEncryptionKey()],
       ["retireEncryptionKey", () => httpApi.retireEncryptionKey("k0123")],
+      ["supersedeEncryptionKey", () => httpApi.supersedeEncryptionKey("k0123")],
       ["exportRecoveryBundle", () => httpApi.exportRecoveryBundle("k0123", { stepUpPassword: "pw" })],
       ["confirmRecoveryBundle", () => httpApi.confirmRecoveryBundle("k0123")],
       ["testEncryptionProvider", () => httpApi.testEncryptionProvider({ external: { file: "/run/secrets/key" } })],
@@ -768,7 +769,6 @@ describe("every request the shared client makes is a declared operation", () => 
     "postAgentMcp",
     "removeAsideFile",
     "startEncryptExisting",
-    "supersedeEncryptionKey"
     //
     // EPIC T's suite listing (#1315) landed its route and verb before any
     // screen and was pinned here; the Settings suite choice (#1318) calls
