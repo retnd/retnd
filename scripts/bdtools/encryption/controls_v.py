@@ -163,6 +163,7 @@ KC_REGISTRY_EXT_V = "core/internal/keycustody/externalregistry.go"
 KC_STORE_V = "core/internal/keycustody/store.go"
 SERVICE_CUSTODY_V = "core/service/keycustody.go"
 CLIECHO_ROUTES_V = "core/cliecho/routes.go"
+STATE_ENCRYPTION_V = "core/internal/state/encryption.go"
 
 CONTROLS += [
     Control(
@@ -233,9 +234,11 @@ CONTROLS += [
         "V a superseded external key retired while copies record it",
         ("V-13",),
         [(KEYRETIRE_V, "\tif len(copies) > 0 {\n\t\treturn &KeyInUseError{KeyID: keyID, Copies: copies}\n\t}",
-          "\tif false && len(copies) > 0 { " + PLANT.strip() + "\n\t\treturn &KeyInUseError{KeyID: keyID, Copies: copies}\n\t}")],
+          "\tif false && len(copies) > 0 { " + PLANT.strip() + "\n\t\treturn &KeyInUseError{KeyID: keyID, Copies: copies}\n\t}"),
+         (STATE_ENCRYPTION_V, "\tif len(copies) > 0 {\n\t\treturn fmt.Errorf(\"%w: %s is recorded by %d active copies, first %s\", ErrEncryptionKeyInUse, keyID, len(copies), copies[0])\n\t}",
+          "\tif false && len(copies) > 0 { " + PLANT.strip() + "\n\t\treturn fmt.Errorf(\"%w: %s is recorded by %d active copies, first %s\", ErrEncryptionKeyInUse, keyID, len(copies), copies[0])\n\t}")],
         "./internal/placement/",
-        ["TestRetiringASupersededExternalKeyIsRefusedNamingTheCopiesThenSucceeds_1514"],
+        ["TestRetiringASupersededExternalKeyIsRefusedNamingTheCopiesThenSucceeds_1514/refused_while_an_ACTIVE_copy_records_it"],
     ),
     Control(
         "V the supersede route dropped from the CLI echo table",
