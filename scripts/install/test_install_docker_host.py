@@ -7134,5 +7134,43 @@ class TestTheValidatorDirectoriesAreStaged(unittest.TestCase):
         self.assertFalse(installer.deployment_has_hooks(args))
 
 
+class TestThePreRenameCompatibilityIsGone(unittest.TestCase):
+    """Issue #1547. The legacy spellings the installer carried for the
+    rename had become equal to the current ones, so nothing they guarded
+    could fire any more."""
+
+    def test_migrate_identity_is_not_a_subcommand(self):
+        with contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit) as raised:
+                installer.build_parser().parse_args(["migrate-identity", "--prefix", "/tmp/x"])
+        self.assertEqual(raised.exception.code, 2)
+
+    def test_the_help_and_the_usage_never_mention_it(self):
+        self.assertNotIn("migrate-identity", installer.build_parser().format_help())
+        self.assertNotIn("migrate-identity", installer.__doc__)
+
+    def test_no_legacy_name_is_left_at_module_level(self):
+        left = sorted(name for name in vars(installer) if name.startswith("LEGACY_"))
+        self.assertEqual(left, [])
+
+    def test_the_bridge_doctor_carries_no_legacy_unit_names(self):
+        left = sorted(name for name in vars(installer.BridgeDoctor) if "LEGACY" in name.upper())
+        self.assertEqual(left, [])
+
+    def test_the_migration_machinery_is_gone(self):
+        names = (
+            "cmd_migrate_identity", "migrate_units", "rename_runner_binaries",
+            "rewrite_container_paths", "rewrite_persisted_config", "config_path_complaints",
+            "moved_container_path", "CONTAINER_PATH_MOVES", "CONFIG_PATH_LINE",
+            "renamed_units", "EXIT_HALF_MIGRATED_UNITS", "RULE_TAGS",
+        )
+        left = [name for name in names if hasattr(installer, name)]
+        self.assertEqual(left, [])
+
+    def test_preflight_has_no_half_renamed_units_check(self):
+        self.assertFalse(hasattr(installer.Preflight, "check_unit_rename_is_not_half_done"))
+        self.assertNotIn("half way through the unit rename", Path(installer.__file__).read_text(encoding="utf-8"))
+
+
 if __name__ == "__main__":
     unittest.main()
