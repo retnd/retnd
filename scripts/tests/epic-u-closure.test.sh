@@ -178,6 +178,23 @@ expect_fail "a cut that adds another architecture to a compose file is refused" 
 r="$(make_arch_cut_repo arch-add-json)"; echo '{"claim": {"architectures": ["amd64", "riscv64"]}}' > "$r/distribution/packaging/conformance.json"; (cd "$r" && git commit -qam x)
 expect_fail "a cut that adds another architecture to conformance.json is refused" "$r" "distribution/packaging/conformance.json"
 
+r="$(make_cut_repo declared-compose)"; printf '      RETND_INCREMENTAL_ENGINE: ${RETND_INCREMENTAL_ENGINE:-}\n' >> "$r/container/compose.yaml"; (cd "$r" && git commit -qam "cut 0.8.0, the declared passthrough")
+expect_pass "control: the declared RETND_INCREMENTAL_ENGINE passthrough in container/compose.yaml is not a move (#1702)" "$r"
+r="$(make_cut_repo declared-adapters)"
+printf '      RETND_INCREMENTAL_ENGINE: ""\n' >> "$r/apps/a/compose/compose.yaml"
+printf '      RETND_INCREMENTAL_ENGINE: "${RETND_INCREMENTAL_ENGINE:-}"\n' >> "$r/apps/b/compose/compose.yaml"
+printf 'RETND_INCREMENTAL_ENGINE=\n' >> "$r/apps/b/compose/.env"
+(cd "$r" && git add -A && git commit -qm "cut 0.8.0, the declared passthrough in the adapters")
+expect_pass "control: the declared passthrough in the adapter compose files and env file is not a move (#1702)" "$r"
+r="$(make_cut_repo declared-value)"; printf '      RETND_INCREMENTAL_ENGINE: "1"\n' >> "$r/container/compose.yaml"; (cd "$r" && git commit -qam x)
+expect_fail "a RETND_INCREMENTAL_ENGINE line with a value other than the declared passthrough is refused" "$r" "container/compose.yaml"
+r="$(make_cut_repo declared-other-key)"; printf '      RETND_OTHER_SWITCH: ${RETND_OTHER_SWITCH:-}\n' >> "$r/container/compose.yaml"; (cd "$r" && git commit -qam x)
+expect_fail "a passthrough of any other variable is still refused" "$r" "container/compose.yaml"
+r="$(make_cut_repo declared-and-port)"; printf '      RETND_INCREMENTAL_ENGINE: ${RETND_INCREMENTAL_ENGINE:-}\n' >> "$r/container/compose.yaml"; sed -i.bak 's/8080:8080/9999:8080/' "$r/container/compose.yaml" && rm -f "$r/container/compose.yaml.bak"; (cd "$r" && git commit -qam x)
+expect_fail "the declared passthrough beside a moved port is still refused" "$r" "container/compose.yaml"
+r="$(make_cut_repo declared-env-value)"; printf 'RETND_INCREMENTAL_ENGINE=1\n' >> "$r/apps/b/compose/.env"; (cd "$r" && git commit -qam x)
+expect_fail "an env file that sets RETND_INCREMENTAL_ENGINE to a value is refused" "$r" "apps/b/compose/.env"
+
 # Guard 2, the migration claim: 0022 and nothing else.
 msg='core/migrations must gain exactly'
 r="$(make_repo g2-none)"
