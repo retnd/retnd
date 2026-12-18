@@ -708,6 +708,9 @@ func holdEveryDelete(verdicts []Verdict, why string) {
 		}
 		verdicts[i].Action = Refuse
 		verdicts[i].HoldReason = why
+		// The run that took this one's slot is a note about a delete,
+		// and this delete is not happening (#1699).
+		verdicts[i].DisplacedBy = ""
 		verdicts[i].Reason = fmt.Sprintf(
 			"refusing to delete snapshot %s: %s. Deleting anything in this backup set now would remove a restore point while the one it advertises is not one, "+
 				"so nothing here is deleted until reconciliation settles what this set actually holds",
@@ -817,6 +820,14 @@ func (p Pruner) Apply(ctx context.Context, now time.Time, bs config.BackupSet) (
 		}
 	}
 
+	// A delete this pass refused keeps no DisplacedBy: the note says the
+	// slot holder is checked again right before the delete, and there is
+	// no delete. The refusal's own reason names the run when it matters.
+	for i := range verdicts {
+		if verdicts[i].Action != Delete {
+			verdicts[i].DisplacedBy = ""
+		}
+	}
 	return verdicts, nil
 }
 

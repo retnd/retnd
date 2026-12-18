@@ -1136,6 +1136,9 @@ func pruneHoldEveryDelete(verdicts []PruneVerdict, why string) {
 		}
 		verdicts[i].Action = PruneRefuse
 		verdicts[i].HoldReason = why
+		// The backup that took this one's slot is a note about a delete,
+		// and this delete is not happening (#1699).
+		verdicts[i].DisplacedBy = nil
 		verdicts[i].Reason = fmt.Sprintf(
 			"refusing to delete %s: %s. Deleting anything in this backup set now would remove a copy while the restore point FR-19 reports as protected is not one, "+
 				"so nothing here is deleted until a reconciliation (FR-17) settles what this set actually holds",
@@ -1338,6 +1341,14 @@ func PruneApplyWithCurrent(ctx context.Context, now time.Time, cfg config.Retent
 		}
 	}
 
+	// A delete this pass refused keeps no DisplacedBy, for the reason
+	// pruneHoldEveryDelete gives: there is no delete for the note to be
+	// about. The refusal's own reason names the slot holder when it matters.
+	for i := range verdicts {
+		if verdicts[i].Action != PruneDelete {
+			verdicts[i].DisplacedBy = nil
+		}
+	}
 	return verdicts, nil
 }
 
