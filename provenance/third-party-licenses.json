@@ -1585,7 +1585,7 @@
     },
     {
       "name": "modernc.org/sqlite",
-      "version": "v1.62.0",
+      "version": "v1.63.0",
       "ecosystem": "go",
       "licenseId": "BSD-3-Clause",
       "licenseFile": "LICENSE",

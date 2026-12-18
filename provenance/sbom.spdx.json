@@ -3026,9 +3026,9 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-Package-go-modernc.org-sqlite-v1.62.0",
+      "SPDXID": "SPDXRef-Package-go-modernc.org-sqlite-v1.63.0",
       "name": "modernc.org/sqlite",
-      "versionInfo": "v1.62.0",
+      "versionInfo": "v1.63.0",
       "downloadLocation": "NOASSERTION",
       "filesAnalyzed": false,
       "licenseConcluded": "BSD-3-Clause",
@@ -3038,7 +3038,7 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:golang/modernc.org/sqlite@v1.62.0"
+          "referenceLocator": "pkg:golang/modernc.org/sqlite@v1.63.0"
         }
       ],
       "checksums": [
@@ -3930,7 +3930,7 @@
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
-      "relatedSpdxElement": "SPDXRef-Package-go-modernc.org-sqlite-v1.62.0"
+      "relatedSpdxElement": "SPDXRef-Package-go-modernc.org-sqlite-v1.63.0"
     },
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
