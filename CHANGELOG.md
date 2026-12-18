@@ -111,6 +111,15 @@ Worth reading before you upgrade:
   the checkbox does to its left edge. The Actions column now has the same gutter on the right
   that the select column has on the left. Nothing else on the page moves, and no colour changes.
 
+### Fixed
+
+- **An alert that resolves and then recurs straight away is no longer closed by the old resolve**
+  (#1635). When a resolve was waiting on a delivery or refresh still in flight and another
+  evaluation pass saw the same condition again, the recurrence's first delivery could reach the
+  receiver before the resolve did, and the resolve then closed the alert the recurrence had just
+  opened. A recurrence now waits for its predecessor's pending resolve before its first delivery,
+  for that one condition only.
+
 ## [0.8.1] - 2026-11-22
 
 Worth reading before you upgrade:
