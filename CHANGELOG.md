@@ -156,6 +156,10 @@ Worth reading before you upgrade:
 - **`scripts/e2e/ui-burn-in.sh` burns in the browser specs a branch changed** (#1672). It runs just those
   specs ten times at 2 cpus in the lane and fails on any test that failed in any repeat, so a spec that is red
   one run in ten is caught on the pull request and not an hour into a gate shard. Gate tooling only.
+- **`record-local-gate.sh --shards --open-pr [--issue N]` opens the record PR** (#1672 P2.4). After the
+  record is signed and accepted it commits the three provenance files on `gate-record/<head12>` in a separate
+  worktree, pushes only that branch and runs one `gh pr create`, with a body that has the gate tree, the shard
+  table and every retried test by name. `--issue N` adds `Closes #N`. It never merges. Gate tooling only.
 
 ### Changed
 
