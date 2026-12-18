@@ -150,8 +150,8 @@ func TestGateRefusal1157_TheContractSaysWhoTheGateIsShutFor(t *testing.T) {
 			}
 		}
 	}
-	if gated != 15 {
-		t.Errorf("found %d gated operations, want 15 (POST /operations, retention/apply, snapshot-retention/apply, the source-host write check, the three recovery routes gated per target kind, the custom validator upload and edit, the key bundle export, the dry run and run of encrypt-existing and reencrypt, and the aside file removal): the list this test guards moved", gated)
+	if gated != 16 {
+		t.Errorf("found %d gated operations, want 16 (POST /operations, retention/apply, snapshot-retention/apply, the source-host write check, the three recovery routes gated per target kind, the custom validator upload and edit, the key bundle export, the repository passphrase export, the dry run and run of encrypt-existing and reencrypt, and the aside file removal): the list this test guards moved", gated)
 	}
 
 	create := string(doc.Components.Schemas["CreateBackupSetRequest"])

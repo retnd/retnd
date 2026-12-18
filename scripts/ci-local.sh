@@ -910,9 +910,9 @@ else
   # INCOMPLETE naming them, and a matrix with no BLOCKED row costs nothing.
   gate_github_ledger_open
   # --stall-min 50 for the reason given on the CI_LOCAL_FAST step above (#1540).
-  gate_docker_step "core/ go test -race ./... (excluding tests/crashmatrix + tests/sftpintegration + tests/sshexecintegration + tests/miniointegration + tests/conformance + tests/machinegate + tests/containerhooks and cmd/gotestwatch, all run next)" --stall-min 50
+  gate_docker_step "core/ go test -race ./... (excluding tests/crashmatrix + tests/sftpintegration + tests/sshexecintegration + tests/miniointegration + tests/conformance + tests/machinegate + tests/containerhooks + tests/logpipeline and cmd/gotestwatch, all run next)" --stall-min 50
   # shellcheck disable=SC2046  # the package list from `go list` is meant to split into one word each
-  (cd core && GOWORK=off go test -race -timeout 45m $(GOWORK=off go list ./... | grep -vE '/(tests/(crashmatrix|sftpintegration|sshexecintegration|miniointegration|conformance|machinegate|containerhooks)|cmd/gotestwatch)$' | gate_core_shard_filter))
+  (cd core && GOWORK=off go test -race -timeout 45m $(GOWORK=off go list ./... | grep -vE '/(tests/(crashmatrix|sftpintegration|sshexecintegration|miniointegration|conformance|machinegate|containerhooks|logpipeline)|cmd/gotestwatch)$' | gate_core_shard_filter))
   gate_github_ledger_close
 fi
 }
@@ -963,8 +963,8 @@ if [ "$FAST" != "1" ]; then
   # took 223s with the Docker VM shared with other worktrees' gates, which
   # killed a healthy run at 4m0s three times running (#1260). The no-progress
   # window (45s here) still catches a stall; only the overall backstop moves.
-  gate_docker_step "core/ tests/crashmatrix + tests/sftpintegration + tests/sshexecintegration + tests/miniointegration + tests/conformance + tests/machinegate + tests/containerhooks under gotestwatch, -race (issue #256: no fixed go test -timeout)"
-  (cd core && GOWORK=off go run ./cmd/gotestwatch -overall-floor 12m -- -race -count=1 ./tests/crashmatrix/... ./tests/sftpintegration/... ./tests/sshexecintegration/... ./tests/miniointegration/... ./tests/conformance/... ./tests/machinegate/... ./tests/containerhooks/...)
+  gate_docker_step "core/ tests/crashmatrix + tests/sftpintegration + tests/sshexecintegration + tests/miniointegration + tests/conformance + tests/machinegate + tests/containerhooks + tests/logpipeline under gotestwatch, -race (issue #256: no fixed go test -timeout)"
+  (cd core && GOWORK=off go run ./cmd/gotestwatch -overall-floor 12m -- -race -count=1 ./tests/crashmatrix/... ./tests/sftpintegration/... ./tests/sshexecintegration/... ./tests/miniointegration/... ./tests/conformance/... ./tests/machinegate/... ./tests/containerhooks/... ./tests/logpipeline/...)
 
   # EPIC O's shipped log pipelines, executed rather than read (#900, #903,
   # matrix row O-08): the real Promtail 3.2.1 and Alloy 1.5.1 images run over a

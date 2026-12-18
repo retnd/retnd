@@ -13,6 +13,7 @@ import (
 	"github.com/retnd/retnd/core/internal/archive"
 	"github.com/retnd/retnd/core/internal/artifactstore"
 	"github.com/retnd/retnd/core/internal/config"
+	"github.com/retnd/retnd/core/internal/keycustody"
 	"github.com/retnd/retnd/core/internal/lifecycle"
 	"github.com/retnd/retnd/core/internal/model"
 	"github.com/retnd/retnd/core/internal/obs"
@@ -381,6 +382,8 @@ func (e *Engine) maxCopyAttempts() int {
 // object on a medium, and planning new work before finishing that is how a
 // backlog of half-moves accumulates.
 func (e *Engine) RunCycle(ctx context.Context, plans []Plan) (CycleReport, error) {
+	ctx, end := keycustody.WithResolutionSession(ctx)
+	defer end()
 	var report CycleReport
 	if e.Journal == nil {
 		return report, fmt.Errorf("placement: the move engine needs a journal")

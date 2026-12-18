@@ -37,7 +37,7 @@ const (
 // hashes api/v1/openapi.json and compares. The full byte-for-byte
 // comparison still lives in scripts/api/check-contract-drift.sh, which is
 // the only thing that can also catch a hand edit to the body of this file.
-const ContractSHA256 = "713d7144f9c93b9d4e4bf4fcea30f0f4b4ac0d1e39fcc873be160605e7baa790"
+const ContractSHA256 = "43650c887187ef98d0208b71aebb8f94c51c1bbb825abe384a2771abca556bc7"
 
 // ErrorCode is a stable, machine-readable failure token. The human-readable
 // message beside it on the wire MAY change without notice; this may not.
@@ -119,6 +119,10 @@ const (
 	ErrorCodeIncrementalEngineDisabled              ErrorCode = "INCREMENTAL_ENGINE_DISABLED"
 	ErrorCodeRepositoryDomainExists                 ErrorCode = "REPOSITORY_DOMAIN_EXISTS"
 	ErrorCodeRepositoryDomainMaintainedElsewhere    ErrorCode = "REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE"
+	ErrorCodeRepositorySecretsDirectoryUnsafe       ErrorCode = "REPOSITORY_SECRETS_DIRECTORY_UNSAFE"
+	ErrorCodeRepositoryPassphraseExists             ErrorCode = "REPOSITORY_PASSPHRASE_EXISTS"
+	ErrorCodeRepositoryPassphraseNotGenerated       ErrorCode = "REPOSITORY_PASSPHRASE_NOT_GENERATED"
+	ErrorCodeRepositoryPassphraseNotExported        ErrorCode = "REPOSITORY_PASSPHRASE_NOT_EXPORTED"
 	ErrorCodeWorkflowsNotConfigured                 ErrorCode = "WORKFLOWS_NOT_CONFIGURED"
 	ErrorCodeWorkflowScriptRejected                 ErrorCode = "WORKFLOW_SCRIPT_REJECTED"
 	ErrorCodeWorkflowEnvNotFound                    ErrorCode = "WORKFLOW_ENV_NOT_FOUND"
@@ -259,6 +263,10 @@ var WireErrorCodes = []ErrorCode{
 	ErrorCodeIncrementalEngineDisabled,
 	ErrorCodeRepositoryDomainExists,
 	ErrorCodeRepositoryDomainMaintainedElsewhere,
+	ErrorCodeRepositorySecretsDirectoryUnsafe,
+	ErrorCodeRepositoryPassphraseExists,
+	ErrorCodeRepositoryPassphraseNotGenerated,
+	ErrorCodeRepositoryPassphraseNotExported,
 	ErrorCodeWorkflowsNotConfigured,
 	ErrorCodeWorkflowScriptRejected,
 	ErrorCodeWorkflowEnvNotFound,
@@ -423,6 +431,10 @@ var ErrorCodes = []ErrorCode{
 	ErrorCodeIncrementalEngineDisabled,
 	ErrorCodeRepositoryDomainExists,
 	ErrorCodeRepositoryDomainMaintainedElsewhere,
+	ErrorCodeRepositorySecretsDirectoryUnsafe,
+	ErrorCodeRepositoryPassphraseExists,
+	ErrorCodeRepositoryPassphraseNotGenerated,
+	ErrorCodeRepositoryPassphraseNotExported,
 	ErrorCodeWorkflowsNotConfigured,
 	ErrorCodeWorkflowScriptRejected,
 	ErrorCodeWorkflowEnvNotFound,
@@ -504,7 +516,7 @@ var ErrorCodes = []ErrorCode{
 var ErrorClasses = map[string][]ErrorCode{
 	"authentication": {ErrorCodeUnauthenticated, ErrorCodeBootstrapTokenInvalid, ErrorCodeResetTokenInvalid, ErrorCodeVerifyTokenInvalid, ErrorCodeAgentTokenInvalid},
 	"authorization":  {ErrorCodeEnrollmentClosed, ErrorCodeDestructiveOperationsDisabled, ErrorCodeCSRFTokenMissing, ErrorCodeCSRFTokenMismatch, ErrorCodeRecoveryGrantSessionEnded, ErrorCodeStepUpRequired, ErrorCodeStepUpFailed, ErrorCodeInsecureTransportAckRequired, ErrorCodeAgentScopeInsufficient, ErrorCodeAgentRouteDenied, ErrorCodeAgentHttpTransportOff, ErrorCodeAgentRetireAckRefused},
-	"conflict":       {ErrorCodeRetentionPlanStale, ErrorCodeRetentionApplyBusy, ErrorCodeOperationAlreadyRunning, ErrorCodeBackupSetHeldForEditing, ErrorCodeIdempotencyKeyConflict, ErrorCodeConfigRevisionStale, ErrorCodeAlreadyConfigured, ErrorCodeArtifactNotQuarantined, ErrorCodeArtifactIrrecoverable, ErrorCodeReinstatementRefused, ErrorCodeBackupSetRepointNotAcknowledged, ErrorCodeBackupSetHistoryRepointNotAcknowledged, ErrorCodeBackupSetHostKeyChangeNotAcknowledged, ErrorCodeArtifactNotFailed, ErrorCodeBackupSetConnectionNotProven, ErrorCodeBackupSetSourceNotWritable, ErrorCodeMediumIsDefault, ErrorCodeMediumConnectionNotProven, ErrorCodeSnapshotNotHoldable, ErrorCodeIncrementalEngineDisabled, ErrorCodeRepositoryDomainExists, ErrorCodeRepositoryDomainMaintainedElsewhere, ErrorCodeWorkflowsNotConfigured, ErrorCodeWorkflowScriptRejected, ErrorCodeRecoveryCostNotAcknowledged, ErrorCodeRecoveryNoCopy, ErrorCodeRecoveryNotReadable, ErrorCodeRecoveryNoDigest, ErrorCodeRecoveryGrantUsed, ErrorCodeRecoveryGrantExpired, ErrorCodeRecoveryTargetExists, ErrorCodeRecoveryUseSnapshotRestore, ErrorCodeRecoveryBusy, ErrorCodeDirectoryNotReadable, ErrorCodeRestoreTargetNotAcknowledged, ErrorCodeSnapshotHoldReleaseNotAcknowledged, ErrorCodeRecoverySourceHostUnavailable, ErrorCodeRecoverySourceHostReadOnly, ErrorCodeRecoverySourceHostNotAcknowledged, ErrorCodeRecoverySourceHostProbeLeftFile, ErrorCodeValidatorExists, ErrorCodeValidatorPatternConflict, ErrorCodeValidatorLimitReached, ErrorCodeValidatorScriptChanged, ErrorCodeEncryptionKeyInUse, ErrorCodeEncryptionKeyState, ErrorCodeEncryptionKeyUnresolvable, ErrorCodeAgentConfirmationRequired, ErrorCodeAgentConfirmationExpired, ErrorCodeAgentConfirmationDecided, ErrorCodeAgentConfirmationTokenEnded, ErrorCodeRetireOwnCopyAtFinalName, ErrorCodeRetireSourcePresent, ErrorCodeRetireSourceUnconfirmed, ErrorCodeRetireNoSuccessor, ErrorCodeRetireSuccessorInvalid, ErrorCodeRetryOwnCopyUnverified, ErrorCodeRetryOwnCopyMismatch, ErrorCodeEditHoldGone},
+	"conflict":       {ErrorCodeRetentionPlanStale, ErrorCodeRetentionApplyBusy, ErrorCodeOperationAlreadyRunning, ErrorCodeBackupSetHeldForEditing, ErrorCodeIdempotencyKeyConflict, ErrorCodeConfigRevisionStale, ErrorCodeAlreadyConfigured, ErrorCodeArtifactNotQuarantined, ErrorCodeArtifactIrrecoverable, ErrorCodeReinstatementRefused, ErrorCodeBackupSetRepointNotAcknowledged, ErrorCodeBackupSetHistoryRepointNotAcknowledged, ErrorCodeBackupSetHostKeyChangeNotAcknowledged, ErrorCodeArtifactNotFailed, ErrorCodeBackupSetConnectionNotProven, ErrorCodeBackupSetSourceNotWritable, ErrorCodeMediumIsDefault, ErrorCodeMediumConnectionNotProven, ErrorCodeSnapshotNotHoldable, ErrorCodeIncrementalEngineDisabled, ErrorCodeRepositoryDomainExists, ErrorCodeRepositoryDomainMaintainedElsewhere, ErrorCodeRepositorySecretsDirectoryUnsafe, ErrorCodeRepositoryPassphraseExists, ErrorCodeRepositoryPassphraseNotGenerated, ErrorCodeRepositoryPassphraseNotExported, ErrorCodeWorkflowsNotConfigured, ErrorCodeWorkflowScriptRejected, ErrorCodeRecoveryCostNotAcknowledged, ErrorCodeRecoveryNoCopy, ErrorCodeRecoveryNotReadable, ErrorCodeRecoveryNoDigest, ErrorCodeRecoveryGrantUsed, ErrorCodeRecoveryGrantExpired, ErrorCodeRecoveryTargetExists, ErrorCodeRecoveryUseSnapshotRestore, ErrorCodeRecoveryBusy, ErrorCodeDirectoryNotReadable, ErrorCodeRestoreTargetNotAcknowledged, ErrorCodeSnapshotHoldReleaseNotAcknowledged, ErrorCodeRecoverySourceHostUnavailable, ErrorCodeRecoverySourceHostReadOnly, ErrorCodeRecoverySourceHostNotAcknowledged, ErrorCodeRecoverySourceHostProbeLeftFile, ErrorCodeValidatorExists, ErrorCodeValidatorPatternConflict, ErrorCodeValidatorLimitReached, ErrorCodeValidatorScriptChanged, ErrorCodeEncryptionKeyInUse, ErrorCodeEncryptionKeyState, ErrorCodeEncryptionKeyUnresolvable, ErrorCodeAgentConfirmationRequired, ErrorCodeAgentConfirmationExpired, ErrorCodeAgentConfirmationDecided, ErrorCodeAgentConfirmationTokenEnded, ErrorCodeRetireOwnCopyAtFinalName, ErrorCodeRetireSourcePresent, ErrorCodeRetireSourceUnconfirmed, ErrorCodeRetireNoSuccessor, ErrorCodeRetireSuccessorInvalid, ErrorCodeRetryOwnCopyUnverified, ErrorCodeRetryOwnCopyMismatch, ErrorCodeEditHoldGone},
 	"internal":       {ErrorCodeInternal, ErrorCodeInternalError, ErrorCodeAgentAuditUnavailable, ErrorCodeRecoveryLocalCopyCorrupt, ErrorCodeRecoveryRemoteCopyCorrupt, ErrorCodeRecoveryNoSpace, ErrorCodeRecoveryBelowReserve, ErrorCodeRecoveryFailed, ErrorCodeRecoverySourceHostNoSpace},
 	"not-found":      {ErrorCodeBackupSetNotFound, ErrorCodeOperationNotFound, ErrorCodeRetentionPlanNotFound, ErrorCodeArtifactNotFound, ErrorCodeMediumNotFound, ErrorCodeSnapshotNotFound, ErrorCodeSnapshotHoldNotFound, ErrorCodeRepositoryDomainNotFound, ErrorCodeWorkflowEnvNotFound, ErrorCodeWorkflowRunNotFound, ErrorCodeWorkflowStepNotFound, ErrorCodeRecoveryCopyNotFound, ErrorCodeRecoveryGrantUnknown, ErrorCodeDirectoryNotFound, ErrorCodeValidatorNotFound, ErrorCodeEncryptionKeyNotFound, ErrorCodeAgentTokenNotFound, ErrorCodeAgentConfirmationNotFound, ErrorCodeAsideFileNotFound},
 	"throttling":     {ErrorCodeRateLimited, ErrorCodeRecoveryTooManyGrants, ErrorCodeRecoveryReadsBusy, ErrorCodeRecoveryDestinationBusy, ErrorCodeRecoveryDownloadsBusy, ErrorCodeAgentConfirmationLimit, ErrorCodeAgentRateLimited},
@@ -1885,7 +1897,7 @@ var Endpoints = []Endpoint{
 			400: {ErrorCodeInvalidRequest},
 			401: {ErrorCodeUnauthenticated},
 			403: {ErrorCodeCSRFTokenMissing, ErrorCodeCSRFTokenMismatch},
-			409: {ErrorCodeRepositoryDomainExists, ErrorCodeRepositoryDomainMaintainedElsewhere, ErrorCodeIncrementalEngineDisabled},
+			409: {ErrorCodeRepositoryDomainExists, ErrorCodeRepositoryDomainMaintainedElsewhere, ErrorCodeIncrementalEngineDisabled, ErrorCodeRepositorySecretsDirectoryUnsafe, ErrorCodeRepositoryPassphraseExists},
 			500: {ErrorCodeInternal},
 			503: {ErrorCodeNotConfigured},
 		},
@@ -1899,6 +1911,34 @@ var Endpoints = []Endpoint{
 			404: {ErrorCodeRepositoryDomainNotFound},
 			500: {ErrorCodeInternal},
 			503: {ErrorCodeNotConfigured},
+		},
+	},
+	{
+		ID: "confirmRepositoryPassphraseExport", Method: "POST", Path: "/repositories/{domain}/passphrase/confirm-export",
+		Authenticated: true, CSRFRequired: true, IdempotencyKey: "none", DestructiveGate: false, InsecureTransportAck: false, Concurrency: "",
+		RequestSchema: "", ResponseSchema: "RepositoryPassphraseCustody", SuccessStatus: 200,
+		ErrorCodes: map[int][]ErrorCode{
+			401: {ErrorCodeUnauthenticated},
+			403: {ErrorCodeCSRFTokenMissing, ErrorCodeCSRFTokenMismatch},
+			404: {ErrorCodeRepositoryDomainNotFound},
+			409: {ErrorCodeRepositoryPassphraseNotGenerated, ErrorCodeRepositoryPassphraseNotExported},
+			500: {ErrorCodeInternal},
+			503: {ErrorCodeNotConfigured},
+		},
+	},
+	{
+		ID: "exportRepositoryPassphrase", Method: "POST", Path: "/repositories/{domain}/passphrase/export",
+		Authenticated: true, CSRFRequired: true, IdempotencyKey: "none", DestructiveGate: true, InsecureTransportAck: false, Concurrency: "",
+		RequestSchema: "ExportRepositoryPassphraseRequest", ResponseSchema: "RepositoryPassphraseCustody", SuccessStatus: 200,
+		ErrorCodes: map[int][]ErrorCode{
+			400: {ErrorCodeInvalidRequest},
+			401: {ErrorCodeUnauthenticated},
+			403: {ErrorCodeCSRFTokenMissing, ErrorCodeCSRFTokenMismatch, ErrorCodeDestructiveOperationsDisabled, ErrorCodeStepUpRequired, ErrorCodeStepUpFailed, ErrorCodeInsecureTransportAckRequired},
+			404: {ErrorCodeRepositoryDomainNotFound},
+			409: {ErrorCodeRepositoryPassphraseNotGenerated},
+			429: {ErrorCodeRateLimited},
+			500: {ErrorCodeInternal},
+			503: {ErrorCodeStepUpUnavailable, ErrorCodeNotConfigured},
 		},
 	},
 	{
@@ -3146,12 +3186,13 @@ type CreateCustomValidatorRequest struct {
 // `readable` false -- the storage answers and holds no repository,
 // which is the truth about it rather than a failure of it.
 type CreateRepositoryDomainRequest struct {
-	Description      string                        `json:"description"`
-	ID               string                        `json:"id"`
-	Isolation        string                        `json:"isolation"`
-	Location         string                        `json:"location"`
-	MaintenanceOwner string                        `json:"maintenance_owner"`
-	Passphrase       RepositoryPassphraseReference `json:"passphrase"`
+	Description        string                        `json:"description"`
+	GeneratePassphrase bool                          `json:"generate_passphrase"`
+	ID                 string                        `json:"id"`
+	Isolation          string                        `json:"isolation"`
+	Location           string                        `json:"location"`
+	MaintenanceOwner   string                        `json:"maintenance_owner"`
+	Passphrase         RepositoryPassphraseReference `json:"passphrase"`
 }
 
 // CredentialsRequest is POST /auth/login and POST /auth/enroll. camelCase, unlike every
@@ -3374,6 +3415,7 @@ type EncryptionKeyStatus struct {
 	BundleConfirmed   bool   `json:"bundle_confirmed"`
 	BundleConfirmedAt string `json:"bundle_confirmed_at,omitempty"`
 	BundleExportedAt  string `json:"bundle_exported_at,omitempty"`
+	CheckedAt         string `json:"checked_at,omitempty"`
 	CopiesRecording   int    `json:"copies_recording"`
 	CreatedAt         string `json:"created_at"`
 	ID                string `json:"id"`
@@ -3485,6 +3527,13 @@ type ErrorBody struct {
 // correlation id travels in the X-Correlation-Id response header.
 type ErrorResponse struct {
 	Error ErrorBody `json:"error"`
+}
+
+// ExportRepositoryPassphraseRequest is POST /repositories/{domain}/passphrase/export: where the engine
+// writes the generated passphrase. The passphrase is written to that
+// file and nowhere else, and never into the response.
+type ExportRepositoryPassphraseRequest struct {
+	Destination string `json:"destination"`
 }
 
 // FirstRunStatusResponse is GET /system/first-run. Whether this deployment has a
@@ -4555,6 +4604,7 @@ type RepositoryHealth struct {
 	LastVerificationStatus string   `json:"last_verification_status,omitempty"`
 	MaintenanceOverdue     bool     `json:"maintenance_overdue"`
 	MayShare               bool     `json:"may_share"`
+	PassphraseCustody      string   `json:"passphrase_custody"`
 	Reachable              bool     `json:"reachable"`
 	Readable               bool     `json:"readable"`
 	State                  string   `json:"state"`
@@ -4582,6 +4632,17 @@ type RepositoryMaintenance struct {
 	Owner          string `json:"owner"`
 	ReclaimedBytes int64  `json:"reclaimed_bytes"`
 	Runs           int64  `json:"runs"`
+}
+
+// RepositoryPassphraseCustody is where a generated repository passphrase stands (#1701): generated,
+// exported, or exported and confirmed as kept. It carries no
+// passphrase and no path.
+type RepositoryPassphraseCustody struct {
+	ConfirmedAt string `json:"confirmed_at,omitempty"`
+	Domain      string `json:"domain"`
+	ExportedAt  string `json:"exported_at,omitempty"`
+	GeneratedAt string `json:"generated_at"`
+	State       string `json:"state"`
 }
 
 // RepositoryPassphraseReference is where one repository domain's encryption passphrase comes from: a
@@ -6212,6 +6273,7 @@ var SchemaTypes = map[string]any{
 	"EnrollRequest":                      EnrollRequest{},
 	"ErrorBody":                          ErrorBody{},
 	"ErrorResponse":                      ErrorResponse{},
+	"ExportRepositoryPassphraseRequest":  ExportRepositoryPassphraseRequest{},
 	"FirstRunStatusResponse":             FirstRunStatusResponse{},
 	"FirstRunSteps":                      FirstRunSteps{},
 	"ForgotPasswordRequest":              ForgotPasswordRequest{},
@@ -6297,6 +6359,7 @@ var SchemaTypes = map[string]any{
 	"ReencryptPlan":                      ReencryptPlan{},
 	"RepositoryHealth":                   RepositoryHealth{},
 	"RepositoryMaintenance":              RepositoryMaintenance{},
+	"RepositoryPassphraseCustody":        RepositoryPassphraseCustody{},
 	"RepositoryPassphraseReference":      RepositoryPassphraseReference{},
 	"ResetPasswordRequest":               ResetPasswordRequest{},
 	"RestoreOperationRequest":            RestoreOperationRequest{},

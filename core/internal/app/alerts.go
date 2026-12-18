@@ -7,6 +7,7 @@ import (
 	"github.com/retnd/retnd/core/internal/alert"
 	"github.com/retnd/retnd/core/internal/capacity"
 	"github.com/retnd/retnd/core/internal/health"
+	"github.com/retnd/retnd/core/internal/keycustody"
 	"github.com/retnd/retnd/core/internal/model"
 	"github.com/retnd/retnd/core/internal/transport"
 )
@@ -204,6 +205,8 @@ func (s *Service) evaluateAlerts(ctx context.Context, report CycleReport) {
 	if s.Alerts == nil || ctx.Err() != nil {
 		return
 	}
+	ctx, end := keycustody.WithResolutionSession(ctx)
+	defer end()
 
 	healthReport, err := s.BuildHealthReport(ctx, VersionInfo{})
 	if err != nil {

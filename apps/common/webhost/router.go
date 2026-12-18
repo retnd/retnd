@@ -496,6 +496,8 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		// snapshot in it. The claim is recorded in
 		// destructiveGateExemptRoutes (router_test.go) with the rest.
 		r.With(requireCSRF).Post("/repositories", h.createRepositoryDomain)
+		r.With(requireCSRF, requireKeyExportGate(h.enforce, "export a repository passphrase")).Post("/repositories/{domain}/passphrase/export", h.exportRepositoryPassphrase)
+		r.With(requireCSRF).Post("/repositories/{domain}/passphrase/confirm-export", h.confirmRepositoryPassphraseExport)
 
 		r.With(requireCSRF, requireOperationGate(h.enforce)).Post("/operations", h.submitOperation)
 		r.Get("/operations/{id}", h.getOperation)
@@ -1122,7 +1124,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		r.With(requireCSRF).Post("/encryption/keys", h.createEncryptionKey)
 		r.With(requireCSRF).Post("/encryption/keys/rotate", h.rotateEncryptionKey)
 		r.With(requireCSRF).Post("/encryption/keys/{id}/retire", h.retireEncryptionKey)
-		r.With(requireCSRF, requireKeyExportGate(h.enforce)).Post("/encryption/keys/{id}/export", h.exportRecoveryBundle)
+		r.With(requireCSRF, requireKeyExportGate(h.enforce, "export a recovery bundle")).Post("/encryption/keys/{id}/export", h.exportRecoveryBundle)
 		r.With(requireCSRF).Post("/encryption/keys/{id}/confirm", h.confirmRecoveryBundle)
 		r.With(requireCSRF).Post("/encryption/providers/test", h.testEncryptionProvider)
 		r.Get("/encryption/suites", h.listEncryptionSuites)
