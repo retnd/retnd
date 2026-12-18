@@ -696,6 +696,7 @@ fi
 case "$mode" in
   ok) echo "==> ci-local: ok (shard $shard)"; exit 0 ;;
   hold)
+    echo "$$" >"$STUB_DIR/pid-$shard"
     echo "==> stub shard $shard is sleeping until it is released"
     while [ ! -e "$STUB_DIR/release-$shard" ]; do sleep 0.1; done
     echo "==> ci-local: ok (shard $shard)"; exit 0 ;;
@@ -1180,6 +1181,9 @@ case "${3:-}" in
     [ "${STUB_CACHE_SNAPSHOT:-ok}" = ok ] || { echo "ssh: connect to host failed" >&2; exit 1; }
     printf 'image retnd-ci:stub-u1\n' >"$4" ;;
   --cache-remove-new)
+    for p in "$STUB_DIR"/pid-*; do
+      [ -f "$p" ] && kill -0 "$(cat "$p")" 2>/dev/null && echo "cleanup while ${p##*/pid-} still runs" >>"$STUB_DIR/events"
+    done
     [ "${STUB_CACHE_REMOVE:-ok}" = ok ] || { echo "ci-docker: could not remove retnd-ci:stub-u1" >&2; exit 1; } ;;
 esac
 exit 0
@@ -1236,6 +1240,11 @@ term_status=$?
 [ "$(events_of kc-term | grep -c -e '--cache-remove-new')" = 1 ] && [ "$term_status" = 143 ] \
   && pass "a recorder stopped with TERM mid-shard still cleans up the host, and exits 143" \
   || fail "a recorder stopped with TERM mid-shard still cleans up the host, and exits 143" "status $term_status $(events_of kc-term) $(cat "$SANDBOX/kc-term.out")"
+if grep -q 'still runs' <<<"$(events_of kc-term)"; then
+  fail "and the shard's process tree is stopped before the host is cleaned up" "$(events_of kc-term)"
+else
+  pass "and the shard's process tree is stopped before the host is cleaned up"
+fi
 [ ! -e "$repo/.local-gate-worktree" ] && [ ! -e "$repo/.git/local-gate/recorder.lock" ] \
   && pass "and leaves no worktree and no lock" || fail "and leaves no worktree and no lock" "$(ls -a "$repo")"
 
