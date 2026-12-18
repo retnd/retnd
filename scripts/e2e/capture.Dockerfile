@@ -1,7 +1,3 @@
-# The capture rig's image (#998, #1543): the pinned Playwright image plus
-# ffmpeg and ImageMagick, which docs/site/tools/harness.mjs needs for the GIFs and
-# the 256 colour PNGs (#1559).
-#
 # Until #1543 this was `retnd-capture:1.62.1`, built by hand on the
 # maintainer's Mac with no Dockerfile anywhere, so the capture controls of the
 # agents and encryption self-tests could not run on any other machine. Now
