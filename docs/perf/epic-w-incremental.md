@@ -116,7 +116,8 @@ heap sampler or the process's resident size. All measurement lives in
 
 Nothing here has been run. MERCURY is reserved for benchmarks, so every command
 below that touches it is part of the queued turn and nothing runs there outside
-the queue. The tree is pushed with `dh.sh push`, which only writes a volume. Disk
+the queue. The tree push and the volume cleanup take a short turn of their
+own, so no docker command reaches MERCURY outside the queue. Disk
 needed per workload is roughly three times the logical size plus directory
 overhead, so about 15 GB for `wide-1m`, less for the others, and the build and
 the seeding of a million files happen inside the turn before any phase is timed
@@ -132,16 +133,17 @@ measured:
 
 ```sh
 W=wide-1m
-/Users/rom/workspace/dh.sh push mercury retnd-w24-$W /path/to/retnd --exclude=.git --exclude=node_modules
+/Users/rom/workspace/bench-queue.sh run retnd-w24-$W-push -- /Users/rom/workspace/dh.sh push mercury retnd-w24-$W /path/to/retnd --exclude=.git --exclude=node_modules
 /Users/rom/workspace/bench-queue.sh dh retnd-w24-$W golang:1.27-bookworm sh -c 'cd /work/core && go test -c -tags kopiabench -o /work/w24.test ./tests/e2eproduction && mkdir -p /work/tmp && cd /work/core/tests/e2eproduction && for i in 1 2 3 4 5; do TMPDIR=/work/tmp RETND_W24_RECORD=/work/records.jsonl RETND_W24_ITERATION=$i /work/w24.test -test.run "^TestEpicWBaseline$/^'$W'$" -test.v -test.timeout 12h || exit 1; done'
 /Users/rom/workspace/bench-queue.sh dh retnd-w24-$W golang:1.27-bookworm sh -c 'cat /work/records.jsonl' > records-$W.jsonl
-/Users/rom/workspace/dh.sh clean mercury retnd-w24-$W
+/Users/rom/workspace/bench-queue.sh run retnd-w24-$W-clean -- /Users/rom/workspace/dh.sh clean mercury retnd-w24-$W
 ```
 
 The three jobs are `retnd-w24-wide-100k`, `retnd-w24-wide-1m` and
 `retnd-w24-mostly-directories-1m`, and they take their turns one after the
-other. The second queued command only reads the records back, and the last line
-removes the volume the job made.
+other. The push and the cleanup each hold a short turn. The build and the five runs
+share one turn, the command after it only reads the records back, and the
+cleanup removes the volume the job made.
 
 The medians and the memory comparison come out of those files:
 

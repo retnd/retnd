@@ -16,13 +16,13 @@ var epicWSmokeFiles = []string{
 	"epicw_measure_off_test.go",
 }
 
-var epicWClockCalls = map[string]bool{
-	"Now": true, "Since": true, "Until": true, "Sleep": true, "After": true,
-	"AfterFunc": true, "Tick": true, "NewTicker": true, "NewTimer": true,
+var epicWMeasurementImports = map[string]bool{
+	"time":            true,
+	"runtime/metrics": true,
 }
 
 var epicWMeasurementNames = map[string]bool{
-	"newHeapSampler": true, "peakRSSBytes": true, "Getrusage": true,
+	"newHeapSampler": true, "peakRSSBytes": true, "Getrusage": true, "ReadMemStats": true,
 }
 
 func epicWMeasurementUses(name string, src any) ([]string, error) {
@@ -33,13 +33,15 @@ func epicWMeasurementUses(name string, src any) ([]string, error) {
 
 	var uses []string
 
+	for _, spec := range file.Imports {
+		if path := strings.Trim(spec.Path.Value, "\""); epicWMeasurementImports[path] {
+			uses = append(uses, "imports "+path)
+		}
+	}
+
 	ast.Inspect(file, func(n ast.Node) bool {
 		switch node := n.(type) {
 		case *ast.SelectorExpr:
-			if pkg, ok := node.X.(*ast.Ident); ok && pkg.Name == "time" && epicWClockCalls[node.Sel.Name] {
-				uses = append(uses, "reads the clock through time."+node.Sel.Name)
-			}
-
 			if epicWMeasurementNames[node.Sel.Name] {
 				uses = append(uses, "reaches "+node.Sel.Name)
 			}
