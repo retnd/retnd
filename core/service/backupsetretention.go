@@ -559,5 +559,9 @@ func ParseRetentionOverride(data []byte) (RetentionOverride, error) {
 		}
 		return RetentionOverride{}, fmt.Errorf("%w: %v", ErrInvalidRequest, err)
 	}
+	// selection is carried like every other key here (#1699): a
+	// RetentionOverride holds it, so both --policy-file commands write the
+	// chain counted the way the file says. Whether it fits the chain is
+	// config.Validate's question, asked when the policy is written.
 	return toRetentionOverride(r), nil
 }

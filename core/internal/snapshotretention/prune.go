@@ -376,17 +376,7 @@ func (p Pruner) plan(ctx context.Context, now time.Time, bs config.BackupSet, sl
 			continue
 		}
 		byRun[run.RunID] = run
-		verdict := p.evaluate(bs, run, v, lkg, holdsByRun[run.RunID])
-		if verdict.Action == Delete && v.DisplacedBy != nil {
-			// The successor came out of the same records, so it has a row.
-			if successor, ok := byManifest[v.DisplacedBy.Name]; ok {
-				verdict.DisplacedBy = successor.RunID
-				verdict.Reason += fmt.Sprintf(
-					"; its slot went to snapshot %s (run %s), a newer verified backup, which is checked again immediately before the delete",
-					successor.SnapshotID, successor.RunID)
-			}
-		}
-		out = append(out, verdict)
+		out = append(out, bindSlotHolder(p.evaluate(bs, run, v, lkg, holdsByRun[run.RunID]), v.DisplacedBy, byManifest))
 	}
 
 	for _, run := range unverified {
@@ -417,6 +407,35 @@ func (p Pruner) plan(ctx context.Context, now time.Time, bs config.BackupSet, sl
 
 	sortVerdicts(out)
 	return out, byRun, nil
+}
+
+// bindSlotHolder ties a Delete that selection: additional justified by a
+// newer snapshot taking its slot to that snapshot's run, so Apply can read
+// the run again immediately before the delete, and refuses the Delete when
+// the slot holder has no run in byManifest. Any other verdict, and every
+// verdict under the overlapping union (displacedBy is nil there), comes
+// back as it went in.
+func bindSlotHolder(verdict Verdict, displacedBy *model.ArtifactID, byManifest map[string]state.SnapshotRun) Verdict {
+	if verdict.Action != Delete || displacedBy == nil {
+		return verdict
+	}
+	// The successor came out of the same records, so it has a row. If it
+	// somehow has none, the Delete would reach Apply with no run to read
+	// again, which is a delete nothing re-checked: refused instead, like
+	// every other "cannot happen" on this path.
+	successor, ok := byManifest[displacedBy.Name]
+	if !ok {
+		verdict.Action = Refuse
+		verdict.Reason = fmt.Sprintf(
+			"refusing to delete snapshot %s: its slot went to snapshot %s, and this pass has no catalog row for it, so nothing could check it again immediately before the delete",
+			verdict.Snapshot, displacedBy.Name)
+		return verdict
+	}
+	verdict.DisplacedBy = successor.RunID
+	verdict.Reason += fmt.Sprintf(
+		"; its slot went to snapshot %s (run %s), a newer verified backup, which is checked again immediately before the delete",
+		successor.SnapshotID, successor.RunID)
+	return verdict
 }
 
 // withoutUnverified takes out of records every snapshot whose run did not
