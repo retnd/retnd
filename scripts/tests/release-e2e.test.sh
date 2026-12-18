@@ -74,7 +74,7 @@ tdir() { printf '%s/release-e2e-TEST-ONLY' "$(git rev-parse --git-common-dir)"; 
 echo "== runner =="
 make_repo
 touch stray; out="$(RELEASE_E2E_TEST_CMD=true bash scripts/release-e2e.sh 2>&1)"; st=$?
-[ "$st" -ne 0 ] && echo "$out" | grep -q dirty && [ "$(stamps)" = 0 ] && pass "a dirty tree is refused, no stamp" || fail "dirty tree" "$out"
+[ "$st" -ne 0 ] && echo "$out" | grep dirty >/dev/null && [ "$(stamps)" = 0 ] && pass "a dirty tree is refused, no stamp" || fail "dirty tree" "$out"
 rm stray
 RELEASE_E2E_TEST_CMD=false bash scripts/release-e2e.sh >/dev/null 2>&1; st=$?
 [ "$st" -ne 0 ] && [ "$(stamps)" = 0 ] && pass "a red e2e writes no stamp and fails" || fail "red e2e"
@@ -94,23 +94,42 @@ SH
 cat > "$work/ci-docker.sh" <<'SH'
 #!/usr/bin/env bash
 echo "args=$* mem=$CI_DOCKER_MEMORY cpus=$CI_DOCKER_CPUS" >> "$FAKE_CI_LOG"
+[ -z "${FAKE_CI_SAY:-}" ] || printf '%s\n' "$FAKE_CI_SAY"
 exit "${FAKE_CI_EXIT:-0}"
 SH
 export FAKE_CI_LOG="$work/ci.log"
 DH_SH="$work/dh.sh" CI_DOCKER_SH="$work/ci-docker.sh" bash scripts/release-e2e.sh >/dev/null 2>&1; st=$?
-if [ "$st" = 0 ] && grep -q 'args=--host devshell@192.168.0.100 --deps bash -c bash scripts/e2e/run-tests-repo-gate.sh mem=9830m cpus=5' "$FAKE_CI_LOG" && grep -q '^host=mars' "$(git rev-parse --git-common-dir)"/release-e2e/*.stamp; then
-  pass "fence: 60% of RAM, no swap setting passed through, 2/3 cpus, the repo's own e2e command, host recorded"
+if [ "$st" = 0 ] && grep -q 'args=--host devshell@192.168.0.100 --keep-on-failure .e2e-gate --deps bash -c bash scripts/e2e/run-tests-repo-gate.sh mem=9830m cpus=5' "$FAKE_CI_LOG" && grep -q '^host=mars' "$(git rev-parse --git-common-dir)"/release-e2e/*.stamp; then
+  pass "fence: 60% of RAM, no swap setting passed through, 2/3 cpus, the repo's own e2e command, keep the artifacts of a red run, host recorded"
 else fail "host path" "$(cat "$FAKE_CI_LOG" 2>/dev/null)"; fi
 rm -f "$(git rev-parse --git-common-dir)"/release-e2e/*.stamp
 FAKE_DOWN=1 DH_SH="$work/dh.sh" CI_DOCKER_SH="$work/ci-docker.sh" bash scripts/release-e2e.sh >/dev/null 2>&1; st=$?
 [ "$st" = 2 ] && [ "$(stamps)" = 0 ] && pass "docker host down: refused, no stamp" || fail "host down"
 FAKE_CI_EXIT=1 DH_SH="$work/dh.sh" CI_DOCKER_SH="$work/ci-docker.sh" bash scripts/release-e2e.sh >/dev/null 2>&1; st=$?
 [ "$st" = 1 ] && [ "$(stamps)" = 0 ] && pass "red remote run: no stamp" || fail "red remote"
+# A red run names where ci-docker.sh kept its Playwright artifacts (#1451).
+out="$(FAKE_CI_EXIT=1 FAKE_CI_SAY="==> ci-docker: kept the failed run's artifacts in /fake/kept/ci-docker-1-2" DH_SH="$work/dh.sh" CI_DOCKER_SH="$work/ci-docker.sh" bash scripts/release-e2e.sh 2>&1)"; st=$?
+[ "$st" = 1 ] && grep -E '^release-e2e: .*/fake/kept/ci-docker-1-2' >/dev/null <<<"$out" && pass "a red remote run says where the failed run's artifacts were kept" || fail "kept path on RED" "$out"
+# The OOM hint fires on a real OOM or kill, never on a word that merely contains
+# "oom" (a module path like Antonboom), the fence's "memory" lines or a test title.
+decoy_log="go: downloading github.com/Antonboom/errname v1.0.0
+go: downloading github.com/Antonboom/nilnil v1.1.0
+==> ci-docker: the daemon has 17179869184 bytes of memory, so the gate container gets that
+  ok 12 [chromium] a killed workflow run shows as cancelled (1.2s)
+  4 failed (0 listed)"
+out="$(FAKE_CI_EXIT=1 FAKE_CI_SAY="$decoy_log" DH_SH="$work/dh.sh" CI_DOCKER_SH="$work/ci-docker.sh" bash scripts/release-e2e.sh 2>&1)"; st=$?
+[ "$st" = 1 ] && ! grep 'OOM or a kill' >/dev/null <<<"$out" && pass "a red log with Antonboom, memory and a test title about a killed run gives no OOM hint" || fail "false OOM hint" "$out"
+for oom in "Error: container exited: OOMKilled=true" "Out of memory: Killed process 4242 (chrome)" "oom-kill:constraint=CONSTRAINT_MEMCG,task=node" "go test: signal: killed" "bash: line 1:  77 Killed                  npx playwright test"; do
+  out="$(FAKE_CI_EXIT=1 FAKE_CI_SAY="$oom" DH_SH="$work/dh.sh" CI_DOCKER_SH="$work/ci-docker.sh" bash scripts/release-e2e.sh 2>&1)"; st=$?
+  [ "$st" = 1 ] && grep 'OOM or a kill' >/dev/null <<<"$out" && pass "the OOM hint fires on [$oom]" || fail "OOM hint on [$oom]" "$out"
+done
+out="$(FAKE_CI_EXIT=137 DH_SH="$work/dh.sh" CI_DOCKER_SH="$work/ci-docker.sh" bash scripts/release-e2e.sh 2>&1)"; st=$?
+[ "$st" = 137 ] && grep 'OOM or a kill' >/dev/null <<<"$out" && pass "exit 137 (SIGKILL) gives the OOM hint with nothing in the log" || fail "OOM hint on exit 137" "$out"
 
 for cap in FAKE_MEMLIMIT:MemoryLimit FAKE_SWAPLIMIT:SwapLimit FAKE_CFSQUOTA:CPUCfsQuota; do
   make_repo; : > "$FAKE_CI_LOG"
   out="$(env "${cap%%:*}=false" DH_SH="$work/dh.sh" CI_DOCKER_SH="$work/ci-docker.sh" bash scripts/release-e2e.sh 2>&1)"; st=$?
-  [ "$st" != 0 ] && [ "$(stamps)" = 0 ] && [ ! -s "$FAKE_CI_LOG" ] && echo "$out" | grep -q "${cap##*:}" \
+  [ "$st" != 0 ] && [ "$(stamps)" = 0 ] && [ ! -s "$FAKE_CI_LOG" ] && echo "$out" | grep "${cap##*:}" >/dev/null \
     && pass "a host without ${cap##*:} is refused by name before anything runs, no stamp" || fail "missing ${cap##*:}" "$out"
 done
 
@@ -150,10 +169,10 @@ make_repo
 git checkout -q -b feat-hp; echo h > h.txt; git add h.txt; git commit -q -m hp; git checkout -q main
 git config core.hooksPath "$PWD/.husky"
 out="$(git merge --no-ff feat-hp -m "merge hp" 2>&1)"; st=$?
-[ "$st" != 0 ] && echo "$out" | grep -q 'pre-merge-commit: refusing to run' && echo "$out" | grep -q 'core.hooksPath' && pass "pre-merge-commit refuses an absolute core.hooksPath, even off the release branch" || fail "merge hooksPath guard" "$out"
+[ "$st" != 0 ] && echo "$out" | grep 'pre-merge-commit: refusing to run' >/dev/null && echo "$out" | grep 'core.hooksPath' >/dev/null && pass "pre-merge-commit refuses an absolute core.hooksPath, even off the release branch" || fail "merge hooksPath guard" "$out"
 git merge --abort >/dev/null 2>&1 || true
 out="$(git push origin feat-hp 2>&1)"; st=$?
-[ "$st" != 0 ] && echo "$out" | grep -q 'pre-push: refusing to run' && pass "pre-push refuses an absolute core.hooksPath" || fail "push hooksPath guard" "$out"
+[ "$st" != 0 ] && echo "$out" | grep 'pre-push: refusing to run' >/dev/null && pass "pre-push refuses an absolute core.hooksPath" || fail "push hooksPath guard" "$out"
 git config core.hooksPath .husky
 git push origin feat-hp >/dev/null 2>&1; st=$?
 [ "$st" = 0 ] && pass "(control) the relative .husky path passes the guard" || fail "hooksPath control"
@@ -278,7 +297,7 @@ make_repo; git clone -q "$work/o$n.git" "$work/other$n" 2>/dev/null
 ( cd "$work/other$n" && git config user.name t && git config user.email t@e.com && git checkout -q release && echo z > z.txt && git add z.txt && git commit -q -m z && RELEASE_E2E_SKIP='test: advance the remote tip' git push -q origin release ) >/dev/null 2>&1
 git checkout -q release; echo m > m.txt; git add m.txt; git commit -q -m m
 out="$(git push origin release 2>&1)"; st=$?
-[ "$st" != 0 ] && echo "$out" | grep -qi 'fetch first' && pass "a remote tip missing locally is refused with 'fetch first'" || fail "fetch first" "$out"
+[ "$st" != 0 ] && echo "$out" | grep -i 'fetch first' >/dev/null && pass "a remote tip missing locally is refused with 'fetch first'" || fail "fetch first" "$out"
 
 echo "== hooks: attribute-proof copies, inline skip record, one release line =="
 # export-ignore on a gate file in the tip must not make the gate vanish (git archive would drop it)
@@ -307,7 +326,7 @@ else fail "inline skip record (pre-push)" "$(cat "$log" 2>/dev/null)"; fi
 make_repo; git checkout -q -b nogate2 main; git rm -q -r scripts/release-e2e.sh; git commit -q -m "no runner"; git checkout -q -B release nogate2
 git checkout -q -b other2 main; echo o > o.txt; git add o.txt; git commit -q -m other; git checkout -q release
 out="$(git merge --no-ff other2 -m "m" 2>&1)"; st=$?
-[ "$st" != 0 ] && echo "$out" | grep -q 'RELEASE_E2E_SKIP' && pass "pre-merge-commit: HEAD without the gate is refused and the message names the skip" || fail "no gate message" "$out"
+[ "$st" != 0 ] && echo "$out" | grep 'RELEASE_E2E_SKIP' >/dev/null && pass "pre-merge-commit: HEAD without the gate is refused and the message names the skip" || fail "no gate message" "$out"
 git merge --abort >/dev/null 2>&1 || true
 RELEASE_E2E_SKIP='bootstrap merge, existing release has no gate' git merge --no-ff other2 -m "m" >/dev/null 2>&1; st=$?
 log="$(git rev-parse --git-common-dir)/release-e2e/overrides.log"
@@ -320,8 +339,8 @@ printf 'a %s refs/heads/release %s\nb %s refs/heads/release %s\n' "$z" "$z" "$h"
 [ "$st" != 0 ] && pass "two stdin lines naming refs/heads/release are refused" || fail "planted line"
 RELEASE_E2E_SKIP='a skip must not hide a planted line' sh -c "printf 'a %s refs/heads/release %s\nb %s refs/heads/release %s\n' $z $z $h $h | sh .husky/pre-push origin url" >/dev/null 2>&1; st=$?
 [ "$st" != 0 ] && pass "...and a skip does not lift that" || fail "skip lifted planted line"
-grep -v '^ *#' .husky/pre-push .husky/pre-merge-commit | grep -q 'GIT_COMMON_DIR' && pass "the hooks unset GIT_COMMON_DIR" || fail "GIT_COMMON_DIR"
-! grep -v '^ *#' .husky/pre-push .husky/pre-merge-commit scripts/release-e2e.sh scripts/release.sh | grep -qE '(^|[;&| ])exec ' && pass "no hook execs a script that needs a cleanup trap afterwards" || fail "exec used"
+grep -v '^ *#' .husky/pre-push .husky/pre-merge-commit | grep 'GIT_COMMON_DIR' >/dev/null && pass "the hooks unset GIT_COMMON_DIR" || fail "GIT_COMMON_DIR"
+! grep -v '^ *#' .husky/pre-push .husky/pre-merge-commit scripts/release-e2e.sh scripts/release.sh | grep -E '(^|[;&| ])exec ' >/dev/null && pass "no hook execs a script that needs a cleanup trap afterwards" || fail "exec used"
 
 # the injected-line attack: a fake release line naming a local-only commit F whose gate is `exit 0`
 make_repo; git checkout -q release
@@ -403,13 +422,13 @@ RELEASE_E2E_TEST_CMD=true bash scripts/release-e2e.sh >/dev/null 2>&1
 RELEASE_E2E_TEST_CMD=true RELEASE_ATTEST_KEY="$work/keyB" bash scripts/release-e2e/attest.sh sign --version 1.1.0 >/dev/null 2>&1
 git add release-attest; git commit -q -m "attest with the swapped key"
 out="$(bash scripts/release-e2e/attest.sh verify --commit HEAD --expect-version 1.1.0 2>&1)"; st=$?
-[ "$st" = 1 ] && echo "$out" | grep -q 'differs from' && echo "$out" | grep -q 'origin/main' && pass "a forged attestation plus a swapped allowed_signers in the same commit is refused" || fail "swapped signers" "$out"
+[ "$st" = 1 ] && echo "$out" | grep 'differs from' >/dev/null && echo "$out" | grep 'origin/main' >/dev/null && pass "a forged attestation plus a swapped allowed_signers in the same commit is refused" || fail "swapped signers" "$out"
 git commit -q --amend -m "attest with the swapped key" -m "Release-Gate-Override: rotating the release key, reviewed on the PR"
 bash scripts/release-e2e/attest.sh verify --commit HEAD --expect-version 1.1.0 >/dev/null 2>&1; st=$?
 [ "$st" = 0 ] && pass "the Release-Gate-Override trailer is the way past a changed allowed_signers" || fail "swap override"
 git commit -q --amend -m "attest with the swapped key"
 out="$(env RETND_TRUST_REF=refs/nope bash scripts/release-e2e/attest.sh verify --commit HEAD --expect-version 1.1.0 2>&1)"; st=$?
-[ "$st" = 1 ] && echo "$out" | grep -q 'trust reference' && pass "no trust reference fails closed" || fail "no trust ref" "$out"
+[ "$st" = 1 ] && echo "$out" | grep 'trust reference' >/dev/null && pass "no trust reference fails closed" || fail "no trust ref" "$out"
 git checkout -q main; git branch -D swap >/dev/null 2>&1
 
 # gate-tree leaves out the two exact attestation paths, not the directory
@@ -431,41 +450,41 @@ for bad in 1.2 v1.2.3 1.2.3.4 1.2.3- abc ""; do
 done
 for old in 1.0.0 0.9.0; do   # 1.0.0 is published in this repo, so "already at" does not apply
   out="$(r "$old" --issue 7 --dry-run)"; st=$?
-  [ "$st" != 0 ] && echo "$out" | grep -q 'not greater' && pass "refuses non-greater $old" || fail "non-greater $old" "$out"
+  [ "$st" != 0 ] && echo "$out" | grep 'not greater' >/dev/null && pass "refuses non-greater $old" || fail "non-greater $old" "$out"
 done
 out="$(r 0.9.0 --issue 7 --dry-run --allow-downgrade)"; st=$?
-[ "$st" != 0 ] && echo "$out" | grep -q 'CHANGELOG' && pass "--allow-downgrade gets past the version check" || fail "allow-downgrade" "$out"
+[ "$st" != 0 ] && echo "$out" | grep 'CHANGELOG' >/dev/null && pass "--allow-downgrade gets past the version check" || fail "allow-downgrade" "$out"
 git tag v1.1.0; out="$(r 1.1.0 --issue 7 --dry-run)"; st=$?
-[ "$st" != 0 ] && echo "$out" | grep -q 'already exists locally' && pass "refuses a tag that exists locally" || fail "local tag" "$out"
+[ "$st" != 0 ] && echo "$out" | grep 'already exists locally' >/dev/null && pass "refuses a tag that exists locally" || fail "local tag" "$out"
 git tag -d v1.1.0 >/dev/null; git tag v1.1.0; git push -q origin v1.1.0; git tag -d v1.1.0 >/dev/null
 out="$(r 1.1.0 --issue 7 --dry-run)"; st=$?
-[ "$st" != 0 ] && echo "$out" | grep -q 'on origin' && pass "refuses a tag that exists on the remote" || fail "remote tag" "$out"
+[ "$st" != 0 ] && echo "$out" | grep 'on origin' >/dev/null && pass "refuses a tag that exists on the remote" || fail "remote tag" "$out"
 git push -q origin :refs/tags/v1.1.0
 out="$(RELEASE_E2E_TEST_CMD=true RELEASE_ATTEST_KEY="$work/nokey" PATH="$bin:$PATH" bash scripts/release.sh 1.1.0 --issue 7 2>&1)"; st=$?
-[ "$st" != 0 ] && echo "$out" | grep -q 'key' && [ ! -f "$ghlog" ] && [ "$(git branch --list 'release-prep/*' | wc -l | tr -d ' ')" = 0 ] && pass "stops on a missing key before any branch, e2e or PR" || fail "missing key" "$out"
+[ "$st" != 0 ] && echo "$out" | grep 'key' >/dev/null && [ ! -f "$ghlog" ] && [ "$(git branch --list 'release-prep/*' | wc -l | tr -d ' ')" = 0 ] && pass "stops on a missing key before any branch, e2e or PR" || fail "missing key" "$out"
 
 out="$(r 1.1.0 --issue 7 --dry-run)"; st=$?
-[ "$st" = 0 ] && echo "$out" | grep -q 'branch release-prep/v1.1.0' && pass "the prep branch is exactly release-prep/v<version>" || fail "prep branch name" "$out"
+[ "$st" = 0 ] && echo "$out" | grep 'branch release-prep/v1.1.0' >/dev/null && pass "the prep branch is exactly release-prep/v<version>" || fail "prep branch name" "$out"
 make_repo; git branch -D release >/dev/null; RELEASE_E2E_SKIP='test setup: delete release' git push -q origin :refs/heads/release 2>/dev/null
 git branch release/old; out="$(r 1.1.0 --issue 7 --dry-run)"; st=$?
-[ "$st" != 0 ] && echo "$out" | grep -q 'release-prep/old' && pass "a local release/... branch is refused, message names the rename" || fail "local release/ clash" "$out"
+[ "$st" != 0 ] && echo "$out" | grep 'release-prep/old' >/dev/null && pass "a local release/... branch is refused, message names the rename" || fail "local release/ clash" "$out"
 git branch -D release/old >/dev/null
 git push -q origin HEAD:refs/heads/release/x; out="$(r 1.1.0 --issue 7 --dry-run)"; st=$?
-[ "$st" != 0 ] && echo "$out" | grep -q 'release-prep/x' && pass "a remote release/... branch is refused too" || fail "remote release/ clash" "$out"
+[ "$st" != 0 ] && echo "$out" | grep 'release-prep/x' >/dev/null && pass "a remote release/... branch is refused too" || fail "remote release/ clash" "$out"
 git push -q origin :refs/heads/release/x
 make_repo
 
 snap() { { git rev-parse HEAD; git branch -a; git status --porcelain; git ls-remote origin; ls "$(git rev-parse --git-common-dir)/release-e2e" 2>/dev/null; ls release-attest 2>&1; } | cat; }
 s1="$(snap)"; out="$(r 1.1.0 --issue 7 --dry-run)"; st=$?; s2="$(snap)"
-[ "$st" = 0 ] && [ "$s1" = "$s2" ] && [ ! -f "$ghlog" ] && echo "$out" | grep -q 'v1.1.0' && pass "--dry-run prints the steps and changes nothing" || fail "dry run" "$out"
+[ "$st" = 0 ] && [ "$s1" = "$s2" ] && [ ! -f "$ghlog" ] && echo "$out" | grep 'v1.1.0' >/dev/null && pass "--dry-run prints the steps and changes nothing" || fail "dry run" "$out"
 
 rm -f "$ghlog"; make_repo
 out="$(RELEASE_E2E_TEST_CMD=false RELEASE_ATTEST_KEY="$work/keyA" PATH="$bin:$PATH" bash scripts/release.sh 1.1.0 --issue 7 --yes 2>&1)"; st=$?
-[ "$st" != 0 ] && [ ! -f "$ghlog" ] && [ -z "$(git ls-remote origin 'refs/heads/release-prep/*')" ] && git log -1 --format=%s | grep -qx 'Release v1.1.0' && pass "stops on a red e2e: bump commit is local, no push, no PR" || fail "red e2e" "$out"
+[ "$st" != 0 ] && [ ! -f "$ghlog" ] && [ -z "$(git ls-remote origin 'refs/heads/release-prep/*')" ] && git log -1 --format=%s | grep -x 'Release v1.1.0' >/dev/null && pass "stops on a red e2e: bump commit is local, no push, no PR" || fail "red e2e" "$out"
 
 rm -f "$ghlog"; make_repo
 out="$(RELEASE_E2E_TEST_CMD=true RELEASE_ATTEST_KEY="$work/keyB" PATH="$bin:$PATH" bash scripts/release.sh 1.1.0 --issue 7 --yes 2>&1)"; st=$?
-[ "$st" != 0 ] && [ ! -f "$ghlog" ] && [ -z "$(git ls-remote origin 'refs/heads/release-prep/*')" ] && echo "$out" | grep -q INVALID && pass "stops when verify fails (wrong key): no push, no PR" || fail "verify fails" "$out"
+[ "$st" != 0 ] && [ ! -f "$ghlog" ] && [ -z "$(git ls-remote origin 'refs/heads/release-prep/*')" ] && echo "$out" | grep INVALID >/dev/null && pass "stops when verify fails (wrong key): no push, no PR" || fail "verify fails" "$out"
 git checkout -q -- release-attest 2>/dev/null; rm -rf release-attest
 
 rm -f "$ghlog"; make_repo
@@ -477,13 +496,13 @@ rm -f "$ghlog"; make_repo; : > "$PRE_COMMIT_LOG"
 out="$(r 1.1.0 --issue 7 --yes)"; st=$?
 if [ "$st" = 0 ] && [ "$(grep -c '^gh pr create' "$ghlog")" = 1 ] \
    && grep -q '^gh pr create --base release --head release-prep/v1.1.0 --title Release v1.1.0' "$ghlog" \
-   && grep -q '^refs/heads/release-prep/v1.1.0' "$ghlog" && tail -1 "$ghlog" | grep -qx 'Closes #7'; then
+   && grep -q '^refs/heads/release-prep/v1.1.0' "$ghlog" && tail -1 "$ghlog" | grep -x 'Closes #7' >/dev/null; then
   pass "all green: one PR 'Release v1.1.0' into release, branch pushed before the PR, body closes the issue"
 else fail "green release" "$out"; fi
-grep -c 'fast= skipjs=' "$PRE_COMMIT_LOG" | grep -qx 2 && ! grep -v '^ *#' "$repo_root/scripts/release.sh" | grep -q -e '--no-verify' -e 'CI_LOCAL_' && pass "both release commits went through the pre-commit hook plainly: no CI_LOCAL_* variable, no --no-verify" || fail "commit env" "$(cat "$PRE_COMMIT_LOG")"
+grep -c 'fast= skipjs=' "$PRE_COMMIT_LOG" | grep -x 2 >/dev/null && ! grep -v '^ *#' "$repo_root/scripts/release.sh" | grep -e '--no-verify' -e 'CI_LOCAL_' >/dev/null && pass "both release commits went through the pre-commit hook plainly: no CI_LOCAL_* variable, no --no-verify" || fail "commit env" "$(cat "$PRE_COMMIT_LOG")"
 [ -z "$(git tag)" ] && [ -z "$(git ls-remote --tags origin)" ] && pass "no tag was created locally or on the remote" || fail "tag created"
-if git show HEAD~1:distribution/packaging/canonical.json | grep -q '"tag": "1.1.0"' && git show HEAD~1:apps/x/compose.yml | grep -q ':1.1.0' \
-   && git show HEAD~1:distribution/packaging/canonical.json | grep -q '"published": false' \
+if git show HEAD~1:distribution/packaging/canonical.json | grep '"tag": "1.1.0"' >/dev/null && git show HEAD~1:apps/x/compose.yml | grep ':1.1.0' >/dev/null \
+   && git show HEAD~1:distribution/packaging/canonical.json | grep '"published": false' >/dev/null \
    && [ "$(git log --format=%s -3 | head -2 | tr '\n' '|')" = "Add the signed e2e attestation for v1.1.0|Release v1.1.0|" ]; then
   pass "one bump commit 'Release v1.1.0' sits before the attestation commit; canonical.json and the compose file moved"
 else fail "bump commit" "$(git log --format=%s -3)"; fi
@@ -500,19 +519,19 @@ prepared_repo() {
 }
 prepared_repo
 out="$(r 1.0.0 --issue 7 --dry-run)"; st=$?
-[ "$st" = 0 ] && echo "$out" | grep -q 'prepared on main' && pass "a version that is already set (unpublished, with a changelog section) passes the version check as 'prepared on main'" || fail "prepared dry run" "$out"
+[ "$st" = 0 ] && echo "$out" | grep 'prepared on main' >/dev/null && pass "a version that is already set (unpublished, with a changelog section) passes the version check as 'prepared on main'" || fail "prepared dry run" "$out"
 out="$(r 0.9.0 --issue 7 --dry-run)"; st=$?
-[ "$st" != 0 ] && echo "$out" | grep -q 'not greater' && pass "an older version with no bump is still refused" || fail "older refused" "$out"
+[ "$st" != 0 ] && echo "$out" | grep 'not greater' >/dev/null && pass "an older version with no bump is still refused" || fail "older refused" "$out"
 rm -f "$ghlog"; prepared_repo; main_tree="$(bash scripts/release/gate-tree.sh HEAD)"; main_sha="$(git rev-parse HEAD)"
 out="$(r 1.0.0 --issue 7 --yes)"; st=$?
 if [ "$st" = 0 ] && [ "$(git rev-parse HEAD~1)" = "$main_sha" ] && [ "$(git log --format=%s -1)" = "Add the signed e2e attestation for v1.0.0" ] \
-   && [ "$(bash scripts/release/gate-tree.sh HEAD)" = "$main_tree" ] && ! git log --format=%s "$main_sha"..HEAD | grep -q '^Release v'; then
+   && [ "$(bash scripts/release/gate-tree.sh HEAD)" = "$main_tree" ] && ! git log --format=%s "$main_sha"..HEAD | grep '^Release v' >/dev/null; then
   pass "prepared on main: the prep branch is main's tip plus the attestation only, and its gate tree is main's"
 else fail "prepared full run" "$out"; fi
 expect "the prepared attestation verifies against the version" bash scripts/release-e2e/attest.sh verify --commit HEAD --expect-version 1.0.0
 # a published version cannot be cut again
 make_repo; out="$(r 1.0.0 --issue 7 --dry-run)"; st=$?
-[ "$st" != 0 ] && echo "$out" | grep -q 'not greater' && pass "a published version is not prepared on main, it is refused" || fail "published refused" "$out"
+[ "$st" != 0 ] && echo "$out" | grep 'not greater' >/dev/null && pass "a published version is not prepared on main, it is refused" || fail "published refused" "$out"
 
 echo "== release.sh fails fast: precut.sh and the local gate record before the e2e (#1672) =="
 export FAKE_FAST_LOG="$work/fast.log"
@@ -521,12 +540,12 @@ e2e_ran="$work/e2e-ran"
 re() { RELEASE_E2E_TEST_CMD="echo ran >> '$e2e_ran'; ${FAKE_E2E_CMD:-true}" RELEASE_ATTEST_KEY="$work/keyA" PATH="$bin:$PATH" bash scripts/release.sh "$@" 2>&1; }
 rm -f "$ghlog" "$e2e_ran"; : > "$FAKE_FAST_LOG"; prepared_repo; main_sha="$(git rev-parse HEAD)"
 out="$(FAKE_PRECUT_EXIT=1 re 1.0.0 --issue 7 --yes)"; st=$?
-if [ "$st" != 0 ] && [ ! -e "$e2e_ran" ] && [ ! -f "$ghlog" ] && [ -z "$(git branch --list 'release-prep/*')" ] && grep -q '^precut --version 1.0.0' "$FAKE_FAST_LOG" && echo "$out" | grep -q 'precut'; then
+if [ "$st" != 0 ] && [ ! -e "$e2e_ran" ] && [ ! -f "$ghlog" ] && [ -z "$(git branch --list 'release-prep/*')" ] && grep -q '^precut --version 1.0.0' "$FAKE_FAST_LOG" && echo "$out" | grep 'precut' >/dev/null; then
   pass "a red precut.sh stops release.sh before the branch, the e2e and the PR"
 else fail "red precut" "$out | $(cat "$FAKE_FAST_LOG")"; fi
 rm -f "$ghlog" "$e2e_ran"; : > "$FAKE_FAST_LOG"; prepared_repo; main_sha="$(git rev-parse HEAD)"
 out="$(FAKE_VLG_EXIT=1 re 1.0.0 --issue 7 --yes)"; st=$?
-if [ "$st" != 0 ] && [ ! -e "$e2e_ran" ] && [ ! -f "$ghlog" ] && [ -z "$(git branch --list 'release-prep/*')" ] && grep -qx "verify-local-gate PUBLISH=true $main_sha" "$FAKE_FAST_LOG" && echo "$out" | grep -q 'local gate'; then
+if [ "$st" != 0 ] && [ ! -e "$e2e_ran" ] && [ ! -f "$ghlog" ] && [ -z "$(git branch --list 'release-prep/*')" ] && grep -qx "verify-local-gate PUBLISH=true $main_sha" "$FAKE_FAST_LOG" && echo "$out" | grep 'local gate' >/dev/null; then
   pass "prepared on main: a local gate record that does not cover HEAD (PUBLISH=true) stops release.sh before the branch and the e2e"
 else fail "red local gate, prepared" "$out | $(cat "$FAKE_FAST_LOG")"; fi
 rm -f "$ghlog" "$e2e_ran"; : > "$FAKE_FAST_LOG"; prepared_repo
@@ -535,7 +554,7 @@ out="$(FAKE_VLG_EXIT=1 re 1.0.0 --issue 7 --dry-run)"; st=$?
 rm -f "$ghlog" "$e2e_ran"; : > "$FAKE_FAST_LOG"; make_repo
 out="$(FAKE_VLG_EXIT=1 re 1.1.0 --issue 7 --yes)"; st=$?
 bump="$(git rev-parse HEAD)"
-if [ "$st" != 0 ] && [ ! -e "$e2e_ran" ] && [ ! -f "$ghlog" ] && git log -1 --format=%s | grep -qx 'Release v1.1.0' && grep -qx "verify-local-gate PUBLISH=true $bump" "$FAKE_FAST_LOG"; then
+if [ "$st" != 0 ] && [ ! -e "$e2e_ran" ] && [ ! -f "$ghlog" ] && git log -1 --format=%s | grep -x 'Release v1.1.0' >/dev/null && grep -qx "verify-local-gate PUBLISH=true $bump" "$FAKE_FAST_LOG"; then
   pass "with a bump commit the local gate record is checked on the bump commit, still before the e2e"
 else fail "red local gate, bump" "$out | $(cat "$FAKE_FAST_LOG")"; fi
 rm -f "$ghlog" "$e2e_ran"; : > "$FAKE_FAST_LOG"; prepared_repo
@@ -553,9 +572,9 @@ reuse_case() { # <desc> <expect reuse|run> <where real|test> <mkstamp args...>
   mkdir -p "$dir"; mkstamp "$dir/$t.stamp" "$t" "time=$now" "$@"
   out="$(FAKE_E2E_CMD=false re 1.0.0 --issue 7 --yes)"; st=$?
   if [ "$want" = reuse ]; then
-    if [ "$st" = 0 ] && [ ! -e "$e2e_ran" ] && echo "$out" | grep -q 'reusing' && grep -q '"host": "mars"' release-attest/e2e.json && [ "$(grep -c '^gh pr create' "$ghlog")" = 1 ]; then pass "$d"; else fail "$d" "$out"; fi
+    if [ "$st" = 0 ] && [ ! -e "$e2e_ran" ] && echo "$out" | grep 'reusing' >/dev/null && grep -q '"host": "mars"' release-attest/e2e.json && [ "$(grep -c '^gh pr create' "$ghlog")" = 1 ]; then pass "$d"; else fail "$d" "$out"; fi
   else
-    if [ "$st" != 0 ] && [ -e "$e2e_ran" ] && echo "$out" | grep -q 'no reusable e2e stamp'; then pass "$d"; else fail "$d" "$out"; fi
+    if [ "$st" != 0 ] && [ -e "$e2e_ran" ] && echo "$out" | grep 'no reusable e2e stamp' >/dev/null; then pass "$d"; else fail "$d" "$out"; fi
   fi
 }
 reuse_case "a green stamp for this tree, the default command, a real host and under 24 h old is reused: no second e2e" reuse real
@@ -605,39 +624,39 @@ if [ "$st" = 0 ] && ( for s in verify-manifest-parity check-epic-n-closed check-
 else fail "precut control" "$out | $(cat "$FAKE_PRECUT_LOG")"; fi
 precut_repo; echo x > stray.txt
 out="$(pc)"; st=$?
-[ "$st" = 2 ] && echo "$out" | grep -q dirty && [ ! -s "$FAKE_PRECUT_LOG" ] && pass "a dirty tree is refused before any check runs" || fail "precut dirty" "$out"
+[ "$st" = 2 ] && echo "$out" | grep dirty >/dev/null && [ ! -s "$FAKE_PRECUT_LOG" ] && pass "a dirty tree is refused before any check runs" || fail "precut dirty" "$out"
 rm -f stray.txt
 precut_repo; printf '## [0.9.0] - old\n' > CHANGELOG.md; git commit -q -am "drop the section"; git push -q origin main
 out="$(pc)"; st=$?
-[ "$st" = 1 ] && echo "$out" | grep -q "CHANGELOG.md has no '## \[1.0.0\]'" && pass "a missing CHANGELOG section is refused" || fail "precut changelog" "$out"
+[ "$st" = 1 ] && echo "$out" | grep "CHANGELOG.md has no '## \[1.0.0\]'" >/dev/null && pass "a missing CHANGELOG section is refused" || fail "precut changelog" "$out"
 precut_repo
 git checkout -q -b side; echo s > s.txt; git add s.txt; git commit -q -m side; side="$(git rev-parse HEAD)"; git checkout -q main
 printf '{\n  "version": "1.0.0",\n  "commit": "%s",\n  "architectures": []\n}\n' "$side" > container/release-manifest.json; git commit -q -am "stale manifest"; git push -q origin main
 out="$(pc)"; st=$?
-[ "$st" = 1 ] && echo "$out" | grep -q 'not an ancestor' && pass "a manifest commit that is not on main is refused" || fail "precut stale manifest" "$out"
+[ "$st" = 1 ] && echo "$out" | grep 'not an ancestor' >/dev/null && pass "a manifest commit that is not on main is refused" || fail "precut stale manifest" "$out"
 precut_repo 0.9.9
 out="$(pc)"; st=$?
-[ "$st" = 1 ] && echo "$out" | grep -q 'records version 0.9.9' && pass "a manifest recorded for another version is refused" || fail "precut manifest version" "$out"
+[ "$st" = 1 ] && echo "$out" | grep 'records version 0.9.9' >/dev/null && pass "a manifest recorded for another version is refused" || fail "precut manifest version" "$out"
 precut_repo
 out="$(FAKE_PROV_DRIFT=1 pc)"; st=$?
-[ "$st" = 1 ] && echo "$out" | grep -q 'provenance/sbom.spdx.json' && [ -z "$(git status --porcelain)" ] && pass "provenance drift is refused by file name, and the regenerated files are put back" || fail "precut drift" "$out | $(git status --porcelain)"
+[ "$st" = 1 ] && echo "$out" | grep 'provenance/sbom.spdx.json' >/dev/null && [ -z "$(git status --porcelain)" ] && pass "provenance drift is refused by file name, and the regenerated files are put back" || fail "precut drift" "$out | $(git status --porcelain)"
 precut_repo; echo '{"x":1}' > provenance/sbom.spdx.json; git commit -q -am "edit without checksums"; git push -q origin main
 out="$(pc)"; st=$?
-[ "$st" = 1 ] && echo "$out" | grep -q 'checksums' && pass "provenance/checksums.txt that does not match the files is refused" || fail "precut checksums" "$out"
+[ "$st" = 1 ] && echo "$out" | grep 'checksums' >/dev/null && pass "provenance/checksums.txt that does not match the files is refused" || fail "precut checksums" "$out"
 for s in verify-manifest-parity check-epic-n-closed check-epic-t-closed check-epic-u-closed check-published-provenance; do
   precut_repo; v="FAKE_$(printf '%s' "$s" | tr 'a-z-' 'A-Z_')_EXIT"
   out="$(env "$v=1" PATH="$bin:$PATH" bash scripts/release/precut.sh 2>&1)"; st=$?
-  [ "$st" = 1 ] && echo "$out" | grep -q "FAIL.*$s" && grep -q check-published-provenance "$FAKE_PRECUT_LOG" && pass "a red $s is refused by name, and the other checks still run" || fail "precut red $s" "$out"
+  [ "$st" = 1 ] && echo "$out" | grep "FAIL.*$s" >/dev/null && grep -q check-published-provenance "$FAKE_PRECUT_LOG" && pass "a red $s is refused by name, and the other checks still run" || fail "precut red $s" "$out"
 done
 precut_repo
 out="$(FAKE_GOTEST_EXIT=1 pc)"; st=$?
-[ "$st" = 1 ] && echo "$out" | grep -q 'FAIL.*packaging' && pass "a red distribution/packaging suite is refused" || fail "precut packaging" "$out"
+[ "$st" = 1 ] && echo "$out" | grep 'FAIL.*packaging' >/dev/null && pass "a red distribution/packaging suite is refused" || fail "precut packaging" "$out"
 precut_repo
 out="$(pc --no-parity)"; st=$?
-[ "$st" = 0 ] && ! grep -q verify-manifest-parity "$FAKE_PRECUT_LOG" && echo "$out" | grep -q 'parity skipped' && pass "--no-parity skips the image build when no image input moved since the manifest commit" || fail "precut no-parity" "$out"
+[ "$st" = 0 ] && ! grep -q verify-manifest-parity "$FAKE_PRECUT_LOG" && echo "$out" | grep 'parity skipped' >/dev/null && pass "--no-parity skips the image build when no image input moved since the manifest commit" || fail "precut no-parity" "$out"
 precut_repo; echo 'package main // moved' > core/main.go; git commit -q -am "move an image input"; git push -q origin main
 out="$(pc --no-parity)"; st=$?
-[ "$st" = 1 ] && echo "$out" | grep -q 'core/main.go' && pass "--no-parity is refused when an image input moved since the manifest commit, naming the file" || fail "precut no-parity moved" "$out"
+[ "$st" = 1 ] && echo "$out" | grep 'core/main.go' >/dev/null && pass "--no-parity is refused when an image input moved since the manifest commit, naming the file" || fail "precut no-parity moved" "$out"
 
 echo "== the lane can run on a bare Linux remote (#1421) =="
 # The pin has to be fetchable with no credentials: retnd-tests is public and
