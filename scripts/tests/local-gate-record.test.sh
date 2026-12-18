@@ -694,6 +694,10 @@ if [ "$mode" = fail-once ]; then
 fi
 case "$mode" in
   ok) echo "==> ci-local: ok (shard $shard)"; exit 0 ;;
+  hold)
+    echo "==> stub shard $shard is sleeping until it is released"
+    while [ ! -e "$STUB_DIR/release-$shard" ]; do sleep 0.1; done
+    echo "==> ci-local: ok (shard $shard)"; exit 0 ;;
   fail)
     echo "--- FAIL: TestTheSourceCapsConnections (0.4s)"
     echo "--- FAIL: TestLoginUnder502 (0.1s)"
@@ -1164,6 +1168,28 @@ run_shards st-header "--shards --jobs 1 --only static"
 run_shards st-header "--shards --jobs 1"
 case "$OUT" in *"gate tree"*"static"*"signed, reusable"*"core-a"*) pass "a sharded run opens with the gate tree and the shard table" ;;
   *) fail "a sharded run opens with the gate tree and the shard table" "$OUT" ;; esac
+
+# P0.7 the log of a shard that is still running, and --status reading it.
+repo="$(new_shard_repo st-live)"
+printf 'hold\n' >"$SANDBOX/stub-st-live/mode-core-a"
+sd="$(shards_dir_of "$repo")"
+(RECORDER_ARGS="--shards --jobs 3" recorder_cmd "$repo" RETND_GATE_SHARD_RUNNER="$STUB_RUNNER" STUB_DIR="$SANDBOX/stub-st-live" >"$SANDBOX/st-live.out" 2>&1) &
+live=$!
+for _ in $(seq 1 600); do grep -q "sleeping until it is released" "$sd/core-a.running.log" 2>/dev/null && break; sleep 0.1; done
+grep -q "sleeping until it is released" "$sd/core-a.running.log" 2>/dev/null \
+  && pass "a running shard writes its output to <shard>.running.log as it goes" \
+  || fail "a running shard writes its output to <shard>.running.log as it goes" "$(ls "$sd" 2>&1)"
+run_shards st-live "--status"
+case "$OUT" in *"core-a"*"running"*"sleeping until it is released"*) pass "--status shows the last line of a sleeping shard" ;;
+  *) fail "--status shows the last line of a sleeping shard" "$OUT" ;; esac
+case "$OUT" in *"core-a"*"s ago"*) pass "and how long ago it printed it" ;;
+  *) fail "and how long ago it printed it" "$OUT" ;; esac
+: >"$SANDBOX/stub-st-live/release-core-a"
+wait "$live" 2>/dev/null
+[ ! -e "$sd/core-a.running.log" ] && pass "the running log is gone when the shard ends" \
+  || fail "the running log is gone when the shard ends" "$(ls "$sd")"
+[ -f "$repo/provenance/local-gate.json" ] && pass "and the record is written as before" \
+  || fail "and the record is written as before" "$(cat "$SANDBOX/st-live.out")"
 
 # P0.4 the JS workspaces in a sharded run's worktree, for shards on the Mac.
 repo="$(new_shard_repo sh-js)"
