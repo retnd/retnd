@@ -346,6 +346,7 @@ func TestProfileGate1163_AShutProfileRefusesEveryGatedRoute(t *testing.T) {
 		{"restore_snapshot", "/api/v1/operations", bodyRestoreSnapshot},
 		{"restore_placement", "/api/v1/operations", restorePlacementBody("rev-1", true)},
 		{"retention apply", "/api/v1/backup-sets/production/postgres-primary/retention/apply", `{"plan_id":"p"}`},
+		{"snapshot retention apply", "/api/v1/backup-sets/production/uploads-tree/snapshot-retention/apply", `{"plan_id":"p"}`},
 	} {
 		rec := r.call(t, tc.path, tc.body, withStepUp(stepUpPassword), acknowledgingTransport)
 		if rec.Code != http.StatusForbidden || codeOf(rec) != "DESTRUCTIVE_OPERATIONS_DISABLED" {
@@ -453,6 +454,7 @@ func TestProfileGate1163_AnInsecureNonLoopbackPeerNeedsAnExtraAcknowledgement(t 
 	gated := []struct{ name, path, body string }{
 		{"run_cycle", "/api/v1/operations", bodyRunCycle},
 		{"retention apply", "/api/v1/backup-sets/production/postgres-primary/retention/apply", `{"plan_id":"p"}`},
+		{"snapshot retention apply", "/api/v1/backup-sets/production/uploads-tree/snapshot-retention/apply", `{"plan_id":"p"}`},
 		{"restore_snapshot", "/api/v1/operations", bodyRestoreSnapshot},
 	}
 	lan := withPeer("192.168.0.50:51000")

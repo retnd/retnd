@@ -73,6 +73,7 @@ func TestGateRefusal1157_EveryGatedRouteSaysThisReleaseRefusesAndWhereToGo(t *te
 		{"run_cycle", "/api/v1/operations", `{"action":"run_cycle","config_revision":"rev-1"}`},
 		{"restore_snapshot", "/api/v1/operations", `{"action":"restore_snapshot","config_revision":"rev-1","snapshot_restore":{"backup_set_id":"a/b","target_path":"/t"}}`},
 		{"retention apply", "/api/v1/backup-sets/a/b/retention/apply", `{"plan_id":"p"}`},
+		{"snapshot retention apply", "/api/v1/backup-sets/a/b/snapshot-retention/apply", `{"plan_id":"p"}`},
 	} {
 		rec := postJSON(t, router, tc.path, tc.body)
 		if rec.Code != http.StatusForbidden {
