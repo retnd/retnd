@@ -38,6 +38,12 @@ tests fail in any run (#1672). It runs on a Linux docker host and never on a Mac
 
     bash scripts/ci-docker.sh --host devshell@192.168.0.100 --exec bash scripts/e2e/ui-soak.sh --runs 3
 
+Before merging a pull request that edits a spec, burn the changed specs in, ten
+repeats each at 2 cpus (#1672). `--list` shows which specs git says changed:
+
+    bash scripts/e2e/ui-burn-in.sh --list
+    bash scripts/ci-docker.sh --host devshell@192.168.0.100 --exec bash scripts/e2e/ui-burn-in.sh 1202-backups-row-menu.spec.ts
+
 The encryption and agents mutation self-tests use the lane too (#1543): their
 browser spec, contrast and capture controls each run through it from the
 planted copy, in those self-tests' own shards, which have the docker daemon

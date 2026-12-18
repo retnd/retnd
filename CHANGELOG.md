@@ -48,6 +48,9 @@ Worth reading before you upgrade:
 - **`scripts/e2e/ui-soak.sh` soaks the browser slices** (#1672). It runs every slice three times with the lane
   at 2 cpus and prints each test that failed in any run, with how many runs and which, so a timing-dependent
   spec shows up before a freeze. Gate tooling only.
+- **`scripts/e2e/ui-burn-in.sh` burns in the browser specs a branch changed** (#1672). It runs just those
+  specs ten times at 2 cpus in the lane and fails on any test that failed in any repeat, so a spec that is red
+  one run in ten is caught on the pull request and not an hour into a gate shard. Gate tooling only.
 
 ## [0.8.1] - 2026-11-22
 

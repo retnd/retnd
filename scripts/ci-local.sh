@@ -628,6 +628,9 @@ bash scripts/tests/ui-slices.test.sh
 gate_step "the browser soak runs every slice several times at 2 cpus and names each test that failed in any run (#1672)"
 bash scripts/tests/ui-soak.test.sh
 
+gate_step "the browser burn-in picks the specs a branch changed and fails a spec that fails in any of its repeats (#1672)"
+bash scripts/tests/ui-burn-in.test.sh
+
 # docs/reference/local-gate.md names every variable, trailer and exit
 # status this gate reads or writes; this reads the names out of the gate's
 # sources and refuses when the page is missing one. No Docker, instant.

@@ -114,6 +114,12 @@ def list_cases(suite: testkit.Suite, root: Path, repo: Path) -> None:
     suite.check(status == 2, "A4 a base that is not a ref is refused", "A4 an unknown base was accepted", out)
     out, status = testkit.run([sys.executable, str(TOOL), "--root", str(repo), "list", "b.spec.ts"])
     suite.assert_eq("A5 specs named on the command line are used as they are", "b.spec.ts", " ".join(out.split()))
+    out, status = testkit.run([sys.executable, str(TOOL), "--root", str(repo), "run", "--list"])
+    suite.assert_eq(
+        "A7 run --list prints the same selection and runs nothing",
+        "a.spec.ts b.spec.ts d.spec.ts",
+        " ".join(out.split()),
+    )
     out, status = testkit.run([sys.executable, str(TOOL), "--root", str(repo), "list", "nope.spec.ts"])
     suite.check(
         status == 2, "A6 a named spec that is not in the tree is refused", "A6 a missing spec was accepted", out
