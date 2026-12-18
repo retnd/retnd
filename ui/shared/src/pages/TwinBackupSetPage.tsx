@@ -94,8 +94,9 @@ export function TwinBackupSetPage({ readOnly }: { readOnly: boolean }) {
   const trimmedName = name.trim();
   const request = { repositoryDomain: domain, name: trimmedName === "" ? undefined : trimmedName };
   const defaultName = set + "-incremental";
-  const deletesFromSource = plan?.cannotCarry.some((item) => item.key === DELETE_FROM_SOURCE) ?? false;
   const deleteLine = plan?.cannotCarry.find((item) => item.key === DELETE_FROM_SOURCE);
+  const oldSetReadOnly = deleteLine === undefined && (plan?.carries.some((item) => item.key === "read_only") ?? false);
+  const destructive = !oldSetReadOnly;
 
   const refusedWith = (e: unknown) => {
     setRefusal({
@@ -108,6 +109,8 @@ export function TwinBackupSetPage({ readOnly }: { readOnly: boolean }) {
     setBusy(true);
     setRefusal(null);
     setPlan(null);
+    setConfirming(false);
+    setAcknowledged(false);
     api
       .twinBackupSet(source, set, request)
       .then((answer) => {
@@ -145,6 +148,8 @@ export function TwinBackupSetPage({ readOnly }: { readOnly: boolean }) {
   const edited = () => {
     setPlan(null);
     setRefusal(null);
+    setConfirming(false);
+    setAcknowledged(false);
   };
 
   const planCommand = backupSetTwinCommand({ setId, repositoryDomain: domain, name: request.name });
@@ -302,18 +307,18 @@ export function TwinBackupSetPage({ readOnly }: { readOnly: boolean }) {
 
       <ConfirmationDialog
         open={confirming && plan !== null}
-        destructive={deletesFromSource}
-        eyebrow={deletesFromSource ? "The old set keeps deleting from its source" : "Nothing in the old set changes"}
+        destructive={destructive}
+        eyebrow={destructive ? "The old set keeps deleting from its source" : "Nothing in the old set changes"}
         title={"Create " + (plan?.twinId ?? "")}
         confirmLabel="Create twin"
-        disabled={busy || (deletesFromSource && !acknowledged)}
+        disabled={busy || (destructive && !acknowledged)}
         onCancel={() => setConfirming(false)}
         onConfirm={createTwin}
       >
         <p style={{ margin: 0 }}>
           {"This creates " + (plan?.twinId ?? "") + " in repository domain " + (plan?.repositoryDomain ?? "") + ". " + setId + " is not touched."}
         </p>
-        {deletesFromSource ? (
+        {destructive ? (
           <>
             <p data-testid="twin-confirm-warning" style={{ margin: 0 }}>
               {setId + " keeps deleting each file it copies from its source, so the twin only sees what the old set has not removed yet. Turn the old set read-only first (backup-set read-only " + setId + " on) if the twin should see every file."}
