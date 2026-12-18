@@ -633,3 +633,52 @@ func TestOverlappingSelectionDecidesExactlyLikeAnAbsentOne(t *testing.T) {
 		t.Errorf("selection: overlapping decides differently from an absent selection:\nabsent:   %+v\nexplicit: %+v", a, e)
 	}
 }
+
+// TestAdditionalDeleteIsRefusedWhenAContestedSuccessorHasNoLocalCopy: the
+// backup that took the slot is mid-move (two ACTIVE placements) and its
+// local file is gone. More placements are not a confirmed copy of it, so
+// the older backup stays and the refusal names the one that took its slot.
+func TestAdditionalDeleteIsRefusedWhenAContestedSuccessorHasNoLocalCopy(t *testing.T) {
+	bs, cfg, records := addPruneFixture(t)
+	if err := os.Remove(filepath.Join(bs.LocalPath, "d-2026-12-16")); err != nil {
+		t.Fatalf("removing the successor's copy: %v", err)
+	}
+	contested := func(id model.ArtifactID) Location {
+		if id.Name == "d-2026-12-16" {
+			return Location{Status: LocationContested}
+		}
+		return AllLocal(id)
+	}
+	verdicts, err := PruneApply(t.Context(), addNow, cfg, bs, records, contested, nil)
+	if err != nil {
+		t.Fatalf("PruneApply: %v", err)
+	}
+	v := pruneFindVerdict(t, verdicts, "d-2026-12-15")
+	if v.Action != PruneRefuse {
+		t.Errorf("d-2026-12-15: %s (%s), want REFUSE: the backup that took its slot is contested and has no local copy", v.Action, v.Reason)
+	}
+	if !strings.Contains(v.Reason, "d-2026-12-16") {
+		t.Errorf("the refusal does not name the backup that took the slot: %s", v.Reason)
+	}
+	pruneMustExist(t, filepath.Join(bs.LocalPath, "d-2026-12-15"))
+}
+
+// TestAdditionalDeleteGoesAheadWhenAContestedSuccessorStillHasItsLocalCopy
+// is the other half: a successor mid-move whose local file is still a
+// real, regular file is a confirmed copy, so the delete is not held.
+func TestAdditionalDeleteGoesAheadWhenAContestedSuccessorStillHasItsLocalCopy(t *testing.T) {
+	bs, cfg, records := addPruneFixture(t)
+	contested := func(id model.ArtifactID) Location {
+		if id.Name == "d-2026-12-16" {
+			return Location{Status: LocationContested}
+		}
+		return AllLocal(id)
+	}
+	verdicts, err := PruneApply(t.Context(), addNow, cfg, bs, records, contested, nil)
+	if err != nil {
+		t.Fatalf("PruneApply: %v", err)
+	}
+	if v := pruneFindVerdict(t, verdicts, "d-2026-12-15"); v.Action != PruneDelete {
+		t.Errorf("d-2026-12-15: %s (%s), want DELETE: the backup that took its slot still has its local copy", v.Action, v.Reason)
+	}
+}
