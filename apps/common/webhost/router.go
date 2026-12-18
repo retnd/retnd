@@ -12,7 +12,6 @@ import (
 	"github.com/retnd/retnd/apps/common/auth/local"
 	"github.com/retnd/retnd/apps/common/platform/capabilities"
 	"github.com/retnd/retnd/core/envcompat"
-	"github.com/retnd/retnd/core/legacypath"
 	"github.com/retnd/retnd/core/service"
 )
 
@@ -87,23 +86,6 @@ type RouterConfig struct {
 	// completed, so GET /api/v1/system/first-run keeps answering and a
 	// POST to it keeps refusing with 409 rather than 404.
 	FirstRun FirstRunClient
-
-	// AdoptedPaths is FR-38's list of this deployment's locations that
-	// are being served from a pre-rename path (core/legacypath), as the
-	// runtime decided them at startup. GET /api/v1/system/version
-	// reports it, which is the third of the three surfaces FR-38
-	// requires the adopted path on.
-	//
-	// It is a value passed in rather than something this package can
-	// work out, and that is the correct direction: the decision is taken
-	// once, before anything is opened or announced, by the process that
-	// owns the paths. A router that re-derived it would be a second
-	// opinion formed after the fact, and could disagree with the journal
-	// that is actually open.
-	//
-	// Nil on every normal deployment, which is what an empty response
-	// array means.
-	AdoptedPaths []legacypath.Adoption
 
 	// Setup, when non-nil, answers the first-run guide's questions about
 	// the administrator, the mail server and skipped steps (retnd#1049).
@@ -288,9 +270,6 @@ type handlers struct {
 	onConfigured func(context.Context) error
 	progress     SetupProgress
 
-	// adoptedPaths is RouterConfig.AdoptedPaths, carried unchanged.
-	adoptedPaths []legacypath.Adoption
-
 	// logger is RouterConfig.Logger, resolved: never nil after NewRouter,
 	// so internalError (refusal.go) has nothing to branch on.
 	logger Logger
@@ -368,7 +347,6 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		firstRun:      cfg.FirstRun,
 		onConfigured:  cfg.OnConfigured,
 		progress:      cfg.Setup,
-		adoptedPaths:  cfg.AdoptedPaths,
 		logger:        logger,
 		debug:         envLogLevel() == slog.LevelDebug,
 	}
@@ -1126,6 +1104,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		r.With(requireCSRF).Post("/encryption/keys", h.createEncryptionKey)
 		r.With(requireCSRF).Post("/encryption/keys/rotate", h.rotateEncryptionKey)
 		r.With(requireCSRF).Post("/encryption/keys/{id}/retire", h.retireEncryptionKey)
+		r.With(requireCSRF).Post("/encryption/keys/{id}/supersede", h.supersedeEncryptionKey)
 		r.With(requireCSRF, requireKeyExportGate(h.enforce, "export a recovery bundle")).Post("/encryption/keys/{id}/export", h.exportRecoveryBundle)
 		r.With(requireCSRF).Post("/encryption/keys/{id}/confirm", h.confirmRecoveryBundle)
 		r.With(requireCSRF).Post("/encryption/providers/test", h.testEncryptionProvider)

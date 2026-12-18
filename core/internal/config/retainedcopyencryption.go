@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/retnd/retnd/core/internal/copycrypt"
 	"github.com/retnd/retnd/core/internal/model"
@@ -162,6 +163,8 @@ type RetainedCopyEncryptionBlock struct {
 	// a later flip to required finds it in place.
 	KeyProvider *RetainedCopyKeyProvider `yaml:"key_provider,omitempty"`
 
+	PreviousExternalKeys []SecretSource `yaml:"previous_external_keys,omitempty"`
+
 	// Suite is "default", empty (the same thing) or a copycrypt suite id
 	// (EPIC T, ADR 0033 D4). A pinned id is honoured exactly; Validate
 	// refuses one this build does not know or has retired. Deployment-wide
@@ -217,6 +220,8 @@ type RetainedCopyEncryption struct {
 	// SuiteDeprecated is true when Suite pins a suite the registry marks
 	// deprecated. Load succeeds; health reads this (#1316).
 	SuiteDeprecated bool
+
+	PreviousExternalKeys []secretref.Ref
 }
 
 // PinnedSuite is the suite id this policy pins, and false for the default
@@ -264,13 +269,44 @@ func (b BackupSet) RetainedCopyEncryptionIsOverride() bool {
 func (c *Config) resolveRetainedCopyEncryption(v *validator) {
 	global := c.resolveGlobalRetainedCopyEncryption(v)
 	c.RetainedCopyEncryption = global
+	providers := []secretref.Ref{global.KeyProvider.ExternalRef()}
 	for i := range c.Sources {
 		for j := range c.Sources[i].BackupSets {
 			bs := &c.Sources[i].BackupSets[j]
 			path := fmt.Sprintf("sources[%d].backup_sets[%d]", i, j)
 			bs.RetainedCopyEncryption = resolveSetRetainedCopyEncryption(v, path, bs.RetainedCopyEncryptionConfig, global)
+			providers = append(providers, bs.RetainedCopyEncryption.KeyProvider.ExternalRef())
 		}
 	}
+	c.RetainedCopyEncryption.PreviousExternalKeys = c.resolvePreviousExternalKeys(v, providers)
+}
+
+func (c *Config) resolvePreviousExternalKeys(v *validator, providers []secretref.Ref) []secretref.Ref {
+	if c.RetainedCopyEncryptionBlock == nil || len(c.RetainedCopyEncryptionBlock.PreviousExternalKeys) == 0 {
+		return nil
+	}
+	const p = "retained_copy_encryption.previous_external_keys"
+	kept := c.RetainedCopyEncryptionBlock.PreviousExternalKeys
+	if len(kept) > 16 {
+		v.addf("%s: %d entries, at most 16 are kept for reading", p, len(kept))
+		return nil
+	}
+	out := make([]secretref.Ref, 0, len(kept))
+	for i, s := range kept {
+		if err := s.validateExactlyOneSource(); err != nil {
+			v.addf("%s[%d]: %v", p, i, err)
+			continue
+		}
+		ref := secretref.Ref{File: s.File, Env: s.Env, Command: append([]string(nil), s.Command...)}
+		for _, w := range providers {
+			if !w.IsZero() && w.File == ref.File && w.Env == ref.Env && slices.Equal(w.Command, ref.Command) {
+				v.addf("%s[%d]: %s is already the key provider; a reference is either written under or kept for reading", p, i, ref)
+				break
+			}
+		}
+		out = append(out, ref)
+	}
+	return out
 }
 
 // ResolveRetainedCopyEncryption runs the encryption phase on its own, for a

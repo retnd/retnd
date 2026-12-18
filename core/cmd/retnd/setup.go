@@ -47,11 +47,9 @@ import (
 // COMPAT-BREAKING move for every deployment whose compose file still
 // mounts the old path: the mount lands where nothing looks, and the
 // consequence of "no configuration here" is the first-run flow.
-// core/legacypath is what makes that safe — a deployment mounted at the
-// pre-rename path is served from it and warned, never handed a wizard —
-// and there is deliberately no configuration key for the old path,
-// because config.Load decodes with KnownFields(true) and a new key is a
-// one-way door out of a rollback.
+// There is deliberately no configuration key for the old path, because
+// config.Load decodes with KnownFields(true) and a new key is a one-way
+// door out of a rollback.
 const defaultConfigPath = "/etc/retnd/config/config.yaml"
 
 // checkPreRenamePath is #1546's refusal, for a deployment still mounted at

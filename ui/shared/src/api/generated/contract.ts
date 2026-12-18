@@ -16,7 +16,7 @@ export const API_BASE_PATH = "/api/v1";
  *  A contract edited without regenerating changes this value, so the
  *  change is visible in review as well as to
  *  scripts/api/check-contract-drift.sh. */
-export const CONTRACT_SHA256 = "e18cf26f8f11a12b8c0cc532e5d2fadf774cd7251b14aa874b93bf8b481e7c61";
+export const CONTRACT_SHA256 = "b4379aa3317d32160ebd224d9d20749b53da42db126ace5ca94063c18ba4fd93";
 
 /** Codes a server may actually put on the wire. */
 export const WIRE_ERROR_CODES = [
@@ -2363,6 +2363,28 @@ export const API_OPERATIONS: readonly ContractOperation[] = [
     }
   },
   {
+    id: "supersedeEncryptionKey",
+    method: "POST",
+    path: "/encryption/keys/{id}/supersede",
+    authenticated: true,
+    csrfRequired: true,
+    idempotencyKey: "none",
+    destructiveGate: false,
+    insecureTransportAck: false,
+    concurrency: "",
+    requestSchema: "",
+    responseSchema: "EncryptionKeyStatus",
+    successStatus: 200,
+    errorCodes: {
+      401: ["UNAUTHENTICATED"],
+      403: ["CSRF_TOKEN_MISSING", "CSRF_TOKEN_MISMATCH"],
+      404: ["ENCRYPTION_KEY_NOT_FOUND"],
+      409: ["ENCRYPTION_KEY_IN_USE", "ENCRYPTION_KEY_STATE", "ENCRYPTION_KEY_UNRESOLVABLE"],
+      500: ["INTERNAL"],
+      503: ["ENCRYPTION_UNAVAILABLE", "NOT_CONFIGURED"],
+    }
+  },
+  {
     id: "getEncryptionPolicy",
     method: "GET",
     path: "/encryption/policy",
@@ -2398,6 +2420,7 @@ export const API_OPERATIONS: readonly ContractOperation[] = [
       400: ["INVALID_REQUEST"],
       401: ["UNAUTHENTICATED"],
       403: ["CSRF_TOKEN_MISSING", "CSRF_TOKEN_MISMATCH"],
+      409: ["ENCRYPTION_KEY_IN_USE"],
       500: ["INTERNAL"],
       503: ["ENCRYPTION_UNAVAILABLE", "NOT_CONFIGURED"],
     }
@@ -3788,12 +3811,9 @@ export interface WireActivityEvent {
   to: string;
 }
 
-/** One of this deployment's locations that is being served from a
- *  pre-rename path, and the renamed path it would otherwise have
- *  used. A location is adopted only when the renamed path holds
- *  nothing and the pre-rename path holds the data; two populated
- *  locations that are different directories make the runtime refuse
- *  to start instead, and are therefore never reported here. */
+/** The entry shape of VersionResponse.adopted_paths, which is
+ *  deprecated and always empty (#1547). Kept so that field's items
+ *  still name a schema. */
 export interface WireAdoptedPath {
   renamed: string;
   serving: string;
@@ -4702,6 +4722,23 @@ export interface WireEncryptionCopy {
   stored_size?: number;
 }
 
+/** One entry of previous_external_keys to remove. source must equal
+ *  that entry's description, so two edits racing cannot remove the
+ *  wrong one. Refused with ENCRYPTION_KEY_IN_USE while the entry
+ *  still opens ACTIVE copies. */
+export interface WireEncryptionForgetPrevious {
+  index: number;
+  source: string;
+}
+
+/** One reference kept for reading under previous_external_keys, read
+ *  back as its description only. Nothing is ever written under it. */
+export interface WireEncryptionKeptReference {
+  index: number;
+  last_key_id?: string;
+  source: string;
+}
+
 /** Who holds the key: this product's managed key, or an external
  *  reference. Exactly one. */
 export interface WireEncryptionKeyProvider {
@@ -4738,6 +4775,7 @@ export interface WireEncryptionKeyStatus {
   copies_recording: number;
   created_at: string;
   id: string;
+  provider?: string;
   reason?: string;
   resolvability: string;
   resolvable: boolean;
@@ -4750,6 +4788,7 @@ export interface WireEncryptionKeyStatus {
  *  mode (inherit, off or required) and, for required, its own key
  *  provider. A whole replace. */
 export interface WireEncryptionOverride {
+  keep_previous?: boolean;
   key_provider?: WireEncryptionKeyProvider;
   mode: string;
 }
@@ -4759,6 +4798,7 @@ export interface WireEncryptionOverride {
 export interface WireEncryptionPolicy {
   key_provider: WireEncryptionKeyProviderState;
   mode: string;
+  previous_external_keys?: WireEncryptionKeptReference[];
   rotate_command?: string;
   rotation_needed?: boolean;
   sets: WireEncryptionSetPolicy[];
@@ -4769,6 +4809,8 @@ export interface WireEncryptionPolicy {
 /** PATCH /encryption/policy. Fields that are present change and the
  *  rest stay. At least one is required. */
 export interface WireEncryptionPolicyPatch {
+  forget_previous?: WireEncryptionForgetPrevious;
+  keep_previous?: boolean;
   key_provider?: WireEncryptionKeyProvider;
   mode?: string;
   suite?: string;

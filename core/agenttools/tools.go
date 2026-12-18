@@ -433,7 +433,7 @@ var refusalRows = join(
 		"POST /settings/observability/scrape-token"),
 	no(whyKeys,
 		"GET /encryption/keys", "POST /encryption/keys", "POST /encryption/keys/rotate",
-		"POST /encryption/keys/{id}/retire", "POST /encryption/keys/{id}/export", "POST /encryption/keys/{id}/confirm",
+		"POST /encryption/keys/{id}/retire", "POST /encryption/keys/{id}/supersede", "POST /encryption/keys/{id}/export", "POST /encryption/keys/{id}/confirm",
 		"POST /repositories/{domain}/passphrase/export", "POST /repositories/{domain}/passphrase/confirm-export"),
 	no(whyProvider, "POST /encryption/providers/test"),
 	no(whyCredential,

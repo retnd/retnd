@@ -72,7 +72,6 @@ import (
 	"github.com/retnd/retnd/apps/common/webhost/serve"
 	"github.com/retnd/retnd/apps/generic/webui"
 	"github.com/retnd/retnd/core/cliecho"
-	"github.com/retnd/retnd/core/legacypath"
 	"github.com/retnd/retnd/core/prerename"
 	"github.com/retnd/retnd/core/service"
 )
@@ -90,9 +89,9 @@ var (
 // it; --config also accepts that directory.
 //
 // EPIC R (#890) moved this from /etc/retnd/config. See
-// core/cmd/retnd/setup.go's own copy of this constant for why that move
-// needs core/legacypath's preflight in front of it, and cmdServe below
-// for where this process runs it.
+// core/cmd/retnd/setup.go's own copy of this constant for why, and
+// cmdServe below for the refusal this process runs for a deployment still
+// mounted at the old path.
 const defaultConfigPath = "/etc/retnd/config/config.yaml"
 
 // Where a FIRST-RUN configuration points its SQLite journal (issue #176)
@@ -484,56 +483,9 @@ func cmdServe(args []string) int {
 		}
 	}
 
-	// FR-38's preflight, and it runs HERE: before the signal handler,
-	// before local authentication is opened, before anything is
-	// announced and before service.Open is reached.
-	//
-	// The ordering is the requirement, not a preference. EPIC R (#890)
-	// moved this process's default configuration directory, so a
-	// deployment whose compose file still mounts the pre-rename path
-	// resolves a directory that holds nothing — and every branch that
-	// follows reads that correctly as "this deployment has not been set
-	// up yet". local.New below mints and prints a single-use enrollment
-	// token for an unclaimed administrator record, and service.Open
-	// reports ErrConfigAbsent, which this command answers by serving the
-	// first-run setup flow. Both are right for a fresh install and both
-	// are the damage on a live one, so the decision about WHICH
-	// directory this deployment lives in has to be finished before
-	// either of them runs. core/legacypath holds the table and the
-	// argument.
-	//
-	// service.OpenConfigAndJournal applies the same decision itself, so
-	// a provider app that never calls this is still safe; what running
-	// it here buys is the warning, the refusal, and the two paths being
-	// settled before the announcement names one.
-	//
-	// #1546 closes the gap the adoption left: core/legacypath no longer has
-	// a pre-rename path to adopt, so a deployment still mounted at its
-	// pre-0.5.0 path is refused here, naming both paths and the fix, instead
-	// of getting a default configuration written at the empty new path.
-	// Unlike the legacypath decision above, service.OpenConfigAndJournal
-	// does not repeat this one: only this command and `retnd daemon` run
-	// it, so a provider app that skips this call gets no refusal.
 	if err := prerename.Check(*configPath, *stateDatabase); err != nil {
 		fmt.Fprintln(os.Stderr, cliecho.WebBinary+":", err)
 		return exitFailure
-	}
-	preflight, err := legacypath.Run(*configPath, *stateDatabase)
-	if err != nil {
-		// The refusal is FR-38's fourth row: two populated directories
-		// that are not the same directory. It names both, it does not
-		// choose, and there is no flag that makes it choose.
-		fmt.Fprintln(os.Stderr, cliecho.WebBinary+":", err)
-		return exitFailure
-	}
-	*configPath = preflight.Config.Path
-	*stateDatabase = preflight.State.Path
-	for _, adoption := range preflight.Adoptions() {
-		// Every start, not just the first. An operator meets this line
-		// once, in an incident, months after the upgrade that caused it,
-		// so it carries the compose line to change and the installer
-		// command that changes it rather than only a deprecation notice.
-		fmt.Fprintln(os.Stderr, cliecho.WebBinary+":", adoption.Warning())
 	}
 
 	// Take the signal away from the embedded rclone before anything can
@@ -638,7 +590,7 @@ func cmdServe(args []string) int {
 	fmt.Fprintf(os.Stderr, cliecho.WebBinary+": runtime profile %q (%s), authentication: %s\n",
 		runtimeProfile.ID, runtimeProfile.DisplayName, authModeOf(runtimeProfile))
 
-	engineConfig := newEngineConfig(runtimeProfile, platformAdapter, authSvc, authRoutes, trustFwd, preflight.Adoptions(), version, commit)
+	engineConfig := newEngineConfig(runtimeProfile, platformAdapter, authSvc, authRoutes, trustFwd, version, commit)
 
 	var handler http.Handler
 	var scheduler serve.Scheduler
@@ -1648,12 +1600,11 @@ func applyHostLimits(backend *service.BackupService, platformAdapter capabilitie
 // gets a shut gate and a profile that is not a known local-account profile
 // gets one too. There is no flag and no environment variable behind it, and
 // no argument here that could carry one.
-func newEngineConfig(p profile.Profile, adapter capabilities.PlatformAdapter, authSvc *local.Service, authRoutes http.Handler, trustFwd bool, adopted []legacypath.Adoption, version, commit string) serve.EngineConfig {
+func newEngineConfig(p profile.Profile, adapter capabilities.PlatformAdapter, authSvc *local.Service, authRoutes http.Handler, trustFwd bool, version, commit string) serve.EngineConfig {
 	cfg := serve.EngineConfig{
 		Platform:              adapter,
 		AuthRoutes:            authRoutes,
 		TrustForwardedHeaders: trustFwd,
-		AdoptedPaths:          adopted,
 		Gate:                  webhost.NewProfileGate(p.ID),
 		BinaryVersion:         version,
 		Commit:                commit,

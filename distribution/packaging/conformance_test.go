@@ -854,7 +854,7 @@ func TestTheWebUIContainerDoesNotRunTheImageHealthcheck(t *testing.T) {
 					if svc.HealthcheckDisabled {
 						t.Error("the Web UI service disables its healthcheck; this profile can express an override, so it should")
 					}
-					if !healthcheckMatches(c, svc.HealthcheckTest, c.Commands.Healthcheck) {
+					if !healthcheckMatches(svc.HealthcheckTest, c.Commands.Healthcheck) {
 						t.Errorf("the Web UI service's healthcheck is %v, want one running %v", svc.HealthcheckTest, c.Commands.Healthcheck)
 					}
 				case disableHealthcheck:
@@ -1344,32 +1344,21 @@ func TestTrueNASCatalogDefaultsArePinnedToCanonical(t *testing.T) {
 // helpers
 // ---------------------------------------------------------------------
 
-// healthcheckMatches reports whether test runs one of the spellings of
-// want the canonical image answers to. Every argument of the wanted
-// command has to appear, in one string or spread over several, which is
-// what lets a template's single `--health-cmd` line and a compose list
+// healthcheckMatches reports whether test runs want. Every argument of the
+// wanted command has to appear, in one string or spread over several, which
+// is what lets a template's single `--health-cmd` line and a compose list
 // answer the same question.
-//
-// Spellings rather than the one canonical argv because of #890's
-// one-release entrypoint overlap: see Canonical.CommandSpellings.
-func healthcheckMatches(c Canonical, test, want []string) bool {
+func healthcheckMatches(test, want []string) bool {
 	if len(test) == 0 {
 		return false
 	}
 	joined := strings.Join(test, " ")
-	for _, spelling := range c.CommandSpellings(want) {
-		ok := true
-		for _, arg := range spelling {
-			if !strings.Contains(joined, arg) {
-				ok = false
-				break
-			}
-		}
-		if ok {
-			return true
+	for _, arg := range want {
+		if !strings.Contains(joined, arg) {
+			return false
 		}
 	}
-	return false
+	return true
 }
 
 func containsString(haystack []string, needle string) bool {

@@ -74,7 +74,7 @@ const CONTROLS: Record<string, { control: string; echo: () => string }> = {
  * contract conformance test pins the same pair as unreached, so the two
  * lists agree and wiring a control has to shrink both.
  */
-const API_AND_CLI_ONLY = ["startEncryptExisting"];
+const API_AND_CLI_ONLY = ["startEncryptExisting", "supersedeEncryptionKey"];
 
 describe("no browser action without a command, and no command without an action (#995 sweep)", () => {
   const mutating = API_OPERATIONS.filter((op) => op.method !== "GET" && /encryption/.test(op.path) && !API_AND_CLI_ONLY.includes(op.id))

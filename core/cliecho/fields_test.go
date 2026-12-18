@@ -387,6 +387,7 @@ var fieldsNotEchoed = map[string]map[string]string{
 	},
 	"PATCH /encryption/policy": {
 		"key_provider.external.command[0]": "a key reference's command is printed as a placeholder: its arguments routinely carry a vault path, a role or a token name, and the line is exportable. The file and the variable name are printed, because they are source descriptions",
+		"forget_previous.source":           "the terminal reads the kept list itself and sends the description at index N, so --forget-previous N is the whole of what an operator types (#1514)",
 	},
 	"PUT /backup-sets/{source}/{set}/encryption": {
 		"key_provider.external.command[0]": "a key reference's command is printed as a placeholder, for the reason PATCH /encryption/policy gives",
