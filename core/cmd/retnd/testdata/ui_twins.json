@@ -30,6 +30,10 @@
       "sha256": "e146c768728a6215edf16a2179043894fb27f3cd8e864400a2f81bb27f422178"
     },
     {
+      "path": "ui/shared/src/pages/retryCommands.ts",
+      "sha256": "ff467453dd4b1e0c6552bb3a87a6b80575546feece479de70351881e54e07946"
+    },
+    {
       "path": "ui/shared/src/pages/snapshotCommands.ts",
       "sha256": "99731a962bda8ec4334c29998d9d2928731a6b8305057cad56971218c300dc87"
     },
@@ -39,7 +43,7 @@
     },
     {
       "path": "ui/shared/src/test/cliTwins.test.ts",
-      "sha256": "e8b761cce9b3b45c2baefaff69fc52b9150977619ef2e2625e34930abf8ae484"
+      "sha256": "85d7d12d8c3f98e65671803cd493af73c86e73495b887d0379114d4b2a10570c"
     }
   ],
   "twins": [
@@ -882,6 +886,18 @@
       "fn": "importCredentialsCommand",
       "case": "no argument",
       "line": "retnd medium import-credentials --stdin"
+    },
+    {
+      "module": "pages/retryCommands",
+      "fn": "retryMoveAsideCommand",
+      "case": "one backup",
+      "line": "retnd retry api-server/var-backups/dump-2026-10-01.tar.gz --move-copy-aside"
+    },
+    {
+      "module": "pages/retryCommands",
+      "fn": "retryMoveAsideCommand",
+      "case": "hostile id",
+      "line": "retnd retry 'api-server/x; id|sh/y; id' --move-copy-aside"
     },
     {
       "module": "pages/snapshotCommands",

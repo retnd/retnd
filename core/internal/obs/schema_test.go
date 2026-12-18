@@ -359,8 +359,8 @@ func TestEveryEventConstantIsPinnedByName(t *testing.T) {
 			return true
 		})
 	}
-	if len(declared) != 58 {
-		t.Errorf("events.go and assurance_events.go declare %d Event* constants, docs/observability.md says 58; update both together", len(declared))
+	if len(declared) != 60 {
+		t.Errorf("events.go and assurance_events.go declare %d Event* constants, docs/observability.md says 60; update both together", len(declared))
 	}
 	for name, v := range declared {
 		want, ok := pinned[name]

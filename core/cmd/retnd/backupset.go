@@ -40,6 +40,7 @@ import (
 var backupSetVerbs = map[string]func([]string) int{
 	"retention": cmdBackupSetRetention,
 	"edit-hold": cmdBackupSetEditHold,
+	"twin":      cmdBackupSetTwin,
 	// The two post-creation toggles (#788). They have flag sets of their
 	// own rather than sharing declareBackupSetFlags, because each takes
 	// one word and nothing else: sharing that flag set would let
