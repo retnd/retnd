@@ -1241,6 +1241,12 @@ func (c *Client) RetireEncryptionKey(ctx context.Context, id string) (apicontrac
 	return out, err
 }
 
+func (c *Client) SupersedeEncryptionKey(ctx context.Context, id string) (apicontract.EncryptionKeyStatus, error) {
+	var out apicontract.EncryptionKeyStatus
+	err := c.call(ctx, "supersedeEncryptionKey", []string{id}, nil, &out)
+	return out, err
+}
+
 // ExportRecoveryBundle is POST /encryption/keys/{id}/export. The answer is
 // the one object in the contract that carries key material; the caller writes
 // it to a file and nowhere else. It answers the password step-up with this

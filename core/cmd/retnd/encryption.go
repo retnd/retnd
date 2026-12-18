@@ -161,6 +161,8 @@ func cmdEncryptionPolicy(args []string) int {
 	asJSON := fs.Bool("json", false, "print the object the API returns instead of text")
 	mode := fs.String("mode", "", "patch: off or required")
 	suite := fs.String("suite", "", "patch: default, or a suite id to pin (see `encryption suites`)")
+	keepPrevious := fs.Bool("keep-previous", false, "patch: keep the external reference the new provider replaces, for reading only, so the copies under its key keep opening")
+	forgetPrevious := fs.Int("forget-previous", -1, "patch: forget the kept reference at this index, as `encryption policy` lists it; refused while it still opens ACTIVE copies")
 	prov := declareEncryptionProviderFlags(fs)
 	operands, err := parseFlagsAroundOperands(fs, args)
 	if err != nil {
@@ -178,7 +180,7 @@ func cmdEncryptionPolicy(args []string) int {
 
 	switch sub {
 	case "":
-		if len(passedEncryptionFlags(fs, "mode", "suite", "managed", "external-file", "external-env", "external-command")) > 0 {
+		if len(passedEncryptionFlags(fs, "mode", "suite", "keep-previous", "forget-previous", "managed", "external-file", "external-env", "external-command")) > 0 {
 			return usageError("encryption policy: the flags change the policy; write `encryption policy patch` to change it")
 		}
 		svc, cleanup, err := openBackupServiceForRead(ctx, *cfgPath, *asJSON)
@@ -196,8 +198,28 @@ func cmdEncryptionPolicy(args []string) int {
 		req.Mode = *mode
 		req.Suite = *suite
 		req.KeyProvider = prov.provider(fs)
-		if req.Mode == "" && req.Suite == "" && req.KeyProvider == nil {
-			return usageError("encryption policy patch: name what to change: --mode, --suite, or one of --managed, --external-file, --external-env, --external-command")
+		req.KeepPrevious = *keepPrevious
+		forgetting := len(passedEncryptionFlags(fs, "forget-previous")) > 0
+		if req.Mode == "" && req.Suite == "" && req.KeyProvider == nil && !forgetting {
+			return usageError("encryption policy patch: name what to change: --mode, --suite, --forget-previous N, or one of --managed, --external-file, --external-env, --external-command")
+		}
+		if req.KeepPrevious && req.KeyProvider == nil {
+			return usageError("encryption policy patch: --keep-previous keeps the reference a new provider replaces, so it needs one of --external-file, --external-env, --external-command")
+		}
+		if forgetting {
+			svc, cleanupRead, err := openBackupServiceForRead(ctx, *cfgPath, *asJSON)
+			if err != nil {
+				return fail(err)
+			}
+			current, err := svc.EncryptionPolicy(ctx)
+			cleanupRead()
+			if err != nil {
+				return fail(err)
+			}
+			if *forgetPrevious < 0 || *forgetPrevious >= len(current.PreviousExternalKeys) {
+				return usageError("encryption policy patch: --forget-previous %d names no kept reference; `encryption policy` lists %d", *forgetPrevious, len(current.PreviousExternalKeys))
+			}
+			req.ForgetPrevious = &apicontract.EncryptionForgetPrevious{Index: *forgetPrevious, Source: current.PreviousExternalKeys[*forgetPrevious].Source}
 		}
 		route, cleanup, err := openEncryptionWrite(ctx, *cfgPath, *asJSON)
 		if err != nil {
@@ -210,7 +232,7 @@ func cmdEncryptionPolicy(args []string) int {
 		}
 		return encryptionAnswer(*asJSON, got, func() { printEncryptionPolicy(got) })
 	case "reset":
-		if len(passedEncryptionFlags(fs, "mode", "suite", "managed", "external-file", "external-env", "external-command")) > 0 {
+		if len(passedEncryptionFlags(fs, "mode", "suite", "keep-previous", "forget-previous", "managed", "external-file", "external-env", "external-command")) > 0 {
 			return usageError("encryption policy reset: removes the deployment's block, so it takes no policy flags")
 		}
 		route, cleanup, err := openEncryptionWrite(ctx, *cfgPath, *asJSON)
@@ -247,6 +269,7 @@ func cmdEncryptionBackupSet(args []string) int {
 	asJSON := fs.Bool("json", false, "print the object the API returns instead of text")
 	mode := fs.String("mode", "", "inherit, off or required")
 	reset := fs.Bool("reset", false, "remove this set's own block so it follows the deployment's policy again")
+	keepPrevious := fs.Bool("keep-previous", false, "keep this set's own external reference the new provider replaces, for reading only, in the deployment's kept list")
 	prov := declareEncryptionProviderFlags(fs)
 	operands, err := parseFlagsAroundOperands(fs, args)
 	if err != nil {
@@ -296,7 +319,7 @@ func cmdEncryptionBackupSet(args []string) int {
 		if *mode == "" {
 			return usageError("encryption backup-set: a provider needs --mode required alongside it")
 		}
-		got, err = route.SetBackupSetEncryption(ctx, id, apicontract.EncryptionOverride{Mode: *mode, KeyProvider: provider})
+		got, err = route.SetBackupSetEncryption(ctx, id, apicontract.EncryptionOverride{Mode: *mode, KeyProvider: provider, KeepPrevious: *keepPrevious})
 	}
 	if err != nil {
 		return fail(err)
@@ -316,10 +339,10 @@ func cmdEncryptionKey(args []string) int {
 		return exitUsage
 	}
 	if len(operands) == 0 {
-		return usageError("encryption key: expected `key list`, `key create`, `key rotate`, `key retire <id>`, `key export <id> --out FILE`, `key confirm <id>` or `key import --bundle FILE`")
+		return usageError("encryption key: expected `key list`, `key create`, `key rotate`, `key supersede <id>`, `key retire <id>`, `key export <id> --out FILE`, `key confirm <id>` or `key import --bundle FILE`")
 	}
 	sub, rest := operands[0], operands[1:]
-	needsID := sub == "retire" || sub == "export" || sub == "confirm"
+	needsID := sub == "supersede" || sub == "retire" || sub == "export" || sub == "confirm"
 	switch {
 	case sub == "list" || sub == "create" || sub == "rotate" || sub == "import":
 		if len(rest) != 0 {
@@ -330,7 +353,7 @@ func cmdEncryptionKey(args []string) int {
 			return usageError("encryption key %s: expected exactly one key id", sub)
 		}
 	default:
-		return usageError("encryption key: %q is not list, create, rotate, retire, export, confirm or import", sub)
+		return usageError("encryption key: %q is not list, create, rotate, supersede, retire, export, confirm or import", sub)
 	}
 	if *out != "" && sub != "export" {
 		return usageError("encryption key %s: --out is for export", sub)
@@ -396,6 +419,8 @@ func cmdEncryptionKey(args []string) int {
 		got, err = route.CreateEncryptionKey(ctx, *suite)
 	case "rotate":
 		got, err = route.RotateEncryptionKey(ctx, *suite)
+	case "supersede":
+		got, err = route.SupersedeEncryptionKey(ctx, rest[0])
 	case "retire":
 		got, err = route.RetireEncryptionKey(ctx, rest[0])
 	case "confirm":
@@ -616,6 +641,16 @@ func printEncryptionPolicy(p apicontract.EncryptionPolicy) {
 		fmt.Printf("  no active key for suite %s yet, so copies are refused until you run: %s\n", p.SuiteConfigured, p.RotateCommand)
 	case p.RotationNeeded:
 		fmt.Printf("  the external key is not a %s key, so copies are refused until the reference yields one\n", p.SuiteConfigured)
+	}
+	if len(p.PreviousExternalKeys) > 0 {
+		fmt.Printf("  kept for reading only:\n")
+		for _, k := range p.PreviousExternalKeys {
+			last := "not resolved yet"
+			if k.LastKeyID != "" {
+				last = "last yielded key " + k.LastKeyID
+			}
+			fmt.Printf("    [%d] %s, %s\n", k.Index, k.Source, last)
+		}
 	}
 	fmt.Printf("  backup sets:\n")
 	for _, s := range p.Sets {

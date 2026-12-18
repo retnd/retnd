@@ -4,6 +4,10 @@
 
 Worth reading before you upgrade:
 
+- A config that carries the new `retained_copy_encryption.previous_external_keys` key is refused by
+  0.8.1 and older as an unknown key. Only `--keep-previous` (or `keep_previous` on the API) writes
+  it, so a deployment that never used it is untouched; to roll back, delete the key by hand.
+
 - The incremental engine is on by default now (#1702, ADR 0037). What you see on the first start
   depends on what your `config.yaml` says:
   - No `incremental_engine` block and no `engine: kopia` set: the gate resolves on and nothing
@@ -47,6 +51,20 @@ Worth reading before you upgrade:
 
 ### Added
 
+- **An external key can be superseded, kept for reading and retired** (#1514). `retnd encryption
+  key supersede <id>` and `POST /encryption/keys/{id}/supersede` take an external key out of
+  service: nothing new is written under it, a set whose reference still yields it has its copies
+  refused before anything is staged and raises `ENCRYPTION_KEY_UNRESOLVABLE`, and its copies keep
+  opening. It is refused while the deployment's or any set's key provider still yields the key,
+  and for a managed key, which `key rotate` supersedes. `--keep-previous` on `policy patch` and
+  `backup-set` (`keep_previous` on the API) keeps the reference a new one replaces under
+  `retained_copy_encryption.previous_external_keys`, read only for decrypting, and
+  `--forget-previous N` (`forget_previous`) drops one, refused while it still opens ACTIVE
+  copies. The key list gains `provider`, the policy view lists the kept references as
+  descriptions, the retire refusal for an active external key names `supersede`, the feed says
+  `key_superseded`, and `keycustody.Store.RotateExternal`, which nothing called, is gone. The
+  contract change is additive. See
+  [`docs/encrypted-copies.md`](docs/encrypted-copies.md#moving-an-external-key-on-and-retiring-the-old-one).
 - **A repository domain can live in an s3 bucket** (#1705). `repository_domains[].medium` names a
   declared s3 storage medium, and the domain's repository goes under `<prefix>/.retnd/repositories/
   <domain>/` in that medium's bucket, reached with the medium's own credential reference.

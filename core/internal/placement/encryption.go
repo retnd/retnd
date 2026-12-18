@@ -188,6 +188,10 @@ func (e *Engine) externalKey(ctx context.Context, set model.BackupSetID, ref sec
 	if err != nil {
 		return keycustody.KeyRecord{}, fmt.Errorf("%w: %w: the external key from %s: %w", ErrClassUnavailable, ErrKeyUnresolvable, ref, err)
 	}
+	if rec.Status != keycustody.StatusActive {
+		return keycustody.KeyRecord{}, fmt.Errorf("%w: %w: %w: backup set %s: its external key from %s yields key %s, which is %s; nothing new is written under a key that left service, so point the reference at the new key",
+			ErrClassUnavailable, ErrKeyUnresolvable, ErrExternalKeyNotActive, set, ref, rec.ID, rec.Status)
+	}
 	if err := e.Keys.WithKey(ctx, rec.ID, func([]byte) error { return nil }); err != nil {
 		return keycustody.KeyRecord{}, fmt.Errorf("%w: %w: key %s does not resolve: %w", ErrClassUnavailable, ErrKeyUnresolvable, rec.ID, err)
 	}
@@ -542,6 +546,8 @@ func (r readFailure) Unwrap() error { return r.err }
 // check, the key is not available" instead of the generic "could not be
 // asked", and it is never a verdict about the copy.
 var ErrKeyUnresolvable = errors.New("placement: the key this encrypted copy needs cannot be resolved")
+
+var ErrExternalKeyNotActive = errors.New("placement: the external key the reference yields has left service")
 
 // VerifyCopy is Verify for a copy that may be encrypted: enc is the copy's
 // per-copy record, or nil for a plaintext copy, which is Verify exactly.

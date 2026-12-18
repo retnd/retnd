@@ -171,6 +171,13 @@ func (s *Store) noteExternalRefFailed(ref secretref.Ref, err error) {
 	s.noteExternalCheck(keyID, err)
 }
 
+func (s *Store) LastExternalKeyID(ref secretref.Ref) (string, bool) {
+	s.suitesMu.Lock()
+	defer s.suitesMu.Unlock()
+	id, ok := s.refKeys[refKey(ref)]
+	return id, ok
+}
+
 func (s *Store) LastExternalCheck(keyID string) (reason string, at time.Time, checked bool) {
 	s.suitesMu.Lock()
 	defer s.suitesMu.Unlock()
@@ -499,17 +506,20 @@ func (s *Store) Resolvability(ctx context.Context, p Provider) Probe {
 			s.forgetExternalSuite(p.External)
 			return probe
 		}
-		// It resolves; it must also be a key of a registered suite, or a
-		// copy written under it could never be opened.
+		var recipient string
 		if err := WithExternalKey(ctx, p.External, func(key []byte) error {
-			_, suiteID, err := s.recipientOfAnySuite(key)
+			r, suiteID, err := s.recipientOfAnySuite(key)
 			if err == nil {
+				recipient = r
 				s.noteExternalSuite(p.External, suiteID)
 			}
 			return err
 		}); err != nil {
 			s.forgetExternalSuite(p.External)
 			return Probe{State: Unreachable, Source: probe.Source, Reason: err.Error()}
+		}
+		if rec, err := s.record(ctx, externalKeyID(recipient)); err == nil && rec.Status != StatusActive {
+			return Probe{State: Unreachable, Source: probe.Source, Reason: fmt.Sprintf("it yields key %s, which is %s, and nothing new is written under a key that left service; point the reference at the new key", rec.ID, rec.Status)}
 		}
 		return probe
 	default:

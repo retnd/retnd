@@ -16,7 +16,7 @@ export const API_BASE_PATH = "/api/v1";
  *  A contract edited without regenerating changes this value, so the
  *  change is visible in review as well as to
  *  scripts/api/check-contract-drift.sh. */
-export const CONTRACT_SHA256 = "a9fd13b864834b7ccc6759e194aaa0d258e40f6fad395e2abb651e650e75990a";
+export const CONTRACT_SHA256 = "256820e47b3e2ee07884aadef4f4d4d12ff6b1f9917caf7753fbdcc2f93f67f0";
 
 /** Codes a server may actually put on the wire. */
 export const WIRE_ERROR_CODES = [
@@ -2319,6 +2319,28 @@ export const API_OPERATIONS: readonly ContractOperation[] = [
     }
   },
   {
+    id: "supersedeEncryptionKey",
+    method: "POST",
+    path: "/encryption/keys/{id}/supersede",
+    authenticated: true,
+    csrfRequired: true,
+    idempotencyKey: "none",
+    destructiveGate: false,
+    insecureTransportAck: false,
+    concurrency: "",
+    requestSchema: "",
+    responseSchema: "EncryptionKeyStatus",
+    successStatus: 200,
+    errorCodes: {
+      401: ["UNAUTHENTICATED"],
+      403: ["CSRF_TOKEN_MISSING", "CSRF_TOKEN_MISMATCH"],
+      404: ["ENCRYPTION_KEY_NOT_FOUND"],
+      409: ["ENCRYPTION_KEY_IN_USE", "ENCRYPTION_KEY_STATE", "ENCRYPTION_KEY_UNRESOLVABLE"],
+      500: ["INTERNAL"],
+      503: ["ENCRYPTION_UNAVAILABLE", "NOT_CONFIGURED"],
+    }
+  },
+  {
     id: "getEncryptionPolicy",
     method: "GET",
     path: "/encryption/policy",
@@ -2354,6 +2376,7 @@ export const API_OPERATIONS: readonly ContractOperation[] = [
       400: ["INVALID_REQUEST"],
       401: ["UNAUTHENTICATED"],
       403: ["CSRF_TOKEN_MISSING", "CSRF_TOKEN_MISMATCH"],
+      409: ["ENCRYPTION_KEY_IN_USE"],
       500: ["INTERNAL"],
       503: ["ENCRYPTION_UNAVAILABLE", "NOT_CONFIGURED"],
     }
@@ -4646,6 +4669,23 @@ export interface WireEncryptionCopy {
   stored_size?: number;
 }
 
+/** One entry of previous_external_keys to remove. source must equal
+ *  that entry's description, so two edits racing cannot remove the
+ *  wrong one. Refused with ENCRYPTION_KEY_IN_USE while the entry
+ *  still opens ACTIVE copies. */
+export interface WireEncryptionForgetPrevious {
+  index: number;
+  source: string;
+}
+
+/** One reference kept for reading under previous_external_keys, read
+ *  back as its description only. Nothing is ever written under it. */
+export interface WireEncryptionKeptReference {
+  index: number;
+  last_key_id?: string;
+  source: string;
+}
+
 /** Who holds the key: this product's managed key, or an external
  *  reference. Exactly one. */
 export interface WireEncryptionKeyProvider {
@@ -4682,6 +4722,7 @@ export interface WireEncryptionKeyStatus {
   copies_recording: number;
   created_at: string;
   id: string;
+  provider?: string;
   reason?: string;
   resolvability: string;
   resolvable: boolean;
@@ -4694,6 +4735,7 @@ export interface WireEncryptionKeyStatus {
  *  mode (inherit, off or required) and, for required, its own key
  *  provider. A whole replace. */
 export interface WireEncryptionOverride {
+  keep_previous?: boolean;
   key_provider?: WireEncryptionKeyProvider;
   mode: string;
 }
@@ -4703,6 +4745,7 @@ export interface WireEncryptionOverride {
 export interface WireEncryptionPolicy {
   key_provider: WireEncryptionKeyProviderState;
   mode: string;
+  previous_external_keys?: WireEncryptionKeptReference[];
   rotate_command?: string;
   rotation_needed?: boolean;
   sets: WireEncryptionSetPolicy[];
@@ -4713,6 +4756,8 @@ export interface WireEncryptionPolicy {
 /** PATCH /encryption/policy. Fields that are present change and the
  *  rest stay. At least one is required. */
 export interface WireEncryptionPolicyPatch {
+  forget_previous?: WireEncryptionForgetPrevious;
+  keep_previous?: boolean;
   key_provider?: WireEncryptionKeyProvider;
   mode?: string;
   suite?: string;
