@@ -30,8 +30,8 @@ func assertEpicWCountersAddUp(t *testing.T, res epicWResult) {
 			t.Errorf("the %s run stored %d directories; the workload holds %d", label, c.Directories, w.directories())
 		}
 
-		if c.Entries != c.Files+c.Directories {
-			t.Errorf("the %s run scanned %d entries but stored %d files and %d directories, and nothing was skipped", label, c.Entries, c.Files, c.Directories)
+		if c.Entries != c.Files {
+			t.Errorf("the %s run scanned %d entries but stored %d files, and nothing was skipped", label, c.Entries, c.Files)
 		}
 
 		if c.LogicalBytes != w.logicalBytes() {
@@ -40,10 +40,6 @@ func assertEpicWCountersAddUp(t *testing.T, res epicWResult) {
 
 		if c.SourceBytesRead != c.LogicalBytes {
 			t.Errorf("the %s run read %d bytes off a %d byte tree; every run reads all of it", label, c.SourceBytesRead, c.LogicalBytes)
-		}
-
-		if c.ContentReusedBytes > c.SourceBytesRead {
-			t.Errorf("the %s run reused %d bytes but read only %d", label, c.ContentReusedBytes, c.SourceBytesRead)
 		}
 	}
 

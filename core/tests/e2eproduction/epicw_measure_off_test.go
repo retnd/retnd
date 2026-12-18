@@ -6,8 +6,8 @@ import "testing"
 
 func epicWWorkloads() []epicWWorkload {
 	return []epicWWorkload{
-		{name: "wide", entries: 606, filesPerGroup: 100, fileBytes: 4 << 10},
-		{name: "mostly-directories", entries: 600, filesPerGroup: 1, emptyDirsPerGroup: 8, fileBytes: 4 << 10},
+		{name: "wide", entries: 606, filesPerGroup: 100, groupDepth: 1, fileBytes: 4 << 10},
+		{name: "mostly-directories", entries: 200, filesPerGroup: 1, groupDepth: 9, fileBytes: 4 << 10},
 	}
 }
 

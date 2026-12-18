@@ -55,7 +55,7 @@ func TestTheEpicWBaselineDocCarriesTheExactQueueCommands(t *testing.T) {
 
 	for _, want := range []string{
 		"/Users/rom/workspace/bench-queue.sh status",
-		"/Users/rom/workspace/bench-queue.sh dh retnd-w24-baseline golang:1.27-bookworm sh -c",
+		"/Users/rom/workspace/bench-queue.sh dh retnd-w24-$W golang:1.27-bookworm sh -c",
 		"-tags kopiabench",
 	} {
 		if !strings.Contains(doc, want) {
@@ -64,8 +64,12 @@ func TestTheEpicWBaselineDocCarriesTheExactQueueCommands(t *testing.T) {
 	}
 
 	for _, name := range epicWFullNames {
-		if !strings.Contains(doc, "TestEpicWBaseline/"+name) && !strings.Contains(doc, "^"+name+"$") {
-			t.Errorf("%s never runs the %s workload", epicWDocPath, name)
+		if !strings.Contains(doc, "| `"+name+"` |") {
+			t.Errorf("%s has no column for the %s workload", epicWDocPath, name)
+		}
+
+		if !strings.Contains(doc, "`retnd-w24-"+name+"`") {
+			t.Errorf("%s never names the retnd-w24-%s job", epicWDocPath, name)
 		}
 	}
 }
