@@ -477,6 +477,8 @@ type BackupServiceClient interface {
 	// with the domain as the read above reports it, so a client is never
 	// shown a create's own idea of a repository's health.
 	CreateRepositoryDomain(ctx context.Context, req service.CreateRepositoryDomainRequest) (service.RepositoryHealth, error)
+	ExportRepositoryPassphrase(ctx context.Context, domain, destination string) (service.RepositoryPassphraseCustody, error)
+	ConfirmRepositoryPassphraseExport(ctx context.Context, domain string) (service.RepositoryPassphraseCustody, error)
 
 	// The four durable actions EPIC K puts on POST /api/v1/operations
 	// (#788), beside SubmitRestorePlacement above.

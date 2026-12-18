@@ -621,7 +621,8 @@ var stepUpOperations = map[string]bool{
 	"updateCustomValidator": true,
 	// The bundle export (#993): the terminal that holds the password has
 	// already proved what the step-up asks a browser session to prove again.
-	"exportRecoveryBundle": true,
+	"exportRecoveryBundle":       true,
+	"exportRepositoryPassphrase": true,
 	// Approving an agent's change (#1349): the terminal that holds the password
 	// has already proved what the step-up asks a browser session to prove again.
 	"approveAgentConfirmation": true,
