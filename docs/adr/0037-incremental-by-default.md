@@ -164,10 +164,14 @@ consulted for it, even when the deployment sets one.**
   and the file mode is not.
 - A deleted or unreadable file is an unreachable source, named by path, and the run fails as invalid
   credentials. It never opens an empty repository and never generates a replacement. W1.4 pins that.
-- The export confirmation needs a durable row. `recovery_bundle_exports` and
+- The export confirmation needs a durable record, and it is not a row. `recovery_bundle_exports` and
   `recovery_bundle_confirmations` (migration 0015) reference `encryption_keys(id)`, a copy key, so
-  they cannot hold a domain. W1.4 should plan on migration `0024`, and says in its PR if it finds a
-  way not to need one.
+  they cannot hold a domain, and a new table would be migration `0024`, which an older build refuses
+  to open (`state.ErrUnknownSchemaVersion`). So W1.4 keeps the record as `<domain>.custody.json`
+  beside the passphrase in the same 0700 directory: the generated, exported and confirmed times and
+  nothing else, written atomically. It lives and dies with the key it describes, a record that is
+  missing reads as `generated` (and so `DEGRADED`), which is the safe side, and no migration is
+  taken: `core/migrations/` still ends at `0023`.
 - The passphrase is on no surface: not a response, a log, a metric, an event, an error or a screenshot.
   W1.4's canary row in the credential-absence corpus has to turn red when one redaction is removed.
 
