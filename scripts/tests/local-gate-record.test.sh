@@ -1173,7 +1173,6 @@ run_shards st-header "--shards --jobs 1"
 case "$OUT" in *"gate tree"*"static"*"signed, reusable"*"core-a"*) pass "a sharded run opens with the gate tree and the shard table" ;;
   *) fail "a sharded run opens with the gate tree and the shard table" "$OUT" ;; esac
 
-# P0.7 the log of a shard that is still running, and --status reading it.
 repo="$(new_shard_repo st-live)"
 printf 'hold\n' >"$SANDBOX/stub-st-live/mode-core-a"
 sd="$(shards_dir_of "$repo")"
