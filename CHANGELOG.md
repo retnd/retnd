@@ -14,7 +14,9 @@ Worth reading before you upgrade:
     declared domain, and maintenance starts for domains this instance owns. To keep today's
     behaviour, add `incremental_engine: {enabled: false}` or set `RETND_INCREMENTAL_ENGINE=0`.
   - `enabled: false` written down: exactly what you have today. Those sets refuse with one
-    sentence and the artifact sets beside them run.
+    sentence and the artifact sets beside them run. Check the line is really still there
+    first, because a settings save on 0.8.1 drops `enabled: false` from the file, and a file
+    that lost it reads as on.
   - `RETND_INCREMENTAL_ENGINE` set: it still wins over the file both ways, and on compose it now
     reaches the engine, because `container/compose.yaml` passes it through by name. That's the
     one declared change to the canonical deployment in this release.
