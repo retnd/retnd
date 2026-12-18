@@ -69,9 +69,16 @@ def main() -> int:
         'var f = "toContractBackupSet drops apps/common/webhost"\n'
         "var g = `apps`\n"
         "var h = 'a'\n"
+        'var i = "/apps/generic/compose.yaml"\n'
+        'var j = "./apps/generic"\n'
+        'var k = fmt.Sprintf("%s/apps/%s", root, name)\n'
+        'var l = "%s/distribution"\n'
+        'var m = "/var/lib/apps/x"\n'
+        'var n = "a note about apps and distribution"\n'
     )
     found = [(line, text) for line, text in readers.provider_literals(source)]
-    suite.check(found == [(4, "apps"), (5, "apps/common/webhost"), (6, "distribution"), (7, "../../apps"), (10, "apps")],
+    suite.check(found == [(4, "apps"), (5, "apps/common/webhost"), (6, "distribution"), (7, "../../apps"), (10, "apps"),
+                     (12, "/apps/generic/compose.yaml"), (13, "./apps/generic"), (14, "%s/apps/%s"), (15, "%s/distribution")],
                 "B the scanner reads path elements and prefixes, and skips comments, absolute paths and prose",
                 "B the scanner reads the wrong literals", str(found))
     suite.check(readers.uses_marker("testenv.SkipIfCoreWithoutApps(t)") and readers.uses_marker("os.Getenv(testenv.CoreWithoutAppsEnv)")
@@ -79,9 +86,42 @@ def main() -> int:
                 "B the without-apps marker counts as a reader outside a comment",
                 "B the without-apps marker is read wrongly")
 
+    walker = (
+        "package x\n\n"
+        "func root(t *testing.T) string {\n"
+        "\tdir, _ := filepath.Abs(\".\")\n"
+        "\tfor {\n"
+        '\t\tif _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {\n'
+        "\t\t\treturn filepath.Dir(dir)\n"
+        "\t\t}\n"
+        "\t\tdir = filepath.Dir(dir)\n"
+        "\t}\n"
+        "}\n\n"
+        "func scan(t *testing.T) { _ = filepath.WalkDir(root(t), nil) }\n"
+    )
+    lister = 'package x\n\nvar all, _ = os.ReadDir(filepath.Join("..", "..", ".."))\n'
+    docs_only = 'package x\n\nvar p = filepath.Join("..", "..", "..", "docs", "x.md")\n\nvar b, _ = os.ReadFile(p)\n'
+    own_walk = 'package x\n\nfunc scan() { _ = filepath.WalkDir(".", nil) }\n'
+    found_walk = readers.scan(Path(tree({"internal/w/w_test.go": walker, "internal/l/l_test.go": lister,
+                                         "internal/d/d_test.go": docs_only, "internal/o/o_test.go": own_walk}, "") / "core"))
+    suite.check(sorted(found_walk) == ["internal/l", "internal/w"],
+                "B a walk or listing from a root outside core is a reader, reading a file there or walking one's own directory is not",
+                "B the scanner reads root walks wrongly", str(sorted(found_walk)))
+    suite.check(found_walk.get("internal/w", [(0, 0, "")])[0][1] == 6,
+                "B the root walk is reported at the line that names its marker", "B the root walk is reported at the wrong line", str(found_walk))
+
     listed = "service | reads distribution/packaging/canonical.json\n"
     root = tree({"service/a_test.go": READS, "internal/other/b_test.go": CLEAN}, listed)
     suite.check(guard.problems(root) == [], "C a reader named in the list passes", "C a listed reader was refused", str(guard.problems(root)))
+
+    root = tree({"service/a_test.go": READS, "internal/walker/w_test.go": walker}, listed)
+    named = guard.problems(root)
+    suite.check(len(named) == 1 and "core/internal/walker/w_test.go:6" in named[0] and "walk" in named[0],
+                "C a package that walks the repository from its root outside the list is named, with its line",
+                "C a repository-root walk outside the list was not named", str(named))
+    root = tree({"service/a_test.go": READS, "internal/walker/w_test.go": walker}, listed + "internal/walker | walks the repository from its root\n")
+    suite.check(guard.problems(root) == [], "C a listed root walker passes without naming apps/ at all",
+                "C a listed root walker was refused", str(guard.problems(root)))
 
     root = tree({"service/a_test.go": READS, "internal/other/b_test.go": READS}, listed)
     named = guard.problems(root)
@@ -103,6 +143,10 @@ def main() -> int:
     suite.check(any("nowhere" in p for p in guard.problems(root)),
                 "C an entry naming a directory that is not in core is refused", "C an entry for a missing directory was accepted")
 
+    scanned_real = readers.scan(REPO / "core")
+    suite.check({"internal/transport/rclone", "internal/retention", "internal/alert"} <= set(scanned_real),
+                "C the three packages that read apps/ by walking the repository from its root are seen on the real tree",
+                "C a package that walks the repository from its root is invisible to the scanner", str(sorted(scanned_real)))
     real = guard.problems(REPO)
     suite.check(real == [], "C the real tree: the list names every core package that reads the provider tree, and only those",
                 "C the real tree and the list disagree", "\n".join(real))
@@ -110,17 +154,19 @@ def main() -> int:
     paths = [MODULE, *(f"{MODULE}/{p}" for p in (
         "internal/a", "internal/backupengine/kopia", "service", "tests/machinegate/sub"))]
     real_pkgs, deletion_pkgs = runner.split_packages(MODULE, paths, {"service": "r"}, "")
-    suite.check(real_pkgs == ["./service"] and deletion_pkgs == [".", "./internal/a", "./internal/backupengine/kopia", "./tests/machinegate/sub"],
-                "D readers run in the real tree, the rest in the deletion tree",
+    suite.check(real_pkgs == ["./service"] and deletion_pkgs == [".", "./internal/a", "./internal/backupengine/kopia", "./service", "./tests/machinegate/sub"],
+                "D every package runs in the deletion tree, and the readers run in the real tree as well",
                 "D the split is wrong", f"{real_pkgs} {deletion_pkgs}")
     kopia_real, kopia = runner.split_packages(MODULE, paths, {"service": "r"}, "core-kopia")
     rest_real, rest = runner.split_packages(MODULE, paths, {"service": "r"}, "core-rest")
     suite.check(kopia_real == [] and kopia == ["./internal/backupengine/kopia"]
-                and rest_real == ["./service"] and "./internal/backupengine/kopia" not in rest and "./internal/a" in rest,
+                and rest_real == ["./service"] and "./internal/backupengine/kopia" not in rest and "./internal/a" in rest
+                and "./service" in rest,
                 "D the core-kopia and core-rest shards keep their halves of both lists",
                 "D the shards do not split both lists", f"{kopia_real} {kopia} {rest_real} {rest}")
-    suite.check(runner.split_packages(MODULE, paths, {"internal/a": "r", "service": "r"}, "") [1].count("./internal/a") == 0,
-                "D a package is in exactly one of the two lists", "D a reader is in both lists")
+    both = runner.split_packages(MODULE, paths, {"internal/a": "r", "service": "r"}, "")
+    suite.check(both[0] == ["./internal/a", "./service"] and both[1].count("./internal/a") == 1,
+                "D a reader is in both lists, once in each", "D a reader is missing from one of the two lists", str(both))
 
     calls: list[tuple[list[str], dict[str, Any]]] = []
 
@@ -168,8 +214,9 @@ def main() -> int:
     status = run_with(True)
     tests = [(argv, kw) for argv, kw in calls if argv[:2] == ["go", "test"]]
     suite.check(status == harness.EXIT_CANNOT_RUN and len(tests) == 2 and all(Path(kw["cwd"]) == REPO / "core" for _, kw in tests)
+                and tests[0][0][5:] == ["./service"] and tests[1][0][5:] == [p for p in deletion_pkgs if p != "./service"]
                 and not [c for c in calls if c[0][:2] == ["rm", "-rf"]],
-                "E a dirty tree runs both lists in the working tree and says INCOMPLETE, never ok",
+                "E a dirty tree runs every package once in the working tree and says INCOMPLETE, never ok",
                 "E a dirty tree is treated like a clean one, or reads as ok", f"status {status}")
 
     ugos = (SCRIPTS / "bdtools" / "architecture" / "verify_ugos_removable.py").read_text(encoding="utf-8")
