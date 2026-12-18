@@ -7190,6 +7190,42 @@ class TestACandidateGoesInThroughTheOfflinePath(unittest.TestCase):
         self.assertIn(self.CANDIDATE, exc.message)
         self.assertIn("docker save " + self.CANDIDATE, exc.remedy)
 
+    def tarball_holding(self, fx, *tags):
+        import tarfile
+        archive = fx.prefix / "saved.tar"
+        manifest = json.dumps([{"Config": "c.json", "RepoTags": list(tags), "Layers": []}]).encode()
+        with tarfile.open(archive, "w") as tar:
+            info = tarfile.TarInfo("manifest.json")
+            info.size = len(manifest)
+            tar.addfile(info, io.BytesIO(manifest))
+        return archive
+
+    def test_an_archive_holding_another_tag_is_refused_before_anything_is_touched(self):
+        fx = Fixture(self)
+        archive = self.tarball_holding(fx, "retnd:0.8.2-rc.1")
+        pf = installer.Preflight(fx.args("--image", self.CANDIDATE, "--image-archive", str(archive)))
+        with contextlib.redirect_stdout(io.StringIO()):
+            exc = refusal_from(pf.check_image)
+        self.assertIsNotNone(exc)
+        self.assertEqual(exc.code, installer.EXIT_PREREQ_IMAGE)
+        self.assertIn(self.CANDIDATE, exc.message)
+        self.assertIn("retnd:0.8.2-rc.1", exc.message)
+
+    def test_an_archive_holding_the_named_tag_passes(self):
+        fx = Fixture(self)
+        for held in (self.CANDIDATE, "docker.io/library/" + self.CANDIDATE):
+            with self.subTest(held=held):
+                archive = self.tarball_holding(fx, held)
+                pf = installer.Preflight(fx.args("--image", self.CANDIDATE, "--image-archive", str(archive)))
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertIsNone(refusal_from(pf.check_image))
+
+    def test_an_archive_that_cannot_be_read_as_a_save_is_left_to_docker(self):
+        fx = Fixture(self)
+        pf = installer.Preflight(fx.args("--image", self.CANDIDATE, "--image-archive", str(self.archive(fx))))
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertIsNone(refusal_from(pf.check_image))
+
 
 if __name__ == "__main__":
     unittest.main()
