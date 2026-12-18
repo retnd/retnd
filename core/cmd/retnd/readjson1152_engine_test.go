@@ -62,7 +62,10 @@ func TestVersionEngineJSON_IsTheVersionResponse_1152(t *testing.T) {
 	if !got.Ready || !got.Configured {
 		t.Errorf("ready=%v configured=%v for an engine that is serving a configuration", got.Ready, got.Configured)
 	}
-	requireKeys(t, rawKeys(t, out), "api_version", "engine_version", "core_version", "commit", "go_version", "config_revision", "deployment_id", "ready", "configured")
+	if !strings.Contains(strings.Join(strings.Fields(out), ""), `"adopted_paths":[]`) {
+		t.Errorf("adopted_paths is not an empty array on the wire:\n%s", out)
+	}
+	requireKeys(t, rawKeys(t, out), "api_version", "engine_version", "core_version", "commit", "go_version", "config_revision", "deployment_id", "ready", "configured", "adopted_paths")
 }
 
 func TestVersionEngineText_PrintsTheBinaryThenTheEngine_1152(t *testing.T) {
