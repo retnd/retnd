@@ -121,6 +121,17 @@ echo "${STUB_NODE_VERSION:-v22.11.0}"
 STUB
 cat >"$STUB_BIN/gh" <<'STUB'
 #!/usr/bin/env bash
+echo "gh $*" >>"$STUB_SANDBOX/gh-calls"
+if [ "${1:-}" = pr ] && [ "${2:-}" = create ]; then
+  [ "${STUB_GH_CREATE:-ok}" = ok ] || { echo "GraphQL: Resource not accessible" >&2; exit 1; }
+  prev=""
+  for a in "$@"; do
+    [ "$prev" = --body-file ] && cp "$a" "$STUB_SANDBOX/gh-body"
+    prev="$a"
+  done
+  echo "https://github.com/retnd/retnd/pull/9999"
+  exit 0
+fi
 [ "${STUB_GH:-ok}" = ok ] && exit 0
 echo "You are not logged into any GitHub hosts. To log in, run: gh auth login" >&2
 exit 1
@@ -1164,6 +1175,79 @@ run_shards st-header "--shards --jobs 1 --only static"
 run_shards st-header "--shards --jobs 1"
 case "$OUT" in *"gate tree"*"static"*"signed, reusable"*"core-a"*) pass "a sharded run opens with the gate tree and the shard table" ;;
   *) fail "a sharded run opens with the gate tree and the shard table" "$OUT" ;; esac
+
+# P2.4 --open-pr: one branch, one PR, never a merge.
+new_pr_repo() { # <name> -> path; a shard repo whose origin is a bare repository beside it
+  local repo
+  repo="$(new_shard_repo "$1")"
+  git init -q --bare "$SANDBOX/$1-remote.git"
+  git_in "$repo" remote add origin "$SANDBOX/$1-remote.git"
+  printf '%s\n' "$repo"
+}
+remote_branches() { git -C "$SANDBOX/$1-remote.git" for-each-ref --format='%(refname:short)'; }
+
+repo="$(new_pr_repo pr-green)"
+printf 'fail-once\n' >"$SANDBOX/stub-pr-green/mode-core-a"
+rm -f "$SANDBOX/gh-calls" "$SANDBOX/gh-body"
+head12="$(git_in "$repo" rev-parse HEAD | cut -c1-12)"
+run_shards pr-green "--shards --jobs 1 --retry-once --open-pr --issue 1672"
+expect "--open-pr after a green sharded run records and opens the PR" 0 "pull/9999"
+[ "$(remote_branches pr-green)" = "gate-record/$head12" ] \
+  && pass "and pushes exactly one branch, gate-record/<head12>" \
+  || fail "and pushes exactly one branch, gate-record/<head12>" "$(remote_branches pr-green)"
+[ "$(git -C "$SANDBOX/pr-green-remote.git" diff --name-only "$(git_in "$repo" rev-parse HEAD)" "gate-record/$head12" | sort | tr '\n' ' ')" = "provenance/local-gate.json provenance/local-gate.json.sig provenance/local-gate.log " ] \
+  && pass "carrying exactly the three provenance files on top of HEAD" \
+  || fail "carrying exactly the three provenance files on top of HEAD" "$(git -C "$SANDBOX/pr-green-remote.git" diff --name-only "$(git_in "$repo" rev-parse HEAD)" "gate-record/$head12")"
+[ "$(grep -c '^gh pr create' "$SANDBOX/gh-calls" 2>/dev/null)" = 1 ] \
+  && pass "and makes one gh pr create call" || fail "and makes one gh pr create call" "$(cat "$SANDBOX/gh-calls" 2>/dev/null)"
+if grep -q -i 'merge' "$SANDBOX/gh-calls" 2>/dev/null; then fail "and never calls a merge" "$(cat "$SANDBOX/gh-calls")"; else pass "and never calls a merge"; fi
+body="$(cat "$SANDBOX/gh-body" 2>/dev/null)"
+case "$body" in
+  *"$(cd "$repo" && bash "$GATE_TREE" HEAD)"*"static"*"core-a"*"e2e"*) pass "the body carries the gate tree and the shard table" ;;
+  *) fail "the body carries the gate tree and the shard table" "$body" ;;
+esac
+case "$body" in
+  *"TestTheSourceCapsConnections"*) pass "and every retried test by name" ;;
+  *) fail "and every retried test by name" "$body" ;;
+esac
+case "$body" in *"Closes #1672"*) pass "and Closes #1672 because --issue was given" ;; *) fail "and Closes #1672 because --issue was given" "$body" ;; esac
+[ "$(git_in "$repo" rev-parse --abbrev-ref HEAD)" = main ] && [ "$(git_in "$repo" worktree list | wc -l | tr -d ' ')" = 1 ] \
+  && pass "and leaves the checkout on its own branch with no extra worktree" \
+  || fail "and leaves the checkout on its own branch with no extra worktree" "$(git_in "$repo" worktree list)"
+
+repo="$(new_pr_repo pr-plain)"
+rm -f "$SANDBOX/gh-body"
+run_shards pr-plain "--shards --jobs 1 --open-pr"
+case "$(cat "$SANDBOX/gh-body" 2>/dev/null)" in
+  *[Cc]loses*|*[Ff]ixes*|*[Rr]esolves*) fail "without --issue the body closes nothing" "$(cat "$SANDBOX/gh-body")" ;;
+  *"static"*) pass "without --issue the body closes nothing" ;;
+  *) fail "without --issue the body closes nothing" "no body: $(cat "$SANDBOX/gh-calls" 2>/dev/null)" ;;
+esac
+
+repo="$(new_pr_repo pr-red)"
+printf 'fail\n' >"$SANDBOX/stub-pr-red/mode-core-a"
+rm -f "$SANDBOX/gh-calls"
+run_shards pr-red "--shards --jobs 1 --open-pr"
+[ -z "$(remote_branches pr-red)" ] && ! grep -q '^gh pr' "$SANDBOX/gh-calls" 2>/dev/null \
+  && pass "a red shard pushes nothing and opens no PR" || fail "a red shard pushes nothing and opens no PR" "$(remote_branches pr-red) $(cat "$SANDBOX/gh-calls" 2>/dev/null)"
+
+repo="$(new_pr_repo pr-fail)"
+run_shards pr-fail "--shards --jobs 1 --open-pr" STUB_GH_CREATE=fail
+expect "a failing gh pr create is exit 1 and names the pushed branch" 1 "gate-record/"
+
+repo="$(new_pr_repo pr-taken)"
+git -C "$SANDBOX/pr-taken-remote.git" fetch -q "$repo" HEAD:refs/heads/gate-record/$(git_in "$repo" rev-parse HEAD | cut -c1-12)
+run_shards pr-taken "--shards --jobs 1 --open-pr"
+expect "a branch that already exists on origin is refused before any shard runs" 2 "gate-record/"
+[ ! -e "$SANDBOX/stub-pr-taken/calls" ] && pass "and no shard ran" || fail "and no shard ran" "$(cat "$SANDBOX/stub-pr-taken/calls")"
+
+repo="$(new_pr_repo pr-opts)"
+run_shards pr-opts "--shards --issue 12"
+expect "--issue without --open-pr is refused" 2 "--issue only means something with --open-pr"
+run_shards pr-opts "--shards --open-pr --issue abc"
+expect "--issue takes a number" 2 "--issue takes an issue number"
+run_shards pr-opts "--serial --open-pr"
+expect "--open-pr is for a sharded run" 2 "--open-pr only means something with --shards"
 
 # P0.4 the JS workspaces in a sharded run's worktree, for shards on the Mac.
 repo="$(new_shard_repo sh-js)"
