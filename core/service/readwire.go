@@ -228,6 +228,7 @@ func RepositoryMaintenanceWire(m RepositoryMaintenance) apicontract.RepositoryMa
 		ReclaimedBytes: m.ReclaimedBytes,
 		Runs:           m.Runs,
 		Scheduled:      m.Scheduled,
+		BucketRequests: m.BucketRequests,
 	}
 }
 

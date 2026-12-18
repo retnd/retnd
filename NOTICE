@@ -90,7 +90,7 @@ IBM Plex Mono 2.5.0
 Components by licence
 ---------------------
 
-Apache-2.0 (47)
+Apache-2.0 (48)
   go github.com/IBM/go-sdk-core/v5@v5.25.1
   go github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream@v1.7.31
   go github.com/aws/aws-sdk-go-v2/config@v1.33.9
@@ -131,9 +131,10 @@ Apache-2.0 (47)
   go github.com/wk8/go-ordered-map/v2@v2.1.8
   go github.com/xanzy/ssh-agent@v0.3.3
   go go.opentelemetry.io/auto/sdk@v1.2.1
-  go go.opentelemetry.io/otel/metric@v1.45.0
-  go go.opentelemetry.io/otel/trace@v1.45.0
-  go go.opentelemetry.io/otel@v1.45.0
+  go go.opentelemetry.io/otel/log@v1.47.0
+  go go.opentelemetry.io/otel/metric@v1.47.0
+  go go.opentelemetry.io/otel/trace@v1.47.0
+  go go.opentelemetry.io/otel@v1.47.0
   go go.yaml.in/yaml/v2@v2.4.4
   go google.golang.org/genproto/googleapis/rpc@v0.0.0-20261005182115-fad411399dd8
   go google.golang.org/grpc@v1.85.0-dev.0.20260825072537-93e31b48545e
@@ -149,11 +150,11 @@ Apache-2.0 AND MIT (6)
 
 BSD-2-Clause (4)
   go github.com/pkg/errors@v0.9.1
-  go github.com/pkg/sftp@v1.13.11
+  go github.com/pkg/sftp@v1.13.13
   go github.com/pkg/xattr@v0.4.12
   go github.com/zeebo/xxh3@v1.1.0
 
-BSD-3-Clause (33)
+BSD-3-Clause (35)
   go filippo.io/age@v1.3.2
   go filippo.io/hpke@v0.4.0
   go github.com/bahlo/generic-list-go@v0.2.0
@@ -170,16 +171,18 @@ BSD-3-Clause (33)
   go github.com/spf13/pflag@v1.0.10
   go github.com/yosida95/uritemplate/v3@v3.0.2
   go golang.org/x/crypto@v0.59.0
-  go golang.org/x/crypto@v0.60.0
+  go golang.org/x/crypto@v0.61.0
   go golang.org/x/exp@v0.0.0-20260813180055-c1d0aacb2297
   go golang.org/x/net@v0.62.0
-  go golang.org/x/net@v0.63.0
+  go golang.org/x/net@v0.64.0
   go golang.org/x/oauth2@v0.37.0
   go golang.org/x/sync@v0.25.0
   go golang.org/x/sys@v0.50.0
   go golang.org/x/sys@v0.51.0
   go golang.org/x/term@v0.48.0
+  go golang.org/x/term@v0.49.0
   go golang.org/x/text@v0.44.0
+  go golang.org/x/text@v0.45.0
   go golang.org/x/time@v0.16.0
   go google.golang.org/protobuf@v1.36.12
   go modernc.org/libc@v1.80.1
@@ -224,7 +227,7 @@ MIT (51)
   go github.com/ncw/swift/v2@v2.0.5
   go github.com/peterh/liner@v1.2.3
   go github.com/philhofer/fwd@v1.2.0
-  go github.com/rclone/rclone@v1.76.0
+  go github.com/rclone/rclone@v1.76.1
   go github.com/rfjakob/eme@v1.2.0
   go github.com/rs/xid@v1.6.0
   go github.com/segmentio/asm@v1.1.3

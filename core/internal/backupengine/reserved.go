@@ -2,6 +2,7 @@ package backupengine
 
 import (
 	"fmt"
+	"path"
 	"path/filepath"
 	"strings"
 
@@ -152,4 +153,8 @@ func LocalPathIsReserved(root, path string) bool {
 	// answer this predicate owes: the directory itself is as untouchable
 	// as its contents.
 	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+func ReservedBucketPrefix(prefix string) string {
+	return path.Join(strings.Trim(prefix, "/"), reservedDirName, engineDirName)
 }
