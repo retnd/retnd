@@ -355,6 +355,7 @@ var flagsThatEchoWhatTheRequestSaid = map[string]string{
 	// a name they already published to their own team.
 	"--engine":             "which engine the set runs on, one of two words config.Validate takes",
 	"--repository-domain":  "the storage boundary the operator declared for this set's snapshots, which they named and have to name again",
+	"--name":               "the name the operator gave a new set inside its source, which they chose and have to type again",
 	"--source-consistency": "what the source promises about files changing under a snapshot, one of three words",
 	"--verification-level": "how much of each snapshot is read back afterwards, one of four words",
 
@@ -462,7 +463,8 @@ var flagRoutes = map[string][]string{
 	"--region":                      {"POST /storage-mediums", "POST /storage-mediums/preflight", "PUT /storage-mediums/{id}"},
 	"--remote-path":                 {"PATCH /backup-sets/{source}/{set}", "POST /backup-sets", "POST /backup-sets/test-connection", "POST /system/first-run"},
 	"--remote-type":                 {"POST /backup-sets", "POST /system/first-run"},
-	"--repository-domain":           {"POST /backup-sets", "POST /system/first-run"},
+	"--repository-domain":           {"POST /backup-sets", "POST /backup-sets/{source}/{set}/twin", "POST /system/first-run"},
+	"--name":                        {"POST /backup-sets/{source}/{set}/twin"},
 	"--root":                        {"PATCH /settings/workflow"},
 	"--run":                         {"POST /operations"},
 	"--scrub-strategy":              {"PATCH /backup-sets/{source}/{set}/assurance", "PATCH /settings/assurance"},

@@ -222,6 +222,17 @@ commands:
                                                   built on when nothing is serving. Configuration only: the backups it
                                                   collected stay on storage and stay listed by artifacts, and creating
                                                   the set again with the same source and name takes them back (#391)
+  backup-set twin <source/backup-set> --repository-domain D [--name N] [--apply] [--json]
+                                                  plan an incremental twin of an artifact set, which is the one way
+                                                  across: retnd never converts a set. Without --apply it prints what
+                                                  carries over (the source, the schedule, a retention override, the
+                                                  workflow hooks), what cannot (include, completion and validation,
+                                                  which the incremental engine refuses) and what the first run will
+                                                  cost, and writes nothing. With --apply it creates the new set beside
+                                                  the old one, which is not touched. A source this machine cannot walk
+                                                  (SFTP) is refused with the reason and the way out. POST
+                                                  /api/v1/backup-sets/{source}/{set}/twin; --json prints its object
+                                                  (#1704)
   backup-set test-connection <source/backup-set>
                                                   prove one configured backup set's source: resolve the host, connect,
                                                   check its host key against what this set trusts, offer the configured

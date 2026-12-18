@@ -107,9 +107,9 @@ func loadSet1704(t *testing.T, configPath, id string) (config.BackupSet, bool) {
 	return config.BackupSet{}, false
 }
 
-func journalDigest1704(t *testing.T, configPath string) string {
+func journalDigest1704(t *testing.T, journalPath string) string {
 	t.Helper()
-	db, err := sql.Open("sqlite", journalNamedByTestConfig(t, configPath))
+	db, err := sql.Open("sqlite", journalPath)
 	if err != nil {
 		t.Fatalf("sql.Open: %v", err)
 	}
@@ -125,7 +125,7 @@ func journalDigest1704(t *testing.T, configPath string) string {
 		if err != nil {
 			t.Fatalf("columns of %s: %v", table, err)
 		}
-		fmt.Fprintf(h, "%s|%s\n", table, strings.Join(columns, ","))
+		_, _ = fmt.Fprintf(h, "%s|%s\n", table, strings.Join(columns, ","))
 		count := 0
 		for rows.Next() {
 			cells := make([]sql.RawBytes, len(columns))
@@ -137,9 +137,9 @@ func journalDigest1704(t *testing.T, configPath string) string {
 				t.Fatalf("scanning %s: %v", table, err)
 			}
 			for _, c := range cells {
-				fmt.Fprintf(h, "%q|", string(c))
+				_, _ = fmt.Fprintf(h, "%q|", string(c))
 			}
-			fmt.Fprintln(h)
+			_, _ = fmt.Fprintln(h)
 			count++
 		}
 		if err := rows.Err(); err != nil {
@@ -168,7 +168,8 @@ func runCapturing1704(t *testing.T, args []string) (code int, stdout, stderr str
 func TestTwin1704_APlanIsTheDefaultAndWritesNothing(t *testing.T) {
 	configPath := aDeploymentToTwin1704(t)
 	before := readFile(t, configPath)
-	journalBefore := journalDigest1704(t, configPath)
+	journalPath := journalNamedByTestConfig(t, configPath)
+	journalBefore := journalDigest1704(t, journalPath)
 
 	code, stdout, stderr := runCapturing1704(t, twinArgs1704(configPath))
 	if code != exitOK {
@@ -177,7 +178,7 @@ func TestTwin1704_APlanIsTheDefaultAndWritesNothing(t *testing.T) {
 	if after := readFile(t, configPath); after != before {
 		t.Errorf("a plan changed config.yaml:\n%s", after)
 	}
-	if after := journalDigest1704(t, configPath); after != journalBefore {
+	if after := journalDigest1704(t, journalPath); after != journalBefore {
 		t.Errorf("a plan changed the journal")
 	}
 	if _, ok := loadSet1704(t, configPath, twinID); ok {
@@ -304,7 +305,8 @@ func TestTwin1704_ApplyCreatesAKopiaSetBesideTheArtifactOne(t *testing.T) {
 func TestTwin1704_TheArtifactSetsConfigAndJournalHashTheSameBeforeAndAfter(t *testing.T) {
 	configPath := aDeploymentToTwin1704(t)
 	entryBefore := setEntryDigest1704(t, configPath, twinSource)
-	journalBefore := journalDigest1704(t, configPath)
+	journalPath := journalNamedByTestConfig(t, configPath)
+	journalBefore := journalDigest1704(t, journalPath)
 
 	if code, stdout, stderr := runCapturing1704(t, twinArgs1704(configPath, "--apply")); code != exitOK {
 		t.Fatalf("backup-set twin --apply exited %d, want %d\nstdout: %s\nstderr: %s", code, exitOK, stdout, stderr)
@@ -313,7 +315,7 @@ func TestTwin1704_TheArtifactSetsConfigAndJournalHashTheSameBeforeAndAfter(t *te
 	if after := setEntryDigest1704(t, configPath, twinSource); after != entryBefore {
 		t.Errorf("the artifact set's configuration entry changed: %s before, %s after", entryBefore, after)
 	}
-	if after := journalDigest1704(t, configPath); after != journalBefore {
+	if after := journalDigest1704(t, journalPath); after != journalBefore {
 		t.Errorf("the journal's artifact rows changed: %s before, %s after", journalBefore, after)
 	}
 	if old, _ := loadSet1704(t, configPath, twinSource); old.EngineConfig != "" {
@@ -356,7 +358,7 @@ func TestTwin1704_AnSFTPSetIsRefusedTheSameOnBothRoutes(t *testing.T) {
 			directCode, _, directErr := runCapturing1704(t, args(directConfig))
 
 			engineConfig := writeSFTPTestConfig(t)
-			engine := startFakeEngineFor(t, engineConfig)
+			engine := startFakeEngine(t, engineConfig)
 			engine.attach(t)
 			engineCode, _, engineErr := runCapturing1704(t, args(engineConfig))
 

@@ -733,6 +733,7 @@ describe("every request the shared client makes is a declared operation", () => 
     "deleteAgentMcp",
     "getAgentConfirmation",
     "getAgentMcp",
+    "getNewBackupSetDefaults",
     // getSession is read by something that is not this client: the platform
     // bridge's own call (platform/localSession.ts, which reads the envelope
     // itself rather than going through httpApi). getSystemCapabilities left
@@ -762,7 +763,8 @@ describe("every request the shared client makes is a declared operation", () => 
     "planEncryptExisting",
     "postAgentMcp",
     "runRepositoryMaintenance",
-    "startEncryptExisting"
+    "startEncryptExisting",
+    "twinBackupSet"
     //
     // EPIC T's suite listing (#1315) landed its route and verb before any
     // screen and was pinned here; the Settings suite choice (#1318) calls

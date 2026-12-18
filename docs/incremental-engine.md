@@ -1056,7 +1056,10 @@ Stated as limitations rather than left to be discovered:
 - **No route creates a repository domain.** `config.yaml` is where a
   domain is declared.
 - **No engine change in place, and no automatic migration.** An
-  `artifact` set is never converted. See [the migration
+  `artifact` set is never converted, and a configuration write that would
+  change the engine of a set that exists is refused. `retnd backup-set twin`
+  plans and creates a new incremental set beside it, which is the way across.
+  See [the migration
   runbook](incremental-runbooks.md#runbook-1-moving-a-source-onto-the-incremental-engine).
 - **Restore is local.** `snapshot restore` writes onto a directory the
   deployment can reach. There is no direct restore back to a remote

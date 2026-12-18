@@ -329,6 +329,7 @@ func (e *fakeEngine) api(w http.ResponseWriter, r *http.Request, path, token str
 
 	switch {
 	// The agent token routes (#1345), for the reason fakeengine_agent_1345_test.go gives.
+	case e.serveTwin(w, r, path):
 	case e.serveAgentTokens(w, r, path):
 	// The audit trail (#1348), for the reason fakeengine_agent_1348_test.go gives.
 	case e.serveAgentAudit(w, r, path):
