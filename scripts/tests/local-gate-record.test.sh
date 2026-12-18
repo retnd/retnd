@@ -698,6 +698,10 @@ case "$mode" in
     echo "==> stub shard $shard is sleeping until it is released"
     while [ ! -e "$STUB_DIR/release-$shard" ]; do sleep 0.1; done
     echo "==> ci-local: ok (shard $shard)"; exit 0 ;;
+  hold-secret)
+    echo "==> the token is ghp_$(printf '%030d' 0)"
+    while [ ! -e "$STUB_DIR/release-$shard" ]; do sleep 0.1; done
+    echo "==> ci-local: ok (shard $shard)"; exit 0 ;;
   fail)
     echo "--- FAIL: TestTheSourceCapsConnections (0.4s)"
     echo "--- FAIL: TestLoginUnder502 (0.1s)"
@@ -1190,6 +1194,32 @@ wait "$live" 2>/dev/null
   || fail "the running log is gone when the shard ends" "$(ls "$sd")"
 [ -f "$repo/provenance/local-gate.json" ] && pass "and the record is written as before" \
   || fail "and the record is written as before" "$(cat "$SANDBOX/st-live.out")"
+
+repo="$(new_shard_repo st-live-secret)"
+printf 'hold-secret\n' >"$SANDBOX/stub-st-live-secret/mode-core-a"
+sd="$(shards_dir_of "$repo")"
+(RECORDER_ARGS="--shards --jobs 3" recorder_cmd "$repo" RETND_GATE_SHARD_RUNNER="$STUB_RUNNER" STUB_DIR="$SANDBOX/stub-st-live-secret" >"$SANDBOX/st-live-secret.out" 2>&1) &
+live=$!
+for _ in $(seq 1 600); do grep -q "the token is" "$sd/core-a.running.log" 2>/dev/null && break; sleep 0.1; done
+run_shards st-live-secret "--status"
+case "$OUT" in
+  *ghp_*) fail "--status never prints a running line that looks like a secret" "$OUT" ;;
+  *"core-a"*"running"*"withheld"*) pass "--status never prints a running line that looks like a secret" ;;
+  *) fail "--status never prints a running line that looks like a secret" "$OUT" ;;
+esac
+: >"$SANDBOX/stub-st-live-secret/release-core-a"
+wait "$live" 2>/dev/null
+
+repo="$(new_shard_repo st-live-stale)"
+sd="$(shards_dir_of "$repo")"
+mkdir -p "$sd"
+printf 'a line from a run that was killed\n' >"$sd/core-a.running.log"
+run_shards st-live-stale "--status"
+case "$OUT" in
+  *"running, last output"*) fail "--status does not call the running log of a recorder that is gone running" "$OUT" ;;
+  *"core-a"*"interrupted"*"a line from a run that was killed"*) pass "--status does not call the running log of a recorder that is gone running" ;;
+  *) fail "--status does not call the running log of a recorder that is gone running" "$OUT" ;;
+esac
 
 # P0.4 the JS workspaces in a sharded run's worktree, for shards on the Mac.
 repo="$(new_shard_repo sh-js)"

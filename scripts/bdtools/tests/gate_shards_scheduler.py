@@ -697,6 +697,9 @@ def live_log_cases(s: testkit.Suite, root: Path) -> None:
     s.check("a line from a sleeping shard" in seen,
             "L1 while a shard runs its output is in <shard>.running.log, line by line, before the runner exits",
             "L1 live log", f"running log: {seen!r} files={sorted(p.name for p in f.shards.iterdir())}")
+    mode = running.stat().st_mode & 0o777 if running.is_file() else 0
+    s.check(mode == 0o600, "L5 the running log, which is not scrubbed yet, is readable by its owner only",
+            "L5 running log mode", f"mode {oct(mode)}")
     f.touch("release-static")
     out, _ = proc.communicate(timeout=120)
     log = f.shards / "static.log"
@@ -717,6 +720,7 @@ def live_log_cases(s: testkit.Suite, root: Path) -> None:
     h = Fixture(root, "live-stale")
     m = h.manifest(["static"])
     (h.shards / "static.running.log").write_text("a line from a run that was killed\n")
+    (h.shards / "static.running.log").chmod(0o644)
     out, rc = h.run(m)
     s.check(rc == 0 and not (h.shards / "static.running.log").exists()
             and "killed" not in (h.shards / "static.log").read_text(),
