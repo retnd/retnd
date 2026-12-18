@@ -1149,6 +1149,36 @@ assert_eq "E15 a Go change passes" 0 "$status"
 assert_contains "E15 its steps are watched by the library's watchdog" "==> stall watchdog: a step is stopped and ledgered STALLED" "$out"
 assert_contains "E15 and the queue speaks as the library's named lock" "ci-fast lock: held" "$out"
 
+fix="$(make_repo)"
+(
+  cd "$fix" || exit 1
+  git checkout -q -b pr-go
+  printf 'package a\n\nvar X = 1\n' >core/internal/a/a.go
+  git add -A
+  git commit -q --no-verify -m "a go pr"
+  git push -q origin pr-go:refs/pull/7/head
+  git checkout -q main
+) >/dev/null 2>&1
+write_gh "$fix"
+write_queue_go "$fix"
+head="$(cd "$fix" && git rev-parse pr-go)"
+sleep 120 &
+e16_holder=$!
+plant_holder "$fix" "$e16_holder"
+fast "$fix" CI_FAST_LOCK_TIMEOUT=2 -- core/internal/a/a.go
+assert_contains "E16 a commit's fast tier queues behind a live holder (the control)" "ci-fast lock: waiting" "$out"
+e16_began="$(date +%s)"
+fx "$fix" STUB_HEAD="$head" CI_FAST_LOCK_TIMEOUT=60 -- bash scripts/merge-gate.sh 7
+e16_took=$(( $(date +%s) - e16_began ))
+assert_eq "E16 merge-gate on a Go PR passes" 0 "$status"
+assert_contains "E16 merge-gate runs the fast tier with the queue off" "ci-fast lock: off (CI_FAST_LOCK=0)" "$out"
+assert_not_contains "E16 and does not wait for the holder" "ci-fast lock: waiting" "$out"
+assert_contains "E16 and still ran go test on the merge result" "go test -p 2" "$(calls "$fix")"
+if [ "$e16_took" -lt 40 ]; then pass "E16 it did not sit in the queue (${e16_took}s)"; else fail "E16 inside 40s -- took ${e16_took}s" "$out"; fi
+assert_eq "E16 the live holder's lock is left alone" held "$(lock_left "$fix")"
+kill "$e16_holder" 2>/dev/null
+wait "$e16_holder" 2>/dev/null
+
 # The Docker lock (#1560). A Docker-backed package goes through
 # gate_docker_step, which waits for the full gate's ci-local.lock, for up to
 # GATE_LOCK_TIMEOUT. That wait must happen outside the fast queue, or one
