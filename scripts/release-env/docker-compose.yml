@@ -1,0 +1,56 @@
+# What the release gate needs on a host that the repository's own scripts don't build or pull for
+# themselves (docs/reference/release-env.md). Two profiles; bootstrap.sh drives both:
+#
+#   docker compose -f scripts/release-env/docker-compose.yml --profile fixtures-arm64 build
+#   docker compose -f scripts/release-env/docker-compose.yml --profile prepull config --images
+name: retnd-release-env
+
+services:
+  # Upstream atmoz/sftp:alpine has no linux/arm64 manifest, and the tests pick the image by that exact
+  # tag (core/tests/machines/source.go, serverImage) and build FROM it. Building upstream's own source
+  # natively at a pinned commit and tagging it with that name satisfies them with no emulation.
+  # Never docker pull atmoz/sftp:alpine on an arm64 host: it fails, and the retries spend the Docker Hub limit.
+  sftp-fixture:
+    profiles: [fixtures-arm64]
+    image: retnd-fixture/atmoz-sftp:alpine-arm64-${ATMOZ_SFTP_COMMIT:-cfce77986dcc27a081a7bac51129445e1e780865}
+    build:
+      context: https://github.com/atmoz/sftp.git#${ATMOZ_SFTP_COMMIT:-cfce77986dcc27a081a7bac51129445e1e780865}
+      dockerfile: Dockerfile-alpine
+      platforms:
+        - linux/arm64
+      tags:
+        - atmoz/sftp:alpine
+      labels:
+        org.opencontainers.image.source: https://github.com/atmoz/sftp
+        org.opencontainers.image.revision: ${ATMOZ_SFTP_COMMIT:-cfce77986dcc27a081a7bac51129445e1e780865}
+
+  # Third-party images the gate pulls mid-step, pulled up front by bootstrap.sh prepull (one at a time,
+  # after reading Docker Hub's limit). No container is ever started. Each name is copied from the source
+  # that uses it, and bootstrap.sh check fails when one is no longer named in the tree.
+  pull-alpine:        # core/tests/machines (buildwatch), the probe
+    profiles: [prepull]
+    image: alpine:3.20
+  pull-bash:          # core/internal/hostrunner DefaultHookImage
+    profiles: [prepull]
+    image: bash:5.2.37-alpine3.21
+  pull-busybox:       # the installer's --probe-image default
+    profiles: [prepull]
+    image: busybox:stable
+  pull-dind:          # scripts/bdtools/e2e/two_machine_backup.py MACHINE_BASE
+    profiles: [prepull]
+    image: docker:28-dind
+  pull-inbucket:      # apps/common/auth/local, apps/generic/tests/dockercli
+    profiles: [prepull]
+    image: inbucket/inbucket:latest
+  pull-promtail:      # core/tests/logpipeline
+    profiles: [prepull]
+    image: grafana/promtail:3.2.1
+  pull-alloy:         # core/tests/logpipeline
+    profiles: [prepull]
+    image: grafana/alloy:v1.5.1
+  pull-prometheus:    # container/observability, scripts/observability/rule-tests.sh
+    profiles: [prepull]
+    image: prom/prometheus:v2.55.1
+  pull-playwright:    # scripts/bdtools/e2e/ui_browser.py IMAGE (about 2.8 GB)
+    profiles: [prepull]
+    image: mcr.microsoft.com/playwright:v1.62.1-noble@sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e
