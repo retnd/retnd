@@ -747,11 +747,57 @@ func pruneEvaluateOnMedium(rec state.Record, keepVerdict GFSVerdict, lkg LastKno
 func pruneDeleteReason(keepVerdict GFSVerdict) string {
 	base := "no configured GFS retention tier selects this artifact and it does not hold last-known-good protection; " +
 		"its canonical path was confirmed beneath the backup-set root, confirmed a final managed artifact, and confirmed not a symlink"
+	// Under selection: additional the delete names the backup that took
+	// this one's slot, which PruneApply checks again before removing
+	// anything. The union leaves DisplacedBy nil, so its sentence is the
+	// one it always was.
+	if keepVerdict.DisplacedBy != nil {
+		base += fmt.Sprintf("; its slot went to %s, a newer valid backup, which is checked again immediately before anything is removed", keepVerdict.DisplacedBy.Name)
+	}
 	lines := keepVerdict.SiblingCollisionLines()
 	if len(lines) == 0 {
 		return base
 	}
 	return base + "; " + strings.Join(lines, "; ")
+}
+
+// pruneSuccessorNotGood re-checks, immediately before a delete under
+// selection: additional, the backup whose slot justified it, and returns
+// the empty string while that backup is still a good one.
+//
+// The delete is only right while the backup that took the slot is still
+// there to be restored: if it was quarantined, lost, or its copy went
+// missing since the plan was drawn, the one being deleted may be the
+// fallback that is now needed (#1699). It asks what
+// pruneLastKnownGoodUnconfirmed asks of the restore point, on the same
+// evidence: the journal row, and for a local copy the file itself. A copy
+// on a medium is not looked at here, exactly as that function does not.
+func pruneSuccessorNotGood(bs config.BackupSet, recByArtifact map[model.ArtifactID]state.Record, successor model.ArtifactID, where ArtifactLocator) string {
+	rec, ok := recByArtifact[successor]
+	if !ok {
+		return fmt.Sprintf("no record in this pass describes %s any more", successor)
+	}
+	if !gfsIsManagedComplete(rec.State) {
+		return fmt.Sprintf("%s is now %s, not %s", successor, rec.State, gfsManagedCompleteNames())
+	}
+	loc := where(successor)
+	if loc.Status == LocationContested || loc.OnMedium() {
+		return ""
+	}
+	path, err := pruneFinalPath(bs, successor)
+	if err != nil {
+		return fmt.Sprintf("nothing here can say where the copy of %s belongs: %v", successor, err)
+	}
+	info, err := os.Lstat(path)
+	switch {
+	case err != nil:
+		return fmt.Sprintf("there is no readable copy of %s at %s: %v", successor, path, err)
+	case info.Mode()&os.ModeSymlink != 0:
+		return fmt.Sprintf("%s is a symlink, never a positively identified copy of %s", path, successor)
+	case !info.Mode().IsRegular():
+		return fmt.Sprintf("%s, the copy of %s, is not a regular file", path, successor)
+	}
+	return ""
 }
 
 // pruneKeepReason renders the tiers that kept an artifact into the
@@ -1131,9 +1177,15 @@ func PruneApply(ctx context.Context, now time.Time, cfg config.Retention, bs con
 	// call's own inputs name. It reads journal rows and a clock and
 	// nothing else, so it is the reviewed decision and not the fresh
 	// evidence: the freshness is the per-delete confirmation in the loop.
-	_, lkg, err := DecideKeep(now, cfg, bs.ID, records)
+	keep, lkg, err := DecideKeep(now, cfg, bs.ID, records)
 	if err != nil {
 		return nil, fmt.Errorf("retention: prune apply: %w", err)
+	}
+	displacedBy := map[model.ArtifactID]model.ArtifactID{}
+	for _, v := range keep {
+		if v.DisplacedBy != nil {
+			displacedBy[v.Artifact] = *v.DisplacedBy
+		}
 	}
 
 	for i := range verdicts {
@@ -1163,6 +1215,19 @@ func PruneApply(ctx context.Context, now time.Time, cfg config.Retention, bs con
 			verdicts[i].Action = PruneRefuse
 			verdicts[i].Reason = "internal inconsistency: no matching record at delete time"
 			continue
+		}
+
+		// Under selection: additional, the backup that took this one's
+		// slot is what justifies the delete, so it is asked about again
+		// here, at the moment it matters. See pruneSuccessorNotGood.
+		if successor, ok := displacedBy[rec.Artifact]; ok {
+			if why := pruneSuccessorNotGood(bs, recByArtifact, successor, where); why != "" {
+				verdicts[i].Action = PruneRefuse
+				verdicts[i].Reason = fmt.Sprintf(
+					"refusing to delete %s: its slot went to %s, and %s, so the backup that justified this delete may not be there to restore; nothing was removed",
+					rec.Artifact, successor.Name, why)
+				continue
+			}
 		}
 
 		if verdicts[i].Medium != config.MediumLocal {

@@ -68,6 +68,12 @@ import (
 // resolved policy the verdict was decided under (a backup set's own since
 // issue #333, the deployment's otherwise) and passing it explicitly is
 // what keeps those two from drifting apart.
+//
+// Under selection: additional a placement's selection holds an artifact in
+// exactly one tier, so the first selecting tier is the only one for an
+// artifact both placements agree on, and its home moves once, when it
+// leaves the daily slots for a weekly or monthly one
+// (TestHomeMediumUnderAdditionalIsTheOneSelectingTier).
 func HomeMedium(chain []config.RetentionTier, v GFSVerdict) (medium string, hasHome bool, err error) {
 	byName := make(map[GFSTier]config.RetentionTier, len(chain))
 	for _, t := range chain {
