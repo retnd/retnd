@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -26,10 +27,23 @@ func pointAt1514(t *testing.T, f *recoveryFixture, ref secretref.Ref, keep bool)
 	return got
 }
 
+func fileBackedWithTheSet1514(t *testing.T, f *recoveryFixture) {
+	t.Helper()
+	body := "poll_interval: 15m\nstate:\n  database: " + f.b.state.Load().inner.Config.State.Database + "\n" +
+		"sources:\n  - id: production\n    backup_sets:\n      - id: postgres\n        remote:\n          type: local\n" +
+		"        remote_path: /srv/exports/postgres\n        local_path: " + f.localDir + "\n" +
+		"        completion:\n          strategy: stable\n          stable_for: 10m\n        stale_after: 30h\n"
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f.b.configPath = path
+}
+
 func externalWorld1514(t *testing.T) (f *recoveryFixture, k1 string, refA, refB secretref.Ref) {
 	t.Helper()
 	f = newRecoveryFixture(t, fixtureOpts{})
-	fileBacked(t, f)
+	fileBackedWithTheSet1514(t, f)
 	refA, _ = externalRefFile(t)
 	refB, _ = externalRefFile(t)
 	pointAt1514(t, f, refA, false)
@@ -178,7 +192,7 @@ func TestSupersedeIsRefusedWhileAProviderStillYieldsTheKey_1514(t *testing.T) {
 	if _, err := f.b.SupersedeEncryptionKey(ctx, k1); !errors.Is(err, ErrEncryptionKeyInUse) || !strings.Contains(err.Error(), "deployment") {
 		t.Fatalf("supersede while the deployment's provider yields the key = %v, want ErrEncryptionKeyInUse naming the deployment", err)
 	}
-	pointAt1514(t, f, refB, true)
+	pointAt1514(t, f, refB, false)
 	if _, err := f.b.SetBackupSetEncryption(ctx, "production/postgres", apicontract.EncryptionOverride{Mode: "required", KeyProvider: fileProvider1514(refA)}); err != nil {
 		t.Fatalf("giving the set an override on the old reference: %v", err)
 	}

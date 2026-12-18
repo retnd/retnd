@@ -9621,9 +9621,59 @@
             "type": "string",
             "description": "default, or a suite id to pin. Validated as a hand-edited configuration would be; an unknown or retired suite is refused.",
             "x-go-omitempty": true
+          },
+          "keep_previous": {
+            "type": "boolean",
+            "x-go-omitempty": true,
+            "description": "With key_provider replacing one external reference by another: the replaced reference moves into previous_external_keys in the same configuration write, so the copies under its key keep opening. Refused when the replaced provider is not an external reference."
+          },
+          "forget_previous": {
+            "$ref": "#/components/schemas/EncryptionForgetPrevious",
+            "x-go-omitempty": true,
+            "x-go-pointer": true
           }
         },
         "required": []
+      },
+      "EncryptionForgetPrevious": {
+        "type": "object",
+        "description": "One entry of previous_external_keys to remove. source must equal that entry's description, so two edits racing cannot remove the wrong one. Refused with ENCRYPTION_KEY_IN_USE while the entry still opens ACTIVE copies.",
+        "additionalProperties": false,
+        "properties": {
+          "index": {
+            "type": "integer"
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "source"
+        ]
+      },
+      "EncryptionKeptReference": {
+        "type": "object",
+        "description": "One reference kept for reading under previous_external_keys, read back as its description only. Nothing is ever written under it.",
+        "additionalProperties": false,
+        "properties": {
+          "index": {
+            "type": "integer"
+          },
+          "source": {
+            "type": "string",
+            "description": "The reference's description: a path, a variable name, or a command's executable without its arguments."
+          },
+          "last_key_id": {
+            "type": "string",
+            "x-go-omitempty": true,
+            "description": "The key this reference yielded the last time something in this process resolved it. Absent when nothing has; a read never resolves it."
+          }
+        },
+        "required": [
+          "index",
+          "source"
+        ]
       },
       "EncryptionSuite": {
         "type": "object",
@@ -9759,6 +9809,14 @@
             "type": "string",
             "description": "With rotation_needed and a managed provider: the exact command that rotates into the pinned suite. Absent for an external provider, which no rotation here can change.",
             "x-go-omitempty": true
+          },
+          "previous_external_keys": {
+            "type": "array",
+            "x-go-omitempty": true,
+            "description": "The references kept for reading only (retained_copy_encryption.previous_external_keys), as descriptions. Deployment-wide; nothing is written under them.",
+            "items": {
+              "$ref": "#/components/schemas/EncryptionKeptReference"
+            }
           }
         },
         "required": [
@@ -9779,6 +9837,11 @@
             "$ref": "#/components/schemas/EncryptionKeyProvider",
             "x-go-omitempty": true,
             "x-go-pointer": true
+          },
+          "keep_previous": {
+            "type": "boolean",
+            "x-go-omitempty": true,
+            "description": "With key_provider replacing this set's own external reference by another: the replaced reference moves into the deployment's previous_external_keys in the same configuration write."
           }
         },
         "required": [
@@ -9845,6 +9908,10 @@
           "suite": {
             "type": "string",
             "description": "The encryption suite the key belongs to, and the only one whose copies it writes or opens."
+          },
+          "provider": {
+            "type": "string",
+            "description": "managed or external."
           }
         },
         "required": [
@@ -25996,6 +26063,19 @@
               "CSRF_TOKEN_MISMATCH"
             ]
           },
+          "409": {
+            "description": "Refused: ENCRYPTION_KEY_IN_USE. forget_previous names an entry that still opens ACTIVE copies; the message names the key and the dry run that moves them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "ENCRYPTION_KEY_IN_USE"
+            ]
+          },
           "500": {
             "description": "Refused: INTERNAL.",
             "content": {
@@ -26757,6 +26837,131 @@
             },
             "x-error-codes": [
               "ENCRYPTION_KEY_IN_USE"
+            ]
+          },
+          "500": {
+            "description": "Refused: INTERNAL.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "INTERNAL"
+            ]
+          },
+          "503": {
+            "description": "Refused: ENCRYPTION_UNAVAILABLE, NOT_CONFIGURED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "ENCRYPTION_UNAVAILABLE",
+              "NOT_CONFIGURED"
+            ]
+          }
+        },
+        "x-destructive-gate": false,
+        "x-idempotency-key": "none",
+        "x-optimistic-concurrency": null,
+        "x-csrf-required": true,
+        "x-authenticated": true
+      }
+    },    "/encryption/keys/{id}/supersede": {
+      "post": {
+        "operationId": "supersedeEncryptionKey",
+        "summary": "Supersede an external key: nothing new is written under it, and its copies keep opening through any declared reference. Refused while a key provider (the deployment's or any set's, whatever the mode) still yields it, and for a managed key, which a rotation supersedes. Superseding a superseded key changes nothing.",
+        "tags": [
+          "encryption"
+        ],
+        "security": [
+          {
+            "session": [],
+            "csrf": [],
+            "csrfCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The external key id, as GET /encryption/keys lists it."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EncryptionKeyStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Refused: UNAUTHENTICATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "UNAUTHENTICATED"
+            ]
+          },
+          "403": {
+            "description": "Refused: CSRF_TOKEN_MISSING, CSRF_TOKEN_MISMATCH.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "CSRF_TOKEN_MISSING",
+              "CSRF_TOKEN_MISMATCH"
+            ]
+          },
+          "404": {
+            "description": "Refused: ENCRYPTION_KEY_NOT_FOUND.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "ENCRYPTION_KEY_NOT_FOUND"
+            ]
+          },
+          "409": {
+            "description": "Refused: ENCRYPTION_KEY_IN_USE, ENCRYPTION_KEY_STATE, ENCRYPTION_KEY_UNRESOLVABLE. The message names the provider that still yields the key, says a managed key is rotated instead, or names the provider that could not be checked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "ENCRYPTION_KEY_IN_USE",
+              "ENCRYPTION_KEY_STATE",
+              "ENCRYPTION_KEY_UNRESOLVABLE"
             ]
           },
           "500": {

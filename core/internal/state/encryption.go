@@ -364,6 +364,39 @@ func (j *Journal) RetireEncryptionKey(ctx context.Context, keyID string, at time
 	return nil
 }
 
+func (j *Journal) SupersedeEncryptionKey(ctx context.Context, keyID string) (bool, error) {
+	tx, err := j.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, fmt.Errorf("state: supersede encryption key %s: %w", keyID, err)
+	}
+	defer tx.Rollback() //nolint:errcheck // rolled back unless committed
+
+	k, err := scanEncryptionKey(tx.QueryRowContext(ctx, `SELECT `+encryptionKeyColumns+` FROM `+encryptionKeysFrom+` WHERE k.id = ?`, keyID))
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, fmt.Errorf("%w: %s", ErrEncryptionKeyNotFound, keyID)
+	}
+	if err != nil {
+		return false, fmt.Errorf("state: supersede encryption key %s: %w", keyID, err)
+	}
+	if k.Provider != KeyProviderExternal {
+		return false, fmt.Errorf("%w: %s is a %s key", ErrEncryptionKeyInUse, keyID, k.Provider)
+	}
+	switch k.Status {
+	case EncryptionKeySuperseded:
+		return false, nil
+	case EncryptionKeyRetired:
+		return false, fmt.Errorf("%w: %s is retired", ErrEncryptionKeyInUse, keyID)
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE encryption_keys SET status = ? WHERE id = ? AND provider = ? AND status = ?`,
+		EncryptionKeySuperseded, keyID, KeyProviderExternal, EncryptionKeyActive); err != nil {
+		return false, fmt.Errorf("state: supersede encryption key %s: %w", keyID, err)
+	}
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("state: supersede encryption key %s: %w", keyID, err)
+	}
+	return true, nil
+}
+
 // PlacementEncryption is the per-copy record: how one encrypted copy was
 // written and what its stored bytes hash to. A copy with no record is
 // plaintext.

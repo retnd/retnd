@@ -4,7 +4,7 @@
  *
  * Two families, both durable and both written once per moment, never per
  * chunk: the key's life (`key_created`, `key_rotated`, `key_bundle_exported`,
- * `key_bundle_confirmed`, `key_retired`) and the stages of an encrypted copy
+ * `key_bundle_confirmed`, `key_retired`, `key_superseded`) and the stages of an encrypted copy
  * (`copy_encrypting`, `copy_uploading_encrypted`, `copy_verifying_stored`,
  * `copy_decrypt_verifying`). The fields they carry are ids and digests and
  * nothing else; none of these sentences can print key material because none of
@@ -24,7 +24,7 @@ import type { SetActivityEvent } from "@shared/types/activity";
 import { artifactTail } from "@shared/assurance/feedText";
 
 const FAMILY = new Set([
-  "key_created", "key_rotated", "key_bundle_exported", "key_bundle_confirmed", "key_retired",
+  "key_created", "key_rotated", "key_bundle_exported", "key_bundle_confirmed", "key_retired", "key_superseded",
   "copy_encrypting", "copy_uploading_encrypted", "copy_verifying_stored", "copy_decrypt_verifying"
 ]);
 
@@ -58,7 +58,10 @@ export function encryptionEventText(e: SetActivityEvent): string | null {
       text = outcome(e, "recovery bundle confirmed stored for key" + key + " (a statement by a person)", "recovery bundle was not confirmed for key" + key);
       break;
     case "key_retired":
-      text = outcome(e, "managed key retired:" + key, "managed key was not retired:" + key + " (copies still record it, or it is the active key)");
+      text = outcome(e, "key retired:" + key, "key was not retired:" + key + " (copies still record it, or it is still active)");
+      break;
+    case "key_superseded":
+      text = outcome(e, "external key" + key + " superseded: nothing new is written under it", "external key" + key + " was not superseded (a key provider still yields it, or it is not an external key)");
       break;
     case "copy_encrypting":
       text = outcome(e, "encrypted " + copy, "encrypting " + copy + " failed, nothing was stored");

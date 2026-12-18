@@ -1124,6 +1124,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		r.With(requireCSRF).Post("/encryption/keys", h.createEncryptionKey)
 		r.With(requireCSRF).Post("/encryption/keys/rotate", h.rotateEncryptionKey)
 		r.With(requireCSRF).Post("/encryption/keys/{id}/retire", h.retireEncryptionKey)
+		r.With(requireCSRF).Post("/encryption/keys/{id}/supersede", h.supersedeEncryptionKey)
 		r.With(requireCSRF, requireKeyExportGate(h.enforce, "export a recovery bundle")).Post("/encryption/keys/{id}/export", h.exportRecoveryBundle)
 		r.With(requireCSRF).Post("/encryption/keys/{id}/confirm", h.confirmRecoveryBundle)
 		r.With(requireCSRF).Post("/encryption/providers/test", h.testEncryptionProvider)

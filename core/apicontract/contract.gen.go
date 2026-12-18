@@ -37,7 +37,7 @@ const (
 // hashes api/v1/openapi.json and compares. The full byte-for-byte
 // comparison still lives in scripts/api/check-contract-drift.sh, which is
 // the only thing that can also catch a hand edit to the body of this file.
-const ContractSHA256 = "90c0d9d6adf950ea66589cb210623c0056f78c820b2cd902e7e1dbe0af898809"
+const ContractSHA256 = "580a574c60ca8b5cf99832cba635b1445a7a6e97c5c8b839fc22f1fd676edd05"
 
 // ErrorCode is a stable, machine-readable failure token. The human-readable
 // message beside it on the wire MAY change without notice; this may not.
@@ -1650,6 +1650,19 @@ var Endpoints = []Endpoint{
 		},
 	},
 	{
+		ID: "supersedeEncryptionKey", Method: "POST", Path: "/encryption/keys/{id}/supersede",
+		Authenticated: true, CSRFRequired: true, IdempotencyKey: "none", DestructiveGate: false, InsecureTransportAck: false, Concurrency: "",
+		RequestSchema: "", ResponseSchema: "EncryptionKeyStatus", SuccessStatus: 200,
+		ErrorCodes: map[int][]ErrorCode{
+			401: {ErrorCodeUnauthenticated},
+			403: {ErrorCodeCSRFTokenMissing, ErrorCodeCSRFTokenMismatch},
+			404: {ErrorCodeEncryptionKeyNotFound},
+			409: {ErrorCodeEncryptionKeyInUse, ErrorCodeEncryptionKeyState, ErrorCodeEncryptionKeyUnresolvable},
+			500: {ErrorCodeInternal},
+			503: {ErrorCodeEncryptionUnavailable, ErrorCodeNotConfigured},
+		},
+	},
+	{
 		ID: "getEncryptionPolicy", Method: "GET", Path: "/encryption/policy",
 		Authenticated: true, CSRFRequired: false, IdempotencyKey: "none", DestructiveGate: false, InsecureTransportAck: false, Concurrency: "",
 		RequestSchema: "", ResponseSchema: "EncryptionPolicy", SuccessStatus: 200,
@@ -1667,6 +1680,7 @@ var Endpoints = []Endpoint{
 			400: {ErrorCodeInvalidRequest},
 			401: {ErrorCodeUnauthenticated},
 			403: {ErrorCodeCSRFTokenMissing, ErrorCodeCSRFTokenMismatch},
+			409: {ErrorCodeEncryptionKeyInUse},
 			500: {ErrorCodeInternal},
 			503: {ErrorCodeEncryptionUnavailable, ErrorCodeNotConfigured},
 		},
@@ -3372,6 +3386,23 @@ type EncryptionCopy struct {
 	StoredSize            int64  `json:"stored_size,omitempty"`
 }
 
+// EncryptionForgetPrevious is one entry of previous_external_keys to remove. source must equal
+// that entry's description, so two edits racing cannot remove the
+// wrong one. Refused with ENCRYPTION_KEY_IN_USE while the entry
+// still opens ACTIVE copies.
+type EncryptionForgetPrevious struct {
+	Index  int    `json:"index"`
+	Source string `json:"source"`
+}
+
+// EncryptionKeptReference is one reference kept for reading under previous_external_keys, read
+// back as its description only. Nothing is ever written under it.
+type EncryptionKeptReference struct {
+	Index     int    `json:"index"`
+	LastKeyID string `json:"last_key_id,omitempty"`
+	Source    string `json:"source"`
+}
+
 // EncryptionKeyProvider is who holds the key: this product's managed key, or an external
 // reference. Exactly one.
 type EncryptionKeyProvider struct {
@@ -3408,6 +3439,7 @@ type EncryptionKeyStatus struct {
 	CopiesRecording   int    `json:"copies_recording"`
 	CreatedAt         string `json:"created_at"`
 	ID                string `json:"id"`
+	Provider          string `json:"provider"`
 	Reason            string `json:"reason,omitempty"`
 	Resolvability     string `json:"resolvability"`
 	Resolvable        bool   `json:"resolvable"`
@@ -3420,28 +3452,32 @@ type EncryptionKeyStatus struct {
 // mode (inherit, off or required) and, for required, its own key
 // provider. A whole replace.
 type EncryptionOverride struct {
-	KeyProvider *EncryptionKeyProvider `json:"key_provider,omitempty"`
-	Mode        string                 `json:"mode"`
+	KeepPrevious bool                   `json:"keep_previous,omitempty"`
+	KeyProvider  *EncryptionKeyProvider `json:"key_provider,omitempty"`
+	Mode         string                 `json:"mode"`
 }
 
 // EncryptionPolicy is GET /encryption/policy. The deployment's retained-copy encryption
 // mode and key provider, and every backup set's resolution.
 type EncryptionPolicy struct {
-	KeyProvider     EncryptionKeyProviderState `json:"key_provider"`
-	Mode            string                     `json:"mode"`
-	RotateCommand   string                     `json:"rotate_command,omitempty"`
-	RotationNeeded  bool                       `json:"rotation_needed,omitempty"`
-	Sets            []EncryptionSetPolicy      `json:"sets"`
-	Suite           string                     `json:"suite"`
-	SuiteConfigured string                     `json:"suite_configured"`
+	KeyProvider          EncryptionKeyProviderState `json:"key_provider"`
+	Mode                 string                     `json:"mode"`
+	PreviousExternalKeys []EncryptionKeptReference  `json:"previous_external_keys,omitempty"`
+	RotateCommand        string                     `json:"rotate_command,omitempty"`
+	RotationNeeded       bool                       `json:"rotation_needed,omitempty"`
+	Sets                 []EncryptionSetPolicy      `json:"sets"`
+	Suite                string                     `json:"suite"`
+	SuiteConfigured      string                     `json:"suite_configured"`
 }
 
 // EncryptionPolicyPatch is PATCH /encryption/policy. Fields that are present change and the
 // rest stay. At least one is required.
 type EncryptionPolicyPatch struct {
-	KeyProvider *EncryptionKeyProvider `json:"key_provider,omitempty"`
-	Mode        string                 `json:"mode,omitempty"`
-	Suite       string                 `json:"suite,omitempty"`
+	ForgetPrevious *EncryptionForgetPrevious `json:"forget_previous,omitempty"`
+	KeepPrevious   bool                      `json:"keep_previous,omitempty"`
+	KeyProvider    *EncryptionKeyProvider    `json:"key_provider,omitempty"`
+	Mode           string                    `json:"mode,omitempty"`
+	Suite          string                    `json:"suite,omitempty"`
 }
 
 // EncryptionProviderProbe is whether a key provider resolves right now. source is a
@@ -6272,6 +6308,8 @@ var SchemaTypes = map[string]any{
 	"EncryptExistingCandidate":           EncryptExistingCandidate{},
 	"EncryptExistingPlan":                EncryptExistingPlan{},
 	"EncryptionCopy":                     EncryptionCopy{},
+	"EncryptionForgetPrevious":           EncryptionForgetPrevious{},
+	"EncryptionKeptReference":            EncryptionKeptReference{},
 	"EncryptionKeyProvider":              EncryptionKeyProvider{},
 	"EncryptionKeyProviderState":         EncryptionKeyProviderState{},
 	"EncryptionKeyReference":             EncryptionKeyReference{},

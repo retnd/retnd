@@ -66,7 +66,8 @@ func TestPolicyPatchKeepsThePreviousExternalReference_1514(t *testing.T) {
 	if code != exitOK {
 		t.Fatalf("patch --forget-previous 0 exited %d: %s", code, out)
 	}
-	if err := json.Unmarshal([]byte(out), &got); err != nil || len(got.PreviousExternalKeys) != 0 {
-		t.Fatalf("after forget the kept list = %+v (%v)", got.PreviousExternalKeys, err)
+	var after apicontract.EncryptionPolicy
+	if err := json.Unmarshal([]byte(out), &after); err != nil || len(after.PreviousExternalKeys) != 0 {
+		t.Fatalf("after forget the kept list = %+v (%v)", after.PreviousExternalKeys, err)
 	}
 }

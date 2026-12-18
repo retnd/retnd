@@ -762,7 +762,8 @@ describe("every request the shared client makes is a declared operation", () => 
     "planEncryptExisting",
     "postAgentMcp",
     "runRepositoryMaintenance",
-    "startEncryptExisting"
+    "startEncryptExisting",
+    "supersedeEncryptionKey"
     //
     // EPIC T's suite listing (#1315) landed its route and verb before any
     // screen and was pinned here; the Settings suite choice (#1318) calls
