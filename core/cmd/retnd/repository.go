@@ -85,6 +85,7 @@ func repositoryCreate(args []string) int {
 	passphraseEnv := fs.String("passphrase-env", "", "name of an environment variable holding this repository's passphrase")
 	var passphraseCommand stringList
 	fs.Var(&passphraseCommand, "passphrase-command", "a command whose stdout is this repository's passphrase; repeat the flag once per argv word")
+	medium := fs.String("medium", "", "a declared s3 storage medium to store the repository in, instead of under this deployment's backup root. Fixed once the domain holds a snapshot")
 	generate := fs.Bool("generate-passphrase", false, "generate the passphrase here: 32 random bytes in a 0600 file beside config.yaml, never printed. Export it with `repository passphrase export` and confirm that with `repository passphrase confirm-export`")
 
 	operands, err := parseFlagsAroundOperands(fs, args)
@@ -135,6 +136,7 @@ func repositoryCreate(args []string) int {
 		Location:           *location,
 		MaintenanceOwner:   *owner,
 		GeneratePassphrase: *generate,
+		Medium:             *medium,
 	})
 	if err != nil {
 		return fail(err)
@@ -383,9 +385,16 @@ func eventWords(at time.Time, status string) string {
 func repositoryMaintenance(args []string) int {
 	fs, cfgPath := newFlagSet("repository maintenance")
 	asJSON := fs.Bool("json", false, "print the API's RepositoryMaintenance object instead of text")
+	full := fs.Bool("full", false, "with run: run full maintenance, the mode that reclaims storage")
 	operands, err := parseFlagsAroundOperands(fs, args)
 	if err != nil {
 		return 2
+	}
+	if len(operands) == 3 && operands[0] == "maintenance" && operands[1] == "run" {
+		return repositoryMaintenanceRun(*cfgPath, operands[2], *full, *asJSON)
+	}
+	if *full {
+		return usageError("repository maintenance: --full belongs to `repository maintenance run <repository-domain>`; this command only reads")
 	}
 	if len(operands) != 2 || operands[0] != "maintenance" {
 		return usageError(`repository maintenance: expected "maintenance <repository-domain>" and exactly one domain`)
@@ -407,8 +416,59 @@ func repositoryMaintenance(args []string) int {
 		return emitWireJSON(service.RepositoryMaintenanceWire(state))
 	}
 
+	printRepositoryMaintenance(state)
+
+	return 0
+}
+
+func repositoryMaintenanceRun(cfgPath, domain string, full, asJSON bool) int {
+	ctx := context.Background()
+	svc, cleanup, err := openBackupServiceForRead(ctx, cfgPath, asJSON)
+	if err != nil {
+		return fail(err)
+	}
+	defer cleanup()
+
+	if !asJSON {
+		if before, err := svc.RepositoryMaintenanceState(ctx, domain); err == nil && before.BucketRequests != "" {
+			fmt.Printf("%s: %s\n", domain, before.BucketRequests)
+		}
+	}
+
+	run, err := svc.RunRepositoryMaintenance(ctx, service.RunRepositoryMaintenanceRequest{Domain: domain, Full: full})
+	if err != nil {
+		return fail(err)
+	}
+
+	if asJSON {
+		if code := emitWireJSON(service.RepositoryMaintenanceRunWire(run)); code != 0 || !run.Failed {
+			return code
+		}
+		return exitFailure
+	}
+
+	if run.Failed {
+		fmt.Printf("%s: %s maintenance failed: %s\n", run.Domain, run.Mode, run.Reason)
+	} else {
+		fmt.Printf("%s: %s maintenance finished in %s (the engine did work: %v)\n", run.Domain, run.Mode, run.Duration.Round(time.Millisecond), run.Ran)
+		if run.Mode == "full" {
+			fmt.Printf("  storage:       %d bytes before, %d after, %d reclaimed. Content a deleted snapshot left behind is freed only once the engine's safety margins have passed, over several daily windows\n",
+				run.PhysicalBytesBefore, run.PhysicalBytesAfter, run.ReclaimedBytes)
+		}
+	}
+	printRepositoryMaintenance(run.Maintenance)
+
+	if run.Failed {
+		return exitFailure
+	}
+
+	return 0
+}
+
+func printRepositoryMaintenance(state service.RepositoryMaintenance) {
 	fmt.Printf("%s\n", state.Domain)
 	fmt.Printf("  owner:         %s\n", ownerWords(state.Owner))
+	fmt.Printf("  schedule:      %s\n", scheduleWords(state.Scheduled))
 	fmt.Printf("  last quick:    %s\n", instantWords(state.LastQuickAt))
 	fmt.Printf("  last full:     %s\n", instantWords(state.LastFullAt))
 	fmt.Printf("  next eligible: %s\n", instantWords(state.NextEligibleAt))
@@ -419,8 +479,17 @@ func repositoryMaintenance(args []string) int {
 	if state.Failing {
 		fmt.Printf("  the most recent maintenance window failed. No snapshot was deleted and no restore point was affected; storage freed by deleted snapshots stays occupied until a window succeeds\n")
 	}
+	if state.BucketRequests != "" {
+		fmt.Printf("  bucket:        %s\n", state.BucketRequests)
+	}
+}
 
-	return 0
+func scheduleWords(scheduled bool) string {
+	if scheduled {
+		return "quick hourly and full daily, run by the daemon of the deployment that owns it"
+	}
+
+	return "off (repository_maintenance.enabled), so nothing reclaims storage until a window is run by hand"
 }
 
 // ownerWords distinguishes "nobody owns maintenance for this repository"

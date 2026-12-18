@@ -242,6 +242,7 @@ var flagsThatEchoWhatTheRequestSaid = map[string]string{
 	"--host":                "the source host, which is what the set connects to",
 	"--user":                "the login name on that host; the key behind it is named by id and never printed",
 	"--remote-path":         "the directory on the source being collected",
+	"--remote-type":         "how the set reaches its source, sftp or local",
 	"--local-path":          "where the copies land on this deployment",
 	"--include":             "the filename patterns the set collects",
 	"--completion-strategy": "which rule decides a file is finished",
@@ -295,7 +296,7 @@ var flagsThatEchoWhatTheRequestSaid = map[string]string{
 	"--selection":      "how a retention chain is counted, overlapping or additional (#1699)",
 
 	// The rest.
-	"--medium": "the id of the destination a restore reads from",
+	"--medium": "the id of a declared storage medium: the destination a restore reads from, or the bucket a repository domain is stored in",
 
 	// Recovery (EPIC Q). The copy is a medium id, a name from this
 	// deployment's own configuration; the target is a path under the
@@ -445,7 +446,7 @@ var flagRoutes = map[string][]string{
 	"--level":                       {"POST /operations"},
 	"--local-path":                  {"PATCH /backup-sets/{source}/{set}", "POST /backup-sets", "POST /system/first-run"},
 	"--location":                    {"POST /repositories"},
-	"--medium":                      {"POST /encryption/verify", "POST /operations"},
+	"--medium":                      {"POST /encryption/verify", "POST /operations", "POST /repositories"},
 	"--note":                        {"POST /backups/{source}/{set}/{name}/retire", "POST /backups/{source}/{set}/{name}/retry"},
 	"--superseded-by":               {"POST /backups/{source}/{set}/{name}/retire"},
 	"--owner":                       {"POST /repositories"},
@@ -460,6 +461,7 @@ var flagRoutes = map[string][]string{
 	"--recovery-test-validator":     {"PATCH /backup-sets/{source}/{set}/assurance", "PATCH /settings/assurance"},
 	"--region":                      {"POST /storage-mediums", "POST /storage-mediums/preflight", "PUT /storage-mediums/{id}"},
 	"--remote-path":                 {"PATCH /backup-sets/{source}/{set}", "POST /backup-sets", "POST /backup-sets/test-connection", "POST /system/first-run"},
+	"--remote-type":                 {"POST /backup-sets", "POST /system/first-run"},
 	"--repository-domain":           {"POST /backup-sets", "POST /system/first-run"},
 	"--root":                        {"PATCH /settings/workflow"},
 	"--run":                         {"POST /operations"},

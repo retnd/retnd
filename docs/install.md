@@ -355,6 +355,34 @@ so when a newer one exists and where to get its installer. That check is read-on
 it never changes what is installed, and if it cannot reach the registry the only
 consequence is a missing line.
 
+### Taking a release candidate onto a host
+
+A candidate is not on the registry, so it goes in through the offline path, the same
+way a release goes onto any host. Build the image, save it on the machine that built
+it, bring the tarball over and upgrade with it:
+
+```bash
+docker save retnd:0.8.2-rc.2 -o retnd-0.8.2-rc.2.tar
+python3 install_docker_host.py install --mode upgrade \
+  --image retnd:0.8.2-rc.2 --image-archive retnd-0.8.2-rc.2.tar
+```
+
+That gets the installer's own safeguards, which a hand-written `compose.image.yaml`
+does not: the engine's configuration and state database are archived before anything
+is touched, and the downgrade guard orders `0.8.2-rc.10` after `0.8.2-rc.2` and both
+before `0.8.2`, so moving a host from a release back onto its candidate is refused.
+
+Three things are different from installing a release, and none of them is a failure:
+
+- Preflight prints a `!!` line saying the candidate has no recorded digest. That is
+  true: only the release this installer carries has one, so nothing here can hold the
+  archive to an identity. After the load the installer prints the image id, and that
+  id is what you compare with the one on the machine that built it.
+- An archive that holds a different tag than `--image` names is refused with exit 18
+  before the stack is stopped, naming both tags.
+- `--release` cannot be combined with `--image-archive` (exit 51): name the candidate
+  with `--image`.
+
 ## Install modes, and what each one keeps
 
 `install` has three modes, chosen with one flag rather than three, because two knobs

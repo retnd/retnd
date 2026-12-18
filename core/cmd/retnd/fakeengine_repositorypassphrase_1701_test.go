@@ -29,6 +29,7 @@ func (e *fakeEngine) serveRepositoryPassphrase(w http.ResponseWriter, r *http.Re
 			Passphrase:         passphraseReferenceOf(body.Passphrase),
 			Location:           body.Location,
 			MaintenanceOwner:   body.MaintenanceOwner,
+			Medium:             body.Medium,
 		})
 		if err != nil {
 			refuseRepositoryPassphrase(w, err)

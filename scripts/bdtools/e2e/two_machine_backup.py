@@ -3083,7 +3083,7 @@ def parse_options(argv: Sequence[str], self_path: Path) -> tuple[list[str], bool
 
 
 def main(argv: Sequence[str]) -> int:
-    harness.set_program("two-machine")
+    harness.set_program("two-machine", step_clock=True)
     self_path = Path(__file__).resolve()
 
     # Parsed BEFORE the teardown and the signal handlers are installed, and

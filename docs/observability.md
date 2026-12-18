@@ -13,7 +13,7 @@ retnd settings observability rotate-scrape-token > retnd-scrape-token
 
 The second command prints a `rsc_` token once, and its standard output is the token and nothing else. Running it again replaces the token at once, with no overlap window, so update the scraper's `credentials_file` and reload it straight after. Only a SHA-256 digest and an eight-character display prefix are kept, in a 0600 file in a 0700 directory beside `config.yaml`. A token written into `config.yaml` is refused at load. The Settings card mints the same way and shows the token once, so an operator with only a browser can wire Prometheus.
 
-Prometheus sends the token as a bearer (`authorization: credentials_file:`) or as the `basic_auth` password; the username is ignored. Off, the answer is `404`. On, no credential, a wrong one or a malformed header is `401` with an empty body; ten refusals from one peer address in a minute and that address gets `429` with `Retry-After` for the rest of the minute, valid token or not. The address is the connection's own peer; `X-Forwarded-For` is ignored on this route. Every answer carries `Cache-Control: no-store`. Refusals are counted in `retnd_scrape_rejected_total{reason}` (`disabled`, `unauthenticated`, `method`), and a scrape writes no action-log row. The health half is rebuilt at most once per `observability.metrics.min_rebuild_interval` (default `15s`, at least `1s`, at most `2m`), and `retnd_report_generated_timestamp_seconds` says how old it is. The seven workflow families are absent, not zero, in a process that never built a workflow engine.
+Prometheus sends the token as a bearer (`authorization: credentials_file:`) or as the `basic_auth` password; the username is ignored. Off, the answer is `404`. On, no credential, a wrong one or a malformed header is `401` with an empty body; ten refusals from one peer address in a minute and that address gets `429` with `Retry-After` for the rest of the minute, valid token or not. The address is the connection's own peer; `X-Forwarded-For` is ignored on this route. Every answer carries `Cache-Control: no-store`. Refusals are counted in `retnd_scrape_rejected_total{reason}` (`disabled`, `unauthenticated`, `method`), and a scrape writes no action-log row. The health half is rebuilt at most once per `observability.metrics.min_rebuild_interval` (default `15s`, at least `1s`, at most `2m`), and `retnd_report_generated_timestamp_seconds` says how old it is. The seven workflow families are absent, not zero, in a process that never built a workflow engine. The four repository maintenance families (`retnd_repository_maintenance_overdue`, `_scheduled`, `_last_full_timestamp_seconds` and `_reclaimed_bytes`, one series per `repository_domain`) are absent in a deployment that declares no repository domain, and the last-full timestamp is absent for a domain that has never had a full window (#1700).
 
 The scrape token and an agent's `rat_` token never open each other's routes.
 
@@ -21,14 +21,14 @@ The scrape token and an agent's `rat_` token never open each other's routes.
 
 The engine writes newline-delimited JSON to stdout, one object per event, and the one-shot CLI verbs write the same stream to stderr. There is no other output mode and no toggle to switch to one: a switch whose off position does not exist would only be a control I could not explain.
 
-What I added is a promise about the field names. A Loki pipeline, a `jq` filter or a dashboard is written against field names, and renaming one is exactly as breaking as renaming an event, so the eight reserved keys are a wire contract in the same sense `core/internal/obs/events.go` already claims for the 57 event names.
+What I added is a promise about the field names. A Loki pipeline, a `jq` filter or a dashboard is written against field names, and renaming one is exactly as breaking as renaming an event, so the eight reserved keys are a wire contract in the same sense `core/internal/obs/events.go` already claims for the 58 event names.
 
 | Key | On which lines | What it is |
 |---|---|---|
 | `time` | every line | RFC 3339 timestamp with nanoseconds |
 | `level` | every line | `DEBUG`, `INFO`, `WARN` or `ERROR` |
 | `msg` | every line | the human-readable summary |
-| `event` | every line | one of the 57 event names, which are pinned by name |
+| `event` | every line | one of the 58 event names, which are pinned by name |
 | `result` | a line that states an outcome | `success`, `warn`, `error` or `info` |
 | `action` | a line that opens or closes a bracketed action | `cycle`, `workflow_run`, `workflow_step`, `recovery`, `recovery_test` |
 | `action_id` | the same lines | minted per action, so a start and its completion pair by something other than spelling |
@@ -62,7 +62,7 @@ The shipped Promtail and Alloy pipelines (`container/observability/promtail/prom
 {job="retnd", level="error"} | json | event="cycle_end" | backup_set="alpha"
 ```
 
-`event`, `action`, `action_id` and `backup_set` are not labels, on purpose. A Loki label is a stream dimension, and every distinct value is a new stream, which is an index entry and a chunk cut early. `action_id` is minted per action, so promoting it means one stream per cycle, per connection test and per API call, forever. That is unbounded label cardinality, and Loki bills you for it in index size, which is not a thing a dashboard shows you until the install is already slow. `event` and `backup_set` are bounded but multiply (57 events, times your backup sets, times four levels) for no query a field filter does not already answer.
+`event`, `action`, `action_id` and `backup_set` are not labels, on purpose. A Loki label is a stream dimension, and every distinct value is a new stream, which is an index entry and a chunk cut early. `action_id` is minted per action, so promoting it means one stream per cycle, per connection test and per API call, forever. That is unbounded label cardinality, and Loki bills you for it in index size, which is not a thing a dashboard shows you until the install is already slow. `event` and `backup_set` are bounded but multiply (58 events, times your backup sets, times four levels) for no query a field filter does not already answer.
 
 The shipped configs are the documentation that executes. `core/tests/logpipeline` runs the real Promtail and Alloy images over a log file written by the real logger, receives what they push, and reads the label set off the wire. Its control runs the same thing over a config that promotes `action_id` and watches the assertion refuse it. Run it with `scripts/observability/log-pipeline.sh` (it needs a Docker daemon and fails without one rather than skipping).
 

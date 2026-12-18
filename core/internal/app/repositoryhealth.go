@@ -178,6 +178,8 @@ type RepositoryMaintenanceState struct {
 	// a repository nothing has ever maintained, which reads as every
 	// timestamp zero and must not be rendered as the epoch.
 	Recorded bool
+
+	Disabled bool
 }
 
 // ErrRepositoryDomainNotDeclared is what a maintenance read reports for a
@@ -186,47 +188,34 @@ var ErrRepositoryDomainNotDeclared = errors.New("app: this configuration declare
 
 // RepositoryMaintenance reports one declared domain's maintenance state.
 func (s *Service) RepositoryMaintenance(ctx context.Context, domain string) (RepositoryMaintenanceState, error) {
-	if s.Config == nil {
-		return RepositoryMaintenanceState{}, ErrRepositoryDomainNotDeclared
-	}
-
-	id, err := model.NewRepositoryDomainID(domain)
+	declared, err := s.declaredDomain(domain)
 	if err != nil {
-		return RepositoryMaintenanceState{}, fmt.Errorf("%w: %q", ErrRepositoryDomainNotDeclared, domain)
+		return RepositoryMaintenanceState{}, err
 	}
 
-	found := false
-	for i := range s.Config.RepositoryDomains {
-		if s.Config.RepositoryDomains[i].Domain.ID == id {
-			found = true
-			break
-		}
-	}
-	if !found {
-		return RepositoryMaintenanceState{}, fmt.Errorf("%w: %q", ErrRepositoryDomainNotDeclared, domain)
-	}
-
-	return s.maintenanceState(ctx, id), nil
+	return s.maintenanceState(ctx, declared), nil
 }
 
-// maintenanceState reads one domain's record and weighs it.
-func (s *Service) maintenanceState(ctx context.Context, domain model.RepositoryDomainID) RepositoryMaintenanceState {
-	record := s.maintenanceRecord(ctx, domain)
-	if record == nil {
-		return RepositoryMaintenanceState{
-			Metrics:  repomaintenance.Metrics{Domain: domain},
-			Decision: repomaintenance.Decision{Due: true, Reason: "no maintenance has ever been recorded for this repository"},
-			Overdue:  false,
-		}
+func (s *Service) maintenanceState(ctx context.Context, declared config.RepositoryDomainConfig) RepositoryMaintenanceState {
+	domain := declared.Domain.ID
+	state := RepositoryMaintenanceState{
+		Metrics:  repomaintenance.Metrics{Domain: domain},
+		Decision: repomaintenance.Decision{Due: true, Reason: "no maintenance has ever been recorded for this repository"},
+		Disabled: !s.Config.RepositoryMaintenanceEnabled(declared),
 	}
 
-	now := s.now()
-	state := RepositoryMaintenanceState{
-		Metrics:  repomaintenance.Measure(*record),
-		Decision: repomaintenance.Due(*record, repomaintenance.Intervals{}, now),
-		Recorded: true,
+	if record := s.maintenanceRecord(ctx, domain); record != nil {
+		now := s.now()
+		state.Metrics = repomaintenance.Measure(*record)
+		state.Decision = repomaintenance.Due(*record, repomaintenance.Intervals{}, now)
+		state.Recorded = true
+		state.Overdue = maintenanceOverdue(*record, now)
 	}
-	state.Overdue = maintenanceOverdue(*record, now)
+
+	maintainedElsewhere := state.Recorded && state.Metrics.Owner != s.MaintenanceOwner
+	if state.Disabled && state.Decision.Due && !maintainedElsewhere {
+		state.Overdue = true
+	}
 
 	return state
 }
@@ -293,14 +282,20 @@ func (s *Service) repositoryHealthOf(
 
 	s.attachCatalogFacts(ctx, &out, sets)
 
-	maintenance := s.maintenanceState(ctx, declared.Domain.ID)
+	maintenance := s.maintenanceState(ctx, declared)
 	out.MaintenanceOverdue = maintenance.Overdue
 	out.LastMaintenanceAt = newestOf(maintenance.Metrics.LastFull, maintenance.Metrics.LastQuick)
 	if maintenance.Recorded {
 		out.LastMaintenanceResult = maintenanceResultWord(maintenance)
 	}
+	switch {
+	case maintenance.Disabled && maintenance.Recorded && maintenance.Metrics.Owner != s.MaintenanceOwner:
+		out.Detail = appendDetail(out.Detail, fmt.Sprintf("maintenance is turned off here (repository_maintenance.enabled) because %s maintains this repository, so reclaiming the storage freed by deleted snapshots is up to it. No restore point is affected.", maintenance.Metrics.Owner))
+	case maintenance.Disabled:
+		out.Detail = appendDetail(out.Detail, "maintenance is turned off for this repository (repository_maintenance.enabled), so storage freed by deleted snapshots is never reclaimed. No restore point is affected.")
+	}
 
-	s.probeRepository(ctx, &out, declared, sets)
+	s.probeRepository(ctx, &out, declared)
 	decideRepositoryState(&out)
 
 	return out
@@ -383,14 +378,13 @@ func (s *Service) probeRepository(
 	ctx context.Context,
 	out *health.RepositoryHealth,
 	declared config.RepositoryDomainConfig,
-	sets []config.BackupSet,
 ) {
 	if s.Repositories == nil {
 		out.Detail = appendDetail(out.Detail, "this build has no incremental backup engine wired, so no repository could be opened")
 		return
 	}
 
-	loc, err := s.domainLocation(declared, sets)
+	loc, err := s.declaredLocation(declared)
 	if err != nil {
 		out.Detail = appendDetail(out.Detail, "this build cannot place this repository domain's storage, so nothing could be opened")
 		return
@@ -474,32 +468,6 @@ func repositoryWarningSentence(kind backupengine.HealthWarningKind) string {
 	default:
 		return "this repository reported a condition this build has no sentence for, which is worth an operator's attention and is recorded in this deployment's log"
 	}
-}
-
-// domainLocation is where one declared domain's repository lives.
-//
-// It is derived from a backup set that uses the domain when there is one,
-// so that the one place a repository's location is computed stays
-// repositoryLocation. A domain with no sets yet is placed the same way
-// from the declaration alone: an operator who has declared a domain and
-// not yet pointed anything at it should still be told whether its storage
-// answers.
-func (s *Service) domainLocation(declared config.RepositoryDomainConfig, sets []config.BackupSet) (backupengine.RepositoryLocation, error) {
-	if len(sets) > 0 {
-		return s.repositoryLocation(sets[0])
-	}
-
-	root := s.Config.EffectiveBackupRoot()
-	if root == "" {
-		return backupengine.RepositoryLocation{}, ErrRepositoryStorageUnsupported
-	}
-
-	return backupengine.RepositoryLocation{
-		Kind:       backupengine.LocationLocal,
-		Domain:     declared.Domain.ID,
-		Root:       root,
-		Passphrase: declared.PassphraseRef,
-	}, nil
 }
 
 // decideRepositoryState turns the probes into the one verdict a surface

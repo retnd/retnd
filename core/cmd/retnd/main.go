@@ -168,6 +168,7 @@ commands:
                     [--ssh-key-passphrase-stdin]
                     [--port N] [--acknowledge-repoint] [--state-database PATH]
                     [--uuid U] [--source-mount-prefix P]
+                    [--remote-type sftp|local]
                     [--no-verify]
                                                   create a backup set. Beside a serving engine this command has a
                                                   route to, that is POST /api/v1/backup-sets against the engine
@@ -1009,6 +1010,13 @@ commands:
                                                   and full, when it is next eligible, and whether it is overdue
                                                   or failing. Opens nothing, so it answers while the repository
                                                   itself is unreachable
+  repository maintenance run <repository-domain> [--full] [--json]
+                                                  run one maintenance window now, quick or with --full the one
+                                                  that reclaims storage, at the engine's own safety margins. The
+                                                  daemon already runs quick hourly and full daily for the domains
+                                                  this deployment owns (repository_maintenance.enabled turns that
+                                                  off). A domain another instance owns is refused before it is
+                                                  opened. Exits 1 when the window fails (#1700)
   repository health|maintenance --json
                                                   print the API's ListRepositoriesResponse or RepositoryMaintenance object
                                                   instead of text. health still exits 1 when a repository is FAILING, so a

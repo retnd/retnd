@@ -78,6 +78,8 @@ type repositoryMaintenanceResponse struct {
 	Failures       int64  `json:"failures"`
 	ReclaimedBytes int64  `json:"reclaimed_bytes"`
 	Failing        bool   `json:"failing"`
+	Scheduled      bool   `json:"scheduled"`
+	BucketRequests string `json:"bucket_requests,omitempty"`
 }
 
 // listRepositories is GET /api/v1/repositories. Read-only (§50).
@@ -173,6 +175,7 @@ type createRepositoryDomainRequest struct {
 	GeneratePassphrase bool                          `json:"generate_passphrase"`
 	Location           string                        `json:"location"`
 	MaintenanceOwner   string                        `json:"maintenance_owner"`
+	Medium             string                        `json:"medium"`
 }
 
 type repositoryPassphraseReference struct {
@@ -194,6 +197,7 @@ func (b createRepositoryDomainRequest) request() service.CreateRepositoryDomainR
 		Location:           b.Location,
 		MaintenanceOwner:   b.MaintenanceOwner,
 		GeneratePassphrase: b.GeneratePassphrase,
+		Medium:             b.Medium,
 	}
 }
 
@@ -317,6 +321,8 @@ func (h *handlers) getRepositoryMaintenance(w http.ResponseWriter, r *http.Reque
 		Failures:       state.Failures,
 		ReclaimedBytes: state.ReclaimedBytes,
 		Failing:        state.Failing,
+		Scheduled:      state.Scheduled,
+		BucketRequests: state.BucketRequests,
 	})
 }
 
@@ -372,4 +378,41 @@ func (h *handlers) confirmRepositoryPassphraseExport(w http.ResponseWriter, r *h
 	}
 
 	writeJSON(w, http.StatusOK, toPassphraseCustodyBody(got))
+}
+
+type runRepositoryMaintenanceRequest struct {
+	Full bool `json:"full"`
+}
+
+func (h *handlers) runRepositoryMaintenance(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxRepositoryDomainBodyBytes)
+
+	var body runRepositoryMaintenanceRequest
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeDecodeError(w, err, maxRepositoryDomainBodyBytes)
+
+		return
+	}
+
+	domain := chi.URLParam(r, "domain")
+	run, err := h.backend.RunRepositoryMaintenance(r.Context(), service.RunRepositoryMaintenanceRequest{Domain: domain, Full: body.Full})
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrRepositoryDomainNotFound):
+			h.logRefusal(r, http.StatusNotFound, "REPOSITORY_DOMAIN_NOT_FOUND",
+				writeError(w, http.StatusNotFound, "REPOSITORY_DOMAIN_NOT_FOUND", err.Error()), err)
+		case errors.Is(err, service.ErrIncrementalEngineDisabled):
+			h.logRefusal(r, http.StatusConflict, "INCREMENTAL_ENGINE_DISABLED",
+				writeError(w, http.StatusConflict, "INCREMENTAL_ENGINE_DISABLED", err.Error()), err)
+		case errors.Is(err, service.ErrRepositoryDomainMaintainedElsewhere):
+			h.logRefusal(r, http.StatusConflict, "REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE",
+				writeError(w, http.StatusConflict, "REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE", err.Error()), err)
+		default:
+			h.internalError(w, r, "INTERNAL", "maintenance did not start: the repository could not be opened or its maintenance record could not be written", err)
+		}
+
+		return
+	}
+
+	writeJSON(w, http.StatusOK, service.RepositoryMaintenanceRunWire(run))
 }

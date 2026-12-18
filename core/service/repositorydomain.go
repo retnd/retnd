@@ -108,6 +108,8 @@ type CreateRepositoryDomainRequest struct {
 	MaintenanceOwner string
 
 	GeneratePassphrase bool
+
+	Medium string
 }
 
 // The two maintenance-owner answers this request understands.
@@ -203,6 +205,11 @@ func (b *BackupService) CreateRepositoryDomain(ctx context.Context, req CreateRe
 		}
 	}
 
+	medium := strings.TrimSpace(req.Medium)
+	if medium != "" && strings.TrimSpace(req.Location) != "" {
+		return RepositoryHealth{}, fmt.Errorf("%w: name a storage medium or a location, not both; a domain on a medium is stored in that medium's bucket", ErrInvalidRequest)
+	}
+
 	if err := refuseForeignLocation(cfg, req.Location); err != nil {
 		return RepositoryHealth{}, err
 	}
@@ -236,12 +243,18 @@ func (b *BackupService) CreateRepositoryDomain(ctx context.Context, req CreateRe
 		discardGenerated = cleanup
 	}
 
-	cfg.RepositoryDomains = append(cfg.RepositoryDomains, config.RepositoryDomainConfig{
+	declared := config.RepositoryDomainConfig{
 		ID:          id,
 		Description: strings.TrimSpace(req.Description),
 		Isolation:   strings.TrimSpace(req.Isolation),
 		Passphrase:  passphrase,
-	})
+		Medium:      medium,
+	}
+	if owner == maintenanceOwnerAnother {
+		maintainedElsewhere := false
+		declared.Maintenance.Enabled = &maintainedElsewhere
+	}
+	cfg.RepositoryDomains = append(cfg.RepositoryDomains, declared)
 
 	// The shared encode / validate / write / hot-reload tail. Everything
 	// about the domain's own shape -- the id, the isolation word, the
@@ -258,6 +271,9 @@ func (b *BackupService) CreateRepositoryDomain(ctx context.Context, req CreateRe
 
 	created := declaredRepositoryHealth(id, strings.TrimSpace(req.Isolation))
 	created.PassphraseCustody = passphraseCustodyReference
+	if medium != "" {
+		created.Detail += fmt.Sprintf(" Its repository is stored in the bucket of storage medium %s, and that location is fixed once the domain holds a snapshot.", medium)
+	}
 	if req.GeneratePassphrase {
 		created.PassphraseCustody = passphraseCustodyGenerated
 		created.Detail += " " + passphraseCustodySentence(id, passphraseCustodyGenerated)
@@ -332,15 +348,6 @@ func maintenanceOwnerOf(word string) (string, error) {
 	}
 }
 
-// refuseForeignLocation refuses a location that is not this deployment's
-// own storage location.
-//
-// The configuration has no per-domain location key: where a domain's
-// bytes live is derived from the deployment's backup root, for every
-// domain it declares. A request naming somewhere else is therefore
-// something this build cannot honour, and it is refused rather than
-// accepted and dropped -- a field that silently did nothing is how an
-// operator ends up believing their second copy is off site.
 func refuseForeignLocation(cfg *config.Config, location string) error {
 	wanted := strings.TrimSpace(location)
 	if wanted == "" {
@@ -359,7 +366,7 @@ func refuseForeignLocation(cfg *config.Config, location string) error {
 	}
 
 	return fmt.Errorf(
-		"%w: this deployment stores every repository domain it declares under %s, and a per-domain storage location is not part of its configuration; leave the location empty to declare the domain there",
+		"%w: this deployment stores a repository domain under %s unless the domain names a storage medium; leave the location empty to declare the domain there, or name a declared s3 medium to store it in that bucket",
 		ErrInvalidRequest, root)
 }
 

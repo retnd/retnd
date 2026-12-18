@@ -325,7 +325,7 @@ make_full_tree() {
               check-layer-ownership check-ui-shared-provider-imports \
               selftest verify-core-without-apps verify-core-without-distribution \
               verify-ui-shared-without-provider-sdks verify-ugos-removable \
-              check-unowned-go; do
+              check-unowned-go run-core-tests check-core-provider-readers; do
     printf '#!/usr/bin/env bash\nexit 0\n' >"$tree/scripts/architecture/$arch.sh"
   done
   # check-unowned-go prints a marker on top of that, because Group L
@@ -598,7 +598,7 @@ make_full_tree() {
   # gate's own self-test step reported that. Same stubs, same reason as
   # every block above: this fixture measures which steps the gate runs,
   # not what they do.
-  for guard in first-run-report pin-on-main published-provenance-guards record-published-release web-ui-ratchet ui-browser-lane; do
+  for guard in first-run-report pin-on-main published-provenance-guards record-published-release web-ui-ratchet ui-browser-lane ui-slices step-clock core-provider-readers ui-soak; do
     printf '#!/usr/bin/env bash\nexit 0\n' >"$tree/scripts/tests/$guard.test.sh"
   done
   mkdir -p "$tree/scripts/release"
@@ -658,6 +658,8 @@ make_full_tree() {
   # self-test. Group X replaces it where it needs a red or a 3.
   printf '#!/usr/bin/env bash\necho "%s $*"\nexit 0\n' "$UI_BROWSER_STUB" \
     >"$tree/scripts/e2e/ui-browser.sh"
+  mkdir -p "$tree/scripts/bdtools/e2e"
+  cp "$SCRIPTS_DIR/bdtools/e2e/ui_slices.py" "$tree/scripts/bdtools/e2e/ui_slices.py"
 
   # The pinned retnd-tests checkout (#1548), and the same lesson again: both halves of #1548 landed in ci-local.sh without a
   # stub here, so every nested run exited 127 on the first one and 144 checks
@@ -3121,7 +3123,11 @@ core-docker
 apps
 js
 e2e
-ui-browser
+ui-browser-1
+ui-browser-2
+ui-browser-3
+ui-browser-4
+ui-browser-selftest
 two-machine
 selftest-gate
 selftest-compat
@@ -3266,45 +3272,43 @@ assert_eq "X3 an agents self-test with nothing skipped ends ok" 0 "$status"
 
 echo "==> Z. the ui/shared browser specs and the assurance UI self-test"
 
-# Z1 is the control for everything below it: a complete run invokes both
-# steps, through the lane, with the paths the issues name. Without it, Z3's
-# absence assertion would also pass against a gate that had lost the steps.
+SPECS_CFG=ui/shared/e2e/playwright.config.ts
+slice_calls() { printf '%s\n' "$1" | grep -o "$UI_BROWSER_STUB specs $SPECS_CFG --slice [0-9]*" | sed "s|.*--slice ||" | tr '\n' ' '; }
+
 tree="$(make_full_tree)"
 run_gate "$tree" RETND_PW_LOCK=/nonexistent/xdg-pw-lock.sh
-assert_contains "Z1 a complete run invokes the browser specs step" 'ui/shared browser specs (ui/shared/e2e)' "$out"
-assert_contains "Z1 through the lane, on the specs' own Playwright config" "$UI_BROWSER_STUB specs ui/shared/e2e/playwright.config.ts" "$out"
+assert_contains "Z1 a complete run invokes the browser specs step" 'ui/shared/e2e)' "$out"
+assert_contains "Z1 through the lane, on the specs' own Playwright config" "$UI_BROWSER_STUB specs $SPECS_CFG" "$out"
+assert_eq "Z1 every slice runs once, in order, so a serial run still runs every spec file" "1 2 3 4 " "$(slice_calls "$out")"
+assert_eq "Z1 and no other specs run is left, so four runs in all" "4" "$(printf '%s\n' "$out" | grep -c "$UI_BROWSER_STUB specs")"
 assert_contains "Z1 a complete run invokes the assurance UI self-test step" 'the assurance UI guards can actually fail (browser mutation self-test, #1532)' "$out"
 assert_contains "Z1 through the lane" "$UI_BROWSER_STUB run bash scripts/assurance/ui-selftest.sh" "$out"
 assert_contains "Z1 a complete run still reports success" 'ci-local: ok' "$out"
 
-# Z2: the out-loud opt-out ledgers, like CI_LOCAL_SKIP_E2E.
 tree="$(make_full_tree)"
 run_gate "$tree" CI_LOCAL_SKIP_UI_BROWSER=1
 assert_not_contains "Z2 CI_LOCAL_SKIP_UI_BROWSER=1 runs neither step" "$UI_BROWSER_STUB" "$out"
 assert_contains "Z2 it ends INCOMPLETE" 'ci-local: INCOMPLETE' "$out"
-assert_contains "Z2 the summary names what it left out" 'the ui/shared browser specs and the assurance UI mutation self-test' "$out"
+assert_contains "Z2 the summary names the specs it left out" 'the ui/shared browser specs' "$out"
+assert_contains "Z2 and the self-test it left out" 'the assurance UI mutation self-test' "$out"
 assert_eq "Z2 it exits $INCOMPLETE" "$INCOMPLETE" "$status"
 
-# Z3: FAST leaves both out; D4 owns the INCOMPLETE half.
 tree="$(make_full_tree)"
 run_gate "$tree" CI_LOCAL_FAST=1
 assert_not_contains "Z3 CI_LOCAL_FAST=1 does not run the lane" "$UI_BROWSER_STUB" "$out"
 
-# Z4: a red spec refuses the run and the verdict names the step.
 tree="$(make_full_tree)"
 printf '#!/usr/bin/env bash\necho "a spec failed"\nexit 1\n' >"$tree/scripts/e2e/ui-browser.sh"
 run_gate "$tree" RETND_PW_LOCK=/nonexistent/xdg-pw-lock.sh
 assert_nonzero "Z4 a red browser spec fails the run" "$status"
 assert_contains "Z4 the verdict line names the step that failed" 'ci-local: FAILED (ui/shared browser specs (ui/shared/e2e)' "$out"
 
-# Z5: a red self-test refuses the run too, once the specs passed.
 tree="$(make_full_tree)"
 printf '#!/usr/bin/env bash\ncase "$1" in run) echo "a control did not go red"; exit 1 ;; esac\nexit 0\n' >"$tree/scripts/e2e/ui-browser.sh"
 run_gate "$tree" RETND_PW_LOCK=/nonexistent/xdg-pw-lock.sh
 assert_nonzero "Z5 a red assurance UI self-test fails the run" "$status"
 assert_contains "Z5 the verdict line names it" 'ci-local: FAILED (the assurance UI guards can actually fail' "$out"
 
-# Z6: a machine the lane cannot run on is ledgered, not passed and not failed.
 tree="$(make_full_tree)"
 printf '#!/usr/bin/env bash\necho "==> ui browser lane: CANNOT RUN" >&2\nexit 3\n' >"$tree/scripts/e2e/ui-browser.sh"
 run_gate "$tree" RETND_PW_LOCK=/nonexistent/xdg-pw-lock.sh
@@ -3312,77 +3316,87 @@ assert_contains "Z6 a lane that could not run ends INCOMPLETE" 'ci-local: INCOMP
 assert_contains "Z6 the summary names the Chromium lane" 'the Chromium lane could not run on this machine' "$out"
 assert_eq "Z6 it exits $INCOMPLETE" "$INCOMPLETE" "$status"
 
-# Z7: the shard has the two steps and nothing else, and it needs the daemon.
 tree="$(make_full_tree)"
-run_gate "$tree" RETND_PW_LOCK=/nonexistent/xdg-pw-lock.sh -- --shard ui-browser
-assert_eq "Z7 the ui-browser shard ends ok" "==> ci-local: ok (shard ui-browser)" "$(printf '%s\n' "$out" | tail -n 1)"
-assert_contains "Z7 it runs the specs" "$UI_BROWSER_STUB specs" "$out"
-assert_contains "Z7 and the self-test" "$UI_BROWSER_STUB run" "$out"
+run_gate "$tree" RETND_PW_LOCK=/nonexistent/xdg-pw-lock.sh -- --shard ui-browser-2
+assert_eq "Z7 a slice shard ends ok" "==> ci-local: ok (shard ui-browser-2)" "$(printf '%s\n' "$out" | tail -n 1)"
+assert_eq "Z7 it runs its own slice and no other" "2 " "$(slice_calls "$out")"
+assert_not_contains "Z7 and not the self-test" "$UI_BROWSER_STUB run" "$out"
 assert_not_contains "Z7 and not the retnd-tests suite" "$E2E_STUB" "$out"
 tree="$(make_full_tree)"
-set_docker "$tree" unavailable
+run_gate "$tree" RETND_PW_LOCK=/nonexistent/xdg-pw-lock.sh -- --shard ui-browser-selftest
+assert_eq "Z7 the self-test shard ends ok" "==> ci-local: ok (shard ui-browser-selftest)" "$(printf '%s\n' "$out" | tail -n 1)"
+assert_contains "Z7 it runs the self-test" "$UI_BROWSER_STUB run bash scripts/assurance/ui-selftest.sh" "$out"
+assert_not_contains "Z7 and no specs" "$UI_BROWSER_STUB specs" "$out"
+for slice in 1 2 3 4; do
+  tree="$(make_full_tree)"
+  run_gate "$tree" RETND_PW_LOCK=/nonexistent/xdg-pw-lock.sh -- --shard "ui-browser-$slice"
+  assert_eq "Z7 slice $slice runs only slice $slice" "$slice " "$(slice_calls "$out")"
+done
+tree="$(make_full_tree)"
 run_gate "$tree" RETND_PW_LOCK=/nonexistent/xdg-pw-lock.sh -- --shard ui-browser
-if [ "$status" -ne 0 ]; then pass "Z7 the ui-browser shard is not green without a Docker daemon"; else fail "Z7 the ui-browser shard is not green without a Docker daemon" "$out"; fi
+assert_eq "Z7 the old one-piece ui-browser shard is refused" "2" "$status"
+assert_contains "Z7 as not a shard" "[ui-browser] is not a shard" "$out"
+assert_not_contains "Z7 and runs nothing" "$UI_BROWSER_STUB" "$out"
+tree="$(make_full_tree)"
+set_docker "$tree" unavailable
+run_gate "$tree" RETND_PW_LOCK=/nonexistent/xdg-pw-lock.sh -- --shard ui-browser-1
+if [ "$status" -ne 0 ]; then pass "Z7 a slice shard is not green without a Docker daemon"; else fail "Z7 a slice shard is not green without a Docker daemon" "$out"; fi
 
-# Z8: heavy retnd steps stay off the Mac. With no opt-in, a Mac ledgers both
-# steps with the command that runs them on MARS, and runs neither.
 tree="$(make_full_tree)"
 printf '#!/usr/bin/env bash\necho "PW-LOCK-HELD $*"\n"$@"\n' >"$tree/bin/pw-lock"
 chmod +x "$tree/bin/pw-lock"
-run_gate "$tree" STUB_UNAME_S=Darwin RETND_PW_LOCK="$tree/bin/pw-lock" -- --shard ui-browser
-assert_not_contains "Z8 a Mac with no opt-in runs neither step" "$UI_BROWSER_STUB" "$out"
-assert_not_contains "Z8 and takes no lock for them" 'PW-LOCK-HELD' "$out"
-assert_contains "Z8 it ends INCOMPLETE" '==> ci-local: INCOMPLETE (shard ui-browser)' "$out"
-assert_contains "Z8 the summary names the way to run it on MARS" 'run-gate-shard.sh ui-browser --host mars' "$out"
+run_gate "$tree" STUB_UNAME_S=Darwin RETND_PW_LOCK="$tree/bin/pw-lock" -- --shard ui-browser-3
+assert_not_contains "Z8 a Mac with no opt-in runs no slice" "$UI_BROWSER_STUB" "$out"
+assert_not_contains "Z8 and takes no lock for it" 'PW-LOCK-HELD' "$out"
+assert_contains "Z8 it ends INCOMPLETE" '==> ci-local: INCOMPLETE (shard ui-browser-3)' "$out"
+assert_contains "Z8 the summary names the way to run that slice on MARS" 'run-gate-shard.sh ui-browser-3 --host mars' "$out"
 assert_eq "Z8 it exits $INCOMPLETE" "$INCOMPLETE" "$status"
+tree="$(make_full_tree)"
+run_gate "$tree" STUB_UNAME_S=Darwin RETND_PW_LOCK="$tree/bin/pw-lock" -- --shard ui-browser-selftest
+assert_contains "Z8 the self-test shard on a Mac names its own shard for MARS" 'run-gate-shard.sh ui-browser-selftest --host mars' "$out"
 
-# Z9: RETND_UI_BROWSER_ALLOW_LOCAL=1 runs them on the Mac, through the lock.
 tree="$(make_full_tree)"
 printf '#!/usr/bin/env bash\necho "PW-LOCK-HELD $*"\n"$@"\n' >"$tree/bin/pw-lock"
 chmod +x "$tree/bin/pw-lock"
-run_gate "$tree" STUB_UNAME_S=Darwin RETND_UI_BROWSER_ALLOW_LOCAL=1 RETND_PW_LOCK="$tree/bin/pw-lock" -- --shard ui-browser
-# Under the lock the command is wrapped so the stall watchdog's clocks start
-# once the lock is held (#1540): the lock runs `sh -c ... <resume> <command>`.
+run_gate "$tree" STUB_UNAME_S=Darwin RETND_UI_BROWSER_ALLOW_LOCAL=1 RETND_PW_LOCK="$tree/bin/pw-lock" -- --shard ui-browser-1
 z9_locked="$(printf '%s\n' "$out" | grep '^PW-LOCK-HELD sh -c ' || true)"
-assert_contains "Z9 with the opt-in the specs run under the lock" 'bash scripts/e2e/ui-browser.sh specs ui/shared/e2e/playwright.config.ts' "$z9_locked"
-assert_contains "Z9 the self-test runs under the lock" 'bash scripts/e2e/ui-browser.sh run bash scripts/assurance/ui-selftest.sh' "$z9_locked"
-assert_eq "Z9 and the shard ends ok" "==> ci-local: ok (shard ui-browser)" "$(printf '%s\n' "$out" | tail -n 1)"
-
-# Z10: the opt-in never means bare: with no lock to take, a Mac ledgers them.
+assert_contains "Z9 with the opt-in the slice runs under the lock" "bash scripts/e2e/ui-browser.sh specs $SPECS_CFG --slice 1" "$z9_locked"
+assert_eq "Z9 and the shard ends ok" "==> ci-local: ok (shard ui-browser-1)" "$(printf '%s\n' "$out" | tail -n 1)"
 tree="$(make_full_tree)"
-run_gate "$tree" STUB_UNAME_S=Darwin RETND_UI_BROWSER_ALLOW_LOCAL=1 RETND_PW_LOCK=/nonexistent/xdg-pw-lock.sh -- --shard ui-browser
-assert_not_contains "Z10 a Mac with the opt-in and no lock runs neither step" "$UI_BROWSER_STUB" "$out"
-assert_contains "Z10 it ends INCOMPLETE" '==> ci-local: INCOMPLETE (shard ui-browser)' "$out"
+printf '#!/usr/bin/env bash\necho "PW-LOCK-HELD $*"\n"$@"\n' >"$tree/bin/pw-lock"
+chmod +x "$tree/bin/pw-lock"
+run_gate "$tree" STUB_UNAME_S=Darwin RETND_UI_BROWSER_ALLOW_LOCAL=1 RETND_PW_LOCK="$tree/bin/pw-lock" -- --shard ui-browser-selftest
+z9_locked="$(printf '%s\n' "$out" | grep '^PW-LOCK-HELD sh -c ' || true)"
+assert_contains "Z9 the self-test runs under the lock" 'bash scripts/e2e/ui-browser.sh run bash scripts/assurance/ui-selftest.sh' "$z9_locked"
+
+tree="$(make_full_tree)"
+run_gate "$tree" STUB_UNAME_S=Darwin RETND_UI_BROWSER_ALLOW_LOCAL=1 RETND_PW_LOCK=/nonexistent/xdg-pw-lock.sh -- --shard ui-browser-2
+assert_not_contains "Z10 a Mac with the opt-in and no lock runs no slice" "$UI_BROWSER_STUB" "$out"
+assert_contains "Z10 it ends INCOMPLETE" '==> ci-local: INCOMPLETE (shard ui-browser-2)' "$out"
 assert_contains "Z10 the summary says the lock is missing" 'only through the Playwright lock' "$out"
 
-# Z11: Z8's control. A Linux gate host runs the lane with no opt-in and no lock.
 tree="$(make_full_tree)"
 printf '#!/usr/bin/env bash\necho "PW-LOCK-HELD $*"\n"$@"\n' >"$tree/bin/pw-lock"
 chmod +x "$tree/bin/pw-lock"
-run_gate "$tree" STUB_UNAME_S=Linux RETND_PW_LOCK="$tree/bin/pw-lock" -- --shard ui-browser
-assert_contains "Z11 a Linux host runs the specs" "$UI_BROWSER_STUB specs" "$out"
+run_gate "$tree" STUB_UNAME_S=Linux RETND_PW_LOCK="$tree/bin/pw-lock" -- --shard ui-browser-4
+assert_contains "Z11 a Linux host runs the slice" "$UI_BROWSER_STUB specs $SPECS_CFG --slice 4" "$out"
 assert_not_contains "Z11 bare, with no lock to take" 'PW-LOCK-HELD' "$out"
-assert_eq "Z11 and the shard ends ok" "==> ci-local: ok (shard ui-browser)" "$(printf '%s\n' "$out" | tail -n 1)"
+assert_eq "Z11 and the shard ends ok" "==> ci-local: ok (shard ui-browser-4)" "$(printf '%s\n' "$out" | tail -n 1)"
 
-# Z12: a by-hand ci-docker.sh on a Mac runs the gate in a Linux container, where
-# uname says Linux; ci-docker hands it RETND_GATE_HOST_OS=Darwin and the Mac
-# rule keys on that (#1588), with or without the opt-in's lock to hand.
 tree="$(make_full_tree)"
 printf '#!/usr/bin/env bash\necho "PW-LOCK-HELD $*"\n"$@"\n' >"$tree/bin/pw-lock"
 chmod +x "$tree/bin/pw-lock"
-run_gate "$tree" STUB_UNAME_S=Linux RETND_GATE_HOST_OS=Darwin RETND_PW_LOCK="$tree/bin/pw-lock" -- --shard ui-browser
-assert_not_contains "Z12 a gate that started on a Mac runs neither step, though uname says Linux" "$UI_BROWSER_STUB" "$out"
-assert_contains "Z12 it ends INCOMPLETE" '==> ci-local: INCOMPLETE (shard ui-browser)' "$out"
-assert_contains "Z12 and names the way to run it on MARS" 'run-gate-shard.sh ui-browser --host mars' "$out"
-# A stale RETND_GATE_HOST_OS=Linux exported in a Mac shell does not hide a
-# native Mac run: either one saying Darwin makes it a Mac.
+run_gate "$tree" STUB_UNAME_S=Linux RETND_GATE_HOST_OS=Darwin RETND_PW_LOCK="$tree/bin/pw-lock" -- --shard ui-browser-1
+assert_not_contains "Z12 a gate that started on a Mac runs no slice, though uname says Linux" "$UI_BROWSER_STUB" "$out"
+assert_contains "Z12 it ends INCOMPLETE" '==> ci-local: INCOMPLETE (shard ui-browser-1)' "$out"
+assert_contains "Z12 and names the way to run it on MARS" 'run-gate-shard.sh ui-browser-1 --host mars' "$out"
 tree="$(make_full_tree)"
-run_gate "$tree" STUB_UNAME_S=Darwin RETND_GATE_HOST_OS=Linux -- --shard ui-browser
-assert_not_contains "Z12 a native Mac run with a stale RETND_GATE_HOST_OS=Linux still runs neither step" "$UI_BROWSER_STUB" "$out"
-assert_contains "Z12 and ends INCOMPLETE" '==> ci-local: INCOMPLETE (shard ui-browser)' "$out"
+run_gate "$tree" STUB_UNAME_S=Darwin RETND_GATE_HOST_OS=Linux -- --shard ui-browser-1
+assert_not_contains "Z12 a native Mac run with a stale RETND_GATE_HOST_OS=Linux still runs no slice" "$UI_BROWSER_STUB" "$out"
+assert_contains "Z12 and ends INCOMPLETE" '==> ci-local: INCOMPLETE (shard ui-browser-1)' "$out"
 tree="$(make_full_tree)"
-run_gate "$tree" STUB_UNAME_S=Linux RETND_GATE_HOST_OS=Linux -- --shard ui-browser
-assert_contains "Z12 control: RETND_GATE_HOST_OS=Linux runs the specs" "$UI_BROWSER_STUB specs" "$out"
+run_gate "$tree" STUB_UNAME_S=Linux RETND_GATE_HOST_OS=Linux -- --shard ui-browser-1
+assert_contains "Z12 control: RETND_GATE_HOST_OS=Linux runs the slice" "$UI_BROWSER_STUB specs" "$out"
 
 # Z13: the fixture tree has every script the gate runs. Each time a step
 # lands in ci-local.sh without a stub in make_full_tree, `bash` on the missing

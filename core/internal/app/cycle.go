@@ -545,7 +545,7 @@ func (s *Service) processBackupSet(ctx context.Context, src config.Source, bs co
 		// repository, reads the source or writes a snapshot-run row for
 		// a pass that was never going to happen. See incrementalgate.go.
 		if err := s.incrementalEngineGate(); err != nil {
-			refusal := gatedSetRefusal(bs)
+			refusal := gatedSetRefusal(err, bs)
 			s.logger().Error(ctx, "snapshot-cycle", refusal)
 			result.Err = refusal
 
