@@ -1669,29 +1669,6 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-Package-go-github.com-modelcontextprotocol-go-sdk-v1.8.0",
-      "name": "github.com/modelcontextprotocol/go-sdk",
-      "versionInfo": "v1.8.0",
-      "downloadLocation": "NOASSERTION",
-      "filesAnalyzed": false,
-      "licenseConcluded": "Apache-2.0 AND MIT",
-      "licenseDeclared": "Apache-2.0 AND MIT",
-      "supplier": "NOASSERTION",
-      "externalRefs": [
-        {
-          "referenceCategory": "PACKAGE-MANAGER",
-          "referenceType": "purl",
-          "referenceLocator": "pkg:golang/github.com/modelcontextprotocol/go-sdk@v1.8.0"
-        }
-      ],
-      "checksums": [
-        {
-          "algorithm": "SHA256",
-          "checksumValue": "af679003d933f045393a6a029f43da113f9ae364eac651d9ae268392985580f5"
-        }
-      ]
-    },
-    {
       "SPDXID": "SPDXRef-Package-go-github.com-modelcontextprotocol-go-sdk-v1.9.1",
       "name": "github.com/modelcontextprotocol/go-sdk",
       "versionInfo": "v1.9.1",
@@ -2589,9 +2566,9 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-Package-go-golang.org-x-crypto-v0.59.0",
+      "SPDXID": "SPDXRef-Package-go-golang.org-x-crypto-v0.62.0",
       "name": "golang.org/x/crypto",
-      "versionInfo": "v0.59.0",
+      "versionInfo": "v0.62.0",
       "downloadLocation": "NOASSERTION",
       "filesAnalyzed": false,
       "licenseConcluded": "BSD-3-Clause",
@@ -2601,30 +2578,7 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:golang/golang.org/x/crypto@v0.59.0"
-        }
-      ],
-      "checksums": [
-        {
-          "algorithm": "SHA256",
-          "checksumValue": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
-        }
-      ]
-    },
-    {
-      "SPDXID": "SPDXRef-Package-go-golang.org-x-crypto-v0.61.0",
-      "name": "golang.org/x/crypto",
-      "versionInfo": "v0.61.0",
-      "downloadLocation": "NOASSERTION",
-      "filesAnalyzed": false,
-      "licenseConcluded": "BSD-3-Clause",
-      "licenseDeclared": "BSD-3-Clause",
-      "supplier": "NOASSERTION",
-      "externalRefs": [
-        {
-          "referenceCategory": "PACKAGE-MANAGER",
-          "referenceType": "purl",
-          "referenceLocator": "pkg:golang/golang.org/x/crypto@v0.61.0"
+          "referenceLocator": "pkg:golang/golang.org/x/crypto@v0.62.0"
         }
       ],
       "checksums": [
@@ -2658,9 +2612,9 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-Package-go-golang.org-x-net-v0.62.0",
+      "SPDXID": "SPDXRef-Package-go-golang.org-x-net-v0.65.0",
       "name": "golang.org/x/net",
-      "versionInfo": "v0.62.0",
+      "versionInfo": "v0.65.0",
       "downloadLocation": "NOASSERTION",
       "filesAnalyzed": false,
       "licenseConcluded": "BSD-3-Clause",
@@ -2670,30 +2624,7 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:golang/golang.org/x/net@v0.62.0"
-        }
-      ],
-      "checksums": [
-        {
-          "algorithm": "SHA256",
-          "checksumValue": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
-        }
-      ]
-    },
-    {
-      "SPDXID": "SPDXRef-Package-go-golang.org-x-net-v0.64.0",
-      "name": "golang.org/x/net",
-      "versionInfo": "v0.64.0",
-      "downloadLocation": "NOASSERTION",
-      "filesAnalyzed": false,
-      "licenseConcluded": "BSD-3-Clause",
-      "licenseDeclared": "BSD-3-Clause",
-      "supplier": "NOASSERTION",
-      "externalRefs": [
-        {
-          "referenceCategory": "PACKAGE-MANAGER",
-          "referenceType": "purl",
-          "referenceLocator": "pkg:golang/golang.org/x/net@v0.64.0"
+          "referenceLocator": "pkg:golang/golang.org/x/net@v0.65.0"
         }
       ],
       "checksums": [
@@ -2750,29 +2681,6 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-Package-go-golang.org-x-sys-v0.50.0",
-      "name": "golang.org/x/sys",
-      "versionInfo": "v0.50.0",
-      "downloadLocation": "NOASSERTION",
-      "filesAnalyzed": false,
-      "licenseConcluded": "BSD-3-Clause",
-      "licenseDeclared": "BSD-3-Clause",
-      "supplier": "NOASSERTION",
-      "externalRefs": [
-        {
-          "referenceCategory": "PACKAGE-MANAGER",
-          "referenceType": "purl",
-          "referenceLocator": "pkg:golang/golang.org/x/sys@v0.50.0"
-        }
-      ],
-      "checksums": [
-        {
-          "algorithm": "SHA256",
-          "checksumValue": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
-        }
-      ]
-    },
-    {
       "SPDXID": "SPDXRef-Package-go-golang.org-x-sys-v0.51.0",
       "name": "golang.org/x/sys",
       "versionInfo": "v0.51.0",
@@ -2796,29 +2704,6 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-Package-go-golang.org-x-term-v0.48.0",
-      "name": "golang.org/x/term",
-      "versionInfo": "v0.48.0",
-      "downloadLocation": "NOASSERTION",
-      "filesAnalyzed": false,
-      "licenseConcluded": "BSD-3-Clause",
-      "licenseDeclared": "BSD-3-Clause",
-      "supplier": "NOASSERTION",
-      "externalRefs": [
-        {
-          "referenceCategory": "PACKAGE-MANAGER",
-          "referenceType": "purl",
-          "referenceLocator": "pkg:golang/golang.org/x/term@v0.48.0"
-        }
-      ],
-      "checksums": [
-        {
-          "algorithm": "SHA256",
-          "checksumValue": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
-        }
-      ]
-    },
-    {
       "SPDXID": "SPDXRef-Package-go-golang.org-x-term-v0.49.0",
       "name": "golang.org/x/term",
       "versionInfo": "v0.49.0",
@@ -2832,29 +2717,6 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:golang/golang.org/x/term@v0.49.0"
-        }
-      ],
-      "checksums": [
-        {
-          "algorithm": "SHA256",
-          "checksumValue": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
-        }
-      ]
-    },
-    {
-      "SPDXID": "SPDXRef-Package-go-golang.org-x-text-v0.44.0",
-      "name": "golang.org/x/text",
-      "versionInfo": "v0.44.0",
-      "downloadLocation": "NOASSERTION",
-      "filesAnalyzed": false,
-      "licenseConcluded": "BSD-3-Clause",
-      "licenseDeclared": "BSD-3-Clause",
-      "supplier": "NOASSERTION",
-      "externalRefs": [
-        {
-          "referenceCategory": "PACKAGE-MANAGER",
-          "referenceType": "purl",
-          "referenceLocator": "pkg:golang/golang.org/x/text@v0.44.0"
         }
       ],
       "checksums": [
@@ -3095,9 +2957,9 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-Package-go-modernc.org-sqlite-v1.63.0",
+      "SPDXID": "SPDXRef-Package-go-modernc.org-sqlite-v1.64.0",
       "name": "modernc.org/sqlite",
-      "versionInfo": "v1.63.0",
+      "versionInfo": "v1.64.0",
       "downloadLocation": "NOASSERTION",
       "filesAnalyzed": false,
       "licenseConcluded": "BSD-3-Clause",
@@ -3107,7 +2969,7 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:golang/modernc.org/sqlite@v1.63.0"
+          "referenceLocator": "pkg:golang/modernc.org/sqlite@v1.64.0"
         }
       ],
       "checksums": [
@@ -3141,9 +3003,9 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-Package-go-mvdan.cc-sh-v3-v3.14.1",
+      "SPDXID": "SPDXRef-Package-go-mvdan.cc-sh-v3-v3.15.0",
       "name": "mvdan.cc/sh/v3",
-      "versionInfo": "v3.14.1",
+      "versionInfo": "v3.15.0",
       "downloadLocation": "NOASSERTION",
       "filesAnalyzed": false,
       "licenseConcluded": "BSD-3-Clause",
@@ -3153,7 +3015,7 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:golang/mvdan.cc/sh/v3@v3.14.1"
+          "referenceLocator": "pkg:golang/mvdan.cc/sh/v3@v3.15.0"
         }
       ],
       "checksums": [
@@ -3704,11 +3566,6 @@
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
-      "relatedSpdxElement": "SPDXRef-Package-go-github.com-modelcontextprotocol-go-sdk-v1.8.0"
-    },
-    {
-      "spdxElementId": "SPDXRef-DOCUMENT",
-      "relationshipType": "DESCRIBES",
       "relatedSpdxElement": "SPDXRef-Package-go-github.com-modelcontextprotocol-go-sdk-v1.9.1"
     },
     {
@@ -3904,12 +3761,7 @@
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
-      "relatedSpdxElement": "SPDXRef-Package-go-golang.org-x-crypto-v0.59.0"
-    },
-    {
-      "spdxElementId": "SPDXRef-DOCUMENT",
-      "relationshipType": "DESCRIBES",
-      "relatedSpdxElement": "SPDXRef-Package-go-golang.org-x-crypto-v0.61.0"
+      "relatedSpdxElement": "SPDXRef-Package-go-golang.org-x-crypto-v0.62.0"
     },
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
@@ -3919,12 +3771,7 @@
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
-      "relatedSpdxElement": "SPDXRef-Package-go-golang.org-x-net-v0.62.0"
-    },
-    {
-      "spdxElementId": "SPDXRef-DOCUMENT",
-      "relationshipType": "DESCRIBES",
-      "relatedSpdxElement": "SPDXRef-Package-go-golang.org-x-net-v0.64.0"
+      "relatedSpdxElement": "SPDXRef-Package-go-golang.org-x-net-v0.65.0"
     },
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
@@ -3939,27 +3786,12 @@
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
-      "relatedSpdxElement": "SPDXRef-Package-go-golang.org-x-sys-v0.50.0"
-    },
-    {
-      "spdxElementId": "SPDXRef-DOCUMENT",
-      "relationshipType": "DESCRIBES",
       "relatedSpdxElement": "SPDXRef-Package-go-golang.org-x-sys-v0.51.0"
     },
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
-      "relatedSpdxElement": "SPDXRef-Package-go-golang.org-x-term-v0.48.0"
-    },
-    {
-      "spdxElementId": "SPDXRef-DOCUMENT",
-      "relationshipType": "DESCRIBES",
       "relatedSpdxElement": "SPDXRef-Package-go-golang.org-x-term-v0.49.0"
-    },
-    {
-      "spdxElementId": "SPDXRef-DOCUMENT",
-      "relationshipType": "DESCRIBES",
-      "relatedSpdxElement": "SPDXRef-Package-go-golang.org-x-text-v0.44.0"
     },
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
@@ -4014,7 +3846,7 @@
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
-      "relatedSpdxElement": "SPDXRef-Package-go-modernc.org-sqlite-v1.63.0"
+      "relatedSpdxElement": "SPDXRef-Package-go-modernc.org-sqlite-v1.64.0"
     },
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
@@ -4024,7 +3856,7 @@
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
-      "relatedSpdxElement": "SPDXRef-Package-go-mvdan.cc-sh-v3-v3.14.1"
+      "relatedSpdxElement": "SPDXRef-Package-go-mvdan.cc-sh-v3-v3.15.0"
     },
     {
       "spdxElementId": "SPDXRef-DOCUMENT",

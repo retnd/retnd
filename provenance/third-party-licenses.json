@@ -885,23 +885,13 @@
     },
     {
       "name": "github.com/modelcontextprotocol/go-sdk",
-      "version": "v1.8.0",
-      "ecosystem": "go",
-      "licenseId": "Apache-2.0 AND MIT",
-      "licenseFile": "LICENSE",
-      "licenseSha256": "af679003d933f045393a6a029f43da113f9ae364eac651d9ae268392985580f5",
-      "linkedInto": [
-        "retnd"
-      ]
-    },
-    {
-      "name": "github.com/modelcontextprotocol/go-sdk",
       "version": "v1.9.1",
       "ecosystem": "go",
       "licenseId": "Apache-2.0 AND MIT",
       "licenseFile": "LICENSE",
       "licenseSha256": "af679003d933f045393a6a029f43da113f9ae364eac651d9ae268392985580f5",
       "linkedInto": [
+        "retnd",
         "retnd-web"
       ]
     },
@@ -1363,23 +1353,13 @@
     },
     {
       "name": "golang.org/x/crypto",
-      "version": "v0.59.0",
+      "version": "v0.62.0",
       "ecosystem": "go",
       "licenseId": "BSD-3-Clause",
       "licenseFile": "LICENSE",
       "licenseSha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
       "linkedInto": [
-        "retnd"
-      ]
-    },
-    {
-      "name": "golang.org/x/crypto",
-      "version": "v0.61.0",
-      "ecosystem": "go",
-      "licenseId": "BSD-3-Clause",
-      "licenseFile": "LICENSE",
-      "licenseSha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
-      "linkedInto": [
+        "retnd",
         "retnd-web"
       ]
     },
@@ -1397,23 +1377,13 @@
     },
     {
       "name": "golang.org/x/net",
-      "version": "v0.62.0",
+      "version": "v0.65.0",
       "ecosystem": "go",
       "licenseId": "BSD-3-Clause",
       "licenseFile": "LICENSE",
       "licenseSha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
       "linkedInto": [
-        "retnd"
-      ]
-    },
-    {
-      "name": "golang.org/x/net",
-      "version": "v0.64.0",
-      "ecosystem": "go",
-      "licenseId": "BSD-3-Clause",
-      "licenseFile": "LICENSE",
-      "licenseSha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
-      "linkedInto": [
+        "retnd",
         "retnd-web"
       ]
     },
@@ -1443,35 +1413,14 @@
     },
     {
       "name": "golang.org/x/sys",
-      "version": "v0.50.0",
-      "ecosystem": "go",
-      "licenseId": "BSD-3-Clause",
-      "licenseFile": "LICENSE",
-      "licenseSha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
-      "linkedInto": [
-        "retnd"
-      ]
-    },
-    {
-      "name": "golang.org/x/sys",
       "version": "v0.51.0",
       "ecosystem": "go",
       "licenseId": "BSD-3-Clause",
       "licenseFile": "LICENSE",
       "licenseSha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
       "linkedInto": [
+        "retnd",
         "retnd-web"
-      ]
-    },
-    {
-      "name": "golang.org/x/term",
-      "version": "v0.48.0",
-      "ecosystem": "go",
-      "licenseId": "BSD-3-Clause",
-      "licenseFile": "LICENSE",
-      "licenseSha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
-      "linkedInto": [
-        "retnd"
       ]
     },
     {
@@ -1482,18 +1431,8 @@
       "licenseFile": "LICENSE",
       "licenseSha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
       "linkedInto": [
+        "retnd",
         "retnd-web"
-      ]
-    },
-    {
-      "name": "golang.org/x/text",
-      "version": "v0.44.0",
-      "ecosystem": "go",
-      "licenseId": "BSD-3-Clause",
-      "licenseFile": "LICENSE",
-      "licenseSha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
-      "linkedInto": [
-        "retnd"
       ]
     },
     {
@@ -1504,6 +1443,7 @@
       "licenseFile": "LICENSE",
       "licenseSha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
       "linkedInto": [
+        "retnd",
         "retnd-web"
       ]
     },
@@ -1617,7 +1557,7 @@
     },
     {
       "name": "modernc.org/sqlite",
-      "version": "v1.63.0",
+      "version": "v1.64.0",
       "ecosystem": "go",
       "licenseId": "BSD-3-Clause",
       "licenseFile": "LICENSE",
@@ -1641,7 +1581,7 @@
     },
     {
       "name": "mvdan.cc/sh/v3",
-      "version": "v3.14.1",
+      "version": "v3.15.0",
       "ecosystem": "go",
       "licenseId": "BSD-3-Clause",
       "licenseFile": "LICENSE",
