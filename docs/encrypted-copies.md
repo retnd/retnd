@@ -427,9 +427,14 @@ What happens when it fails:
   `reencrypt` run, a dry run, a scrub or verify, an alert pass, a read of one backup's copies
   (`GET /encryption/copies`). A thousand-copy re-encryption runs
   it once, and a failure is not retried for the next copy in the same run. Listing the keys
-  (`retnd encryption key list`, `GET /encryption/keys`) runs it never: an external key reads the
-  last alert pass's answer, or `not_checked` until one has looked. A secret rotated in Vault in
-  the middle of a run is picked up by the next run, not the current one.
+  (`retnd encryption key list`, `GET /encryption/keys`) runs it never: an external key reads what
+  the last operation that resolved it found, a backup cycle or an alert pass or any of the runs
+  above, as `resolves` or `unreachable` with `checked_at`. Alerting is off by default, so on a
+  deployment without it the first cycle that uses the key is what fills the answer. Until something
+  has resolved the key it reads `not_checked` with the reason "not resolved yet: no backup cycle or
+  alert pass has used this key", and the answer is empty again after a restart.
+  `retnd encryption provider test` resolves a reference on the spot but does not fill it. A secret
+  rotated in Vault in the middle of a run is picked up by the next run, not the current one.
 - **Where its stderr goes.** Only to `retnd encryption provider test`. Alerts, health, the
   activity feed, logs and the key list say "its stderr is shown by retnd encryption provider test"
   instead. Even `provider test` withholds any word on stderr that is a key, so a resolver that

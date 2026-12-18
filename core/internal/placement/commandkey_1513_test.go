@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/retnd/retnd/core/internal/config"
 	"github.com/retnd/retnd/core/internal/keycustody"
@@ -212,4 +213,33 @@ func TestTheCommandKeySourceWorkedExample_1513(t *testing.T) {
 			t.Fatal("the local source is gone")
 		}
 	})
+}
+
+func TestACycleRecordsWhatItResolvedAsTheKeysLastCheck_1513(t *testing.T) {
+	f := newFixture(t, fixtureOpts{content: multiChunk()})
+	key := newCommandKey1513(t, "ok")
+	keys := provisionCommand1513(t, f, key.ref)
+
+	report := f.runCycle()
+	f.guard.fail()
+	if report.Completed != 1 {
+		t.Fatalf("the move did not complete: %+v (move error %q)", report, f.onlyMove().Error)
+	}
+	if got := key.runs(t); got != 1 {
+		t.Fatalf("one cycle ran the command %d times, want 1", got)
+	}
+	all, err := keys.Keys(f.ctx)
+	if err != nil || len(all) != 1 {
+		t.Fatalf("registry %+v (err %v), want one external row", all, err)
+	}
+	reason, at, checked := keys.LastExternalCheck(all[0].ID)
+	if !checked || reason != "" {
+		t.Fatalf("after a cycle the key's last check is %q (checked %v), want checked and resolved", reason, checked)
+	}
+	if age := time.Since(at); age < -time.Minute || age > time.Minute {
+		t.Errorf("the check is stamped %v from now, want the moment the cycle resolved the key", age)
+	}
+	if got := key.runs(t); got != 1 {
+		t.Errorf("reading the last check ran the command again (%d runs)", got)
+	}
 }

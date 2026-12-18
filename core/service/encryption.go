@@ -462,7 +462,7 @@ func (b *BackupService) keyStatus(ctx context.Context, store *keycustody.Store, 
 		switch {
 		case !checked:
 			out.Resolvability = "not_checked"
-			out.Reason = "not checked yet; the next alert pass checks it, or run retnd encryption provider test"
+			out.Reason = "not resolved yet: no backup cycle or alert pass has used this key"
 		case reason != "":
 			out.Resolvability = keycustody.Unreachable.String()
 			out.Reason = reason

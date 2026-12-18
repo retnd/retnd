@@ -69,9 +69,10 @@ Worth reading before you upgrade:
   A cycle, an `encrypt-existing` or `reencrypt` run, a dry run, a scrub or verify and an alert
   pass each run an external key's command once per reference, failures included, instead of about
   ten times per re-encrypted copy. Listing the keys (`retnd encryption key list`,
-  `GET /encryption/keys`) runs no command any more: an external key reads the last alert pass's
-  answer, with a new `checked_at`, or the new `resolvability` value `not_checked` until a pass has
-  looked. The browser shows `not_checked` as unreachable until the keys card learns the word. A
+  `GET /encryption/keys`) runs no command any more: an external key reads what the last backup
+  cycle, dry run or alert pass found when it resolved the key, with a new `checked_at`, or the new
+  `resolvability` value `not_checked` (reason "not resolved yet: no backup cycle or alert pass has
+  used this key") until something has. It does not need alerting, which is off by default. The browser shows `not_checked` as unreachable until the keys card learns the word. A
   command's stderr no longer reaches alerts, health, the activity feed, logs or the engine's
   refusals; `retnd encryption provider test` still shows it, with any key printed there withheld.
   The contract change is additive. ADR 0036 records the encryption cut list's seven dispositions,

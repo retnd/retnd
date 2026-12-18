@@ -127,11 +127,24 @@ every copy's decrypt. The dissent stands on the record.
 
 ### The key list stops resolving
 
-`GET /encryption/keys` and `retnd encryption key list` read the alert pass's last answer for an
-external key and run nothing. A key no pass has checked since the engine started reads
-`resolvability: not_checked` with a fixed reason, never anything a resolver printed. A checked one
-reads `resolves` or `unreachable` with `checked_at`. Managed keys are a local file read and are
-still checked on the spot.
+`GET /encryption/keys` and `retnd encryption key list` read the last time the engine resolved an
+external key and run nothing. The resolution every operation already makes inside its one session
+(a cycle, a dry run, a scrub, the alert pass when alerting is on) is recorded against the key it
+yielded: when, and whether it resolved, with the brief reason when it did not. The record is in
+memory, so it is empty after a restart. A key nothing has resolved since reads
+`resolvability: not_checked` with the fixed reason "not resolved yet: no backup cycle or alert pass
+has used this key", never anything a resolver printed. A checked one reads `resolves` or
+`unreachable` with `checked_at`. Managed keys are a local file read and are still checked on the
+spot.
+
+The first draft let only the alert pass fill the answer. Alerting is off by default and its pass
+returns before it resolves anything, so on those deployments a working key read `not_checked` for
+ever under a reason that promised a pass that never ran (found in review of #1719). Recording what
+the cycle already resolves costs no extra command and keeps the list command-free. The alternative
+of running the external-key probe on every tick even with alerting off was refused: it is a second
+resolution per tick for a deployment that asked for none. `provider test` resolves a reference to
+answer one question and does not fill the record, because it is not an operation on a key the
+deployment holds.
 
 ## D3: where a command's stderr may appear
 
