@@ -43,6 +43,8 @@ def tree(listed: str) -> tuple[Path, Path]:
     checkout = Path(tempfile.mkdtemp(prefix="full-suites-checkout."))
     (root / "scripts" / "e2e").mkdir(parents=True)
     (root / LIST_C).write_text(listed, encoding="utf-8")
+    lane_dockerfile = SCRIPTS / "e2e" / "suite-wd.Dockerfile"
+    (root / "scripts" / "e2e" / "suite-wd.Dockerfile").write_text(lane_dockerfile.read_text(encoding="utf-8") if lane_dockerfile.is_file() else "FROM scratch\n", encoding="utf-8")
     (root / "ui" / "shared" / "node_modules").mkdir(parents=True)
     (root / "apps" / "generic").mkdir(parents=True)
     (checkout / "suites" / "equivalence" / "node_modules").mkdir(parents=True)
@@ -51,7 +53,7 @@ def tree(listed: str) -> tuple[Path, Path]:
     return root, checkout
 
 
-def run_order(full: bool) -> list[str]:
+def run_order(full: bool, suites: tuple[str, ...] = ()) -> list[str]:
     order: list[str] = []
     build = {"binary": "/x/retnd", "commit": "c0ffee"}
 
@@ -70,11 +72,166 @@ def run_order(full: bool) -> list[str]:
         patches.enter_context(mock.patch.object(gate, "browser_half", lambda *_a: step("browser")))
         patches.enter_context(mock.patch.object(gate, "fresh_first_run_half", lambda *_a: step("fresh")))
         patches.enter_context(mock.patch.object(gate, "suite_c", lambda *_a: step("suite-c"), create=True))
+        patches.enter_context(mock.patch.object(gate, "suite_lane", lambda lane, *_a: step("suite-" + lane.letter), create=True))
         try:
-            gate.body(Path("."), full=full)
+            gate.body(Path("."), full=full, suites=suites)
         except TypeError as refused_arg:
             order.append(str(refused_arg))
     return order
+
+
+def lane_sh(calls: list[tuple[list[str], dict[str, Any]]], run_status: int = 0, daemon: bool = True, image_present: bool = True) -> Any:
+    def sh(argv: Any, **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        argv = list(argv)
+        calls.append((argv, kwargs))
+        if argv[:2] == ["docker", "info"] and not daemon:
+            return subprocess.CompletedProcess(argv, 1, "", "Cannot connect to the Docker daemon")
+        if argv[:3] == ["docker", "image", "inspect"] and not image_present:
+            return subprocess.CompletedProcess(argv, 1, "", "")
+        if argv[:2] == ["docker", "run"]:
+            return subprocess.CompletedProcess(argv, run_status, "", "")
+        return subprocess.CompletedProcess(argv, 0, "abc1234\n", "")
+
+    return sh
+
+
+def run_lane(letter: str, root: Path, checkout: Path, sh: Any, env: dict[str, str] | None = None) -> Exception | None:
+    build = {"binary": "/x/retnd", "commit": "c0ffee"}
+    pin = {"sha": PIN, "url": "u"}
+    settings = {"RETND_SUITE_W_PLATFORM": "linux/amd64", "RETND_SUITE_D_PLATFORM": "linux/amd64", **(env or {})}
+    with ExitStack() as patches:
+        patches.enter_context(mock.patch.dict("os.environ", settings))
+        patches.enter_context(mock.patch.object(harness, "sh", sh))
+        try:
+            gate.suite_lane(gate.LANES[letter], root, checkout, build, pin)
+        except (harness.Failure, harness.CannotRun) as stopped:
+            return stopped
+    return None
+
+
+def lane_checks(suite: testkit.Suite) -> None:
+    if not (hasattr(gate, "suite_lane") and hasattr(gate, "LANES")):
+        suite.bad("G run_tests_repo_gate has no suite_lane and no LANES for suite-w and suite-d")
+        return
+
+    dockerfile = SCRIPTS / "e2e" / "suite-wd.Dockerfile"
+    text = dockerfile.read_text(encoding="utf-8") if dockerfile.is_file() else ""
+    suite.check("/usr/local/go" in text and "docker" in text and "golang" in text,
+                "G scripts/e2e/suite-wd.Dockerfile is a Go image carrying the docker client, for the two suites",
+                "G there is no suite-wd.Dockerfile with Go and a docker client")
+    inner = getattr(gate, "SUITE_WD_INNER", "")
+    suite.check("LANE_STALL" in inner and "LANE_CAP" in inner and "exit 98" in inner and "exit 124" in inner and "kill -TERM" in inner and "make" in inner,
+                "G inside the container each suite runs its make target under a stall check and a hard cap that kill it",
+                "G the suite-w/suite-d container has no stall check or no cap")
+
+    for letter, target, cap, cpus, memory in (("w", "suite-w", "1200", "4", "6g"), ("d", "suite-d", "1800", "2", "4g")):
+        label = f"suite-{letter}"
+        root, checkout = tree(listing([]))
+        calls: list[tuple[list[str], dict[str, Any]]] = []
+        stopped = run_lane(letter, root, checkout, lane_sh(calls))
+        runs = [c for c in calls if c[0][:2] == ["docker", "run"]]
+        argv = runs[0][0] if runs else []
+        flags = " ".join(argv)
+        artifacts = root / ".e2e-gate" / f"{label}-artifacts"
+        bin_dir = root / ".e2e-gate" / "suite-c" / "bin"
+        suite.check(stopped is None and len(runs) == 1 and "--platform linux/amd64" in flags and f"{root}:{root}:ro" in argv
+                    and f"{artifacts}:/out" in argv and argv[argv.index("--memory") + 1] == memory
+                    and argv[argv.index("--memory") + 1] == argv[argv.index("--memory-swap") + 1]
+                    and argv[argv.index("--cpus") + 1] == cpus
+                    and any(a.startswith("retnd-suite-wd:") for a in argv)
+                    and f"LANE_TARGET={target}" in argv and f"LANE_CAP={cap}" in argv and "LANE_STALL=600" in argv
+                    and "RETND_MODE=local" in argv and f"RETND_BINARY={bin_dir / 'retnd'}" in argv
+                    and "RETND_COMMIT=c0ffee" in argv and f"RETND_SOURCE_DIR={root}" in argv,
+                    f"G {label} runs make {target} in a fenced sibling container from the suite-wd image, the tree read-only, the log out through /out, capped at {cap}s and stalled after 600s",
+                    f"G {label} does not run in a fenced sibling container with its cap and stall", flags or repr(stopped))
+        suite.check(not any(c[0][:1] in (["go"], ["make"]) and c[0][:2] != ["go", "build"] for c in calls),
+                    f"G {label} runs nothing but the binaries' go build on the gate's own host",
+                    f"G {label} runs make or go test on the gate's own host", str([c[0] for c in calls]))
+        suite.check(any(a == "--network" for a in argv) == (letter == "d")
+                    and (any("/docker.sock" in a for a in argv) == (letter == "d")),
+                    f"G {label} {'gets the host network and the docker socket for its S3 servers' if letter == 'd' else 'needs neither the docker socket nor the host network'}",
+                    f"G {label} has the wrong socket or network access", flags)
+        name = argv[argv.index("--name") + 1] if "--name" in argv else "?"
+        suite.check(["docker", "rm", "-f", name] in [c[0] for c in calls] and runs and runs[0][1].get("timeout") == int(cap) + 900,
+                    f"G {label}'s container is bounded from outside (cap plus 900s) and removed by name on the way out",
+                    f"G {label}'s container is not bounded from outside or not removed by name")
+        lane_file = root / ".e2e-gate" / f"{label}-lane.json"
+        suite.check(lane_file.is_file() and json.loads(lane_file.read_text(encoding="utf-8")).get("judged") == "ok",
+                    f"G a green {label} is written to .e2e-gate/{label}-lane.json",
+                    f"G a green {label} leaves no lane result")
+
+        root, checkout = tree(listing([]))
+        calls = []
+        stopped = run_lane(letter, root, checkout, lane_sh(calls, daemon=False))
+        suite.check(isinstance(stopped, harness.CannotRun) and not any(c[0][:2] == ["docker", "run"] for c in calls),
+                    f"G with no docker daemon {label} refuses (INCOMPLETE) and runs nothing", f"G {label} ran or passed with no docker daemon", repr(stopped))
+
+        root, checkout = tree(listing([]))
+        stopped = run_lane(letter, root, checkout, lane_sh([], run_status=1))
+        suite.check(isinstance(stopped, harness.Failure) and not isinstance(stopped, harness.CannotRun) and label in str(stopped.message).lower().replace(" ", "-"),
+                    f"G a planted failing {label} fails the gate and names itself", f"G a failing {label} did not fail the gate", repr(stopped))
+
+        for code, word, what in ((98, "STALLED", "a stalled run"), (124, "cap", "a run past its cap")):
+            root, checkout = tree(listing([]))
+            stopped = run_lane(letter, root, checkout, lane_sh([], run_status=code))
+            suite.check(isinstance(stopped, harness.Failure) and not isinstance(stopped, harness.CannotRun) and word in str(stopped.message),
+                        f"G {label}: {what} fails the gate and says so ({word})", f"G {label}: {what} was not a named failure", repr(stopped))
+        for code in (96, 125, 95):
+            root, checkout = tree(listing([]))
+            stopped = run_lane(letter, root, checkout, lane_sh([], run_status=code))
+            suite.check(isinstance(stopped, harness.CannotRun),
+                        f"G {label}: exit {code} is a run that could not happen (INCOMPLETE)", f"G {label}: exit {code} was read as something else", repr(stopped))
+
+        root, checkout = tree(listing(["a.spec.ts :: t"]))
+        calls = []
+        stopped = run_lane(letter, root, checkout, lane_sh(calls, run_status=1))
+        suite.check(isinstance(stopped, harness.Failure) and not any(c[0][:2] == ["git", "show"] for c in calls),
+                    f"G {label} has no ratchet list: a red case is a red step, whatever any known-red list names",
+                    f"G {label} consulted a known-red list or accepted a red case", repr(stopped))
+
+        root, checkout = tree(listing([]))
+        calls = []
+        knobs = {f"RETND_SUITE_{letter.upper()}_TIMEOUT": "77", f"RETND_SUITE_{letter.upper()}_STALL": "33",
+                 f"RETND_SUITE_{letter.upper()}_CPUS": "3", f"RETND_SUITE_{letter.upper()}_MEMORY": "5g",
+                 f"RETND_SUITE_{letter.upper()}_PLATFORM": "linux/arm64"}
+        run_lane(letter, root, checkout, lane_sh(calls), env=knobs)
+        runs = [c for c in calls if c[0][:2] == ["docker", "run"]]
+        argv = runs[0][0] if runs else []
+        suite.check(bool(runs) and "LANE_CAP=77" in argv and "LANE_STALL=33" in argv and argv[argv.index("--cpus") + 1] == "3"
+                    and argv[argv.index("--memory") + 1] == "5g" and "--platform linux/arm64" in " ".join(argv) and runs[0][1].get("timeout") == 77 + 900,
+                    f"G RETND_SUITE_{letter.upper()}_TIMEOUT, _STALL, _CPUS, _MEMORY and _PLATFORM move {label}'s fence",
+                    f"G the RETND_SUITE_{letter.upper()}_* knobs do not move {label}'s fence", " ".join(argv))
+
+        root, checkout = tree(listing([]))
+        calls = []
+        run_lane(letter, root, checkout, lane_sh(calls), env={f"RETND_SUITE_{letter.upper()}_SKIP": "1", "RETND_SKIP_SUITES": "1", f"RETND_SUITE_{letter.upper()}": "0"})
+        suite.check(any(c[0][:2] == ["docker", "run"] for c in calls),
+                    f"G nothing in the environment switches {label} off", f"G an environment variable switched {label} off")
+
+        root, checkout = tree(listing([]))
+        calls = []
+        run_lane(letter, root, checkout, lane_sh(calls, image_present=False))
+        built = [c[0] for c in calls if c[0][:2] == ["docker", "build"]]
+        suite.check(len(built) == 1 and "--platform" in built[0] and str(root / "scripts" / "e2e" / "suite-wd.Dockerfile") in built[0],
+                    f"G {label} builds the suite-wd image from scripts/e2e/suite-wd.Dockerfile when the daemon lacks it",
+                    f"G {label} does not build the suite-wd image when it is missing", str(built))
+
+        root, checkout = tree(listing([]))
+        suite.check(isinstance(run_lane(letter, root, checkout, lane_sh([]), env={f"RETND_SUITE_{letter.upper()}_TIMEOUT": "soon"}), harness.Failure),
+                    f"G a RETND_SUITE_{letter.upper()}_TIMEOUT that is not a positive number is refused",
+                    f"G a bad RETND_SUITE_{letter.upper()}_TIMEOUT was accepted")
+
+    for argv_in, want in (([], {}), (["--full"], {"full": True}), (["--fresh-only"], {"fresh_only": True}),
+                          (["--suite-w"], {"suites": ("w",)}), (["--suite-d"], {"suites": ("d",)}),
+                          (["--suite-d", "--suite-w"], {"suites": ("w", "d")}), (["--full", "--suite-w"], None), (["--suite-x"], None)):
+        parsed = gate.parse_args(argv_in) if hasattr(gate, "parse_args") else "no parse_args"
+        suite.check(parsed == want, f"G the gate reads {argv_in} as {want}", f"G the gate reads {argv_in} wrongly", repr(parsed))
+
+    docs = (SCRIPTS.parent / "docs" / "reference" / "local-gate.md").read_text(encoding="utf-8")
+    names = [f"RETND_SUITE_{l}_{k}" for l in "WD" for k in ("TIMEOUT", "STALL", "CPUS", "MEMORY", "PLATFORM")]
+    missing = [n for n in names if n not in docs]
+    suite.check(not missing, "G docs/reference/local-gate.md documents every RETND_SUITE_W_* and RETND_SUITE_D_* knob",
+                "G docs/reference/local-gate.md does not document the suite-w and suite-d knobs", str(missing))
 
 
 def main() -> int:
@@ -253,9 +410,14 @@ def main() -> int:
     else:
         suite.bad("C run_tests_repo_gate has no suite_c")
 
-    for full, want in ((True, ["build", "suite-a-full", "browser", "fresh", "suite-c"]), (False, ["build", "smoke", "browser", "fresh"])):
+    for full, want in ((True, ["build", "suite-a-full", "browser", "fresh", "suite-c", "suite-w", "suite-d"]), (False, ["build", "smoke", "browser", "fresh"])):
         order = run_order(full)
         suite.check(order == want, f"D body(full={full}) runs {want}", f"D body(full={full}) runs the wrong steps", str(order))
+    for only, want in ((("w", "d"), ["build", "suite-w", "suite-d"]), (("d",), ["build", "suite-d"])):
+        order = run_order(False, only)
+        suite.check(order == want, f"D body(suites={only}) runs {want} and nothing else", f"D body(suites={only}) runs the wrong steps", str(order))
+
+    lane_checks(suite)
 
     lib = (SCRIPTS / "release-e2e" / "lib.sh").read_text(encoding="utf-8")
     suite.check("run-tests-repo-gate.sh --full'" in lib, "E the release e2e command is the gate with --full",
