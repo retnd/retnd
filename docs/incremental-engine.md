@@ -1148,6 +1148,13 @@ Stated as limitations rather than left to be discovered:
 - **Restore is local.** `snapshot restore` writes onto a directory the
   deployment can reach. There is no direct restore back to a remote
   source, deliberately.
+- **A rebuilt machine restores and backs up, but its repository isn't
+  maintained until the claim moves.** Declaring the set on a clean machine
+  adopts and verifies the snapshots its repository holds for it, so
+  `snapshot list` and `snapshot restore` work from the backup root and the
+  exported passphrase alone. The maintenance claim still names the dead
+  machine, and there's no verb in this release that moves it. See
+  [runbook 5](incremental-runbooks.md#runbook-5-a-rebuilt-machine-with-only-the-backup-root-and-the-passphrase).
 - **The `retnd snapshot retention` preview opens the repository** before
   it decides anything, so against a domain whose repository has never
   been created it fails rather than reporting an empty plan. `repository

@@ -939,6 +939,10 @@ func (b *BackupService) createBackupSet(ctx context.Context, req CreateBackupSet
 		)
 	}
 
+	if findBackupSet(cfg, sourceName, req.Name).Engine == model.EngineKopia {
+		_, _ = b.state.Load().inner.AdoptRepositorySnapshots(ctx, sourceName, req.Name)
+	}
+
 	if req.RunImmediately && !req.Disabled {
 		op, err := b.SubmitRunCycle(ctx, RunCycleRequest{
 			IdempotencyKey: "create:" + created.ID + ":" + uuid.NewString(),
