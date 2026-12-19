@@ -651,7 +651,7 @@ while kill -0 "$pid" 2>/dev/null; do
     wait "$pid" 2>/dev/null
     kill "$tailer" 2>/dev/null
     if [ -n "${LANE_SOCKET:-}" ]; then
-      docker ps -aq --filter label=retnd-tests.suite=encryption --filter "since=$(hostname)" \
+      docker ps -aq --filter label=retnd-tests.suite=encryption --filter "since=$LANE_NAME" \
         | xargs -r docker rm -f >/dev/null 2>&1
     fi
     [ "$verdict" = stalled ] && leave 98
@@ -697,7 +697,16 @@ def suite_wd_run(
     name = f"retnd-{lane.target}-{os.getpid()}-{secrets.token_hex(3)}"
     user = ["--user", "0:0"] if lane.socket else ["--user", f"{os.getuid()}:{os.getgid()}"]
     socket_flags = (
-        ["--network", "host", "-v", f"{suite_wd_socket()}:/var/run/docker.sock", "-e", "LANE_SOCKET=1"]
+        [
+            "--network",
+            "host",
+            "-v",
+            f"{suite_wd_socket()}:/var/run/docker.sock",
+            "-e",
+            "LANE_SOCKET=1",
+            "-e",
+            f"LANE_NAME={name}",
+        ]
         if lane.socket
         else []
     )
@@ -716,9 +725,20 @@ def suite_wd_run(
         image, "bash", "-c", SUITE_WD_INNER, lane.target, str(root), str(tests),
     ]  # fmt: skip
     harness.step(f"{lane.name} in {image} ({cpus} cpus, {memory}, cap {cap}s, stalled after {stall}s without output)")
+    ended = False
     try:
-        return harness.sh(cmd, check=False, capture=False, timeout=cap + 900).returncode
+        status = harness.sh(cmd, check=False, capture=False, timeout=cap + 900).returncode
+        ended = True
+        return status
     finally:
+        if lane.socket and not ended:
+            left = harness.sh(
+                ["docker", "ps", "-aq", "--filter", "label=retnd-tests.suite=encryption", "--filter", f"since={name}"],
+                check=False,
+            ).stdout.split()
+            if left:
+                harness.note(f"{lane.name} was stopped from outside, so I remove the {len(left)} S3 servers it left")
+                harness.sh_ok(["docker", "rm", "-f", *left])
         harness.sh_ok(["docker", "rm", "-f", name])
 
 

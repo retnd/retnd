@@ -22,6 +22,12 @@ decides which controls a host can run, and these cases hold it:
      target and not a fixed machine path; and the node lane needs node_modules.
   E  the controls: pin_problems reports a control added to and dropped from the
      pinned set, so B is able to fail.
+  J  the compat and conformance self-tests need no gh and no network (#1672): their
+     go test runs find a gh stub first on PATH that answers from a table, whether
+     or not the host has a real one, and a call it was not written for fails loudly.
+  K  the CLOSE control for the site reference's encryption row plants a violation
+     that really leaves the row without the reencrypt verb (#1672): a plant the
+     verb check survives is a control that proves nothing.
   H  the verdict of a run by hand (#1571): with no ledger, a self-test that
      skipped a control exits 3, INCOMPLETE, and not 1 (harness.finish() reports
      a bare 3 out of a body as a failure). Both self-tests are run for real with
@@ -32,6 +38,8 @@ decides which controls a host can run, and these cases hold it:
 from __future__ import annotations
 
 import os
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -195,6 +203,64 @@ def main() -> int:
                     os.environ.pop(k, None)
                 else:
                     os.environ[k] = v
+
+    # J
+    stub_path = SCRIPTS / "bdtools" / "selftest_gh" / "gh"
+    issue_view = ["issue", "view", "{n}", "--repo", "retnd/retnd", "--json", "state", "--jq", ".state"]
+
+    def ask(env: dict[str, str], number: str, extra: dict[str, str]) -> str:
+        proc = subprocess.run([str(stub_path), *[a.format(n=number) for a in issue_view]],
+                              capture_output=True, text=True, env={**env, **extra}, check=False)
+        return f"{proc.returncode}:{proc.stdout.strip()}"
+
+    for name in ("compat", "conformance"):
+        mod = __import__(f"bdtools.{name}.selftest", fromlist=["_env"])
+        env = mod._env()
+        found = shutil.which("gh", path=env["PATH"])
+        resolved = Path(found).resolve() if found else None
+        s.check(resolved == stub_path.resolve(), f"J {name}: gh on its go test PATH is the stub, real gh or none",
+                f"J {name}: gh on its go test PATH is {found}, not {stub_path}")
+        if resolved != stub_path.resolve():
+            continue
+
+        s.assert_eq(f"J {name}: a closed citation of the matrix guard's own plant reads CLOSED", "0:CLOSED",
+                    ask(env, "235", {}))
+        s.assert_eq(f"J {name}: an issue not in the closed table reads OPEN", "0:OPEN", ask(env, "1707", {}))
+        s.assert_eq(f"J {name}: the closed table can be set from the environment", "0:CLOSED",
+                    ask(env, "1707", {"RETND_SELFTEST_GH_CLOSED": "1707"}))
+        other = subprocess.run([str(stub_path), "pr", "list"], capture_output=True, text=True, env=env, check=False)
+        s.check(other.returncode == 2 and "pr list" in other.stderr,
+                f"J {name}: a call the stub was not written for exits 2 and says which",
+                f"J {name}: the stub answered an unsupported call with {other.returncode}", other.stderr)
+    compat_selftest = __import__("bdtools.compat.selftest", fromlist=["compat_gate"])
+    code, out = compat_selftest.compat_gate(SCRIPTS.parent)
+    s.check(code == 0, "J the compat suite is clean on the real tree with the stub as its gh",
+            "J the compat suite failed on the real tree with the stub as its gh", out[-3000:])
+
+    # K
+    close_label = "CLOSE reencrypt dropped from the site reference's encryption row"
+    encryption_selftest = __import__("bdtools.encryption.selftest", fromlist=["CONTROLS"])
+    close = [c for c in encryption_selftest.CONTROLS if c.label == close_label]
+    s.assert_eq("K the control exists once", "1", str(len(close)))
+    if close:
+        reference = (SCRIPTS.parent / "docs" / "site" / "reference.html").read_text()
+        region = reference.split("<!-- BEGIN CLI-COMMANDS -->", 1)[1].split("<!-- END CLI-COMMANDS -->", 1)[0]
+        named = re.compile(r"<code>(retnd encryption )?reencrypt(&lt;| |</code>)")
+        row_pattern = re.compile(r"(?s)<tr><td><code>encryption</code></td>(.*?)</tr>")
+
+        def row_of(text: str) -> str:
+            found_row = row_pattern.search(text)
+            return found_row.group(1) if found_row else ""
+
+        s.check(bool(named.search(row_of(region))), "K the unplanted row names the reencrypt verb",
+                "K the unplanted row does not name reencrypt, so the control has nothing to remove")
+        planted = region
+        for path, old, new in close[0].plants:
+            s.assert_eq(f"K the plant's anchor appears once in {path}", "1", str(planted.count(old)))
+            planted = planted.replace(old, new)
+        s.check(not named.search(row_of(planted)), "K the planted row no longer names the reencrypt verb anywhere",
+                "K the planted row still names reencrypt in a span the verb check accepts, so the narrowed test "
+                "passes against the planted violation")
     # H: both self-tests run by hand, no ledger. A docker that always fails is
     # first on PATH, so the docker and Playwright lanes are missing on any host
     # and the one control picked is skipped; RETND_TESTS_DIR is unset, so the RT

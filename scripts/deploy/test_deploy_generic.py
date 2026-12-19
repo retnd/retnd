@@ -211,7 +211,19 @@ class SSHKeyValidationTests(unittest.TestCase):
             code, _out, err = _run_main(_base_args(str(missing), str(known_hosts)))
 
         self.assertNotEqual(code, 0)
-        self.assertNotIn("docker", err.lower())
+        self.assertNotIn("docker", err.replace(str(missing), "").lower())
+
+    def test_validation_error_names_no_docker_call_under_a_scratch_dir_named_for_docker(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="ci-docker-4242-1766000000-") as tmp:
+            known_hosts = Path(tmp) / "known_hosts"
+            known_hosts.write_text("host key\n")
+            missing = Path(tmp) / "does-not-exist"
+
+            code, _out, err = _run_main(_base_args(str(missing), str(known_hosts)))
+
+        self.assertNotEqual(code, 0)
+        self.assertIn(str(missing), err)
+        self.assertNotIn("docker", err.replace(str(missing), "").lower())
 
 
 class ConfigRenderingTests(unittest.TestCase):

@@ -195,7 +195,7 @@ PROGRAM = "compat selftest"
 
 
 def _env() -> dict[str, str]:
-    return {**os.environ, "GOWORK": "off"}
+    return selftest_swap.with_gh_stub({**os.environ, "GOWORK": "off"})
 
 
 def compat_gate(tree: Path) -> tuple[int, str]:

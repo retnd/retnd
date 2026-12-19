@@ -902,7 +902,8 @@ It adopts right after it writes the first configuration, exactly as below.
 If adoption can't finish then, the set is still created and the create says
 `adoption pending, a run will do it`. The setup wizard gives adoption two
 seconds before it answers, so on a big repository the first run adopts what
-it didn't get to.
+it didn't get to. A repository that doesn't exist yet has nothing to adopt, so
+a create that declares a brand-new one says nothing about adoption.
 
 Use the same `<source>/<set>` name as before. `--uuid` is optional: the
 manifests carry the set's name and its domain as tags, not its uuid, so

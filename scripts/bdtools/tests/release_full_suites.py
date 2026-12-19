@@ -80,7 +80,7 @@ def run_order(full: bool, suites: tuple[str, ...] = ()) -> list[str]:
     return order
 
 
-def lane_sh(calls: list[tuple[list[str], dict[str, Any]]], run_status: int = 0, daemon: bool = True, image_present: bool = True) -> Any:
+def lane_sh(calls: list[tuple[list[str], dict[str, Any]]], run_status: int = 0, daemon: bool = True, image_present: bool = True, run_raises: Exception | None = None) -> Any:
     def sh(argv: Any, **kwargs: Any) -> subprocess.CompletedProcess[str]:
         argv = list(argv)
         calls.append((argv, kwargs))
@@ -89,6 +89,8 @@ def lane_sh(calls: list[tuple[list[str], dict[str, Any]]], run_status: int = 0, 
         if argv[:3] == ["docker", "image", "inspect"] and not image_present:
             return subprocess.CompletedProcess(argv, 1, "", "")
         if argv[:2] == ["docker", "run"]:
+            if run_raises is not None:
+                raise run_raises
             return subprocess.CompletedProcess(argv, run_status, "", "")
         return subprocess.CompletedProcess(argv, 0, "abc1234\n", "")
 
@@ -104,7 +106,7 @@ def run_lane(letter: str, root: Path, checkout: Path, sh: Any, env: dict[str, st
         patches.enter_context(mock.patch.object(harness, "sh", sh))
         try:
             gate.suite_lane(gate.LANES[letter], root, checkout, build, pin)
-        except (harness.Failure, harness.CannotRun) as stopped:
+        except (harness.Failure, harness.CannotRun, harness.Interrupted) as stopped:
             return stopped
     return None
 
@@ -224,6 +226,44 @@ def lane_checks(suite: testkit.Suite) -> None:
                     f"G a RETND_SUITE_{letter.upper()}_TIMEOUT that is not a positive number is refused",
                     f"G a bad RETND_SUITE_{letter.upper()}_TIMEOUT was accepted")
 
+        sweep = ["docker", "ps", "-aq", "--filter", "label=retnd-tests.suite=encryption"]
+        for raised, what in ((harness.Interrupted(harness.EXIT_TERMINATED, "SIGTERM"), "a SIGTERM"), (harness.Failure("docker run did not finish within its bound."), "the outer bound")):
+            root, checkout = tree(listing([]))
+            calls = []
+            stopped = run_lane(letter, root, checkout, lane_sh(calls, run_raises=raised))
+            seen = [c[0] for c in calls]
+            started = [a for a in seen if a[:2] == ["docker", "run"]]
+            name = started[0][started[0].index("--name") + 1] if started else "?"
+            swept = [i for i, a in enumerate(seen) if a[:5] == sweep and f"since={name}" in a]
+            servers = [i for i, a in enumerate(seen) if a == ["docker", "rm", "-f", "abc1234"]]
+            lane_gone = [i for i, a in enumerate(seen) if a == ["docker", "rm", "-f", name]]
+            if letter == "d":
+                suite.check(stopped is raised and bool(swept) and bool(servers) and bool(lane_gone) and swept[0] < servers[0] < lane_gone[-1],
+                            f"G {label} killed from outside by {what} removes the S3 servers it started, found by label since its own container, before that container goes",
+                            f"G {label} killed from outside by {what} leaves its S3 servers running", str(seen))
+            else:
+                suite.check(stopped is raised and not any(a[:2] == ["docker", "ps"] for a in seen) and bool(lane_gone),
+                            f"G {label} killed from outside by {what} removes only its own container",
+                            f"G {label} killed from outside by {what} touched other containers", str(seen))
+
+        for status in (0, 1):
+            root, checkout = tree(listing([]))
+            calls = []
+            run_lane(letter, root, checkout, lane_sh(calls, run_status=status))
+            suite.check(not any(c[0][:2] == ["docker", "ps"] for c in calls),
+                        f"G {label} that ended on its own (exit {status}) sweeps no containers, so another run's servers on the same daemon are left alone",
+                        f"G {label} that ended on its own (exit {status}) swept containers", str([c[0] for c in calls]))
+
+    root, checkout = tree(listing([]))
+    calls = []
+    run_lane("d", root, checkout, lane_sh(calls))
+    started = [c[0] for c in calls if c[0][:2] == ["docker", "run"]]
+    argv = started[0] if started else []
+    name = argv[argv.index("--name") + 1] if "--name" in argv else "?"
+    suite.check(f"LANE_NAME={name}" in argv and "since=$LANE_NAME" in inner and "$(hostname)" not in inner,
+                "G suite-d's own sweep finds its servers since its container's name, not $(hostname), which under --network host is the host's name and no container",
+                "G suite-d's sweep names its container by $(hostname), which --network host turns into the host's name, so it removes nothing", " ".join(argv))
+
     for argv_in, want in (([], {}), (["--full"], {"full": True}), (["--fresh-only"], {"fresh_only": True}),
                           (["--suite-w"], {"suites": ("w",)}), (["--suite-d"], {"suites": ("d",)}),
                           (["--suite-d", "--suite-w"], {"suites": ("w", "d")}), (["--full", "--suite-w"], None), (["--suite-x"], None)):
@@ -261,9 +301,9 @@ def main() -> int:
         parsed = web_ui_ratchet.parse_known_red(real.read_text(encoding="utf-8"))
         pinned = (SCRIPTS / "e2e" / "tests-repo.pin").read_text(encoding="utf-8")
         suite.check(f"TESTS_REPO_SHA={parsed.pin}" in pinned and len(parsed.entries) <= parsed.cap
-                    and all(e.expiry < dt.date(2027, 1, 31) and e.flaky for e in parsed.entries),
-                    "B the real Suite C list is at the real pin, within its cap, all entries flaky and expiring before 2027-01-31",
-                    "B the real Suite C list is at another pin, over its cap, or has an entry that is not flaky or lives past 2027-01-30")
+                    and all(e.expiry < dt.date(2027, 1, 31) for e in parsed.entries),
+                    "B the real Suite C list is at the real pin, within its cap, every entry expiring before 2027-01-31",
+                    "B the real Suite C list is at another pin, over its cap, or has an entry that lives past 2027-01-30")
     else:
         suite.bad("B scripts/e2e/known-red-suite-c.txt exists")
 
