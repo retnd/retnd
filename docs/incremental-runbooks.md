@@ -906,11 +906,20 @@ somebody else's (another instance on the same domain, or the old machine
 coming back), so it's quarantined and named rather than adopted.
 
 Verification proves an adopted point is intact, not that the old
-machine's pass read the whole source. That record was in the old state
-database. So a point the old machine kept but never offered, because its
-pass hit files it couldn't read, can come back here as a restore point.
-If the old machine's last runs failed on source errors, name the point you
-want with `--snapshot`...
+machine's pass read the whole source. That's what the manifest's
+`retnd.source-complete` tag is for: every point this release writes says
+`true` or `false`. A `true` point is adopted and verified as above. A
+`false` one, a pass that hit files it couldn't read, is adopted and listed
+with its reason, but it's never last known good and never part of a
+retention plan. You can still restore it with `--snapshot`, and it may be
+the only copy of what it does hold.
+
+Points written by 0.8.1 carry no tag. They're adopted and verified, listed
+as "completeness not on record", and never become last known good by
+themselves. When they're all the set has, `snapshot restore` without
+`--snapshot` refuses and names the newest ones. So if the old machine ran
+0.8.1 and its last runs failed on source errors, pick the point you want
+and name it with `--snapshot`...
 
 ### Step 4: check what came back, then restore
 
@@ -919,8 +928,9 @@ retnd snapshot list <source>/<set>
 retnd snapshot restore <source>/<set> --to <empty directory>
 ```
 
-`*` marks last known good, which is the newest point that verified, and
-`snapshot restore` without `--snapshot` reads it. From here the set backs
+`*` marks last known good, which is the newest point that verified and
+says its pass was complete, and `snapshot restore` without `--snapshot`
+reads it. From here the set backs
 up as usual.
 
 ### What doesn't come back: maintenance
