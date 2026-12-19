@@ -67,6 +67,7 @@ import datetime
 import json
 import os
 import secrets
+import signal
 import subprocess
 import sys
 import time
@@ -531,7 +532,7 @@ def fresh_first_run_half(root: Path, checkout: Path) -> None:
 
 
 ROOMY_AVAILABLE_KB = 12 * 1024 * 1024
-ROOMY_CPUS = 6
+ROOMY_CPUS = 8
 
 
 def room_for_two_rigs(meminfo: str, cpus: int) -> bool:
@@ -570,6 +571,7 @@ def start_fresh_rig(root: Path) -> tuple[subprocess.Popen[bytes], Path]:
             env={**os.environ, "E2E_RUN_ID": run_id},
             stdout=sink,
             stderr=subprocess.STDOUT,
+            start_new_session=True,
         )
     return child, log
 
@@ -583,11 +585,22 @@ def finish_fresh_rig(child: subprocess.Popen[bytes], log: Path) -> None:
 
 
 def stop_fresh_rig(child: subprocess.Popen[bytes]) -> None:
-    child.terminate()
+    try:
+        os.killpg(child.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        return
     try:
         child.wait(timeout=120)
     except subprocess.TimeoutExpired:
-        harness.note("the fresh rig did not stop within two minutes of being asked to")
+        pass
+    deadline = time.monotonic() + 120
+    while time.monotonic() < deadline:
+        try:
+            os.killpg(child.pid, 0)
+        except ProcessLookupError:
+            return
+        time.sleep(1)
+    harness.note(f"the fresh rig (process group {child.pid}) did not stop within two minutes of being asked to")
 
 
 def body(root: Path, fresh_only: bool = False) -> int:
@@ -607,10 +620,10 @@ def body(root: Path, fresh_only: bool = False) -> int:
     child, log = start_fresh_rig(root)
     try:
         browser_half(root, checkout, pin)
+        finish_fresh_rig(child, log)
     except BaseException:
         stop_fresh_rig(child)
         raise
-    finish_fresh_rig(child, log)
     return harness.EXIT_OK
 
 
@@ -618,16 +631,13 @@ def main() -> int:
     harness.set_program(PROGRAM, step_clock=True)
     harness.install_signal_handlers()
     root = harness.repo_root(Path(__file__))
-    # The bash cd'd to the repository root and then used relative paths
-    # (core, ui/shared, scripts/e2e/tests-repo.pin) throughout. Kept, so
-    # that `go build ./cmd/retnd` and every path in a diagnostic
-    # read the same as they did. Arguments are ignored, as they were: this
-    # gate takes none and the shim passes "$@" through.
     os.chdir(root)
     extra = sys.argv[1:]
     if extra not in ([], ["--fresh-only"]):
         print("usage: run-tests-repo-gate.sh [--fresh-only]", file=sys.stderr)
         return harness.EXIT_USAGE
+    if extra == ["--fresh-only"]:
+        signal.signal(signal.SIGTERM, lambda _signum, _frame: None)
     return harness.finish(lambda: body(root, fresh_only=bool(extra)))
 
 
