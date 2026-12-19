@@ -324,9 +324,13 @@ var restoreSnapshot = func(inner *app.Service, ctx context.Context, req app.Snap
 // filesystem path, an endpoint or a storage-layer type, and the row is
 // read back by clients.
 func snapshotRestoreFailure(err error) string {
+	var unrecorded *app.CompletenessNotOnRecordError
+
 	switch {
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		return "the restore was stopped before it finished; nothing it had not finished writing was left behind"
+	case errors.As(err, &unrecorded):
+		return unrecorded.Error()
 	case errors.Is(err, app.ErrSetHasNoSnapshots):
 		return "this backup set has no restore point to restore from"
 	case errors.Is(err, app.ErrNotAnIncrementalSet):
