@@ -369,6 +369,15 @@ Worth reading before you upgrade:
   `--owner another-instance`. The maintenance claim doesn't move: see runbook 5 in
   `docs/incremental-runbooks.md`.
 
+- **The first create on a machine with no config.yaml adopts too** (#1707). Adoption only ran on
+  the configured create, so a clean machine's one-step `backup-set create`, and the wizard's POST
+  /system/first-run, listed no snapshots and had nothing to restore until a run. Both adopt now,
+  by the same rules, once the first configuration is written and without holding the create lock.
+  If adoption can't finish, the set stays created and the create says `adoption pending, a run
+  will do it`. The wizard gives adoption two seconds before it answers, on a context a closed tab
+  can't cancel, so a big repository's points are adopted by the first run instead of holding the
+  setup answer past serve-ui's proxy budget.
+
 - **A dead machine's incomplete point doesn't come back as the restore point** (#1707). Every tree
   manifest now carries `retnd.source-complete`, `true` or `false`, from the same verdict the
   catalog records for the run. Adoption reads it: a `true` point behaves as before, a `false` one is

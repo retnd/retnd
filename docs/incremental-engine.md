@@ -1238,8 +1238,9 @@ Stated as limitations rather than left to be discovered:
   deployment can reach. There is no direct restore back to a remote
   source, deliberately.
 - **A rebuilt machine restores and backs up, but its repository isn't
-  maintained until the claim moves.** Declaring the set on a clean machine
-  adopts and verifies the snapshots its repository holds for it, so
+  maintained until the claim moves.** Declaring the set on a clean machine,
+  including the first create on one with no config.yaml yet, adopts and
+  verifies the snapshots its repository holds for it, so
   `snapshot list` and `snapshot restore` work from the backup root and the
   exported passphrase alone. The maintenance claim still names the dead
   machine, and there's no verb in this release that moves it. Verification
