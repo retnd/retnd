@@ -71,6 +71,12 @@ EPIC T (#1310) adds a Suite select to the same Settings card and a suite chip be
 encrypted copy. Same consequence, same verdict: no row moves, the build in front of the camera
 must be one with the select, and #1320's pictures on the project's site are mock recordings.
 
+EPIC V (#1512) changes the keys part of the same Settings card: Active, Superseded and Retired are
+three words, there is a Holder column, a Kept for reading list and Supersede, Forget and Re-encrypt
+controls. It adds no screen, so no listed screen changes and no row moves. The judgement is the same
+as for N and T: the build in front of the camera must be one with the card as it now is, and #1516's
+pictures on the project's site are mock recordings.
+
 ## The rename (#893), and why it does not move any row
 
 Every screenshot this file describes shows the product's name, in the topbar of every
