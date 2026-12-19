@@ -27,6 +27,7 @@ test.describe("#1703 Define a repository domain: the storage medium", () => {
     await openForm(page);
     const select = medium(page);
     await expect(select).toBeVisible();
+    await expect(select.locator("option")).toHaveCount(3);
     expect(await optionValues(select)).toEqual(["", "offsite_s3", "offsite_cold"]);
     await expect(select.locator("option").first()).toHaveText(/^This machine/);
     await expect(select.locator("option", { hasText: "offsite_s3" })).toContainText("nas-backups");

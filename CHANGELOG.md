@@ -90,6 +90,13 @@ Worth reading before you upgrade:
   bills per request, and `repository maintenance run` prints it first. Proven against MinIO; no
   real provider's bucket was run. The contract change is additive (`medium` on
   `CreateRepositoryDomainRequest`, `bucket_requests` on `RepositoryMaintenance`).
+- **Define a repository domain can name a storage medium** (#1703). A *Stored in* select lists the
+  declared s3 mediums and nothing is chosen for you: *This machine* is no medium, and the location
+  box locks while a medium is picked, because a domain names one or the other. Choosing a medium
+  shows the warning that its location is fixed once the domain holds a snapshot, and the terminal
+  line under the form prints `--medium`. With no s3 medium declared the select says so and points
+  at the storage destinations. No contract change: `medium` was already on
+  `CreateRepositoryDomainRequest`.
 - **A new set gets the engine its source can use** (#1702). `GET /backup-sets/defaults` says, for
   a `local` and an `sftp` source, which engine a new set starts on and why, and the budget an
   incremental set is written with (`content_sample` at 5 percent, a full read every 7 days, a

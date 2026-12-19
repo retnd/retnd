@@ -108,7 +108,10 @@ retnd repository create production --isolation shared \
 ```
 
 `--passphrase-env NAME` and `--passphrase-command` (once per word of the
-command) take the other two sources. The entry it writes is the same one
+command) take the other two sources. To keep the repository in an s3 bucket
+instead of under the backup root, add `--medium <id>` for a declared s3
+storage medium (the *Stored in* select on the same screen); that location
+is fixed once the domain holds a snapshot. The entry it writes is the same one
 you could type into `config.yaml` by hand:
 
 ```yaml

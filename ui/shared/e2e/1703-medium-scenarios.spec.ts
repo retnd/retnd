@@ -26,6 +26,7 @@ test.describe("#1703 the storage medium when the deployment has none, or refuses
   test("no s3 medium declared: the select offers only This machine, is disabled, and says where to declare one", async ({ page }) => {
     await openForm(page, "medium-none");
     const select = medium(page);
+    await expect(page.getByTestId("medium-none")).toBeVisible();
     expect(await optionValues(select)).toEqual([""]);
     await expect(select).toBeDisabled();
     await expect(page.getByTestId("medium-none")).toContainText("No s3 storage medium is declared");
@@ -44,7 +45,7 @@ test.describe("#1703 the storage medium when the deployment has none, or refuses
     const refusal = page.getByText("This deployment refused the declaration");
     await expect(refusal).toBeVisible();
     await expect(page.getByText(/medium "offsite_s3" is not declared in storage_mediums/)).toBeVisible();
-    await expect(page).toHaveURL(/\/repositories\/new$/);
+    await expect(page).toHaveURL(/\/repositories\/new(\?|$)/);
     await expect(medium(page)).toHaveValue("offsite_s3");
     await expect(page.getByLabel("Domain id", { exact: true })).toHaveValue("vault");
   });
