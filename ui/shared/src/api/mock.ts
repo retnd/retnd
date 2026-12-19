@@ -5924,7 +5924,9 @@ export function createMockApi(
       const repo = MOCK_REPOSITORIES.find((r) => r.domain === domain);
       if (!repo) return mockRefusal("REPOSITORY_DOMAIN_NOT_FOUND", "no repository domain " + domain + " is declared", "cid_mock404");
       if (gateShut) return gateRefusal();
-      await insecureTransportCheck();
+      const unsent = opts?.stepUpPassword ? insecureTransportPasswordCheck() : null;
+      if (unsent) return unsent;
+      if (!opts?.stepUpPassword) await insecureTransportCheck();
       if (localAccount) {
         if (!opts?.stepUpPassword)
           return mockRefusal("STEP_UP_REQUIRED", "exporting the passphrase asks for your password again", "cid_mockstepup");
