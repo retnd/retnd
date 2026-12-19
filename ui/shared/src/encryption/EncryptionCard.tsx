@@ -69,7 +69,7 @@ import { suiteWithoutKey } from "./encryptionState";
 import { ForgetDialog, SupersedeDialog } from "./KeyLifecycleDialogs";
 import { KeptReferences } from "./KeptReferences";
 import { KeysTable } from "./KeysTable";
-import { externalWriter, providerKeyOf, supersedable, supersedeNote, keyUnresolvable } from "./keyStates";
+import { externalWriter, holderChip, holderKey, managedWriter, providerKeyOf, supersedable, supersedeNote, keyUnresolvable } from "./keyStates";
 import { ReencryptDialog } from "./ReencryptDialog";
 import { readKeys, readPolicy, readSuites } from "./offered";
 import { SuiteChangeFlow, SuiteChoice } from "./SuiteControls";
@@ -178,6 +178,8 @@ export function EncryptionCard({ readOnly }: { readOnly: boolean }) {
   const supersedeNotes = new Map(supersedable(keyList, kept, writer).map((k) => [k.id, supersedeNote(k, kept, writer)] as const));
   const providerKey = p.keyProvider.kind === "external" ? providerKeyOf(keyList) : null;
   const owedSuite = suiteWithoutKey(p, keyList);
+  const holder = holderKey(p, keyList);
+  const holderState = holderChip(p, keyList);
 
   return (
     <section className="card" data-encryption-card="" data-state={on ? "on" : "off"}>
@@ -186,7 +188,7 @@ export function EncryptionCard({ readOnly }: { readOnly: boolean }) {
         style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}
       >
         {heading}
-        {on && active ? <EncryptionChip state="key-active" /> : null}
+        {on && holderState ? <EncryptionChip state={holderState} /> : null}
       </div>
       <div className="card__body" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
         <InfoTooltip id="encryption.enable" block>
@@ -212,9 +214,9 @@ export function EncryptionCard({ readOnly }: { readOnly: boolean }) {
           <>
             <CellGrid min={220}>
               <Cell label="Key holder" value={p.keyProvider.kind === "managed" ? "This deployment, in its state directory" : p.keyProvider.kind === "external" ? p.keyProvider.source ?? "An external reference" : "None"} />
-              {active ? <Cell label="Key" value={active.id} mono /> : null}
-              {active ? <Cell label="Created" value={stamp(active.createdAt)} /> : null}
-              {active ? (
+              {holder ? <Cell label="Key" value={holder.id} mono /> : null}
+              {holder ? <Cell label="Created" value={stamp(holder.createdAt)} /> : null}
+              {active && p.keyProvider.kind === "managed" ? (
                 <Cell
                   label="Recovery bundle"
                   value={active.bundleConfirmed ? "confirmed" + (active.bundleConfirmedAt ? " " + stamp(active.bundleConfirmedAt) : "") : active.bundleExportedAt ? "exported " + stamp(active.bundleExportedAt) + ", not yet confirmed" : "not confirmed"}
@@ -341,6 +343,7 @@ export function EncryptionCard({ readOnly }: { readOnly: boolean }) {
               <KeysTable
                 keys={keyList}
                 supersedeNotes={supersedeNotes}
+                managedWritten={managedWriter(p) || !externalWriter(p)}
                 readOnly={readOnly}
                 busy={busy}
                 onSupersede={(key) => { setFailure(null); setDialog({ kind: "supersede", key }); }}

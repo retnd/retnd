@@ -393,7 +393,11 @@ to run twice.
    `retnd encryption backup-set`). The replaced reference moves into
    `retained_copy_encryption.previous_external_keys` in the same configuration write. Nothing is
    ever written under a kept reference; it is only there so the old copies keep opening, and
-   `retnd encryption policy` lists it with its index and the key it last yielded. A backup made
+   `retnd encryption policy` lists it with its index and the key it last yielded. The patch
+   resolves the reference it keeps in the same call, so its answer already names that key and the
+   Settings card offers Supersede for it at once. If the old reference doesn't resolve, the save
+   still goes through and the kept reference reads "not resolved yet" until a cycle or an alert
+   pass resolves it. A backup made
    after this lands under the new key. If you skip this step, step 2 refuses with "a key provider
    still yields this key, so new copies would be written under it", names the provider, and tells
    you to point it at the new key first.
@@ -419,7 +423,9 @@ to run twice.
    with the dry run to start from, while any ACTIVE copy still records it.
 5. **Forget the kept reference:** `retnd encryption policy patch --forget-previous <index>`,
    refused (it names the key and the dry run) while the reference still opens ACTIVE copies. A
-   kept reference that no longer resolves can always go.
+   kept reference that no longer resolves can always go from the CLI. The Settings card keeps
+   Forget off for a reference that hasn't resolved, because it can't tell what that reference
+   still opens.
 
 `previous_external_keys` holds at most 16 entries, each exactly one source, and none may be a
 reference a key provider already uses. It is deployment-wide on purpose: a reference kept for

@@ -2115,6 +2115,34 @@
     "label": "Who holds the key",
     "html": "<strong>Managed</strong> means this deployment creates the key and keeps it in a file only this service can read. <strong>External</strong> means you name where it comes from, as a file, an environment variable or a command, and it is read when a copy is written or verified. Nothing here accepts the key itself."
   },
+  "encryption.holder.managed": {
+    "label": "Managed key active",
+    "html": "This deployment created the key and keeps it in a file only this service can read. New copies are written under it, except for a backup set that names its own key reference. <strong>Export recovery bundle</strong> is how a copy of it gets away from this host."
+  },
+  "encryption.holder.external": {
+    "label": "External key active",
+    "html": "You named where the key comes from, and the reference resolves. New copies are written under the key it yields, except for a backup set that names its own key reference. A managed key listed below still opens the copies already written under it."
+  },
+  "encryption.holder.externalFile": {
+    "label": "External key file active",
+    "html": "The key comes from the <strong>file</strong> you named, read when a copy is written or verified, and it resolves. New copies are written under the key the file you named yields, except for a backup set that names its own key reference. A managed key listed below still opens the copies already written under it."
+  },
+  "encryption.holder.externalEnv": {
+    "label": "External key variable active",
+    "html": "The key comes from the <strong>environment variable</strong> you named, read when a copy is written or verified, and it resolves. New copies are written under the key the variable you named yields, except for a backup set that names its own key reference. A managed key listed below still opens the copies already written under it."
+  },
+  "encryption.holder.externalCommand": {
+    "label": "External key command active",
+    "html": "The key is the output of the <strong>command</strong> you named, run without a shell when a copy is written or verified, and it resolves. New copies are written under the key the command you named yields, except for a backup set that names its own key reference. A managed key listed below still opens the copies already written under it."
+  },
+  "encryption.holder.externalUnchecked": {
+    "label": "External key not checked yet",
+    "html": "You named where the key comes from, but no backup cycle or alert pass has used it yet, so nothing has confirmed that it resolves. It is checked the first time a copy is written or verified."
+  },
+  "encryption.holder.externalUnreachable": {
+    "label": "External key unreachable",
+    "html": "You named where the key comes from, and it does not resolve right now. Copies that need it are refused rather than written in plaintext, and nothing is deleted. The warning below names the reason."
+  },
   "encryption.bundle.export": {
     "label": "Export recovery bundle",
     "html": "Writes a file holding the key, integrity metadata and the steps to decrypt a copy on a clean machine. It is the one time the key leaves this deployment, it is saved as a download and nothing is shown on screen. Asks for your password again where the deployment checks it. It does not clear the warning: only confirming does."
@@ -2233,7 +2261,7 @@
   },
   "encryption.previous.forget": {
     "label": "Forget",
-    "html": "Removes this reference from the ones kept for reading. Refused while it still opens active copies, because they would stop opening, and refused when the engine cannot count them. A reference that resolves to nothing can always be forgotten."
+    "html": "Removes this reference from the ones kept for reading. Refused while it still opens active copies, because they would stop opening, and refused when the engine cannot count them. Off here until the reference has resolved, because until then nothing says what it opens; <code>retnd encryption policy patch --forget-previous</code> still forgets one that resolves to nothing."
   },
   "agents.card": {
     "label": "Agents",

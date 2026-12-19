@@ -111,6 +111,17 @@ Worth reading before you upgrade:
   still record the key, and Re-encrypt from a key's row with the bytes a run would read and
   write per medium. Every action shows its command. The card works from the contract as it
   stands: nothing changed on the wire, and nothing re-encrypts until you press the button.
+- **Keeping a reference names its key straight away, so Supersede opens at once** (#1516). A
+  `policy patch --keep-previous` (or a set's `backup-set ... --keep-previous`) used to answer with
+  the kept reference reading "not resolved yet" until a backup cycle ran, so the card offered no
+  Supersede for the key left behind and Forget was on for a reference that still opened copies. The
+  save now resolves the reference it keeps in the same call and answers with `last_key_id`, and
+  the alert pass and every cycle record which key a kept reference yields, so it's back after a
+  restart too. If the old reference doesn't resolve, the save still goes through and the reference
+  reads "not resolved yet". The card keeps Forget off while a kept reference hasn't resolved,
+  because not knowing what it opens isn't the same as it opening nothing; the CLI's
+  `--forget-previous` still forgets one that resolves to nothing. `last_key_id` was already in the
+  contract, only its description changed.
 - **An external key can be superseded, kept for reading and retired** (#1514). `retnd encryption
   key supersede <id>` and `POST /encryption/keys/{id}/supersede` take an external key out of
   service: nothing new is written under it, a set whose reference still yields it has its copies
@@ -356,6 +367,15 @@ Worth reading before you upgrade:
   `--owner another-instance`. The maintenance claim doesn't move: see runbook 5 in
   `docs/incremental-runbooks.md`.
 
+- **The first create on a machine with no config.yaml adopts too** (#1707). Adoption only ran on
+  the configured create, so a clean machine's one-step `backup-set create`, and the wizard's POST
+  /system/first-run, listed no snapshots and had nothing to restore until a run. Both adopt now,
+  by the same rules, once the first configuration is written and without holding the create lock.
+  If adoption can't finish, the set stays created and the create says `adoption pending, a run
+  will do it`. The wizard gives adoption two seconds before it answers, on a context a closed tab
+  can't cancel, so a big repository's points are adopted by the first run instead of holding the
+  setup answer past serve-ui's proxy budget.
+
 - **A dead machine's incomplete point doesn't come back as the restore point** (#1707). Every tree
   manifest now carries `retnd.source-complete`, `true` or `false`, from the same verdict the
   catalog records for the run. Adoption reads it: a `true` point behaves as before, a `false` one is
@@ -386,6 +406,16 @@ Worth reading before you upgrade:
   "last yielded by a reference kept for reading" when a kept reference last yielded it, and "a newer
   active external key exists" otherwise. The server still refuses a Supersede while a provider yields
   the key. No colour changes and no contract change.
+
+- **The Encryption card header names the key holder that is actually in force** (#1516). With an
+  external key reference the header still said "Managed key active" and showed the managed key's id
+  and recovery bundle, while Key holder under it showed the external file. The chip now reads
+  Managed key active, External key file active, External key variable active or External key command
+  active, "not checked yet" for a reference nothing has resolved, or "unreachable" for one that does
+  not resolve, each with its own tooltip. Key and Created are the key the provider in force yields,
+  and the recovery bundle line is drawn for a managed provider only. No new colours. A managed key
+  left Active under an external reference, with no backup set naming the managed key, no longer
+  says new copies are written under it in the Keys table.
 
 - **The re-encrypt dry run proposes a medium that can take the copy, and a run leaves its report**
   (#1517). With no `--to`, the dry run used to propose the first configured medium that wasn't the
