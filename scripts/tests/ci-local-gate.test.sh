@@ -414,6 +414,7 @@ make_full_tree() {
     printf '#!/usr/bin/env bash\nexit 0\n' >"$tree/scripts/tests/$t.test.sh"
   done
   printf '#!/usr/bin/env bash\nexit 0\n' >"$tree/scripts/tests/closure-no-pipe-grep-q.test.sh"
+  printf '#!/usr/bin/env bash\nexit 0\n' >"$tree/scripts/tests/epic-w-closure.test.sh"
   printf '#!/usr/bin/env bash\nexit 0\n' >"$tree/scripts/tests/engine-default-wording.test.sh"
   # EPIC O's dashboards and rules name guard (#902): a go test over the real
   # renderers and container/observability, neither of which a synthetic tree has.

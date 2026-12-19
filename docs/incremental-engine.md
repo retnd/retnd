@@ -1201,19 +1201,6 @@ Stated as limitations rather than left to be discovered:
   `retnd-tests` (retnd/retnd-tests#112), and I read the wizard's first-run
   route as reaching the same refusal without driving it. This build does not
   yet get a fresh install from nothing to an incremental set in one go.
-- **A machine that holds only the backup root and the exported passphrase
-  cannot find its restore points by listing.** On a clean machine, with the
-  repository's files and the passphrase and nothing else, `snapshot list`
-  shows nothing (the set has taken no snapshots there, because the catalog
-  that records them is not in the repository) and `snapshot restore`
-  without `--snapshot` says there is no restore point. A restore with the
-  manifest id, `snapshot restore --snapshot <manifest id>`, does work, so
-  the manifest id is the one thing to write down somewhere with the
-  passphrase. Declaring the domain on that machine needs `--owner
-  another-instance` while the dead machine's maintenance claim stands, and
-  this build has no verb that moves the claim. The same suite found both of
-  these, and a restore on a clean machine does not yet rebuild its own list
-  of restore points from the repository.
 - **No recorded cost baseline.** FR-115 asks for the first run, a steady
   state run, memory, maintenance, retention apply and restore to be measured
   on a reference host and quoted where the engine is chosen. That run is the
@@ -1237,6 +1224,16 @@ Stated as limitations rather than left to be discovered:
 - **Restore is local.** `snapshot restore` writes onto a directory the
   deployment can reach. There is no direct restore back to a remote
   source, deliberately.
+- **A rebuilt machine restores and backs up, but its repository isn't
+  maintained until the claim moves.** Declaring the set on a clean machine
+  adopts and verifies the snapshots its repository holds for it, so
+  `snapshot list` and `snapshot restore` work from the backup root and the
+  exported passphrase alone. The maintenance claim still names the dead
+  machine, and there's no verb in this release that moves it. Verification
+  proves an adopted point intact, not complete: a point the dead machine
+  kept but refused because its pass missed part of the source can come
+  back as a restore point. See
+  [runbook 5](incremental-runbooks.md#runbook-5-a-rebuilt-machine-with-only-the-backup-root-and-the-passphrase).
 - **The `retnd snapshot retention` preview opens the repository** before
   it decides anything, so against a domain whose repository has never
   been created it fails rather than reporting an empty plan. `repository
