@@ -37,6 +37,21 @@ mkdir -p "$bin" "$log"
 cat > "$bin/docker" <<'SH'
 #!/usr/bin/env bash
 echo "DOCKER_HOST=${DOCKER_HOST:-} docker $*" >> "$FAKE_LOG/docker"
+if [ -n "${FAKE_IMAGE_GONE_AFTER_RUNS:-}" ]; then
+  runs="$(cat "$FAKE_LOG/vanish-runs" 2>/dev/null || echo 0)"
+  case "$1" in
+    build) touch "$FAKE_LOG/vanish-rebuilt" ;;
+    run)
+      runs=$((runs + 1)); echo "$runs" > "$FAKE_LOG/vanish-runs"
+      if [ "$runs" -gt "$FAKE_IMAGE_GONE_AFTER_RUNS" ] && [ ! -f "$FAKE_LOG/vanish-rebuilt" ]; then
+        echo "Unable to find image 'retnd-ci:gone' locally" >&2
+        exit 125
+      fi ;;
+    image)
+      if [ "$runs" -ge "$FAKE_IMAGE_GONE_AFTER_RUNS" ] && [ ! -f "$FAKE_LOG/vanish-rebuilt" ]; then exit 1; fi
+      exit 0 ;;
+  esac
+fi
 case "$1 ${2:-}" in
   "image inspect") [ "${FAKE_IMAGE:-0}" = 1 ]; exit $? ;;
   "volume ls") printf '%s' "${FAKE_VOLUMES:-}"; exit 0 ;;
@@ -843,6 +858,25 @@ if [ "$(rc)" != 0 ] && grep -q CI_DOCKER_CACHE_SCOPE "$work/out"; then
   pass "R21i a scope that is not lowercase letters, digits and dashes is refused"
 else
   fail "R21i odd scope" "rc=$(rc) $(head -c 300 "$work/out")"
+fi
+
+# --- R22 an image another session removes mid-run is built again, not fatal ---
+for gone_after in 1 4; do
+  rm -f "$log/vanish-runs" "$log/vanish-rebuilt"
+  run_script env FAKE_IMAGE=1 FAKE_IMAGE_GONE_AFTER_RUNS="$gone_after" bash "$script" --host "$host" --fast
+  builds="$(grep -c ' docker build ' "$log/docker" || true)"
+  if [ "$(rc)" = 0 ] && [ "$builds" = 1 ] && [ -n "$(gate_line)" ]; then
+    pass "R22 the toolchain image gone after $gone_after container runs is built again and the gate still runs"
+  else
+    fail "R22 image gone after $gone_after runs" "rc=$(rc) builds=$builds $(tail -c 400 "$work/out")"
+  fi
+done
+rm -f "$log/vanish-runs" "$log/vanish-rebuilt"
+run_script env FAKE_IMAGE=1 FAKE_IMAGE_GONE_AFTER_RUNS=99 bash "$script" --host "$host" --fast
+if [ "$(rc)" = 0 ] && ! grep -q ' docker build ' "$log/docker" && [ -n "$(gate_line)" ]; then
+  pass "R22 control: an image that stays is never built again"
+else
+  fail "R22 control: an image that stays" "rc=$(rc) $(tail -c 400 "$work/out")"
 fi
 
 # --- R10 the page documents the knobs ---------------------------------------
