@@ -8604,7 +8604,7 @@
       },
       "AssuranceOperationCancelled": {
         "type": "object",
-        "description": "A running scrub or recovery test has been told to stop.",
+        "description": "A running scrub, recovery test, re-encryption or encryption of existing copies has been told to stop.",
         "additionalProperties": false,
         "properties": {
           "operation_id": {
@@ -8614,13 +8614,15 @@
             "type": "string",
             "enum": [
               "scrub",
-              "recovery_test"
+              "recovery_test",
+              "reencrypt",
+              "encrypt_existing"
             ],
             "description": "What was running."
           },
           "backup_set_id": {
             "type": "string",
-            "description": "source/set."
+            "description": "source/set, empty for a re-encryption, which belongs to the deployment rather than to one set."
           },
           "status": {
             "type": "string",
@@ -8727,9 +8729,11 @@
             "enum": [
               "scrub",
               "recovery_test",
-              "recovery"
+              "recovery",
+              "reencrypt",
+              "encrypt_existing"
             ],
-            "description": "scrub, recovery_test or recovery, read off the run's own lines (or, for a run that has written none yet, off the registry of running operations)."
+            "description": "scrub, recovery_test, recovery, reencrypt or encrypt_existing, read off the run's own lines (or, for a run that has written none yet, off the registry of running operations)."
           },
           "backup_set_id": {
             "type": "string",
@@ -10440,7 +10444,7 @@
       },
       "ReencryptCandidate": {
         "type": "object",
-        "description": "One encrypted copy and what a run would do with it. destination_medium is the medium a run would write the new copy to (the one asked for, or, when none was, the first other configured medium); verdict is would_reencrypt or refused; refusal is the stable reason code of a refusal (already_current, source_key_unavailable, same_medium, no_destination, not_required, key_unavailable, destination_unverifiable, no_room, source_unreadable, local_copy_gone, tier_still_selects or not_eligible) and reason is the sentence the run would refuse with. path is how a run would write the new copy: move (read the old remote copy through its own key) or upload_from_local (read the artifact's ACTIVE local copy, only when from_local was asked for).",
+        "description": "One encrypted copy and what a run would do with it. destination_medium is the medium a run would write the new copy to (the one asked for, or, when none was, the first other configured medium the engine accepts for that copy, never local disk); verdict is would_reencrypt or refused; refusal is the stable reason code of a refusal (already_current, source_key_unavailable, same_medium, no_destination, not_required, key_unavailable, destination_unverifiable, no_room, source_unreadable, local_copy_gone, tier_still_selects or not_eligible) and reason is the sentence the run would refuse with. path is how a run would write the new copy: move (read the old remote copy through its own key) or upload_from_local (read the artifact's ACTIVE local copy, only when from_local was asked for).",
         "additionalProperties": false,
         "properties": {
           "artifact_id": {

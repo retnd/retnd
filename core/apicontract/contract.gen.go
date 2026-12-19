@@ -37,7 +37,7 @@ const (
 // hashes api/v1/openapi.json and compares. The full byte-for-byte
 // comparison still lives in scripts/api/check-contract-drift.sh, which is
 // the only thing that can also catch a hand edit to the body of this file.
-const ContractSHA256 = "7f14e79dfc67aee30293cd19e6cdcb9fe0d65580b15814c38f5c3d71ac6b139c"
+const ContractSHA256 = "cd3350627138fbf4a8285860b6dc20b98c5da1542e2b9b2a1cf781aaac266d25"
 
 // ErrorCode is a stable, machine-readable failure token. The human-readable
 // message beside it on the wire MAY change without notice; this may not.
@@ -2766,7 +2766,8 @@ type AssuranceHostKnob struct {
 	Value  string `json:"value"`
 }
 
-// AssuranceOperationCancelled is A running scrub or recovery test has been told to stop.
+// AssuranceOperationCancelled is A running scrub, recovery test, re-encryption or encryption of
+// existing copies has been told to stop.
 type AssuranceOperationCancelled struct {
 	BackupSetID string `json:"backup_set_id"`
 	Kind        string `json:"kind"`
@@ -4646,16 +4647,16 @@ type RecoveryTestStarted struct {
 // ReencryptCandidate is one encrypted copy and what a run would do with it.
 // destination_medium is the medium a run would write the new copy to
 // (the one asked for, or, when none was, the first other configured
-// medium); verdict is would_reencrypt or refused; refusal is the
-// stable reason code of a refusal (already_current,
-// source_key_unavailable, same_medium, no_destination, not_required,
-// key_unavailable, destination_unverifiable, no_room,
-// source_unreadable, local_copy_gone, tier_still_selects or
-// not_eligible) and reason is the sentence the run would refuse
-// with. path is how a run would write the new copy: move (read the
-// old remote copy through its own key) or upload_from_local (read
-// the artifact's ACTIVE local copy, only when from_local was asked
-// for).
+// medium the engine accepts for that copy, never local disk);
+// verdict is would_reencrypt or refused; refusal is the stable
+// reason code of a refusal (already_current, source_key_unavailable,
+// same_medium, no_destination, not_required, key_unavailable,
+// destination_unverifiable, no_room, source_unreadable,
+// local_copy_gone, tier_still_selects or not_eligible) and reason is
+// the sentence the run would refuse with. path is how a run would
+// write the new copy: move (read the old remote copy through its own
+// key) or upload_from_local (read the artifact's ACTIVE local copy,
+// only when from_local was asked for).
 type ReencryptCandidate struct {
 	ArtifactID        string `json:"artifact_id"`
 	DestinationMedium string `json:"destination_medium,omitempty"`

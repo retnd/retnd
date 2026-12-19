@@ -16,7 +16,7 @@ export const API_BASE_PATH = "/api/v1";
  *  A contract edited without regenerating changes this value, so the
  *  change is visible in review as well as to
  *  scripts/api/check-contract-drift.sh. */
-export const CONTRACT_SHA256 = "7f14e79dfc67aee30293cd19e6cdcb9fe0d65580b15814c38f5c3d71ac6b139c";
+export const CONTRACT_SHA256 = "cd3350627138fbf4a8285860b6dc20b98c5da1542e2b9b2a1cf781aaac266d25";
 
 /** Codes a server may actually put on the wire. */
 export const WIRE_ERROR_CODES = [
@@ -4078,10 +4078,11 @@ export interface WireAssuranceHostKnob {
   value?: string;
 }
 
-/** A running scrub or recovery test has been told to stop. */
+/** A running scrub, recovery test, re-encryption or encryption of
+ *  existing copies has been told to stop. */
 export interface WireAssuranceOperationCancelled {
   backup_set_id: string;
-  kind: "scrub" | "recovery_test";
+  kind: "scrub" | "recovery_test" | "reencrypt" | "encrypt_existing";
   operation_id: string;
   status: "cancelling";
 }
@@ -4093,7 +4094,7 @@ export interface WireAssuranceOperationRecord {
   bytes_read?: number;
   ended_at: string;
   events: WireLiveActivityEvent[];
-  kind: "scrub" | "recovery_test" | "recovery";
+  kind: "scrub" | "recovery_test" | "recovery" | "reencrypt" | "encrypt_existing";
   operation_id: string;
   reason: string;
   stage: string;
@@ -5956,16 +5957,16 @@ export interface WireRecoveryTestStarted {
 /** One encrypted copy and what a run would do with it.
  *  destination_medium is the medium a run would write the new copy to
  *  (the one asked for, or, when none was, the first other configured
- *  medium); verdict is would_reencrypt or refused; refusal is the
- *  stable reason code of a refusal (already_current,
- *  source_key_unavailable, same_medium, no_destination, not_required,
- *  key_unavailable, destination_unverifiable, no_room,
- *  source_unreadable, local_copy_gone, tier_still_selects or
- *  not_eligible) and reason is the sentence the run would refuse
- *  with. path is how a run would write the new copy: move (read the
- *  old remote copy through its own key) or upload_from_local (read
- *  the artifact's ACTIVE local copy, only when from_local was asked
- *  for). */
+ *  medium the engine accepts for that copy, never local disk);
+ *  verdict is would_reencrypt or refused; refusal is the stable
+ *  reason code of a refusal (already_current, source_key_unavailable,
+ *  same_medium, no_destination, not_required, key_unavailable,
+ *  destination_unverifiable, no_room, source_unreadable,
+ *  local_copy_gone, tier_still_selects or not_eligible) and reason is
+ *  the sentence the run would refuse with. path is how a run would
+ *  write the new copy: move (read the old remote copy through its own
+ *  key) or upload_from_local (read the artifact's ACTIVE local copy,
+ *  only when from_local was asked for). */
 export interface WireReencryptCandidate {
   artifact_id: string;
   destination_medium?: string;
