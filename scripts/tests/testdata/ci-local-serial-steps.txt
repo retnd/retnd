@@ -9,6 +9,7 @@
 ==> a tests pin must be on retnd-tests main (#1074)
 ==> the pinned retnd-tests checkout for the self-test shards (#1548)
 ==> the web-ui ratchet refuses a new failure, a listed pass, an expired or other-pin entry and a grown skip count (#1260)
+==> the fresh rig starts beside the browser half when the host has room, and the order is the old one when it has not (#1446)
 ==> the e2e drivers and the rig stamp every phase with the UTC clock and the length of the one before it, the selftests do not (#1446)
 ==> core's tests run once in a tree without apps/, and the packages that read apps/ are exactly the ones listed (#1446)
 ==> the Chromium lane hands the daemon a read-only tree and a fence, and tells a red run from a machine that cannot run it (#1532, #1537)
@@ -37,6 +38,8 @@
 ==> every retnd_* name, label and Loki field a shipped dashboard or rule names is one retnd emits, and the guard can still fail (#902)
 ==> the EPIC O closing check refuses a moved canonical deployment, any migration, a BLOCKED row or an unticked exit-gate box, and can still fail (#903)
 ==> the EPIC W closing check refuses a moved canonical deployment, a lost RETND_INCREMENTAL_ENGINE passthrough, any migration, a BLOCKED row or a document that says the engine is off by default, and can still fail (#1707)
+==> no document says the incremental engine is off by default outside ADR 0018 and the records that quote it, and the check can still fail (#1707)
+==> the EPIC V closing check refuses a moved canonical deployment, a migration, a compat fixture beyond 15 and 70, a BLOCKED row or an unticked exit-gate box, and can still fail (#1517)
 ==> core/ go build
 ==> core/ go vet
 ==> core/ golangci-lint
