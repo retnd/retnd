@@ -37,7 +37,7 @@ const (
 // hashes api/v1/openapi.json and compares. The full byte-for-byte
 // comparison still lives in scripts/api/check-contract-drift.sh, which is
 // the only thing that can also catch a hand edit to the body of this file.
-const ContractSHA256 = "43a9ed2d9e0dea1b6b3f9f3999b4eb6abff95c104c4fb1c60ba9c8c1e3c71a9c"
+const ContractSHA256 = "a26f511b5a6b843cd573b922b307e2e8d4e08262ddb73b7fc84f4c33c268fac8"
 
 // ErrorCode is a stable, machine-readable failure token. The human-readable
 // message beside it on the wire MAY change without notice; this may not.
@@ -3423,8 +3423,8 @@ type DestructiveOperationsStatus struct {
 // would_encrypt or refused; refusal is the stable reason code of a
 // refusal (not_required, already_encrypted, no_plaintext_copy,
 // key_unavailable, destination_unverifiable, no_room,
-// source_unreadable or not_eligible) and reason is the sentence the
-// run would refuse with.
+// source_unreadable, tier_still_selects or not_eligible) and reason
+// is the sentence the run would refuse with.
 type EncryptExistingCandidate struct {
 	ArtifactID   string `json:"artifact_id"`
 	Reason       string `json:"reason,omitempty"`
@@ -4649,11 +4649,12 @@ type RecoveryTestStarted struct {
 // stable reason code of a refusal (already_current,
 // source_key_unavailable, same_medium, no_destination, not_required,
 // key_unavailable, destination_unverifiable, no_room,
-// source_unreadable, local_copy_gone or not_eligible) and reason is
-// the sentence the run would refuse with. path is how a run would
-// write the new copy: move (read the old remote copy through its own
-// key) or upload_from_local (read the artifact's ACTIVE local copy,
-// only when from_local was asked for).
+// source_unreadable, local_copy_gone, tier_still_selects or
+// not_eligible) and reason is the sentence the run would refuse
+// with. path is how a run would write the new copy: move (read the
+// old remote copy through its own key) or upload_from_local (read
+// the artifact's ACTIVE local copy, only when from_local was asked
+// for).
 type ReencryptCandidate struct {
 	ArtifactID        string `json:"artifact_id"`
 	DestinationMedium string `json:"destination_medium,omitempty"`
