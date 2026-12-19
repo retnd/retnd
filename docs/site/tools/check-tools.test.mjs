@@ -95,17 +95,20 @@ test("capture-encryption.mjs refuses a picture its window clips (#1707)", () => 
 
 test("no committed encryption or recovery picture is as tall as the window it was shot in (#1707)", () => {
   const SCALE = 2;
+  const declared = (script, name) => Number(new RegExp("^const " + name + " = (\\d+);", "m").exec(readFileSync(join(HERE, script), "utf8"))?.[1]);
   const windows = [
     ["encryption-", "capture-encryption.mjs"],
     ["recovery-", "capture-recovery-assurance.mjs"]
   ];
   const clipped = [];
   for (const [prefix, script] of windows) {
-    const tall = Number(/^const TALL = (\d+);/m.exec(readFileSync(join(HERE, script), "utf8"))?.[1]);
+    const tall = declared(script, "TALL");
     assert.ok(tall > 0, script + " no longer declares const TALL = <number>, fix this test's anchor");
+    const narrowTall = declared(script, "NARROW_TALL") || tall;
     for (const name of readdirSync(SCREENS).filter((n) => n.startsWith(prefix) && n.endsWith(".png"))) {
+      const window = (name.includes("-narrow") ? narrowTall : tall) * SCALE;
       const height = readFileSync(join(SCREENS, name)).readUInt32BE(20);
-      if (height >= tall * SCALE) clipped.push(name + " is " + height + "px tall, the window is " + tall * SCALE + "px");
+      if (height >= window) clipped.push(name + " is " + height + "px tall, the window is " + window + "px");
     }
   }
   assert.deepEqual(clipped, []);
