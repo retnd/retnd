@@ -83,6 +83,17 @@ Worth reading before you upgrade:
   still record the key, and Re-encrypt from a key's row with the bytes a run would read and
   write per medium. Every action shows its command. The card works from the contract as it
   stands: nothing changed on the wire, and nothing re-encrypts until you press the button.
+- **Keeping a reference names its key straight away, so Supersede opens at once** (#1516). A
+  `policy patch --keep-previous` (or a set's `backup-set ... --keep-previous`) used to answer with
+  the kept reference reading "not resolved yet" until a backup cycle ran, so the card offered no
+  Supersede for the key left behind and Forget was on for a reference that still opened copies. The
+  save now resolves the reference it keeps in the same call and answers with `last_key_id`, and
+  the alert pass and every cycle record which key a kept reference yields, so it's back after a
+  restart too. If the old reference doesn't resolve, the save still goes through and the reference
+  reads "not resolved yet". The card keeps Forget off while a kept reference hasn't resolved,
+  because not knowing what it opens isn't the same as it opening nothing; the CLI's
+  `--forget-previous` still forgets one that resolves to nothing. `last_key_id` was already in the
+  contract, only its description changed.
 - **An external key can be superseded, kept for reading and retired** (#1514). `retnd encryption
   key supersede <id>` and `POST /encryption/keys/{id}/supersede` take an external key out of
   service: nothing new is written under it, a set whose reference still yields it has its copies

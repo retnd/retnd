@@ -9798,7 +9798,7 @@
           "last_key_id": {
             "type": "string",
             "x-go-omitempty": true,
-            "description": "The key this reference yielded the last time something in this process resolved it. Absent when nothing has; a read never resolves it."
+            "description": "The key this reference yielded the last time something in this process resolved it: the patch or set PUT that kept it, a backup cycle, an alert pass. Absent when nothing has, or when the reference did not resolve; a read never resolves it."
           }
         },
         "required": [

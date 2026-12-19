@@ -195,7 +195,7 @@ func (s *Store) withExternalRecord(ctx context.Context, rec KeyRecord, fn func(k
 		})
 		switch {
 		case matched:
-			s.noteExternalCheck(rec.ID, nil)
+			s.noteExternalResolved(ref, rec.ID)
 			return err
 		case errors.Is(err, errExternalNoMatch):
 			tried = append(tried, ref.String()+": yields a different key")
@@ -215,8 +215,8 @@ func (s *Store) withExternalRecord(ctx context.Context, rec KeyRecord, fn func(k
 // declared reference currently yields, each with the reason in secretref's
 // own words (the references' descriptions, never material). The row stores no
 // reference, so this is the only way to learn that a dropped reference has
-// stranded a key (#1304). It resolves each key's references and keeps
-// nothing it resolved. Managed keys are never listed.
+// stranded a key (#1304). It resolves each key's references. Managed keys
+// are never listed.
 func (s *Store) UnreadableExternalKeys(ctx context.Context) (map[string]string, error) {
 	keys, err := s.registry.Keys(ctx)
 	if err != nil {
