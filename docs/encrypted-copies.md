@@ -511,7 +511,10 @@ export AWS_SHARED_CREDENTIALS_FILE
 Both use `set -eu` and never `set -x`, which would echo the key onto stderr. The command runs
 with `PATH=/usr/local/bin:/usr/bin:/bin` and no other environment, so credentials come from files
 the script reads, never from the daemon's environment. Stdout is the key and nothing else; stderr
-is for diagnostics.
+is for diagnostics. Besides the cycles, the alert passes and the policy writes that need it, the
+serving engine runs each declared command once when it starts, so the Settings card and
+`retnd encryption policy` can name the key it yields after a restart. A resolver that waits on a
+person times out there after 15 seconds, and nothing is recorded against its key.
 
 The config that names it, for the whole deployment or one set:
 

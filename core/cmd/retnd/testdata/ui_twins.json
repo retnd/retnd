@@ -27,7 +27,7 @@
     },
     {
       "path": "ui/shared/src/pages/backupSetCommands.ts",
-      "sha256": "6c4ef8046e41fd51c9bcb9b1258f39017c6a8aec754390fffd90c413d9282225"
+      "sha256": "eba633c0a444e6c6fd26c6a5a191e7e6d500e1f57f9c214443789c399a82eae1"
     },
     {
       "path": "ui/shared/src/pages/destinationConfigureCommands.ts",
@@ -51,7 +51,7 @@
     },
     {
       "path": "ui/shared/src/test/cliTwins.test.ts",
-      "sha256": "8bc35a49788bcb03d9d1de637497f7400d6c6d214de0b61bde6dbf545fa432ec"
+      "sha256": "ce6c49eb88cecc579f2b95b8f9b0714765ee8833c9410e8c6d59b2f2cbbb6d26"
     }
   ],
   "twins": [
@@ -912,6 +912,24 @@
       "fn": "backupSetCreateCommand",
       "case": "another machine over SSH",
       "line": "retnd backup-set create api-server/var-backups --host 10.0.0.14 --port 22 --user backups --remote-path /var/backups --local-path /data/backups --ssh-key-id key_1 --known-hosts-line '10.0.0.14 ssh-ed25519 AAAAC3Nz' --completion-strategy stable --engine artifact --remote-type sftp"
+    },
+    {
+      "module": "pages/backupSetCommands",
+      "fn": "backupSetCreateCommand",
+      "case": "a first create declaring its domain",
+      "line": "retnd backup-set create api/photos --remote-path /srv/photos --local-path /data/backups/photos --engine kopia --repository-domain home --repository-isolation isolated --generate-repository-passphrase --repository-location /data/backups --remote-type local"
+    },
+    {
+      "module": "pages/backupSetCommands",
+      "fn": "backupSetCreateCommand",
+      "case": "a clean machine declaring a domain another instance maintains",
+      "line": "retnd backup-set create api/photos --remote-path /srv/photos --local-path /data/backups/photos --engine kopia --repository-domain home --repository-isolation shared --repository-passphrase-file /etc/retnd/home.passphrase --repository-location /data/backups --repository-owner another-instance --remote-type local"
+    },
+    {
+      "module": "pages/backupSetCommands",
+      "fn": "backupSetCreateCommand",
+      "case": "a declaration reading its passphrase from the environment",
+      "line": "retnd backup-set create api/photos --remote-path /srv/photos --local-path /data/backups/photos --engine kopia --repository-domain home --repository-isolation isolated --repository-passphrase-env RETND_HOME_PASSPHRASE --remote-type local"
     },
     {
       "module": "pages/backupSetCommands",

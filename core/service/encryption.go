@@ -307,6 +307,8 @@ func (b *BackupService) PatchEncryptionPolicy(ctx context.Context, req apicontra
 	if req.KeepPrevious && req.KeyProvider == nil {
 		return apicontract.EncryptionPolicy{}, fmt.Errorf("%w: keep_previous keeps the reference a new key_provider replaces, and the patch names no key_provider", ErrInvalidRequest)
 	}
+	ctx, end := keycustody.WithResolutionSession(ctx)
+	defer end()
 	var kept, named *secretref.Ref
 	cfg, err := b.writeEncryptionConfig(func(cfg *config.Config) error {
 		blk, _ := cfg.DeclaredRetainedCopyEncryption()
@@ -384,6 +386,8 @@ func (b *BackupService) ResetEncryptionPolicy(ctx context.Context) (apicontract.
 // set's own mode (inherit, off or required) and, for required, its own
 // provider. A whole replace, like the retention override.
 func (b *BackupService) SetBackupSetEncryption(ctx context.Context, id string, o apicontract.EncryptionOverride) (apicontract.EncryptionSetPolicy, error) {
+	ctx, end := keycustody.WithResolutionSession(ctx)
+	defer end()
 	var kept, named *secretref.Ref
 	return b.writeBackupSetEncryption(id, func(cfg *config.Config, bs *config.BackupSet) error {
 		next := configProvider(o.KeyProvider)

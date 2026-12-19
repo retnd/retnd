@@ -16,7 +16,7 @@ export const API_BASE_PATH = "/api/v1";
  *  A contract edited without regenerating changes this value, so the
  *  change is visible in review as well as to
  *  scripts/api/check-contract-drift.sh. */
-export const CONTRACT_SHA256 = "f59808afba874a279da3b1949276322ea9bd5d718a42dbb5ba492c182f5d714b";
+export const CONTRACT_SHA256 = "c63435c78fc0a6f94a7b75b4feb9084bd7a40ed36151216e7e7faaecf377906d";
 
 /** Codes a server may actually put on the wire. */
 export const WIRE_ERROR_CODES = [
@@ -4363,7 +4363,7 @@ export interface WireBackupSetRetention {
  *  so the wizard that collects these answers can never be right about
  *  one operation and wrong about the other. */
 export interface WireBackupSetSpec {
-  completion_strategy: "rename" | "marker" | "stable";
+  completion_strategy?: "rename" | "marker" | "stable";
   disabled?: boolean;
   engine?: "artifact" | "kopia";
   host: string;

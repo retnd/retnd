@@ -1201,19 +1201,6 @@ Stated as limitations rather than left to be discovered:
   declaring that domain on another machine needs `--owner another-instance`
   (`--repository-owner another-instance` on a first `backup-set create`)
   until a verb exists to hand the claim over.
-- **The first-run wizard can't make an incremental first set yet.** With no
-  configuration at all, a create for a local source defaults to `kopia`,
-  `kopia` needs a repository domain, and `repository create` refuses until a
-  `config.yaml` exists. On the CLI the first `backup-set create` now declares
-  the domain it names when it carries the domain's answers
-  (`--repository-isolation`, `--generate-repository-passphrase` or a
-  passphrase reference, `--repository-location`), and
-  `repository_domain_declaration` on `POST /system/first-run` takes the same
-  answers, but the wizard doesn't send them yet, so in the browser the first
-  set still has to be an artifact set or wait for `config.yaml`. I found the
-  gap black-box against `main` on 2026-12-18 with the EPIC W suite in
-  `retnd-tests` (retnd/retnd-tests#112), and I read the wizard's route rather
-  than driving it.
 - **No recorded cost baseline.** FR-115 asks for the first run, a steady
   state run, memory, maintenance, retention apply and restore to be measured
   on a reference host and quoted where the engine is chosen. That run is the
