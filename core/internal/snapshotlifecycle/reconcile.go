@@ -260,6 +260,8 @@ type ReconcileRequest struct {
 	// already holds the path to it; and because a reconciliation pass must
 	// not fail a backup set over an unreadable maintenance note.
 	Maintenance *backupengine.MaintenanceOwnership
+
+	VerificationLevel model.VerificationLevel
 }
 
 // Reconciler resolves what a crash left behind, for one backup set at a
@@ -318,6 +320,15 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ReconcileRequest) (Recon
 		return ReconcileReport{}, err
 	}
 
+	here, elsewhere, err := r.repositoryPoints(ctx, req)
+	if err != nil {
+		return ReconcileReport{}, err
+	}
+
+	for _, info := range here {
+		present[string(info.ID)] = info
+	}
+
 	// Which manifests in this domain the catalog already accounts for,
 	// read ONCE for the pass and used by both the passes that ask.
 	//
@@ -348,6 +359,13 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ReconcileRequest) (Recon
 		}
 
 		report.Verdicts = append(report.Verdicts, verdicts...)
+	}
+
+	adopted, err := r.adoptRepositoryPoints(ctx, req, here, elsewhere, present, owned)
+	report.Verdicts = append(report.Verdicts, adopted...)
+
+	if err != nil {
+		return report, err
 	}
 
 	finished, err := r.Catalog.ListSnapshotRuns(ctx, req.SetUUID, r.historyLimit())
@@ -470,6 +488,10 @@ func (r *Reconciler) resolveUnfinished(
 	present map[string]backupengine.SnapshotInfo,
 	owned map[string]string,
 ) ([]Verdict, error) {
+	if isRepositoryAdoption(run) && (run.Phase == state.PhasePending || run.Phase == state.PhaseSourceScan || run.Phase == state.PhaseSnapshotWrite) {
+		return r.resumeRepositoryAdoption(ctx, req, run, present, owned)
+	}
+
 	switch run.Phase {
 	case state.PhasePending, state.PhaseSourceScan:
 		// Nothing was asked of the engine, so nothing can exist to
@@ -799,6 +821,13 @@ func (r *Reconciler) quarantineUnattributed(
 // reconciliation loop would write a new quarantine row per cycle for
 // ever, which is a disk-filling bug dressed up as diligence.
 func (r *Reconciler) quarantine(ctx context.Context, req ReconcileRequest, info backupengine.SnapshotInfo) (*Verdict, error) {
+	return r.quarantineBecause(ctx, req, info, fmt.Sprintf(
+		"this snapshot is in repository %s under backup set %s's source identity, and no catalog row accounts for it; "+
+			"it has been quarantined rather than deleted, because a snapshot this manager cannot explain may still be somebody's only copy",
+		req.Domain, req.Set))
+}
+
+func (r *Reconciler) quarantineBecause(ctx context.Context, req ReconcileRequest, info backupengine.SnapshotInfo, reason string) (*Verdict, error) {
 	id := quarantineRunID(req.Domain, string(info.ID))
 
 	outcome, err := r.Catalog.BeginSnapshotRun(ctx, state.SnapshotRunRequest{
@@ -827,10 +856,6 @@ func (r *Reconciler) quarantine(ctx context.Context, req ReconcileRequest, info 
 	}
 
 	run := outcome.Run
-	reason := fmt.Sprintf(
-		"this snapshot is in repository %s under backup set %s's source identity, and no catalog row accounts for it; "+
-			"it has been quarantined rather than deleted, because a snapshot this manager cannot explain may still be somebody's only copy",
-		req.Domain, req.Set)
 
 	if err := r.move(ctx, &run, state.PhaseQuarantined, state.SnapshotRunUpdate{
 		SnapshotID: new(string(info.ID)),
@@ -1087,6 +1112,8 @@ func (r *Reconciler) adopt(
 // fails it.
 func sourceIncompleteReason(run state.SnapshotRun) (string, bool) {
 	switch {
+	case isRepositoryAdoption(run):
+		return "", false
 	case run.SourceComplete == nil:
 		return "nothing durably recorded whether the source pass behind this snapshot covered the source, " +
 			"so it is kept and attributed but never advertised as a restore point: a verification proves a snapshot is intact, never that it is complete", true
