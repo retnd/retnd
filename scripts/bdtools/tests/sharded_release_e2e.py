@@ -2,6 +2,7 @@
 # ruff: noqa: E501
 from __future__ import annotations
 
+import datetime
 import importlib
 import json
 import os
@@ -61,17 +62,24 @@ exit 2
 
 STAND_INS = {
     "ssh": 't="${@: -2:1}"\n[ -e "$STUB_DIR/down-$t" ] && { echo "ssh: connect to host $t: No route to host" >&2; exit 255; }\nexec bash -c "${@: -1}"\n',
-    "docker": "echo 29.0.0\n",
+    "docker": 'echo "DOCKER_HOST=${DOCKER_HOST:-} docker $*" >>"$STUB_DIR/seq"\necho 29.0.0\n',
     "uptime": 'echo " 10:00:00 up 3 days,  2 users,  load average: 0.50, 1.00, 1.00"\n',
     "df": 'echo "Filesystem 1024-blocks Used Available Capacity Mounted on"\necho "/dev/x 999999999 1 99999999 1% $2"\n',
 }
 
 FAKE_DH = """#!/usr/bin/env bash
+echo "$*" >>"$STUB_DIR/dh-calls"
+case "$1 ${3:-} ${4:-}" in
+  "d ps -aq") printf '%s\\n' ${STUB_LEFTOVERS:-}; exit 0 ;;
+  "d network ls") printf '%s\\n' ${STUB_LEFTOVER_NETS:-}; exit 0 ;;
+  "d rm -f"|"d network rm") exit 0 ;;
+esac
 case "$1" in d) echo "17179869184 8 true true true" ;; esac
 """
 
 FAKE_CI_DOCKER = r"""#!/usr/bin/env bash
-echo "args=$* mem=$CI_DOCKER_MEMORY cpus=$CI_DOCKER_CPUS" >>"$STUB_DIR/ci-calls"
+echo "args=$* mem=$CI_DOCKER_MEMORY cpus=$CI_DOCKER_CPUS run=${RETND_RUN_ID:-}" >>"$STUB_DIR/ci-calls"
+echo "ci-docker $*" >>"$STUB_DIR/seq"
 cmd="${@: -1}"
 shard="${cmd##* }"
 case "$cmd" in
@@ -347,6 +355,45 @@ def runner_cases(suite: testkit.Suite, root: Path) -> None:
                 "E a shard that keeps printing is still stopped at its hard cap",
                 "E the hard cap did not stop a busy shard", text)
 
+    for leftovers in ("dh-calls", "ci-calls"):
+        (stub / leftovers).write_text("")
+    text, status = shard("rig-rest")
+    run_ids = [line.rsplit("run=", 1)[-1] for line in (stub / "ci-calls").read_text().splitlines() if "run=" in line]
+    dh_calls = (stub / "dh-calls").read_text()
+    suite.check(status == 0 and len(run_ids) == 1 and run_ids[0].startswith("e2e-rig-rest-")
+                and f"d mars ps -aq --filter label=retnd.run={run_ids[0]}" in dh_calls
+                and f"d mars network ls -q --filter label=retnd.run={run_ids[0]}" in dh_calls,
+                "K a shard hands ci-docker.sh its own run id and, when it ends ok, asks the host for what still carries it",
+                "K the runner gave no run id, or did not look for its leftovers on an ok exit", text + dh_calls + str(run_ids))
+    for mode, env in (("silent", {"RETND_E2E_STALL_S": "2"}), ("fail", {})):
+        (stub / "dh-calls").write_text("")
+        text, status = shard("rig-fresh", mode=mode, env={"STUB_LEFTOVERS": "c1 c2", "STUB_LEFTOVER_NETS": "n1", **env})
+        dh_calls = (stub / "dh-calls").read_text()
+        suite.check(status in (1, 3) and "d mars rm -f c1 c2" in dh_calls and "d mars network rm n1" in dh_calls
+                    and "removed 2 container(s) and 1 network(s)" in text,
+                    f"K a shard that ends {mode} removes every container and network its run left on the host, by label",
+                    f"K a {mode} shard left its run's containers or networks behind", text[-600:] + dh_calls)
+    (stub / "dh-calls").write_text("")
+    full = dict(os.environ, STUB_DIR=str(stub), STUB_MODE="ticking", STUB_PIN="p", DH_SH=str(dh), CI_DOCKER_SH=str(ci), RETND_E2E_POLL_S="1",
+                RETND_E2E_GRACE_S="1", RETND_E2E_OUT=str(out), STUB_LEFTOVERS="c7", RETND_E2E_STALL_S="100")
+    full["PATH"] = f"{stand_in_bin(root)}:{full.get('PATH', '')}"
+    proc = subprocess.Popen(["bash", str(RUNNER), "rig-fresh"], env=full, cwd=tree, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    for _ in range(100):
+        if "stand-in container" in (stub / "seq").read_text() if (stub / "seq").is_file() else False:
+            break
+        subprocess.run(["sleep", "0.1"], check=False)
+    subprocess.run(["sleep", "1"], check=False)
+    proc.terminate()
+    try:
+        term_text, _ = proc.communicate(timeout=60)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        term_text, _ = proc.communicate()
+    dh_calls = (stub / "dh-calls").read_text()
+    suite.check(proc.returncode == 3 and "d mars rm -f c7" in dh_calls and "INCOMPLETE" in term_text,
+                "K a shard stopped with TERM is INCOMPLETE and still removes what its run left on the host",
+                "K a TERM left the run's containers behind", term_text[-600:] + dh_calls)
+
     text, status = shard("no-such-shard")
     suite.check(status == 2 and "usage" in text.lower(), "E an unknown shard is refused with a usage line", "E an unknown shard was not refused", text)
     for refused in ("mac", "mercury"):
@@ -421,6 +468,12 @@ def sandbox_cases(suite: testkit.Suite, root: Path) -> None:
     suite.check("browser lane: 212 passed, 0 failed" in text,
                 "G the ratchet judged the one merged report: every case of both rig shards in one verdict",
                 "G the ratchet did not judge the merged report", text[-1500:])
+    seq = (stub / "seq").read_text().splitlines() if (stub / "seq").is_file() else []
+    swept = [i for i, line in enumerate(seq) if line.startswith("DOCKER_HOST=ssh://devshell@192.168.0.100 docker ps -a")]
+    warm_at = [i for i, line in enumerate(seq) if line.startswith("ci-docker --host devshell@192.168.0.100 --deps")]
+    suite.check(bool(swept) and bool(warm_at) and swept[0] < warm_at[0] and not any("rom@192.168.0.10" in line for line in seq),
+                "G a sharded run sweeps each host in use for labelled leftovers before it warms it, and leaves a drained host alone",
+                "G the sharded run did not sweep the host first, or touched the drained NAS", "\n".join(seq[:8]))
     for stale in stamps():
         stale.unlink()
     shutil.rmtree(work / ".git" / "release-e2e" / "shards")
@@ -444,11 +497,136 @@ def sandbox_cases(suite: testkit.Suite, root: Path) -> None:
         suite.check(status == want and not stamps(), f"G {label}: exit {want} and no stamp", f"G {label} still stamped or exited {status}", text[-1500:])
         shutil.rmtree(work / ".git" / "release-e2e" / "shards")
 
+    for refused in (["--runner", "/bin/true"], ["--manifest", "scripts/release/e2e-shards.txt"], ["--dir", "/tmp/x"],
+                    ["--gate-tree", "f" * 40], ["--hosts-table", "scripts/release/e2e-hosts.txt"], ["--head", "x"],
+                    ["--worktree", "/tmp"], ["--manifest-sha", "x"], ["--key", "/tmp/k"], ["--signers", "/tmp/s"], ["--man", "x"],
+                    ["--runner=/bin/true"]):
+        if (stub / "ci-calls").is_file():
+            (stub / "ci-calls").unlink()
+        text, status = run("--drain", "nas", *refused)
+        suite.check(status == 2 and not stamps() and not (stub / "ci-calls").is_file(),
+                    f"G --sharded refuses {refused[0].split('=')[0]}, which would change what runs or what is recorded, before anything ships",
+                    f"G --sharded let {refused[0]} through to the scheduler", text[-600:])
+    if (stub / "seq").is_file():
+        (stub / "seq").unlink()
+    text, status = run("--drain=nas", "--jobs=4")
+    seq = (stub / "seq").read_text() if (stub / "seq").is_file() else ""
+    suite.check(status == 0 and stamps() and "rom@192.168.0.10" not in seq,
+                "G --drain=nas in the one-word form drains the NAS for the sweep and the warm-up too",
+                "G --drain=nas still swept or warmed the NAS", text[-600:] + seq[-600:])
+    for stale in stamps():
+        stale.unlink()
+    shutil.rmtree(work / ".git" / "release-e2e" / "shards")
+
     reports(failing="workflow-recovery.spec.ts")
     text, status = run("--drain", "nas", "--jobs", "4")
     suite.check(status != 0 and not stamps() and "BLOCKING FAILURE" in text,
                 "G a failing case in a blocking file of one shard refuses the merged run, and nothing is stamped",
                 "G the ratchet did not hold on the merged report", text[-1500:])
+
+
+SWEEP = SCRIPTS / "bdtools" / "release" / "sweep_leftovers.py"
+
+FAKE_SWEEP_DOCKER = r"""#!/usr/bin/env python3
+import json, os, sys
+state = json.load(open(os.environ["SWEEP_STATE"]))
+log = open(os.environ["SWEEP_LOG"], "a")
+log.write(" ".join(sys.argv[1:]) + "\n")
+args = sys.argv[1:]
+if os.environ.get("SWEEP_DOWN"):
+    sys.exit(1)
+def labelled(objs, flt):
+    key, _, value = flt.partition("=")
+    return [o for o in objs if key in o["labels"] and (not value or o["labels"][key] == value)]
+if args[:2] == ["ps", "-aq"]:
+    print("\n".join(o["id"] for o in labelled(state["containers"], args[3][len("label="):])))
+elif args[:1] == ["inspect"]:
+    print(json.dumps([{"Id": o["id"], "Name": "/" + o["id"], "Created": o["created"], "State": {"Status": o["state"]},
+                       "Config": {"Labels": o["labels"]}} for o in state["containers"] if o["id"] in args[1:]]))
+elif args[:3] == ["network", "ls", "-q"]:
+    print("\n".join(o["id"] for o in labelled(state["networks"], args[4][len("label="):])))
+elif args[:2] == ["network", "inspect"]:
+    print(json.dumps([{"Id": o["id"], "Name": o["id"], "Created": o["created"], "Labels": o["labels"],
+                       "Containers": {c: {} for c in o.get("attached", [])}} for o in state["networks"] if o["id"] in args[2:]]))
+"""
+
+
+def sweep_cases(suite: testkit.Suite, root: Path) -> None:
+    work = root / "sweep"
+    (work / "bin").mkdir(parents=True)
+    executable(work / "bin" / "docker", FAKE_SWEEP_DOCKER)
+    now = datetime.datetime.now(datetime.timezone.utc)
+
+    def ago(hours: float) -> str:
+        return (now - datetime.timedelta(hours=hours)).isoformat().replace("+00:00", "Z")
+
+    owner = {"retnd-test": "91dea7ba5777"}
+    containers = [
+        {"id": "gate-live", "state": "running", "created": ago(8), "labels": {"retnd.ci-docker": "1", "retnd.run": "R1"}},
+        {"id": "child-of-live", "state": "running", "created": ago(8), "labels": {**owner, "retnd.run": "R1"}},
+        {"id": "child-orphan", "state": "running", "created": ago(8), "labels": {**owner, "retnd.run": "R2"}},
+        {"id": "orphan-young", "state": "running", "created": ago(1), "labels": {**owner, "retnd.run": "R3"}},
+        {"id": "exited-old", "state": "exited", "created": ago(7), "labels": owner},
+        {"id": "created-old", "state": "created", "created": ago(7), "labels": owner},
+        {"id": "exited-young", "state": "exited", "created": ago(2), "labels": {"retnd.run": "R4"}},
+        {"id": "legacy-running", "state": "running", "created": ago(20), "labels": owner},
+        {"id": "gate-exited-old", "state": "exited", "created": ago(9), "labels": {"retnd.ci-docker": "1", "retnd.run": "R5"}},
+        {"id": "somebody-else", "state": "exited", "created": ago(30), "labels": {"com.example": "1"}},
+    ]
+    networks = [
+        {"id": "net-empty-old", "created": ago(7), "labels": owner},
+        {"id": "net-in-use", "created": ago(7), "labels": {"retnd.run": "R2"}, "attached": ["child-orphan"]},
+        {"id": "net-young", "created": ago(1), "labels": owner},
+        {"id": "net-live-run", "created": ago(7), "labels": {"retnd.run": "R1"}},
+        {"id": "net-unlabelled", "created": ago(30), "labels": {}},
+    ]
+
+    def sweep(*extra: str, env: dict[str, str] | None = None) -> tuple[str, int, list[str]]:
+        state, log = work / "state.json", work / "calls"
+        state.write_text(json.dumps({"containers": containers, "networks": networks}))
+        log.write_text("")
+        full = dict(os.environ, SWEEP_STATE=str(state), SWEEP_LOG=str(log), **(env or {}))
+        full["PATH"] = f"{work / 'bin'}:{full.get('PATH', '')}"
+        text, status = testkit.run([sys.executable, str(SWEEP), *extra], env=full, timeout=60)
+        removed = []
+        for call in log.read_text().splitlines():
+            parts = call.split()
+            if parts[:2] == ["rm", "-f"]:
+                removed += parts[2:]
+            elif parts[:2] == ["network", "rm"]:
+                removed += parts[2:]
+        return text, status, removed
+
+    text, status, removed = sweep("--older-than-hours", "6")
+    suite.check(status == 0 and sorted(removed) == sorted(["child-orphan", "exited-old", "created-old", "gate-exited-old", "net-empty-old"]),
+                "L the sweep removes labelled leftovers older than its cutoff that are exited, never started, or orphaned (their run's gate is gone), and their empty networks",
+                "L the sweep removed the wrong set", text + str(sorted(removed)))
+    suite.check(not {"gate-live", "child-of-live", "legacy-running", "orphan-young", "exited-young", "somebody-else",
+                     "net-in-use", "net-young", "net-live-run", "net-unlabelled"} & set(removed),
+                "L the sweep never touches a running gate, a container whose run is still live, a running container without a run label, anything young, unlabelled or in use",
+                "L the sweep touched something it must leave alone", str(removed))
+    suite.check("left 1 running container(s) without a run label alone" in text,
+                "L the sweep says how many running containers it could not place and left alone",
+                "L the sweep was silent about the running leftovers it left", text)
+    text, status, removed = sweep("--older-than-hours", "6", "--max", "2")
+    suite.check(status == 0 and len(removed) == 2 and "stopped at 2" in text,
+                "L the sweep is bounded: --max stops it after that many removals and says so",
+                "L --max did not bound the sweep", text + str(removed))
+    text, status, removed = sweep("--older-than-hours", "6", "--dry-run")
+    suite.check(status == 0 and not removed and "would remove container child-orphan" in text,
+                "L --dry-run lists what it would remove and removes nothing",
+                "L --dry-run removed something or listed nothing", text + str(removed))
+    text, status, removed = sweep("--older-than-hours", "24")
+    suite.check(status == 0 and removed == [],
+                "L with a cutoff older than every leftover the sweep removes nothing",
+                "L the sweep ignored its cutoff", text + str(removed))
+    text, status, removed = sweep("--older-than-hours", "6", env={"SWEEP_DOWN": "1"})
+    suite.check(status == 0 and not removed and "could not" in text,
+                "L a host whose docker does not answer is reported and the sweep removes nothing, never failing the run",
+                "L an unreachable docker failed the sweep or removed something", text)
+    text, status, removed = sweep("--older-than-hours", "0")
+    suite.check(status == 2, "L a cutoff of zero hours is refused, so a sweep can never reach a run that just started",
+                "L a zero-hour cutoff was accepted", text)
 
 
 def main() -> int:
@@ -527,6 +705,7 @@ def main() -> int:
         merge_cases(suite, root)
         runner_cases(suite, root)
         sandbox_cases(suite, root)
+        sweep_cases(suite, root)
     return suite.finish()
 
 
