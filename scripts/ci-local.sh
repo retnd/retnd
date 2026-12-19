@@ -620,6 +620,9 @@ bash scripts/tests/rig-parallel.test.sh
 gate_step "the release e2e runs all of Suite A and Suite C beside Suite B, Suite C judged against its own known-red list (#1446)"
 bash scripts/tests/release-full-suites.test.sh
 
+gate_step "the release e2e is sharded over mars and the NAS through the gate's scheduler, merged into one report and judged once, with stand-in shards (#1446)"
+bash scripts/tests/sharded-release-e2e.test.sh
+
 gate_step "the e2e drivers and the rig stamp every phase with the UTC clock and the length of the one before it, the selftests do not (#1446)"
 bash scripts/tests/step-clock.test.sh
 

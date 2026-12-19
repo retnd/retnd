@@ -1,10 +1,12 @@
 # Sharding the release e2e over mars and the NAS (#1446, Phase 3)
 
-This is the plan, written before any of it is built. Nothing here has been run on a host, and mars is off for now, so every number below is an estimate from the logs in #1446, not a measurement.
+This started as the plan and is now the thing I built. `scripts/release-e2e.sh --sharded` runs the release e2e as seven shards through the gate's own scheduler, merges the Suite B reports into one, judges that once, and writes the same stamp as before. The numbers in the shard table are estimates from the logs in #1446 until a real run replaces them, and the last section says what has and hasn't been run.
 
 ## What I'm not building
 
-A second coordinator. #1673 and #1676 already gave the gate a host table, a scheduler with slots, load waits, failover and a retry, and `scripts/bdtools/release/gate_shards.py` takes a manifest with `--manifest` and a host table with `--hosts-table`. The release e2e is another list of shards, so it gets its own manifest and its own table and runs through that scheduler. What `gate_shards.py` signs (the local gate record) stays the gate's business, and the release e2e keeps writing the stamp `release-e2e.sh` writes today.
+A second coordinator. #1673 and #1676 already gave the gate a host table, a scheduler with slots, load waits, failover and a retry, and `scripts/bdtools/release/gate_shards.py` takes a manifest with `--manifest` and a host table with `--hosts-table`. The release e2e is another list of shards, so it gets its own manifest and its own table and runs through that scheduler. What `gate_shards.py` signs (the local gate record) stays the gate's business, and the release e2e keeps writing the stamp `release-e2e.sh` writes today: same eight keys, same `command=`, the host key now `mars`, `nas` or `mars+nas`.
+
+The only change to `gate_shards.py` is for the second manifest. `run --unsigned` records a shard as `retnd.release-e2e.shard/1` with no key and no signature (the release e2e has nothing to sign), reuses a recorded shard only when its tree, manifest, runner, log and report still match, and needs no `--signers`. A manifest called `<x>-shards.txt` looks for `<x>-hosts.txt` beside it, so `e2e-shards.txt` finds `e2e-hosts.txt` and `gate-shards.txt` still finds `gate-hosts.txt`.
 
 ## The shards
 
@@ -13,40 +15,45 @@ A second coordinator. #1673 and #1676 already gave the gate a host table, a sche
 | Shard | Contents | Class | Hosts | est_min |
 |---|---|---|---|---|
 | rig-workflow | rig, the four workflow files of Suite B (run, recovery, terminal, config) | exclusive | mars,nas | 4 |
-| rig-rest | a second rig, every other Suite B file | exclusive | mars,nas | 5 |
+| rig-rest | a second rig, every other Suite B file, and the suite's own unit tests | exclusive | mars,nas | 5 |
 | rig-fresh | the fresh rig: the `1049` specs, plus `engine-unreachable` if item 2 of #1446 is ever proven | exclusive | mars,nas | 2 |
-| two-machine | the two-machine proof, after the shared installs of Phase 2 | exclusive | mars,nas | 7 |
-| core-machines | the core/tests Docker suites, once | exclusive | mars,nas | 4 |
+| two-machine | the gate's own `two-machine` shard (`ci-local.sh --shard two-machine`), which is the two-machine proof | exclusive | mars,nas | 7 |
+| core-machines | the gate's own `core-docker` shard, the Docker-backed suites of core | exclusive | mars,nas | 4 |
 | suite-a-full | all 141 Suite A cases against a binary built from the tree | light | mars,nas | 1 |
 | suite-c | Suite C, the UI to CLI equivalence suite, its Chromium in a sibling container from the pinned Playwright image | light | mars,nas | 13 |
 
-`scripts/release/e2e-hosts.txt` is the host table beside it, with the same three hosts and slots as `gate-hosts.txt`. mercury stays refused by the parser, and every shard stays off the Mac: the rig's product image is the amd64 one, the release stamp only accepts mars and the NAS (`RE_HOSTS_ALLOWED`), and the gate's own Playwright shard (`ui-browser*`) is off the Mac for the same reason. The estimates are the ones in #1446 after Phases 1 and 2, except Suite C's, which is the 13 minutes #1770 measured on the Mac. They order the work (longest first), they never limit it.
+`scripts/release/e2e-hosts.txt` is the host table beside it: mars and the NAS with the slots and ceilings `gate-hosts.txt` gives them. The Mac isn't in it, so `--place <shard>=mac` is refused by the parser, and mercury stays refused for the gate's reason. Every shard stays off the Mac: the rig's product image is the amd64 one, the release stamp only accepts mars and the NAS (`RE_HOSTS_ALLOWED`), and the gate's own Playwright shard (`ui-browser*`) is off the Mac for the same reason. The estimates are the ones in #1446 after Phases 1 and 2, except Suite C's, which is the 13 minutes #1770 measured on the Mac. They order the work (longest first), they never limit it.
+
+The Suite B split is by file. The four workflow files are `workflow-run`, `workflow-recovery`, `workflow-terminal` and `workflow-config`, and `rig-rest` gets every other `*.spec.ts` in the pinned checkout, `1049` files included, so the skips on the seeded rig stay what they are today (`skips=95`). If one of the four goes missing from a pin the shard refuses and says which, so a rename can't move cases out of the run quietly.
 
 ## One runner, the contract the scheduler already has
 
-`scripts/release/run-e2e-shard.sh <shard> [--host <h>]` is what `gate_shards.py` calls (`RETND_GATE_SHARD_RUNNER`). It refuses a shard that isn't in the manifest with a usage line and exit 2, runs the shard's command through `ci-docker.sh --host` the way `release-e2e.sh` does today (same fence: 60 percent of the host's memory capped at 16g, no swap, two thirds of the CPUs, divided by the shards that host carries), and ends its log with `==> ci-local: ok (shard <name>)`, `FAILED` or `INCOMPLETE`, so the scheduler's verdict rules, failover and retry apply unchanged. Each shard runs under the gate's stall watchdog (`==> stall watchdog: STALLED: <step>`, the line `gate_shards.py` already reads) with a hard cap of twice its estimate, and Suite C keeps its own in-container stall check and cap from #1770. Every shard writes its tree id and the pin into its result.
+`scripts/release/run-e2e-shard.sh <shard> [--host <h>]` is what `gate_shards.py` calls. It refuses a shard that isn't in the manifest with a usage line and exit 2 (and `--host mac` or `--host mercury`, also exit 2), checks the tree is clean, reads the host's limits through `dh.sh`, and runs the shard's command through `ci-docker.sh --host ... --keep-on-failure .e2e-gate --deps`, the way `release-e2e.sh` does for the single host run. Its last line is `==> ci-local: ok (shard <name>)`, `FAILED` or `INCOMPLETE`, so the scheduler's verdict rules, failover and retry apply unchanged. Exit 0 is ok, 3 and anything killed is INCOMPLETE, any other exit under 128 is FAILED.
 
-## Getting the pin and the tree to each host
+The fence has two sizes. An exclusive shard gets 40 percent of the host's memory capped at 16g and half its CPUs, a light one 4 to 6g and at least 2 CPUs (its container mostly waits on a sibling), both with no swap. That is the plan's "divided by the shards that host carries", made concrete: one exclusive shard and a couple of light ones fit one host.
 
-The coordinator side, which is `release-e2e.sh` on the Mac, clones retnd-tests at the pin once and runs `npm ci` once, then ships the checkout with the tree through `dh.sh push` into that shard's named volume, so every shard tests the same pin and the same tree. The rig images are built once on the first x86 host that needs them, saved, and loaded on the other with `docker save | docker load`, never rebuilt. Each rig shard checks free space under `/tmp` before it starts, because the 2026-11-14 run filled it, and a rig sibling container that is OOM killed is reported, never retried in a loop.
+Every shard runs under a stall watchdog. It stops the shard and prints `==> stall watchdog: STALLED: <shard> (no output for <n>s)` (the line `gate_shards.py` already reads) after 20 minutes without a line, and at a hard cap of twice the shard's estimate, never under 20 minutes (`(past <n>s)`). A stopped shard is INCOMPLETE and is not retried: the scheduler isn't asked for `--retry-once`, and it moves a shard to another host only when its host then fails the probe. `RETND_E2E_STALL_S`, `RETND_E2E_CAP_S`, `RETND_E2E_POLL_S` and `RETND_E2E_GRACE_S` move the numbers, which is how the stand-in cases run it in seconds. Suite C keeps its own in-container stall check and cap from #1770.
+
+The shard commands are `scripts/e2e/run-tests-repo-gate.sh --shard <name>` for the rigs, `suite-a-full`, `suite-c` and `rig-fresh`, which reuse the functions the full run already has (`browser_half` is now `run_rig` plus `judge_browser_report`, the same code in the same order), and `ci-local.sh --shard two-machine` and `--shard core-docker` for the other two. A shard that ends ok on the gate's verdict for the inner shard is ok; exit 0 without that verdict is INCOMPLETE.
 
 ## One report, one verdict
 
-The Suite B shards each write a Playwright JSON report. `scripts/bdtools/e2e/merge_reports.py` takes the shards' results (report, tree id, pin) and returns one report: counts added, every file suite kept. It refuses shards whose tree or pin differ, and a shard that produced no report makes the merge INCOMPLETE (exit 3), never a partial pass. `web_ui_ratchet.judge` then judges that one report, so `floor=`, `skips=`, `cap=`, the blocking files and the known-red list are judged once against the whole suite, as now. The fresh shard keeps its own `first_run_report.judge`. The stamp is written only when every shard and both judges are green, with `host=mars+nas` when both took part.
+A rig shard doesn't judge its own half. It runs its files, then prints the Playwright report, cut down to what the judge reads (counts, errors, file suites, specs, project and status), between two marker lines, gzipped and base64, together with its tree id and the pin. The runner takes that block out of the log (the scheduler never hashes it), checks the tree against the one `release-e2e.sh` asked for, and keeps it as `<shard>.shard.json` with the host.
 
-I'm using Playwright's JSON report and not the blob reporter's `merge-reports` for the judge, because the ratchet reads JSON and the lane already writes it. The blob reports that Phase 0 started writing stay as the evidence, and `merge-reports` can replace the merge later without touching the judge.
+`scripts/bdtools/e2e/merge_reports.py` takes those results and returns one report: counts added, every file suite kept. It refuses shards whose tree or pin differ (exit 2), refuses a file that two shards both ran, and a shard that produced no report makes the merge INCOMPLETE (exit 3), never a partial pass. `run_tests_repo_gate.py --judge-merged` then runs `web_ui_ratchet.judge` over that one report with the lists of the tree under test, so `floor=`, `skips=`, `cap=`, the blocking files and the known-red list are judged once against the whole suite, as now. The fresh shard and Suite C keep their own judges inside their shards. The stamp is written only when every shard and the merged judge are green, with `host=mars+nas` when both took part.
+
+I'm using Playwright's JSON report and not the blob reporter's `merge-reports` for the judge, because the ratchet reads JSON and the lane already writes it. The blob reports stay as the evidence, and `merge-reports` can replace the merge later without touching the judge.
 
 ## A failed shard reruns alone
 
-The scheduler keeps each shard's result and tree id. Rerunning `rig-rest` replaces its report and re-merges, and the ratchet judges the merged result again, so a rerun can't pass a case that never ran. A rerun is a decision with its reason in the log, and retries stay at zero in the suite's own config.
+`scripts/release-e2e.sh --sharded` keeps each shard's record under `release-e2e/shards/<tree>/` in the git dir. Running the same command again reuses the recorded shards and runs only the failed or missing ones, then merges and judges again, so a rerun can't pass a case that never ran. A record is only reused when its log and its report are the bytes it was written with. Options after `--sharded` go to the scheduler: `--drain nas`, `--place <shard>=<host>`, `--hosts`, `--jobs`.
 
-## Where this can go wrong
+## What I did not build, so it is still an estimate
 
-- Two rigs on one mars daemon share disk and `/tmp`. The free-space check has to run before each rig, not once.
-- A shard that lands on the NAS finds a cold image cache. Phase 0's timestamps are what will tell me how many minutes that adds, and the plan above assumes the images are moved, not built twice.
-- The stamp format changes from one host to `mars+nas`, which `re_stamp_valid` already accepts. `record-local-gate.sh` and `web-ui-lane.json` must read the merged report.
-- mercury belongs to benchmarks and is refused by the host table's parser, so nothing in here can ever land there.
+- The plan had the coordinator clone retnd-tests and run `npm ci` once and ship the checkout to every shard, and move the rig images with `docker save | docker load`. Not built: each shard fetches the pin itself through `pinned_checkout`, and the rig builds its images on the host it lands on, cached after the first time there. How many minutes that costs on a cold host is what the first real run measures.
+- The free-space guard is `ci-docker.sh`'s refusal below 20 GiB and the host table's `min_free_gib` wait before a shard starts. There is no separate `/tmp` check before each rig.
+- An OOM kill is not retried, but the shard runner doesn't grep for it either; `release-e2e.sh` still does on the single host path.
 
-## The red test, and what comes after
+## What has been run
 
-`scripts/tests/sharded-release-e2e.test.sh` pins the plan: the manifest, the table, the placement with mars drained, the runner's refusal, the merge and the wiring in `release-e2e.sh`. It is red on purpose, unwired (an entry in `scripts/tests/testdata/unwired-guards.txt` says so), and joins the gate with the build. The build is its own piece of work and waits for a quiet mars. The first sharded run is the next release's e2e, which is also where #1446 closes.
+Everything in the scheduler, failover, merge, runner and stamp path runs in `scripts/tests/sharded-release-e2e.test.sh` with stand-in shards and stand-in hosts, which is now a step of the gate. A stand-in is not a rig, so it says nothing about timings, the cold cache or what two real rigs do to one daemon.

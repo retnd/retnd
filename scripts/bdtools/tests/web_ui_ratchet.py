@@ -136,6 +136,11 @@ def judged(
     return web_ui_ratchet.judge(report(cases, skipped_stat=skipped_stat), known, pin, TODAY)
 
 
+def lane_functions(source: str) -> str:
+    names = ("browser_half", "run_rig", "judge_browser_report")
+    return "".join(source.split(f"def {n}")[1].split("\ndef ")[0] for n in names if f"def {n}" in source)
+
+
 def main() -> int:
     suite = testkit.Suite("web-ui ratchet")
     empty = web_ui_ratchet.parse_known_red(listing([]))
@@ -330,7 +335,7 @@ def main() -> int:
     suite.check("web-ui-lane.json" in gate and "web-ui-lane.json" in RECORDER.read_text(encoding="utf-8"),
                 "L control: the gate writes .e2e-gate/web-ui-lane.json and the recorder reads it into the record",
                 "L control: the lane result does not travel from the gate to the record")
-    half = gate.split("def browser_half")[1].split("\ndef ")[0] if "def browser_half" in gate else ""
+    half = lane_functions(gate)
     # read_the_pin hands the gate {"url", "sha"}, not the file's own keys. A
     # KeyError here is found after the suite's 27 minutes, which is how it
     # was found once.
@@ -390,9 +395,9 @@ def main() -> int:
         suite.check(record is not None and not destination.exists(),
                     "N a list that fails leaves no stale baseline and does not raise",
                     "N a list that fails leaves the old baseline in place, or raises")
-    half_text = gate.split("def browser_half")[1].split("\ndef ")[0] if "def browser_half" in gate else ""
+    half_text = lane_functions(gate)
     suite.check("record_id_baseline(" in half_text and "web-ui-ids.txt" in half_text
-                and half_text.index("record_id_baseline(") < half_text.index("rig = root /"),
+                and half_text.index("record_id_baseline(") < half_text.index("run_rig(root, web_ui"),
                 "N browser_half records the baseline before it drives the rig",
                 "N browser_half does not record the baseline before it drives the rig")
 

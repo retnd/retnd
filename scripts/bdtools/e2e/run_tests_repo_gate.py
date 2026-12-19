@@ -63,7 +63,9 @@ between.
 
 from __future__ import annotations
 
+import base64
 import datetime
+import gzip
 import hashlib
 import json
 import os
@@ -82,7 +84,7 @@ from typing import NoReturn
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from bdtools import harness
-from bdtools.e2e import tests_pin, ui_browser, web_ui_ratchet
+from bdtools.e2e import merge_reports, tests_pin, ui_browser, web_ui_ratchet
 
 PROGRAM = "e2e gate"
 
@@ -617,68 +619,29 @@ def record_id_baseline(web_ui: Path, destination: Path) -> None:
     harness.note(f"{len(ids)} case ids listed into {destination}")
 
 
-def browser_half(root: Path, checkout: Path, pin: dict[str, str]) -> None:
-    web_ui = checkout / "suites" / "web-ui"
-
-    # The suite's own unit test comes with it, and needs nothing this
-    # rewrite touches: no browser, no rig, just node and the checkout.
-    harness.step("the browser suite's own unit tests")
-    harness.sh(["npm", "run", "--silent", "unit"], capture=False, cwd=web_ui)
-
-    # #687: this used to start ui/shared's own Vite dev server over
-    # createMockApi and drive it through RETND_UI_DIR, so a case's pass or
-    # fail was a claim about a component rendering given a fixture and
-    # not about the path an operator meets (browser -> serve-ui ->
-    # reverse proxy -> serve -> SQLite). The tests repository retired
-    # RETND_UI_DIR along with that suite (retnd-tests#65) in
-    # favour of RETND_BASE_URL against a real deployment, and
-    # scripts/e2e/three-machine-web-ui.sh is that deployment: three
-    # private Docker networks, the product's own two containers built
-    # from this working tree, a real sshd standing in for the machine
-    # being backed up, and a client container carrying the browser and
-    # the Playwright runner together.
-    #
-    # #1260: the run is judged by its REPORT, not by its exit status. The
-    # suite had 37 failures on main the day the local gate became the only
-    # gate, so the ratchet #1260 decided on applies: a failure in a blocking file
-    # (web_ui_ratchet.BLOCKING_FILES) fails the gate whatever the list
-    # says, any other failure has to be on scripts/e2e/known-red.txt, a
-    # listed spec that passes fails the gate until it is taken off, and the
-    # list is keyed to the pin, capped and dated. The Playwright exit status
-    # is therefore read for exactly two things: 3 is the rig's CANNOT RUN,
-    # and any status with no report behind it is a crash. Both end this
-    # gate INCOMPLETE (harness.cannot_run, exit 3, which ci-local.sh
-    # ledgers), never ok: a lane that produced nothing to judge is a lane
-    # that did not run. A status of 1 with a report is the ordinary shape
-    # of a run with listed failures, and the judge decides.
-    #
-    # What the lane found is written to .e2e-gate/web-ui-lane.json, which
-    # scripts/release/record-local-gate.sh copies into
-    # provenance/local-gate.json as evidence: how many passed, failed,
-    # skipped and were listed, at which pin.
-    artifacts = root / ".e2e-gate" / "web-ui-artifacts"
-    artifacts.mkdir(parents=True, exist_ok=True)
-    report_path = artifacts / "playwright-report.json"
-    report_path.unlink(missing_ok=True)
-    lane_path = root / ".e2e-gate" / "web-ui-lane.json"
-    lane_path.unlink(missing_ok=True)
-
+def read_known_red(root: Path) -> web_ui_ratchet.KnownRed:
     list_path = root / web_ui_ratchet.KNOWN_RED
     if not list_path.is_file():
         refuse(f"{web_ui_ratchet.KNOWN_RED} is missing, so the browser lane has nothing to judge against.")
     try:
-        known = web_ui_ratchet.parse_known_red(list_path.read_text(encoding="utf-8"))
+        return web_ui_ratchet.parse_known_red(list_path.read_text(encoding="utf-8"))
     except ValueError as bad:
         refuse(f"{web_ui_ratchet.KNOWN_RED} does not parse: {bad}")
 
-    record_id_baseline(web_ui, root / ".e2e-gate" / "web-ui-ids.txt")
+
+def run_rig(root: Path, web_ui: Path, files: tuple[str, ...]) -> Path:
+    artifacts = root / ".e2e-gate" / "web-ui-artifacts"
+    artifacts.mkdir(parents=True, exist_ok=True)
+    report_path = artifacts / "playwright-report.json"
+    report_path.unlink(missing_ok=True)
+    (root / ".e2e-gate" / "web-ui-lane.json").unlink(missing_ok=True)
     blob_path = artifacts / "blob-report"
     for stale in blob_path.glob("*.zip"):
         stale.unlink()
 
     harness.step(
-        "Suite B browser suite, against a real deployment built from this working tree, over the wire, "
-        "judged against the known-red ratchet"
+        "Suite B browser suite, against a real deployment built from this working tree, over the wire"
+        + (f", {len(files)} files" if files else "")
     )
     rig = root / "scripts" / "e2e" / "three-machine-web-ui.sh"
     rig_status = 0
@@ -686,7 +649,7 @@ def browser_half(root: Path, checkout: Path, pin: dict[str, str]) -> None:
         harness.sh(
             [
                 "bash", str(rig), "--suite", str(web_ui), "--artifacts", str(artifacts), "--",
-                "--reporter=list,json,blob",
+                "--reporter=list,json,blob", *files,
             ],
             capture=False,
         )
@@ -707,6 +670,13 @@ def browser_half(root: Path, checkout: Path, pin: dict[str, str]) -> None:
             "A run with nothing to judge is a run that did not happen, so this gate ends INCOMPLETE "
             "rather than ok or failed.",
         )
+    return report_path
+
+
+def judge_browser_report(
+    root: Path, report_path: Path, known: web_ui_ratchet.KnownRed, pin: dict[str, str]
+) -> None:
+    lane_path = root / ".e2e-gate" / "web-ui-lane.json"
     try:
         parsed = web_ui_ratchet.load_report(report_path)
     except ValueError as bad:
@@ -715,6 +685,7 @@ def browser_half(root: Path, checkout: Path, pin: dict[str, str]) -> None:
     today = datetime.datetime.now(datetime.timezone.utc).date()
     verdict = web_ui_ratchet.judge(parsed, known, pin["sha"], today)
     verdict = against_main(verdict, known, web_ui_ratchet.KNOWN_RED)
+    lane_path.parent.mkdir(parents=True, exist_ok=True)
     lane_path.write_text(
         json.dumps(
             {
@@ -740,6 +711,16 @@ def browser_half(root: Path, checkout: Path, pin: dict[str, str]) -> None:
     )
     if not verdict.ok:
         refuse("the browser lane does not hold against the known-red ratchet.", *verdict.problems)
+
+
+def browser_half(root: Path, checkout: Path, pin: dict[str, str]) -> None:
+    web_ui = checkout / "suites" / "web-ui"
+    harness.step("the browser suite's own unit tests")
+    harness.sh(["npm", "run", "--silent", "unit"], capture=False, cwd=web_ui)
+    known = read_known_red(root)
+    record_id_baseline(web_ui, root / ".e2e-gate" / "web-ui-ids.txt")
+    report_path = run_rig(root, web_ui, ())
+    judge_browser_report(root, report_path, known, pin)
 
 
 def fresh_first_run_half(root: Path, checkout: Path) -> None:
@@ -859,6 +840,74 @@ def stop_fresh_rig(child: subprocess.Popen[bytes]) -> None:
     harness.note(f"the fresh rig (process group {child.pid}) did not stop within two minutes of being asked to")
 
 
+WORKFLOW_FILES = (
+    "workflow-run.spec.ts",
+    "workflow-recovery.spec.ts",
+    "workflow-terminal.spec.ts",
+    "workflow-config.spec.ts",
+)
+SHARDS = ("rig-workflow", "rig-rest", "rig-fresh", "suite-a-full", "suite-c")
+SHARD_REPORT_BEGIN = "==> e2e-shard-report: begin"
+SHARD_REPORT_END = "==> e2e-shard-report: end"
+
+
+def browser_files(web_ui: Path, shard: str) -> tuple[str, ...]:
+    specs = sorted(path.name for path in (web_ui / "e2e").glob("*.spec.ts"))
+    missing = [name for name in WORKFLOW_FILES if name not in specs]
+    if missing:
+        refuse(
+            "the pinned tests checkout has no " + ", ".join(missing),
+            "so the Suite B split has nothing to hold on to.",
+        )
+    if shard == "rig-workflow":
+        return WORKFLOW_FILES
+    return tuple(name for name in specs if name not in WORKFLOW_FILES)
+
+
+def emit_shard_report(shard: str, root: Path, pin: dict[str, str], report_path: Path) -> None:
+    written = harness.sh_out(["git", "write-tree"])
+    tree = harness.sh_out(["bash", str(root / "scripts" / "release" / "gate-tree.sh"), written])
+    try:
+        report = web_ui_ratchet.load_report(report_path)
+    except ValueError as bad:
+        harness.cannot_run(f"the report at {report_path} is not JSON: {bad}")
+    if not isinstance(report, dict):
+        harness.cannot_run(f"the report at {report_path} is not a Playwright JSON report.")
+    result = {"shard": shard, "tree": tree, "pin": pin["sha"], "report": merge_reports.condense(report)}
+    packed = base64.b64encode(gzip.compress(json.dumps(result).encode("utf-8"))).decode("ascii")
+    print(SHARD_REPORT_BEGIN, packed, SHARD_REPORT_END, sep="\n", flush=True)
+
+
+def shard_body(root: Path, shard: str) -> int:
+    pin = read_the_pin(root)
+    require_on_main(pin)
+    require_the_tools()
+    print(f"==> toolchain: go {harness.sh_out(['go', 'env', 'GOVERSION'])}", flush=True)
+    checkout = pinned_checkout(pin)
+    web_ui = checkout / "suites" / "web-ui"
+    if shard == "rig-fresh":
+        fresh_first_run_half(root, checkout)
+    elif shard in ("rig-workflow", "rig-rest"):
+        if shard == "rig-rest":
+            harness.step("the browser suite's own unit tests")
+            harness.sh(["npm", "run", "--silent", "unit"], capture=False, cwd=web_ui)
+        report_path = run_rig(root, web_ui, browser_files(web_ui, shard))
+        emit_shard_report(shard, root, pin, report_path)
+    else:
+        build = build_under_test(root)
+        if shard == "suite-a-full":
+            suite_a_full(root, checkout, build)
+        else:
+            suite_c(root, checkout, build, pin)
+    return harness.EXIT_OK
+
+
+def judge_merged(root: Path, report_path: Path) -> int:
+    pin = read_the_pin(root)
+    judge_browser_report(root, report_path, read_known_red(root), pin)
+    return harness.EXIT_OK
+
+
 def body(root: Path, fresh_only: bool = False, full: bool = False) -> int:
     pin = read_the_pin(root)
     require_on_main(pin)
@@ -891,11 +940,20 @@ def body(root: Path, fresh_only: bool = False, full: bool = False) -> int:
 def main() -> int:
     harness.set_program(PROGRAM, step_clock=True)
     harness.install_signal_handlers()
-    root = harness.repo_root(Path(__file__))
-    os.chdir(root)
     extra = sys.argv[1:]
+    root = Path.cwd() if extra[:1] == ["--judge-merged"] else harness.repo_root(Path(__file__))
+    os.chdir(root)
+    if len(extra) == 2 and extra[0] == "--shard" and extra[1] in SHARDS:
+        return harness.finish(lambda: shard_body(root, extra[1]))
+    if len(extra) == 2 and extra[0] == "--judge-merged":
+        return harness.finish(lambda: judge_merged(root, Path(extra[1])))
     if extra not in ([], ["--fresh-only"], ["--full"]):
-        print("usage: run-tests-repo-gate.sh [--fresh-only | --full]", file=sys.stderr)
+        shards = "|".join(SHARDS)
+        print(
+            "usage: run-tests-repo-gate.sh [--fresh-only | --full | "
+            f"--shard <{shards}> | --judge-merged <report.json>]",
+            file=sys.stderr,
+        )
         return harness.EXIT_USAGE
     if extra == ["--fresh-only"]:
         signal.signal(signal.SIGTERM, lambda _signum, _frame: None)
