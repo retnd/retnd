@@ -525,7 +525,7 @@ export interface CreateBackupSetRequest {
   remotePath: string;
   localPath: string;
   include: string[];
-  completionStrategy: "rename" | "marker" | "stable";
+  completionStrategy?: "rename" | "marker" | "stable";
   stableForSeconds?: number;
   staleAfterSeconds?: number;
   /** The registered application validator to run against every artifact

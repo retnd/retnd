@@ -284,12 +284,12 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
   const repositoryDomain = domainChoice === NEW_DOMAIN ? newDomain.trim() : domainChoice;
   const declaring = incremental && domainChoice === NEW_DOMAIN;
   const backupRoot = firstRun ? "" : (deploymentSettings.data?.capacity.backupRoot ?? "");
-  const askLocation = firstRun;
+  const askLocation = firstRun || backupRoot === "";
   const passphraseRefLabel = passphraseSource === "file" ? "Passphrase file on this machine" : "Passphrase environment variable";
   const declarationMissing = [
     newDomain.trim() === "" ? "New domain id" : null,
     passphraseSource !== "generate" && passphraseRef.trim() === "" ? passphraseRefLabel : null,
-    firstRun && repositoryLocation.trim() === "" ? "Where the repository is stored" : null
+    askLocation && repositoryLocation.trim() === "" ? "Where the repository is stored" : null
   ].filter((label): label is string => label !== null);
   const declaration: RepositoryDomainDeclaration | undefined = declaring
     ? {
@@ -301,7 +301,7 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
         maintenanceOwner: maintainedElsewhere ? "another-instance" : undefined
       }
     : undefined;
-  const declaredWhere = declaration?.location ?? (backupRoot || localDestination.trim() || "this deployment's backup root");
+  const declaredWhere = declaration?.location ?? (backupRoot || "this deployment's backup root");
   const reviewDomainSentence = !declaring
     ? repositoryDomain
       ? "This set joins " + repositoryDomain + ", which this deployment already declares."
@@ -590,12 +590,7 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
     // the floor and silently inherit instead (see its own doc).
     !incremental ||
       (isBudgetField(samplePercent) && isBudgetField(fullEveryDays) && isBudgetField(drillEveryDays)),
-    // 7 Storage, retention and holds. Somewhere to put the copy, and —
-    // when this set will delete the remote original — the
-    // acknowledgement saveDisabled already requires, waived by a
-    // read-only source on exactly the same reasoning: there is nothing
-    // to acknowledge deleting.
-    localDestination.trim() !== "" && (acknowledged || readOnlyEffective),
+    (incremental || localDestination.trim() !== "") && (acknowledged || readOnlyEffective),
     // 8 Review. Nothing is typed here; what makes it finished is that
     // the flow can actually be committed, which is the same question the
     // Save buttons answer.
@@ -804,12 +799,14 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
         sshKeyId: local ? "" : (importedKeyId ?? ""),
         knownHostsLine: local ? "" : (trustedKnownHostsLine ?? ""),
         remotePath: remoteFolder,
-        localPath: localDestination,
-        include: includePatterns
-          .split(",")
-          .map((p) => p.trim())
-          .filter(Boolean),
-        completionStrategy: completionStrategyFor(completion),
+        localPath: incremental ? "" : localDestination,
+        include: incremental
+          ? []
+          : includePatterns
+              .split(",")
+              .map((p) => p.trim())
+              .filter(Boolean),
+        completionStrategy: incremental ? undefined : completionStrategyFor(completion),
         // Omitted, never sent as "", when no validator was chosen: the
         // backend reads an empty id as "no validator", but leaving the
         // key out says the same thing without asking it to.
@@ -1775,16 +1772,12 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
                             span
                           />
                           <p style={{ margin: "8px 0 0", fontSize: "var(--text-sm)", color: "var(--text-2)", maxWidth: "78ch" }}>
-                            {"An absolute directory on this machine. On a fresh install it becomes this deployment's backup root, where every domain's repository is kept."}
+                            {"An absolute directory on this machine. This deployment has no backup root yet, so it becomes the backup root, where every domain's repository is kept."}
                           </p>
                         </>
                       ) : (
                         <p data-testid="declaration-location" style={{ margin: "8px 0 0", fontSize: "var(--text-sm)", color: "var(--text-2)", maxWidth: "78ch" }}>
-                          {backupRoot
-                            ? "It is stored under this deployment's backup root, " + backupRoot + ", like every other domain here."
-                            : "This deployment hasn't named a backup root yet, so the engine takes it from where its sets keep their copies: for a first set that is its NAS destination on the Retention step, " +
-                              (localDestination.trim() || "which is still empty") +
-                              "."}
+                          {"It is stored under this deployment's backup root, " + backupRoot + ", like every other domain here."}
                         </p>
                       )}
                       {declarationMissing.length > 0 ? (
@@ -1984,6 +1977,15 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
               <div className="eyebrow" style={{ fontSize: "var(--text-xs)", marginBottom: 10 }}>
                 Storage
               </div>
+              {incremental ? (
+                <p data-testid="incremental-storage" style={{ margin: 0, fontSize: 13, color: "var(--text-2)", maxWidth: "78ch" }}>
+                  {"An incremental set keeps its snapshots in its repository domain, " +
+                    (repositoryDomain || "this deployment's default") +
+                    ", stored under " +
+                    declaredWhere +
+                    ", so there is no NAS destination to choose for it."}
+                </p>
+              ) : (
               <HelpField
                 label="NAS destination" help={FIELD_HELP.wizardNasDestination}
                 labelStyle={{ maxWidth: 560 }}
@@ -2011,6 +2013,7 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
                   </>
                 )}
               </HelpField>
+              )}
 
               <div className="eyebrow" style={{ fontSize: "var(--text-xs)", margin: "22px 0 10px" }}>
                 Retention
@@ -2193,7 +2196,11 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
                 }}
               >
                 <Summary label="Source" tip="wizard.set.review.source" lines={[local ? "This machine" : source.host, remoteFolder]} />
-                <Summary label="Destination" tip="wizard.set.review.destination" lines={[localDestination]} />
+                <Summary
+                  label="Destination"
+                  tip="wizard.set.review.destination"
+                  lines={incremental ? [repositoryDomain || "this deployment's default domain", declaredWhere] : [localDestination]}
+                />
                 {/* Issue #299: this card used to show a hardcoded
                     "7 daily" / "13 weekly" / "12 monthly" that summarized
                     fields removed above — retention is one global policy
@@ -2350,14 +2357,14 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
                       name: source.name,
                       remoteType: sourceKind,
                       remotePath: remoteFolder,
-                      localPath: localDestination,
+                      localPath: incremental ? "" : localDestination,
                       host: local ? undefined : source.host,
                       port: local ? undefined : Number(source.port) || 22,
                       user: local ? undefined : source.username,
                       sshKeyId: local ? undefined : (importedKeyId ?? undefined),
                       knownHostsLine: local ? undefined : (trustedKnownHostsLine ?? undefined),
-                      completionStrategy: completionStrategyFor(completion),
-                      include: includePatterns.split(",").map((p) => p.trim()).filter(Boolean),
+                      completionStrategy: incremental ? undefined : completionStrategyFor(completion),
+                      include: incremental ? undefined : includePatterns.split(",").map((p) => p.trim()).filter(Boolean),
                       engine: engine ?? undefined,
                       repositoryDomain: incremental ? repositoryDomain || undefined : undefined,
                       repositoryDomainDeclaration: declaration,

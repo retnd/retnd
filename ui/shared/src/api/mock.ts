@@ -4881,6 +4881,24 @@ export function createMockApi(
     const engine = req.engine ?? (req.remoteType === "local" && !engineOff ? "kopia" : "artifact");
     const declaration = req.repositoryDomainDeclaration;
     const declared = (domain: string) => configured && visibleRepositories().some((r) => r.domain === domain);
+    if (engine === "kopia") {
+      const artifactOnly = [
+        req.localPath.trim() !== "" ? "local_path" : null,
+        req.include.length > 0 ? "include" : null,
+        req.completionStrategy ? "completion.strategy" : null
+      ].filter((key): key is string => key !== null);
+      if (artifactOnly.length > 0)
+        return mockRefusal(
+          "INVALID_REQUEST",
+          "invalid config (" +
+            artifactOnly.length +
+            (artifactOnly.length === 1 ? " problem):" : " problems):") +
+            artifactOnly
+              .map((key) => ' - sources[0].backup_sets[0]: ' + key + ' is only read by the "artifact" engine, and this set runs the "kopia" engine; remove the key, or set engine: artifact')
+              .join(""),
+          "cid_mock400"
+        );
+    }
     if (req.engine === undefined && engine === "kopia" && id === "")
       return mockRefusal(
         "INVALID_REQUEST",
@@ -4929,7 +4947,7 @@ export function createMockApi(
         "cid_mock400"
       );
     const location = (declaration.location ?? "").trim();
-    const root = configured ? settings.capacity.backupRoot || req.localPath.trim().replace(/\/+$/, "") : "";
+    const root = configured ? settings.capacity.backupRoot : "";
     if (root !== "" && location !== "" && location !== root)
       return mockRefusal(
         "INVALID_REQUEST",
@@ -5335,7 +5353,7 @@ export function createMockApi(
           remotePath: set.remoteFolder,
           localPath: set.destination,
           include: set.includePatterns,
-          completionStrategy: req.completionStrategy,
+          completionStrategy: req.completionStrategy ?? "",
           validatorId: req.validatorId,
           disabled: !!req.disabled,
           readOnly: !!req.readOnly
@@ -5564,7 +5582,7 @@ export function createMockApi(
         remotePath: set.remoteFolder,
         localPath: set.destination,
         include: set.includePatterns,
-        completionStrategy: req.completionStrategy,
+        completionStrategy: req.completionStrategy ?? "",
         validatorId: req.validatorId,
         disabled: !!req.disabled,
         readOnly: !!req.readOnly,
