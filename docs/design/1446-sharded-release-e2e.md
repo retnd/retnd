@@ -63,3 +63,7 @@ I'm using Playwright's JSON report and not the blob reporter's `merge-reports` f
 ## What has been run
 
 Everything in the scheduler, failover, merge, runner and stamp path runs in `scripts/tests/sharded-release-e2e.test.sh` with stand-in shards and stand-in hosts, which is now a step of the gate. A stand-in is not a rig, so it says nothing about timings, the cold cache or what two real rigs do to one daemon.
+
+The first real run was on mars only (`--drain nas`, two slots, 2026-12-19, tree baded1038c, main's pin). Measured minutes, against the estimates above: rig-workflow 10.0 (4), rig-rest 6.3 (5), rig-fresh 1.5 (2), two-machine 11.5 (7), core-machines 8.8 (4, failed on four SFTP cases while mars sat at load 20 to 26), suite-a-full 2.0 (1, now 2), suite-w 5.5 (4, no target at main's pin), suite-c and suite-d stopped at once by the shared dependency volume described above. Merging the two rig reports and judging them gave 258 passed, 0 failed and 93 skipped, which the ratchet accepts. The estimates only order the work, so none of them is wrong in a way that matters, but two-machine and rig-workflow are the long poles.
+
+The NAS half is unproven. Nothing in Phase 3 has run on the NAS: every real run so far had it drained, so its slot, its `min_free_gib` and `max_load` waits, its ssh target and a rig on a cold image cache are all untested, and so is a stamp that names both hosts (`host=mars+nas`), which only the stand-in cases have produced.
