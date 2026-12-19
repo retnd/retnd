@@ -323,6 +323,18 @@ def main() -> int:
         suite.check("scripts/bdtools/e2e/web_ui_ratchet.py" in header and "scripts/e2e/tests-repo.pin" in header
                     and "scripts/bdtools/web_ui_ratchet.py" not in header and "scripts/tests-repo.pin" not in header,
                     "L the header names the judge and the pin by their real paths", "L the header names a path that does not exist")
+        suite.check(real.entries == () and real.cap == 0,
+                    "L the real list is empty and its cap is 0",
+                    f"L the real list still holds {len(real.entries)} entries under a cap of {real.cap}")
+        lane = web_ui_ratchet.judge(
+            report([("lane.spec.ts", f"p{i}", "expected") for i in range(255)] + [("lane.spec.ts", f"s{i}", "skipped") for i in range(94)]),
+            real,
+            real.pin,
+            dt.date(2026, 12, 19),
+        )
+        suite.check(lane.ok and (lane.passed, lane.failed, lane.skipped, lane.listed_failures) == (257, 0, 94, 0),
+                    "L a lane of 257 passed, 0 failed and 94 skipped is judged green against the real, empty list",
+                    "L the real list does not judge a 257/0/94 lane green", str(lane))
     gate = GATE.read_text(encoding="utf-8")
     suite.check("web_ui_ratchet.judge(" in gate and '"--reporter=list,json,blob"' in gate,
                 "L control: the gate judges the lane's report, and asks the rig for the JSON reporter",
