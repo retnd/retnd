@@ -51,6 +51,7 @@ Worth reading before you upgrade:
 
 ### Added
 
+- **A release is refused while EPIC V is open** (#1517). `require-epic-v-closed` in `release.yml` runs `scripts/release/check-epic-v-closed.sh` next to the EPIC N, T and U checks, and `publish` needs it. Nothing about a running deployment changes.
 - **EPIC V closes: the encrypted-copy key lifecycle is documented, end to end tested and gated**
   (#1512, #1513, #1514, #1515, #1516, #1517). [`docs/encrypted-copies.md`](docs/encrypted-copies.md)
   now has the two procedures, [Retiring an external key](docs/encrypted-copies.md#retiring-an-external-key)
