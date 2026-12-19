@@ -301,16 +301,29 @@ func (c *KeyCustody) probeExternalKeys(ctx context.Context) ([]health.ExternalKe
 			external = append(external, k.ID)
 		}
 	}
-	if len(external) == 0 {
+	var kept []secretref.Ref
+	if c.config != nil {
+		if cfg := c.config(); cfg != nil {
+			kept = cfg.RetainedCopyEncryption.PreviousExternalKeys
+		}
+	}
+	if len(external) == 0 && len(kept) == 0 {
 		return nil, nil
 	}
 	s, err := c.Store(ctx)
 	if err != nil {
 		return nil, err
 	}
-	unreadable, err := s.UnreadableExternalKeys(ctx)
-	if err != nil {
-		return nil, err
+	var unreadable map[string]string
+	if len(external) > 0 {
+		if unreadable, err = s.UnreadableExternalKeys(ctx); err != nil {
+			return nil, err
+		}
+	}
+	for _, ref := range kept {
+		if _, ok := s.LastExternalKeyID(ref); !ok {
+			_, _ = s.ExternalKeyID(ctx, ref)
+		}
 	}
 	var out []health.ExternalKeyAtRisk
 	for id, reason := range unreadable {

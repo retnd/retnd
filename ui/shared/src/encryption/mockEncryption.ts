@@ -56,6 +56,7 @@ export const ENCRYPTION_SCENARIOS = [
   // key id. No page may hold its tail.
   "encryption-suite-canary",
   "encryption-external-rotation",
+  "encryption-external-forgettable",
   "encryption-external-unchecked",
   "encryption-external-writer",
   "encryption-external-newer",
@@ -170,6 +171,12 @@ function keptReferences(scenario: string): KeptReference[] {
     return [
       { index: 0, source: OLD_REFERENCE, lastKeyId: X_OLD },
       { index: 1, source: "env: RETND_OLD_KEY", lastKeyId: null }
+    ];
+  }
+  if (scenario === "encryption-external-forgettable") {
+    return [
+      { index: 0, source: OLD_REFERENCE, lastKeyId: X_OLD },
+      { index: 1, source: "env: RETND_OLD_KEY", lastKeyId: X_SUPERSEDED }
     ];
   }
   return [];

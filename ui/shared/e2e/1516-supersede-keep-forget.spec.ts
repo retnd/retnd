@@ -14,7 +14,8 @@ const SCENARIO = {
   rotation: "encryption-external-rotation",
   unchecked: "encryption-external-unchecked",
   writer: "encryption-external-writer",
-  replace: "encryption-external-replace"
+  replace: "encryption-external-replace",
+  forgettable: "encryption-external-forgettable"
 } as const;
 
 const CARD = "[data-encryption-card]";
@@ -44,7 +45,7 @@ test.describe("#1516 kept-for-reading", () => {
   });
 
   test("Forget is off, with its reason, while that key's row shows copies, and on when it shows none", async ({ page }) => {
-    const c = await card(page, SCENARIO.rotation);
+    const c = await card(page, SCENARIO.forgettable);
     await expect(kept(c).nth(0).getByRole("button", { name: "Forget" })).toBeDisabled();
     await expect(kept(c).nth(0).locator("[data-forget-off]")).toHaveText(
       "Forget is off while " + KEY.stranded + " has 12 copies: they would stop opening."
@@ -54,7 +55,7 @@ test.describe("#1516 kept-for-reading", () => {
   });
 
   test("forgetting asks first, shows its command, and the reference leaves the list", async ({ page }) => {
-    const c = await card(page, SCENARIO.rotation);
+    const c = await card(page, SCENARIO.forgettable);
     await kept(c).nth(1).getByRole("button", { name: "Forget" }).click();
     const dlg = dialog(page, "Forget this reference?");
     await expect(dlg).toContainText("Remove env: RETND_OLD_KEY from the references kept for reading? Copies under its key would stop opening.");
@@ -185,7 +186,7 @@ test.describe("#1516 keep-checkbox-on-the-external-dialog", () => {
 
 test.describe("#1516 tooltips", () => {
   test("Supersede, Forget and the keep checkbox each explain what they do from the code", async ({ page }) => {
-    const c = await card(page, SCENARIO.rotation);
+    const c = await card(page, SCENARIO.forgettable);
     await keyRow(c, KEY.stranded).getByRole("button", { name: "Supersede" }).hover();
     await expect(page.locator(".tooltip__pop:visible")).toContainText("Refused while any key provider");
     await kept(c).nth(1).getByRole("button", { name: "Forget" }).hover();
