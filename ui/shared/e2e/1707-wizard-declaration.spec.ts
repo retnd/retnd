@@ -128,3 +128,19 @@ test.describe("#1707 the first-run wizard has no list of domains to read", () =>
     await expect(page.getByText("The declared domains could not be read")).toHaveCount(0);
   });
 });
+
+test.describe("#1707 a fresh install served on its default settings declares the domain under the set's own destination", () => {
+  test("with no domain to join it opens on a new one, asks no location and echoes none, as the engine derives the root", async ({ page }) => {
+    await toDomainStep(page, "fresh-defaults");
+    await expect(page.getByRole("radio", { name: /Define a new domain/ })).toBeChecked();
+    await expect(page.getByTestId("domain-none")).toContainText("define a new one below");
+    await domainId(page).fill("home");
+    await expect(location(page)).toHaveCount(0);
+    await expect(page.getByTestId("declaration-location")).toContainText("/data/backups/production/postgres/");
+    await toReview(page);
+    await expect(echo(page)).toContainText("--repository-domain home --repository-isolation isolated --generate-repository-passphrase");
+    await expect(echo(page)).not.toContainText("--repository-location");
+    await page.getByRole("button", { name: /^Save & enable$/ }).click();
+    await expect(page).toHaveURL(/\/sets$/);
+  });
+});

@@ -105,6 +105,17 @@ describe("#1707 the mock's first create refuses what core/service refuses", () =
     expect(listed?.mayShare).toBe(false);
   });
 
+  it("a deployment on its default settings derives the backup root from the set's own destination, as the engine does", async () => {
+    const api = createMockApi("fresh-defaults");
+    await refusedWith(
+      api.createBackupSet({ ...base, repositoryDomain: "home", repositoryDomainDeclaration: answers }),
+      "INVALID_REQUEST",
+      /stores a repository domain under \/data\/backups\/photos unless/
+    );
+    await api.createBackupSet({ ...base, repositoryDomain: "home", repositoryDomainDeclaration: { isolation: "isolated", generatePassphrase: true } });
+    expect((await api.listRepositories()).repositories.map((r) => r.domain)).toEqual(["home"]);
+  });
+
   it("a configured create refuses a domain already declared and a location away from the backup root", async () => {
     const api = createMockApi("default");
     await refusedWith(
