@@ -2381,7 +2381,7 @@ function fromWireLiveActivityEvent(e: WireLiveActivityEvent): SetActivityEvent {
 const ASSURANCE_OPERATION_STATES: readonly AssuranceOperationRecord["state"][] = [
   "running", "passed", "failed", "did_not_complete", "cancelled", "unfinished"
 ];
-const ASSURANCE_OPERATION_KINDS: readonly AssuranceOperationRecord["kind"][] = ["scrub", "recovery_test", "recovery", "reencrypt"];
+const ASSURANCE_OPERATION_KINDS: readonly AssuranceOperationRecord["kind"][] = ["scrub", "recovery_test", "recovery", "reencrypt", "encrypt_existing"];
 
 function fromWireAssuranceOperation(r: WireAssuranceOperationRecord): AssuranceOperationRecord {
   if (!ASSURANCE_OPERATION_KINDS.includes(r.kind)) {

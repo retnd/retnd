@@ -37,7 +37,7 @@ const (
 // hashes api/v1/openapi.json and compares. The full byte-for-byte
 // comparison still lives in scripts/api/check-contract-drift.sh, which is
 // the only thing that can also catch a hand edit to the body of this file.
-const ContractSHA256 = "a3513e3054e4134b97781597c5d48b10d4d6e78fd31875a2a7d928c965d9afae"
+const ContractSHA256 = "60328f4316e09c3c446c1890a3e6ab4dbe3c976c3191d6cd6024d7df30a857ea"
 
 // ErrorCode is a stable, machine-readable failure token. The human-readable
 // message beside it on the wire MAY change without notice; this may not.
@@ -2766,7 +2766,8 @@ type AssuranceHostKnob struct {
 	Value  string `json:"value"`
 }
 
-// AssuranceOperationCancelled is A running scrub or recovery test has been told to stop.
+// AssuranceOperationCancelled is A running scrub, recovery test, re-encryption or encryption of
+// existing copies has been told to stop.
 type AssuranceOperationCancelled struct {
 	BackupSetID string `json:"backup_set_id"`
 	Kind        string `json:"kind"`

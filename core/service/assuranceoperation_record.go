@@ -54,7 +54,7 @@ var (
 	AssuranceOpStates = []string{
 		AssuranceOpRunning, AssuranceOpPassed, AssuranceOpFailed, AssuranceOpDidNotComplete, AssuranceOpCancelled, AssuranceOpUnfinished,
 	}
-	AssuranceOpKinds = []string{opKindScrub, opKindRecoveryTest, obs.ActionRecovery, opKindReencrypt}
+	AssuranceOpKinds = []string{opKindScrub, opKindRecoveryTest, obs.ActionRecovery, opKindReencrypt, opKindEncryptExisting}
 )
 
 // NotOnRecordWords is what a caller says for an id nothing is on record
@@ -213,9 +213,11 @@ func summariseAssuranceOperation(id string, events []LiveActivityEvent, running 
 			rec.Kind = opKindScrub
 		case obs.EventReencryptStart, obs.EventReencryptRefused, obs.EventReencryptEnd:
 			rec.Kind = opKindReencrypt
+		case obs.EventEncryptExistingStart, obs.EventEncryptExistingRefused, obs.EventEncryptExistingEnd:
+			rec.Kind = opKindEncryptExisting
 		}
 		switch e.Event {
-		case obs.EventRecoveryTestEnd, obs.EventRecoveryEnd, obs.EventReencryptEnd:
+		case obs.EventRecoveryTestEnd, obs.EventRecoveryEnd, obs.EventReencryptEnd, obs.EventEncryptExistingEnd:
 			end = e
 		case obs.EventScrubPass:
 			pass = e

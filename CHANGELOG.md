@@ -369,7 +369,12 @@ Worth reading before you upgrade:
   that refused every copy answered 202 and left nothing. It now writes `reencrypt_start`, one
   `reencrypt_refused` per copy it didn't move and `reencrypt_end` with the counts, under its
   operation id, so Activity shows them and `GET /assurance/operations/{op}` reads them back as kind
-  `reencrypt`. The contract change is additive.
+  `reencrypt`. The contract change is additive. Encrypting existing copies had the same silent 202,
+  so it now writes `encrypt_existing_start`, `encrypt_existing_refused` and `encrypt_existing_end`
+  with its set, read back as kind `encrypt_existing`. A run that hits the per-run move bound used to
+  give the copies it never reached no line at all; the end line now counts them as `left` and says
+  how many wait for the next run. The cancel route's `kind` now declares `reencrypt` and
+  `encrypt_existing`, which it already answered for those runs.
 
 ### Fixed
 

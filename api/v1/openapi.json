@@ -8560,7 +8560,7 @@
       },
       "AssuranceOperationCancelled": {
         "type": "object",
-        "description": "A running scrub or recovery test has been told to stop.",
+        "description": "A running scrub, recovery test, re-encryption or encryption of existing copies has been told to stop.",
         "additionalProperties": false,
         "properties": {
           "operation_id": {
@@ -8570,13 +8570,15 @@
             "type": "string",
             "enum": [
               "scrub",
-              "recovery_test"
+              "recovery_test",
+              "reencrypt",
+              "encrypt_existing"
             ],
             "description": "What was running."
           },
           "backup_set_id": {
             "type": "string",
-            "description": "source/set."
+            "description": "source/set, empty for a re-encryption, which belongs to the deployment rather than to one set."
           },
           "status": {
             "type": "string",
@@ -8684,9 +8686,10 @@
               "scrub",
               "recovery_test",
               "recovery",
-              "reencrypt"
+              "reencrypt",
+              "encrypt_existing"
             ],
-            "description": "scrub, recovery_test, recovery or reencrypt, read off the run's own lines (or, for a run that has written none yet, off the registry of running operations)."
+            "description": "scrub, recovery_test, recovery, reencrypt or encrypt_existing, read off the run's own lines (or, for a run that has written none yet, off the registry of running operations)."
           },
           "backup_set_id": {
             "type": "string",

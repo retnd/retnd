@@ -16,7 +16,7 @@ export const API_BASE_PATH = "/api/v1";
  *  A contract edited without regenerating changes this value, so the
  *  change is visible in review as well as to
  *  scripts/api/check-contract-drift.sh. */
-export const CONTRACT_SHA256 = "a3513e3054e4134b97781597c5d48b10d4d6e78fd31875a2a7d928c965d9afae";
+export const CONTRACT_SHA256 = "60328f4316e09c3c446c1890a3e6ab4dbe3c976c3191d6cd6024d7df30a857ea";
 
 /** Codes a server may actually put on the wire. */
 export const WIRE_ERROR_CODES = [
@@ -4078,10 +4078,11 @@ export interface WireAssuranceHostKnob {
   value?: string;
 }
 
-/** A running scrub or recovery test has been told to stop. */
+/** A running scrub, recovery test, re-encryption or encryption of
+ *  existing copies has been told to stop. */
 export interface WireAssuranceOperationCancelled {
   backup_set_id: string;
-  kind: "scrub" | "recovery_test";
+  kind: "scrub" | "recovery_test" | "reencrypt" | "encrypt_existing";
   operation_id: string;
   status: "cancelling";
 }
@@ -4093,7 +4094,7 @@ export interface WireAssuranceOperationRecord {
   bytes_read?: number;
   ended_at: string;
   events: WireLiveActivityEvent[];
-  kind: "scrub" | "recovery_test" | "recovery" | "reencrypt";
+  kind: "scrub" | "recovery_test" | "recovery" | "reencrypt" | "encrypt_existing";
   operation_id: string;
   reason: string;
   stage: string;

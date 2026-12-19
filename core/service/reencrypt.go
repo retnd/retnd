@@ -6,12 +6,10 @@ import (
 	"fmt"
 	"sort"
 	"strings"
-	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/retnd/retnd/core/apicontract"
-	"github.com/retnd/retnd/core/internal/app"
 	"github.com/retnd/retnd/core/internal/copycrypt"
 	"github.com/retnd/retnd/core/internal/keycustody"
 	"github.com/retnd/retnd/core/internal/lifecycle"
@@ -404,35 +402,7 @@ func (b *BackupService) StartReencrypt(ctx context.Context, req apicontract.Star
 				b.logger.Error(context.Background(), "reencrypt-panic", fmt.Errorf("recovered panic: %v", r))
 			}
 		}()
-		began := time.Now()
-		b.logger.ReencryptStart(context.Background(), opID, len(plans))
-		report, err := inner.EncryptExisting(opCtx, plans)
-		counts := obs.ReencryptCounts{
-			OpID: opID, Selected: len(plans), Planned: report.Planned, Resumed: report.Resumed,
-			Completed: report.Completed, Abandoned: report.Abandoned, Refused: report.Refused,
-			Cancelled: errors.Is(context.Cause(opCtx), app.ErrOperationCancelled),
-		}
-		for _, o := range report.Outcomes {
-			if o.Refused == "" || o.Phase == placement.Done {
-				continue
-			}
-			code, ok := encryptExistingRefusal(o.Err)
-			if !ok || o.Err == nil {
-				code = strings.ToLower(string(o.Phase))
-			}
-			b.logger.ReencryptRefused(context.Background(), opID, o.Artifact.String(), code, o.Refused)
-		}
-		switch {
-		case err != nil && opCtx.Err() == nil:
-			b.logger.Error(context.Background(), "reencrypt", err)
-			counts.Failed, counts.Reason = true, err.Error()
-		case counts.Cancelled:
-			counts.Reason = fmt.Sprintf("cancelled: %d of %d copies re-encrypted before the stop", counts.Completed, counts.Selected)
-		case counts.Completed < counts.Selected || counts.Refused > 0 || counts.Abandoned > 0:
-			counts.Reason = fmt.Sprintf("%d of %d copies re-encrypted; %d refused, %d abandoned", counts.Completed, counts.Selected, counts.Refused, counts.Abandoned)
-		}
-		counts.Duration = time.Since(began)
-		b.logger.ReencryptEnd(context.Background(), counts)
+		b.runCopyOperation(opCtx, inner, obs.ReencryptRun, "re-encrypted", "reencrypt", opID, "", plans)
 	}()
 	return ScrubStarted{OperationID: opID}, nil
 }

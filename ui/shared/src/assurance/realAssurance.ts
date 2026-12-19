@@ -332,8 +332,9 @@ const RECORD_STATE: Record<AssuranceOperationRecord["state"], Operation["state"]
  *  nothing new adds nothing. */
 export function feedFromRecord(rec: AssuranceOperationRecord, cursor: number, over: Partial<Operation> = {}): OperationFeed {
   const kind = rec.kind;
-  if (kind === "reencrypt") {
-    throw new Error("Operation " + rec.operationId + " is a re-encryption, which this page does not draw. Its start, each refused copy and its end are in Activity.");
+  if (kind === "reencrypt" || kind === "encrypt_existing") {
+    const what = kind === "reencrypt" ? "a re-encryption" : "an encryption of existing copies";
+    throw new Error("Operation " + rec.operationId + " is " + what + ", which this page does not draw. Its start, each refused copy and its end are in Activity.");
   }
   const cancelled = rec.state === "cancelled";
   const lines = rec.events.filter((e) => e.sequence > cursor);
