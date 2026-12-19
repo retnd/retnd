@@ -1220,10 +1220,12 @@ Stated as limitations rather than left to be discovered:
   owner's (#1706), on the benchmark host, and nothing in this document quotes
   a number from it. The enumeration figures in ADR 0008 were taken on a
   laptop and are not a NAS-class answer.
-- **No provider fleet.** The eleven apps carry the one change EPIC W makes to
-  the canonical deployment (the `RETND_INCREMENTAL_ENGINE` passthrough) and
-  each acceptance procedure says how its app exposes a source tree to walk,
-  but none of those procedures has been run on its platform's hardware, so
+- **No provider fleet.** Of the eleven apps, only the CasaOS, Portainer and
+  ZimaOS stacks carry the one change EPIC W makes to the canonical deployment
+  (the `RETND_INCREMENTAL_ENGINE` passthrough), Dockge and Generic Docker run
+  the canonical stack itself, and on the others the `config.yaml` line is the
+  switch ([`docs/deployment.md`](deployment.md)). Each acceptance procedure
+  says how its app exposes a source tree to walk, but none of those procedures has been run on its platform's hardware, so
   every provider is still build-supported and uncertified for the incremental
   engine, as it is for everything else.
 - **No engine change in place, and no automatic migration.** An
