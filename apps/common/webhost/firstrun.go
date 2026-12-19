@@ -77,6 +77,8 @@ type FirstRunClient interface {
 	// re-implementing any part of.
 	CreateInitialConfig(ctx context.Context, req service.CreateBackupSetRequest) (service.BackupSet, error)
 
+	AdoptRepositorySnapshots(ctx context.Context, set service.BackupSet) error
+
 	// DeploymentID names the deployment this instance is being set up as,
 	// or "" when it cannot. GET /system/version reports it while there is
 	// no backend to ask (#1254): a terminal handing this instance its first
@@ -490,6 +492,8 @@ func (h *handlers) completeFirstRun(w http.ResponseWriter, r *http.Request) {
 		h.writeBackupSetError(w, r, err)
 		return
 	}
+
+	_ = h.firstRun.AdoptRepositorySnapshots(r.Context(), set)
 
 	// The configuration exists now. Ask the host to bring a real service
 	// up against it, in this process, so the operator never has to

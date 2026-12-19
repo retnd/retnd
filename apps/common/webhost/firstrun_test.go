@@ -107,6 +107,10 @@ func (f *fakeFirstRun) CreateInitialConfig(_ context.Context, req service.Create
 	return service.BackupSet{ID: "api/" + req.Name, SourceName: "api", Name: req.Name, Host: req.Host}, nil
 }
 
+func (f *fakeFirstRun) AdoptRepositorySnapshots(context.Context, service.BackupSet) error {
+	return nil
+}
+
 func (f *fakeFirstRun) activate(context.Context) error {
 	f.activated++
 	return f.activateErr
