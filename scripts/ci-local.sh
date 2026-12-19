@@ -878,6 +878,10 @@ bash scripts/observability/check-dashboard-metrics.sh
 # open mode and carries its own lie table. No containers, no browser, no network.
 gate_step "the EPIC O closing check refuses a moved canonical deployment, any migration, a BLOCKED row or an unticked exit-gate box, and can still fail (#903)"
 bash scripts/tests/epic-o-closure.test.sh
+
+gate_step "no document says the incremental engine is off by default outside ADR 0018 and the records that quote it, and the check can still fail (#1707)"
+bash scripts/tests/engine-default-wording.test.sh
+bash scripts/docs/check-engine-default-wording.sh
 }
 
 gate_seg_core_build() {

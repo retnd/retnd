@@ -305,24 +305,26 @@ page to read.
 Everything above describes the `artifact` engine: a producer writes a finished
 file, this manager pulls the whole thing, verifies it, commits it durably,
 records that it did, and only then removes the remote copy. That is still what
-a backup set does unless it says otherwise, and it is still the answer for a
-source reached over SSH.
+a backup set does when its `engine:` key is absent, and it is still the answer
+for a source reached over SSH.
 
 A backup set can instead run the **incremental engine** (`engine: kopia`),
 which snapshots a source *tree* into an encrypted, content-addressed
 repository and stores only content that repository does not already hold. It
-is **off by default** and turned on deliberately:
+is **on by default** (#1702): a `config.yaml` with no `incremental_engine`
+block runs it, a new set on a source this deployment can walk starts on it, and
+one line turns it off:
 
 ```yaml
 incremental_engine:
-  enabled: true
+  enabled: false
 ```
 
-`RETND_INCREMENTAL_ENGINE=1` does the same from the environment and
-overrides the file in both directions. With the gate off, a configuration that
+`RETND_INCREMENTAL_ENGINE=0` does the same from the environment and overrides
+the file in both directions. With the engine turned off, a configuration that
 declares incremental sets still loads and still backs up every artifact set on
 schedule; the incremental ones refuse with one sentence naming both ways to
-enable it. **Nothing ever converts an `artifact` set into a `kopia` one** —
+turn it back on. An absent `engine:` key in a file still means `artifact`. **Nothing ever converts an `artifact` set into a `kopia` one** —
 not on upgrade, not on reload, not as a convenience — and moving a source onto
 the incremental engine is a new backup set you create beside the old one.
 
