@@ -5,18 +5,6 @@ import (
 	"sync"
 )
 
-// The scrape endpoint's own counter (EPIC O, #899): retnd_scrape_rejected_total,
-// the 47th family. It replaces the per-request action-log row a scrape must
-// never write, so a refusal is visible to the operator without a 15 second
-// scraper filling an append-only feed.
-//
-// Its one label, reason, comes from a closed three-word vocabulary and from
-// nothing the request carried: not an address, not a header, not a method. The
-// three words are every reason the endpoint refuses, and an unknown reason is
-// dropped rather than minted into a new series, which is what keeps the
-// cardinality a constant. labels_test.go holds that rule for every other
-// family, and holds it here too.
-
 // The reasons a scrape is refused.
 const (
 	ScrapeRejectedDisabled        = "disabled"

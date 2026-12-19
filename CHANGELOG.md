@@ -309,6 +309,10 @@ Worth reading before you upgrade:
   and `keep_previous` on the API already did it. Replacing a set's own external reference now shows the
   same "Keep the current reference" box the deployment dialog has, ticked when a key has copies, and
   the command beside it carries `--keep-previous` when it is. Nothing changed on the wire.
+- **`docs/deployment.md` states the right number of metric families** (#1615). The Metrics section
+  said 46 plus `retnd_scrape_rejected_total`; a scrape renders 51, because the repository
+  maintenance gauges (#1700) and `retnd_backup_set_retired` (#1528) were never counted. A test now
+  renders a fully loaded scrape and fails when the doc's figure and the scrape disagree.
 
 ### Removed
 
