@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 /**
@@ -62,6 +62,8 @@ interface ConfirmationDialogProps {
   children: ReactNode;
 }
 
+const openDialogs: string[] = [];
+
 function OpenDialog({
   eyebrow,
   title,
@@ -76,6 +78,7 @@ function OpenDialog({
   children
 }: ConfirmationDialogProps) {
   const cancelRef = useRef<HTMLButtonElement>(null);
+  const titleId = useId();
   const [typed, setTyped] = useState("");
 
   const phraseSatisfied = confirmPhrase === undefined || typed === confirmPhrase;
@@ -86,19 +89,26 @@ function OpenDialog({
   }, []);
 
   useEffect(() => {
+    openDialogs.push(titleId);
+    return () => {
+      openDialogs.splice(openDialogs.lastIndexOf(titleId), 1);
+    };
+  }, [titleId]);
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onCancel();
+      if (e.key === "Escape" && openDialogs[openDialogs.length - 1] === titleId) onCancel();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onCancel]);
+  }, [onCancel, titleId]);
 
   return (
     <div className="dialog-scrim" onClick={(e) => e.target === e.currentTarget && onCancel()}>
       <div
         role="dialog"
         aria-modal="true"
-        aria-labelledby="confirm-title"
+        aria-labelledby={titleId}
         className={"dialog" + (destructive ? " dialog--destructive" : "")}
         style={{ maxWidth: 476 }}
       >
@@ -114,7 +124,7 @@ function OpenDialog({
               {eyebrow}
             </div>
           ) : null}
-          <h2 id="confirm-title" style={{ margin: "8px 0 0", fontSize: 18 }}>{title}</h2>
+          <h2 id={titleId} style={{ margin: "8px 0 0", fontSize: 18 }}>{title}</h2>
         </div>
         <div
           style={{
