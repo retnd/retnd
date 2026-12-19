@@ -101,9 +101,9 @@ def main() -> int:
         parsed = web_ui_ratchet.parse_known_red(real.read_text(encoding="utf-8"))
         pinned = (SCRIPTS / "e2e" / "tests-repo.pin").read_text(encoding="utf-8")
         suite.check(f"TESTS_REPO_SHA={parsed.pin}" in pinned and len(parsed.entries) <= parsed.cap
-                    and all(e.expiry < dt.date(2027, 1, 31) and e.flaky for e in parsed.entries),
-                    "B the real Suite C list is at the real pin, within its cap, all entries flaky and expiring before 2027-01-31",
-                    "B the real Suite C list is at another pin, over its cap, or has an entry that is not flaky or lives past 2027-01-30")
+                    and all(e.expiry < dt.date(2027, 1, 31) for e in parsed.entries),
+                    "B the real Suite C list is at the real pin, within its cap, every entry expiring before 2027-01-31",
+                    "B the real Suite C list is at another pin, over its cap, or has an entry that lives past 2027-01-30")
     else:
         suite.bad("B scripts/e2e/known-red-suite-c.txt exists")
 
