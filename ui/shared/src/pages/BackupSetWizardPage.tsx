@@ -2014,6 +2014,47 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
               </HelpField>
               )}
 
+              <div className="eyebrow" style={{ fontSize: "var(--text-xs)", margin: "22px 0 10px" }}>
+                Retention
+              </div>
+              {/* Read, not restated. The chain a new set is retained
+                  under is the deployment's own (#111 decided retention is
+                  one global policy, configured on the Settings page), and
+                  this step shows what that chain currently says rather
+                  than offering a second place to set it — which is the
+                  decorative per-set chain #299 removed from this wizard. */}
+              {retention.data ? (
+                <Rows>
+                  <Row
+                    label="Inherited chain"
+                    value={retention.data.tiers
+                      .map((tier) => tier.name + " " + tier.keep)
+                      .join(" \u00b7 ")}
+                  />
+                  {inheritedNote ? <Row label="Counting" value={inheritedNote.label} /> : null}
+                  {inheritedNote?.summary ? <Row label="Restore points" value={inheritedNote.summary} /> : null}
+                  <Row
+                    label="Newest known-good"
+                    value={
+                      retention.data.protectLastKnownGood
+                        ? "protected: never expired by any tier"
+                        : "not protected by the deployment's policy"
+                    }
+                  />
+                  <Row label="Set from" value={"Settings \u2192 Retention, for every set that does not override it"} />
+                </Rows>
+              ) : (
+                <p style={{ margin: 0, fontSize: 13, color: "var(--text-2)" }}>
+                  {retention.error
+                    ? "The deployment's retention chain could not be read. This set will still be retained under whatever it says."
+                    : "Reading the deployment's retention chain\u2026"}
+                </p>
+              )}
+              <p style={{ margin: "12px 0 0", fontSize: "var(--text-sm)", color: "var(--text-2)", maxWidth: "78ch" }}>
+                A hold placed on a backup later overrides all of this: a held snapshot is never
+                expired, by any tier, until the hold is released.
+              </p>
+
               {incremental ? (
                 <p
                   data-testid="retention-source-untouched"
@@ -2024,47 +2065,6 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
                 </p>
               ) : (
                 <>
-                  <div className="eyebrow" style={{ fontSize: "var(--text-xs)", margin: "22px 0 10px" }}>
-                    Retention
-                  </div>
-                  {/* Read, not restated. The chain a new set is retained
-                      under is the deployment's own (#111 decided retention is
-                      one global policy, configured on the Settings page), and
-                      this step shows what that chain currently says rather
-                      than offering a second place to set it — which is the
-                      decorative per-set chain #299 removed from this wizard. */}
-                  {retention.data ? (
-                    <Rows>
-                      <Row
-                        label="Inherited chain"
-                        value={retention.data.tiers
-                          .map((tier) => tier.name + " " + tier.keep)
-                          .join(" \u00b7 ")}
-                      />
-                      {inheritedNote ? <Row label="Counting" value={inheritedNote.label} /> : null}
-                      {inheritedNote?.summary ? <Row label="Restore points" value={inheritedNote.summary} /> : null}
-                      <Row
-                        label="Newest known-good"
-                        value={
-                          retention.data.protectLastKnownGood
-                            ? "protected: never expired by any tier"
-                            : "not protected by the deployment's policy"
-                        }
-                      />
-                      <Row label="Set from" value={"Settings \u2192 Retention, for every set that does not override it"} />
-                    </Rows>
-                  ) : (
-                    <p style={{ margin: 0, fontSize: 13, color: "var(--text-2)" }}>
-                      {retention.error
-                        ? "The deployment's retention chain could not be read. This set will still be retained under whatever it says."
-                        : "Reading the deployment's retention chain\u2026"}
-                    </p>
-                  )}
-                  <p style={{ margin: "12px 0 0", fontSize: "var(--text-sm)", color: "var(--text-2)", maxWidth: "78ch" }}>
-                    A hold placed on a backup later overrides all of this: a held snapshot is never
-                    expired, by any tier, until the hold is released.
-                  </p>
-
                   <div className="eyebrow" style={{ fontSize: "var(--text-xs)", margin: "22px 0 10px" }}>
                     Remote source handling
                   </div>
