@@ -46,17 +46,17 @@ def main() -> int:
     try:
         gate = importlib.import_module("bdtools.release.gate_shards")
         table = gate.parse_hosts(TABLE.read_text(encoding="utf-8"), SHARDS)
-    except (ImportError, OSError, ValueError, Exception) as refused:  # noqa: BLE001
+    except Exception as unparsed:
         table = None
-        suite.bad("C scripts/release/e2e-hosts.txt parses against the shard names with the gate's own parser", str(refused))
+        suite.bad("C scripts/release/e2e-hosts.txt parses against the shard names with the gate's own parser", str(unparsed))
     if table is not None:
         rows = {name: gate.row_for(table, name) for name in SHARDS}
         suite.check(all(rows[n].klass == "exclusive" and list(rows[n].hosts) == RIG_HOSTS for n in SHARDS[:5]),
                     "C the rig shards, the two-machine proof and the core machine suites are exclusive and only on mars and the NAS",
                     "C a heavy shard is not exclusive on mars,nas only", str({n: (rows[n].klass, rows[n].hosts) for n in SHARDS[:5]}))
-        suite.check(all(rows[n].klass == "light" and "mac" in rows[n].hosts and "mars" in rows[n].hosts for n in SHARDS[5:]),
-                    "C full Suite A and Suite C are light shards that can also run on the Mac",
-                    "C Suite A or Suite C is not a light shard with mars and mac on its line")
+        suite.check(all(rows[n].klass == "light" and list(rows[n].hosts) == RIG_HOSTS for n in SHARDS[5:]),
+                    "C full Suite A and Suite C are light shards on mars and the NAS only, off the Mac like every release shard",
+                    "C Suite A or Suite C is not a light shard on mars,nas only")
 
     proc = subprocess.run(
         [sys.executable, str(GATE_SHARDS), "place", "--manifest", str(MANIFEST), "--hosts-table", str(TABLE), "--drain", "mars"],
