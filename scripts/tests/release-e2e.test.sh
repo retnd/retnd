@@ -99,7 +99,7 @@ exit "${FAKE_CI_EXIT:-0}"
 SH
 export FAKE_CI_LOG="$work/ci.log"
 DH_SH="$work/dh.sh" CI_DOCKER_SH="$work/ci-docker.sh" bash scripts/release-e2e.sh >/dev/null 2>&1; st=$?
-if [ "$st" = 0 ] && grep -q 'args=--host devshell@192.168.0.100 --keep-on-failure .e2e-gate --deps bash -c bash scripts/e2e/run-tests-repo-gate.sh mem=9830m cpus=5' "$FAKE_CI_LOG" && grep -q '^host=mars' "$(git rev-parse --git-common-dir)"/release-e2e/*.stamp; then
+if [ "$st" = 0 ] && grep -q 'args=--host devshell@192.168.0.100 --keep-on-failure .e2e-gate --deps bash -c bash scripts/e2e/run-tests-repo-gate.sh --full mem=9830m cpus=5' "$FAKE_CI_LOG" && grep -q '^host=mars' "$(git rev-parse --git-common-dir)"/release-e2e/*.stamp; then
   pass "fence: 60% of RAM, no swap setting passed through, 2/3 cpus, the repo's own e2e command, keep the artifacts of a red run, host recorded"
 else fail "host path" "$(cat "$FAKE_CI_LOG" 2>/dev/null)"; fi
 rm -f "$(git rev-parse --git-common-dir)"/release-e2e/*.stamp
@@ -234,7 +234,7 @@ echo "== pre-push: stamp validation, the remote's gate, bootstrap =="
 mkstamp() {
   local f="$1" t="$2"; shift 2
   local g; g="$(export RE_TOOLS="$PWD"; . scripts/release-e2e/lib.sh; re_gate_hash)"
-  { echo schema=1; echo status=green; echo "tree=$t"; echo "commit=$(git rev-parse HEAD)"; echo "command=bash scripts/e2e/run-tests-repo-gate.sh"
+  { echo schema=1; echo status=green; echo "tree=$t"; echo "commit=$(git rev-parse HEAD)"; echo "command=bash scripts/e2e/run-tests-repo-gate.sh --full"
     echo host=mars; echo time=2026-11-12T00:00:00Z; echo "gate_sha256=$g"; } > "$f"
   for kv in "$@"; do
     case "$kv" in
