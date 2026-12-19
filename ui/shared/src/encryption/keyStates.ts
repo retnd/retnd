@@ -60,7 +60,7 @@ export function holderChip(p: Pick<EncryptionPolicy, "keyProvider">, keys: reado
   const holder = holderOf(p, keys);
   if (p.keyProvider.kind === "managed") return holder ? "key-active" : null;
   if (p.keyProvider.kind !== "external") return null;
-  if (!holder) return "key-external-unchecked";
+  if (!holder || !holder.resolved) return "key-external-unchecked";
   if (holder.key?.resolvability === "not_checked") return "key-external-unchecked";
   if (holder.key && !holder.key.resolvable) return "key-external-unreachable";
   return REFERENCE_STATE[p.keyProvider.source?.match(/^(file|env|command)\b/)?.[1] ?? ""] ?? "key-external";
