@@ -64,6 +64,7 @@ test.describe("#1707 W2.1 F1: the restore of a snapshot says what is true", () =
     await page.getByRole("button", { name: "Start restore" }).click();
     await expect(page.getByText(/nothing is deleted from the source/i)).toBeVisible();
     await expect(page.getByText(/remote artifact/i)).toHaveCount(0);
+    await expect(page.getByText("Cleaning remote source")).toHaveCount(0);
   });
 });
 

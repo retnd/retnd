@@ -82,6 +82,17 @@ describe("what an operation says about deleting (1707, W2.1 F1)", () => {
     expect(sentence.textContent).toMatch(/never deletes/i);
   });
 
+  it("a snapshot restore does not draw a Cleaning remote source stage, because nothing is ever cleaned", () => {
+    render(<OperationProgress operation={operation({ action: "restore_snapshot", label: "restore snapshot" })} />);
+    expect(screen.getByText("Transferring")).toBeTruthy();
+    expect(screen.queryByText(/Cleaning remote source/i)).toBeNull();
+  });
+
+  it("control: a run cycle still draws the Cleaning remote source stage", () => {
+    render(<OperationProgress operation={operation({ action: "run_cycle" })} />);
+    expect(screen.getByText(/Cleaning remote source/i)).toBeTruthy();
+  });
+
   it("a cycle that walked no artifacts does not claim every backup it touched reached durable storage", async () => {
     await renderDashboard([
       operation({
