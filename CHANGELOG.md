@@ -58,6 +58,8 @@ Worth reading before you upgrade:
   watchdog (`RETND_SUITE_W_*` and `RETND_SUITE_D_*`, documented in `docs/reference/local-gate.md`).
   No docker daemon is INCOMPLETE and never a skip, a red case is a red step, there is no known-red
   list for either and nothing switches them off. `--suite-w` and `--suite-d` run just those steps.
+  A Suite D run that is killed (stall, cap, a signal or the outer bound) removes the S3 servers it
+  started, and one that ends on its own leaves another run's servers alone.
   The arm64 half is one run by hand on the Mac at the release tree, recorded in the release PR.
 
 - **The first create can declare the repository domain it names** (#1707). A fresh install
