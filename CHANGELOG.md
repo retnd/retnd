@@ -352,6 +352,12 @@ Worth reading before you upgrade:
   still selects: it used to write the encrypted copy and leave the plaintext on its medium with the
   move stuck at `SOURCE_DELETE_PENDING`, after a dry run that said it would encrypt it. The contract
   change is one more refusal code in two descriptions.
+- **The Keys table no longer says "no longer written by any provider" about a key a provider may still
+  write** (#1768). The note beside Supersede is now chosen by what the card knows about that key:
+  "no longer written by any provider" only when no deployment or backup set provider is external,
+  "last yielded by a reference kept for reading" when a kept reference last yielded it, and "a newer
+  active external key exists" otherwise. The server still refuses a Supersede while a provider yields
+  the key. No colour changes and no contract change.
 
 ### Fixed
 

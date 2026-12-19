@@ -684,14 +684,14 @@ Table renamed "Keys"; columns Key, Holder, Created, Status, Copies, Actions.
 |---|---|---|---|---|
 | Active managed | Managed | badge **Active** (ok edge) | count, link | (none; Rotate and Export stay above the table) |
 | Active external, a provider yields it | External | **Active** | count, link | none |
-| Active external, no provider yields it (left over from a reference change) | External | **Active, no longer written by any provider** | count, link | **Supersede** |
+| Active external, offered Supersede (a kept reference last yielded it, or a newer active external key exists) | External | **Active** and a note that is true for that key: "no longer written by any provider" only when no provider is external, otherwise "last yielded by a reference kept for reading" or "a newer active external key exists" (#1768) | count, link | **Supersede** |
 | Superseded with copies (the backlog) | either | badge **Superseded** (warn edge, warn-quiet fill) | "N copies still under it", link, and **Re-encrypt…** | **Retire** (opens the dialog, which shows the count first) |
 | Superseded, 0 copies | either | **Superseded** | 0 | **Retire** |
 | Retired | either | **Retired** (dashed edge, secondary ink) and the time | 0 | none |
 | Does not resolve | either | the state word plus ", does not resolve" and the reason banner (as today, `EncryptionCard.tsx:274-284`) | count | as above |
 | External, not checked yet (`not_checked`) | External | state word plus ", not checked yet" | count | as above |
 
-"No longer written by any provider" needs a fact the browser does not have. V1.2's policy view carries `last_key_id` for the provider and each set override, so the card compares ids it already has; nothing resolves on the read.
+"No longer written by any provider" needs a fact the browser does not have. V1.2 put `last_key_id` on the references kept for reading only, not on the deployment's provider or a set override, so the card cannot tell whether a provider still yields a key. The note says only what the card can see, and the server's refusal decides (#1768); nothing resolves on the read.
 
 #### The provider area
 
@@ -804,7 +804,7 @@ Controls in `scripts/bdtools/encryption/controls_ui.py`:
 ### Risks
 
 - **Stale stills** if V2.1 merges without its captures; they are in the same PR for that reason.
-- **The chained prompt reappearing** on a key the operator means to keep active (a per-set override somewhere still yields it): it appears only when no provider yields the key, which is exactly when supersede is allowed.
+- **The chained prompt reappearing** on a key the operator means to keep active (a per-set override somewhere still yields it): the card cannot see what a set's provider yields, so the prompt can appear there; the server refuses that Supersede and names the provider, and the row's note never claims otherwise (#1768).
 
 ### Order of work
 
