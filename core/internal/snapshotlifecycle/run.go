@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/retnd/retnd/core/internal/backupengine"
@@ -439,6 +440,8 @@ func (r *Runner) drive(ctx context.Context, req RunRequest, run state.SnapshotRu
 		return r.result(ctx, run.RunID, false), err
 	}
 
+	pass := sync.OnceValues(func() (ScanReport, error) { return tree.Report(), tree.Err() })
+
 	info, err := req.Repository.SnapshotTree(ctx, backupengine.TreeSnapshotRequest{
 		Source: req.Source,
 		Root:   tree.Root(),
@@ -456,6 +459,11 @@ func (r *Runner) drive(ctx context.Context, req RunRequest, run state.SnapshotRu
 			backupengine.TagKeyBackupSet: req.Set.String(),
 			backupengine.TagKeyDomain:    req.Domain.String(),
 		},
+		SourceComplete: func() bool {
+			scan, treeErr := pass()
+
+			return treeErr == nil && scan.Complete
+		},
 	})
 	if err != nil {
 		// Nothing was committed: the engine's contract is one snapshot or
@@ -467,22 +475,8 @@ func (r *Runner) drive(ctx context.Context, req RunRequest, run state.SnapshotRu
 		return r.fail(ctx, &run, snapshotFailureReason(err, tree.Err()), err)
 	}
 
-	scan := tree.Report()
-
-	// The source side's verdict, decided here and written durably in the
-	// same statement as the manifest. Two different failures make a pass
-	// incomplete -- a run-level reading error and a census that did not
-	// cover everything -- and neither of them is visible in the manifest,
-	// which is a perfectly well-formed snapshot of a tree with a hole in
-	// it.
-	//
-	// Recording it HERE, before the run has done anything about it, is
-	// the whole point. A process that dies between this write and the
-	// failure below leaves a row at MANIFEST_COMMITTED that reconciliation
-	// would otherwise verify and promote to SUCCESS, advertising a
-	// restore point already known to omit source data. With the verdict
-	// on the row, reconciliation refuses to promote it.
-	complete := tree.Err() == nil && scan.Complete
+	scan, treeErr := pass()
+	complete := treeErr == nil && scan.Complete
 
 	// The manifest exists, so it is recorded before anything is decided
 	// about it. A run that died here with the id already on its row is
@@ -517,15 +511,8 @@ func (r *Runner) drive(ctx context.Context, req RunRequest, run state.SnapshotRu
 		return r.result(ctx, run.RunID, false), err
 	}
 
-	// An incomplete scan fails the run and KEEPS the manifest. The
-	// snapshot is a real, well-formed snapshot of a tree with a hole in
-	// it: deleting it here would destroy the only copy of whatever it
-	// does hold, on the authority of the code that noticed the hole, and
-	// advertising it would be the silent partial backup this product
-	// exists to prevent. So it stays, attributed to this set and this
-	// run, for retention (#785) and for a person to decide about.
-	if err := tree.Err(); err != nil {
-		return r.fail(ctx, &run, snapshotFailureReason(nil, err), err)
+	if treeErr != nil {
+		return r.fail(ctx, &run, snapshotFailureReason(nil, treeErr), treeErr)
 	}
 
 	if !scan.Complete {
