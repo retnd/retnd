@@ -17,6 +17,7 @@ import { captureLabels, encodeProbe, examplePortAccepted, loadUiSource, staleLab
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const HARNESS = resolve(HERE, "harness.mjs");
+const SCREENS = resolve(HERE, "../screens");
 
 /** A copy of the harness with one edit, loadable on its own because it only
  *  imports node builtins. */
@@ -77,4 +78,38 @@ test("the Observability card has a capture step, a committed clip and a place on
   assert.ok(existsSync(resolve(HERE, "../screens/ui-observability.gif")), "docs/site/screens/ui-observability.gif is not committed");
   const page = readFileSync(resolve(HERE, "../web-ui.html"), "utf8");
   assert.ok(page.includes('src="screens/ui-observability.gif"'), "docs/site/web-ui.html does not embed the clip");
+});
+
+test("a window that ends above the bottom of the card is reported as clipped (#1707)", async () => {
+  const { clippedBy } = await import(pathToFileURL(HARNESS).href);
+  assert.equal(typeof clippedBy, "function", "harness.mjs exports no clippedBy");
+  assert.equal(clippedBy({ y: 0, height: 2600 }, 2400, 0), 200);
+  assert.equal(clippedBy({ y: 100, height: 2000 }, 2400, 16), 0);
+  assert.equal(clippedBy({ y: 100, height: 2300 }, 2400, 16), 16);
+});
+
+test("capture-encryption.mjs refuses a picture its window clips (#1707)", () => {
+  const script = readFileSync(join(HERE, "capture-encryption.mjs"), "utf8");
+  assert.match(script, /clippedBy\(/);
+});
+
+test("no committed encryption or recovery picture is as tall as the window it was shot in (#1707)", () => {
+  const SCALE = 2;
+  const declared = (script, name) => Number(new RegExp("^const " + name + " = (\\d+);", "m").exec(readFileSync(join(HERE, script), "utf8"))?.[1]);
+  const windows = [
+    ["encryption-", "capture-encryption.mjs"],
+    ["recovery-", "capture-recovery-assurance.mjs"]
+  ];
+  const clipped = [];
+  for (const [prefix, script] of windows) {
+    const tall = declared(script, "TALL");
+    assert.ok(tall > 0, script + " no longer declares const TALL = <number>, fix this test's anchor");
+    const narrowTall = declared(script, "NARROW_TALL") || tall;
+    for (const name of readdirSync(SCREENS).filter((n) => n.startsWith(prefix) && n.endsWith(".png"))) {
+      const window = (name.includes("-narrow") ? narrowTall : tall) * SCALE;
+      const height = readFileSync(join(SCREENS, name)).readUInt32BE(20);
+      if (height >= window) clipped.push(name + " is " + height + "px tall, the window is " + window + "px");
+    }
+  }
+  assert.deepEqual(clipped, []);
 });
