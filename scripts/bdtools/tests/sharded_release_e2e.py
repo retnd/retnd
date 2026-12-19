@@ -398,6 +398,11 @@ def sandbox_cases(suite: testkit.Suite, root: Path) -> None:
     reports()
     text, status = run("--drain", "nas", "--jobs", "4")
     stamp = stamps()[0].read_text() if stamps() else ""
+    warmed = (stub / "ci-calls").read_text().splitlines() if (stub / "ci-calls").is_file() else []
+    suite.check(bool(warmed) and "--host devshell@192.168.0.100 --deps mem=" in warmed[0]
+                and not any("rom@192.168.0.10" in call for call in warmed),
+                "G the dependency volumes are warmed once on each host in use before the first shard starts, and not on a drained host",
+                "G the sharded run did not warm the dependency volumes first", "\n".join(warmed[:3]))
     suite.check(status == 0 and "host=mars\n" in stamp and "status=green" in stamp and "command=bash scripts/e2e/run-tests-repo-gate.sh --full" in stamp,
                 "G the sharded run merges the Suite B shards, judges them once, and writes the stamp the release already reads, host=mars",
                 "G the sharded run did not stamp green on mars", text[-1500:])
@@ -410,7 +415,8 @@ def sandbox_cases(suite: testkit.Suite, root: Path) -> None:
 
     text, status = run("--jobs", "4")
     stamp = stamps()[0].read_text() if stamps() else ""
-    suite.check(status == 0 and "host=mars+nas\n" in stamp,
+    suite.check(status == 0 and "host=mars+nas\n" in stamp
+                and any("--host rom@192.168.0.10 --deps" in call for call in (stub / "ci-calls").read_text().splitlines()),
                 "G with both hosts taking part the stamp says host=mars+nas",
                 "G the stamp did not name both hosts", text[-1500:])
     for stale in stamps():

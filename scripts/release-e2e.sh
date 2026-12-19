@@ -82,6 +82,24 @@ if [ "$sharded" = 1 ]; then
   pin="$(sed -n 's/^TESTS_REPO_SHA=//p' "$root/scripts/e2e/tests-repo.pin")"
   manifest_sha="$( (sha256sum "$manifest" 2>/dev/null || shasum -a 256 "$manifest") | cut -d' ' -f1)"
   echo "==> release-e2e: sharded over scripts/release/e2e-hosts.txt, tree $tree, results in $runs" >&2
+  placement=()
+  prev=""
+  for arg in "${shard_args[@]+"${shard_args[@]}"}"; do
+    case "$prev" in
+      --hosts-table|--host|--place|--hosts|--drain) placement+=("$prev" "$arg") ;;
+    esac
+    prev="$arg"
+  done
+  ci_docker="${CI_DOCKER_SH:-$tools/scripts/ci-docker.sh}"
+  export CI_DOCKER_REPO="$root"
+  for target in $(python3 "$tools/scripts/bdtools/release/gate_shards.py" targets --manifest "$manifest" "${placement[@]+"${placement[@]}"}"); do
+    echo "==> release-e2e: warming the dependency volumes on $target before any shard starts" >&2
+    set +e
+    bash "$ci_docker" --host "$target" --deps 2>&1 | tee -a "$log" >&2
+    warmed=${PIPESTATUS[0]}
+    set -e
+    [ "$warmed" = 0 ] || die "could not warm the dependency volumes on $target, so the shards would install them side by side."
+  done
   set +e
   python3 "$tools/scripts/bdtools/release/gate_shards.py" run --unsigned --manifest "$manifest" --manifest-sha "$manifest_sha" \
     --dir "$runs" --gate-tree "$tree" --head "$(git rev-parse HEAD)" --worktree "$root" \

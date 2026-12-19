@@ -38,6 +38,10 @@ Every shard runs under a stall watchdog. It stops the shard and prints `==> stal
 
 Every shard's command starts by printing the `==> toolchain: go` line the scheduler wants. The commands are `scripts/e2e/run-tests-repo-gate.sh --shard <name>` for the rigs, `suite-a-full`, `suite-c` and `rig-fresh`, `--suite-w` and `--suite-d` for the two lanes, which reuse the functions the full run already has (`browser_half` is now `run_rig` plus `judge_browser_report`, the same code in the same order), and `ci-local.sh --shard two-machine` and `--shard core-docker` for the other two. A shard that ends ok on the gate's verdict for the inner shard is ok; exit 0 without that verdict is INCOMPLETE.
 
+## Warming the dependency volumes first
+
+`ci-docker.sh --deps` installs the `ui/shared` dependencies into a volume that every run of the same user shares on a host, and it takes no lock. The first real run on mars (2026-12-19) started two shards at once on a volume another session had moved on, and both ran `npm ci` into it: suite-c ended `ENOTEMPTY` and suite-d `ENOENT`, which has nothing to do with either suite. So `release-e2e.sh --sharded` now runs `ci-docker.sh --host <h> --deps` once for each host the placement uses, before the scheduler starts anything, and the shards find the volume current. A host that is drained isn't touched. A session with another lockfile can still move the volume between that warm-up and a shard, which I can't prevent from here.
+
 ## One report, one verdict
 
 A rig shard doesn't judge its own half. It runs its files, then prints the Playwright report, cut down to what the judge reads (counts, errors, file suites, specs, project and status), between two marker lines, gzipped and base64, together with its tree id and the pin. The runner takes that block out of the log (the scheduler never hashes it), checks the tree against the one `release-e2e.sh` asked for, and keeps it as `<shard>.shard.json` with the host.
