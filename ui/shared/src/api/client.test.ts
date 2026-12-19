@@ -589,6 +589,62 @@ describe("httpApi issue #146 (B2.7) endpoints", () => {
     vi.unstubAllGlobals();
   });
 
+  it("#1707 completeFirstRun sends a kopia set's repository_domain_declaration in snake_case and no completion_strategy", async () => {
+    const fetchMock = mockFetchOk(
+      {
+        backup_set: {
+          id: "photos/photos",
+          source_name: "photos",
+          name: "photos",
+          host: "",
+          port: 0,
+          user: "",
+          remote_path: "/srv/photos",
+          local_path: "",
+          include: [],
+          disabled: false
+        },
+        restart_required: false
+      },
+      201
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await httpApi.completeFirstRun({
+      name: "photos",
+      remoteType: "local",
+      host: "",
+      port: 0,
+      user: "",
+      sshKeyId: "",
+      knownHostsLine: "",
+      remotePath: "/srv/photos",
+      localPath: "",
+      include: [],
+      engine: "kopia",
+      repositoryDomain: "home",
+      repositoryDomainDeclaration: {
+        isolation: "shared",
+        passphrase: { file: "/srv/exported/home.passphrase" },
+        location: "/data/backups",
+        maintenanceOwner: "another-instance"
+      }
+    });
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("/api/v1/system/first-run");
+    const sentBody = JSON.parse(init.body as string);
+    expect(sentBody.repository_domain).toBe("home");
+    expect(sentBody.repository_domain_declaration).toEqual({
+      isolation: "shared",
+      passphrase: { file: "/srv/exported/home.passphrase" },
+      location: "/data/backups",
+      maintenance_owner: "another-instance"
+    });
+    expect("completion_strategy" in sentBody).toBe(false);
+    expect(sentBody.include).toEqual([]);
+  });
+
   it("createBackupSet posts snake_case fields to POST /backup-sets and maps the response back to camelCase", async () => {
     const fetchMock = mockFetchOk(
       {
