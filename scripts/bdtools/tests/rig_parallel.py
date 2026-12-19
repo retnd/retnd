@@ -100,7 +100,7 @@ def stop_a_real_rig() -> str:
         f"sys.path.insert(0, {str(SCRIPTS)!r})\n"
         "from bdtools import harness\n"
         "from bdtools.e2e import run_tests_repo_gate as gate\n"
-        f"gate.body = lambda root, fresh_only=False: harness.sh(['bash', {str(rig)!r}], capture=False).returncode\n"
+        f"gate.body = lambda root, **_options: harness.sh(['bash', {str(rig)!r}], capture=False).returncode\n"
         "sys.argv = [gate.__file__, '--fresh-only']\n"
         "sys.exit(gate.main())\n",
         encoding="utf-8",
