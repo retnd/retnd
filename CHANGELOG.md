@@ -51,6 +51,7 @@ Worth reading before you upgrade:
 
 ### Added
 
+- **A release is refused while EPIC W is open** (#1707). `require-epic-w-closed` in `release.yml` runs `scripts/release/check-epic-w-closed.sh` next to the EPIC N, T and U checks, and `publish` needs it. Nothing about a running deployment changes.
 - **EPIC W's closing check** (#1707). `scripts/release/check-epic-w-closed.sh` refuses while a row of `docs/conformance/epic-w-matrix.md` is `BLOCKED`, while the canonical deployment moved beyond the `RETND_INCREMENTAL_ENGINE` passthrough, when a migration was added, and while a document still says the incremental engine is off by default. Its self-test is a gate step now, and the check itself joins `release.yml` once no row is `BLOCKED`.
 - **The keys card in Settings tells Active, Superseded and Retired apart and does the external key
   lifecycle** (#1516). A superseded key used to be drawn as "Retired" with a Retire button beside
