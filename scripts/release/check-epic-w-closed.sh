@@ -39,25 +39,26 @@ matrix=docs/conformance/epic-w-matrix.md
 if [ ! -f "$matrix" ]; then
   bad "$matrix does not exist"
 else
-  read -r rows blocked open < <(awk -F'|' '
+  read -r rows blocked open unread < <(awk -F'|' '
     function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
     {
       id = trim($2)
       if (id !~ /^(W1\.[0-9]+|W2\.[0-9]+|WV\.[0-9]+)$/) next
       n++
-      for (i = 3; i < NF; i++) {
-        c = trim($i)
-        if (c ~ /^(PASS|PARTIAL|BLOCKED|BY HAND)/) {
-          if (c ~ /^BLOCKED/) b = b id ","
-          else if (c !~ /^PASS/) p = p id ","
-          break
-        }
-      }
+      c = $(NF - 2)
+      gsub(/[*_`]/, "", c)
+      c = trim(c)
+      if (NF < 8 || c !~ /^(PASS|PARTIAL|BLOCKED|BY HAND)/) u = u id ","
+      else if (c ~ /^BLOCKED/) b = b id ","
+      else if (c !~ /^PASS/) p = p id ","
     }
-    END { printf "%d %s %s\n", n + 0, (b == "" ? "-" : b), (p == "" ? "-" : p) }
+    END { printf "%d %s %s %s\n", n + 0, (b == "" ? "-" : b), (p == "" ? "-" : p), (u == "" ? "-" : u) }
   ' "$matrix")
   if [ "${rows:-0}" -eq 0 ]; then
     bad "$matrix has no EPIC W row (W1.n, W2.n or WV.n) at all, so there is nothing to read as clean"
+  elif [ "${unread:--}" != "-" ]; then
+    bad "$matrix has rows with no status the check can read: $(printf '%s' "${unread%,}" | tr ',' ' '). The Status cell is the one before Waits on, and it starts with PASS, PARTIAL, BLOCKED or BY HAND"
+    [ "$blocked" = "-" ] || bad "$matrix still has BLOCKED rows, and this epic does not close with one: $(printf '%s' "${blocked%,}" | tr ',' ' ')"
   elif [ "$blocked" != "-" ]; then
     bad "$matrix still has BLOCKED rows, and this epic does not close with one: $(printf '%s' "${blocked%,}" | tr ',' ' ')"
   else
