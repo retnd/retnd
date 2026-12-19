@@ -2810,6 +2810,44 @@
           "correlationId"
         ]
       },
+      "RepositoryDomainDeclaration": {
+        "type": "object",
+        "description": "One repository domain as a create declares it beside the backup set that names it (#1707). The id is the set's repository_domain, so it is not repeated here. The answers are the ones POST /repositories asks for, held to the same rules.",
+        "additionalProperties": false,
+        "properties": {
+          "isolation": {
+            "type": "string",
+            "enum": [
+              "shared",
+              "isolated"
+            ],
+            "description": "Whether more than one backup set may store snapshots in this domain. REQUIRED, with no default in either direction, for the reason CreateRepositoryDomainRequest.isolation gives."
+          },
+          "passphrase": {
+            "$ref": "#/components/schemas/RepositoryPassphraseReference",
+            "description": "Where the passphrase that encrypts this repository comes from: a file, an environment variable or a command, never the passphrase itself. Exactly one of this and generate_passphrase is required."
+          },
+          "generate_passphrase": {
+            "type": "boolean",
+            "description": "Have this deployment generate the passphrase, exactly as POST /repositories does with the same field: written once, mode 0600, beside config.yaml, never over a file already there for this id (REPOSITORY_PASSPHRASE_EXISTS), and removed again if the configuration this create writes is not written."
+          },
+          "location": {
+            "type": "string",
+            "description": "Where the repository is stored, as an absolute path. On a deployment that has no storage location yet (no backup root and no set with a local_path) it is required, and it becomes the deployment's backup root (capacity.backup_root). Anywhere else it may be empty or this deployment's own backup root, and a value naming anywhere else is refused with INVALID_REQUEST, as on POST /repositories."
+          },
+          "maintenance_owner": {
+            "type": "string",
+            "enum": [
+              "this",
+              "another-instance"
+            ],
+            "description": "Which deployment maintains this repository, exactly as CreateRepositoryDomainRequest.maintenance_owner says it. Empty means this. this is refused with REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE when a maintenance record for this id already names an owner, which is what a clean machine pointed at a dead machine's backup root finds. another-instance declares the boundary without claiming it, with this domain's maintenance turned off, so a fresh install can recover from a repository somebody else's record names without a configuration to run POST /repositories against."
+          }
+        },
+        "required": [
+          "isolation"
+        ]
+      },
       "BackupSetSpec": {
         "type": "object",
         "description": "Everything it takes to DESCRIBE one backup set: where it reads from, where it writes to, how it decides a file is complete, and whether it starts enabled. ssh_key_id and known_hosts_line carry REFERENCES produced by /ssh-keys and /ssh/host-key-probe, never key material. Nothing here asks for anything to be RUN, which is what makes it the body of two different operations: POST /backup-sets folds a set into a configuration that already exists, and POST /system/first-run writes the first configuration there has ever been. Those two share this base rather than restating it, so the wizard that collects these answers can never be right about one operation and wrong about the other.",
@@ -2898,6 +2936,12 @@
             "type": "string",
             "description": "The repository security boundary this set's snapshots are stored in: one of the repository domains the configuration declares. Required for an incremental set and it has no default, because a default is exactly the decision that must be intentional: a set that silently landed in some \"default\" repository would be deduplicating against, sharing an encryption key with, sharing a credential with and sharing a corruption fate with whatever else happened to be there.",
             "x-go-omitempty": true
+          },
+          "repository_domain_declaration": {
+            "$ref": "#/components/schemas/RepositoryDomainDeclaration",
+            "description": "Declare the repository domain repository_domain names in the same write that creates this set (#1707). It is how a fresh install takes the default engine: a local source defaults to the incremental engine, that engine needs a domain, and a deployment with no configuration has none to name. Nothing is declared silently: the declaration carries the domain's own answers, and a create naming a domain the configuration does not declare without them is refused with INVALID_REQUEST and a sentence saying what to send. Refused for an artifact set, for a domain the configuration already declares (REPOSITORY_DOMAIN_EXISTS), and with the incremental engine turned off. A generated passphrase is never in a response, and the domain reads DEGRADED with passphrase_custody 'generated' until its export is confirmed, exactly as POST /repositories leaves it.",
+            "x-go-omitempty": true,
+            "x-go-pointer": true
           },
           "source_consistency": {
             "type": "string",
@@ -12727,7 +12771,7 @@
             ]
           },
           "409": {
-            "description": "Refused: BACKUP_SET_HISTORY_REPOINT_NOT_ACKNOWLEDGED, BACKUP_SET_CONNECTION_NOT_PROVEN, BACKUP_SET_SOURCE_NOT_WRITABLE. This id already has artifacts on record and the set would be created somewhere other than where they came from, re-sent with acknowledge_repoint once the message has been read; or the connection this set declares could not be proven, re-sent with skip_connection_check once the operator has decided to write it unproven; or the source answered and these credentials cannot write to it, so this set cannot delete from it, re-sent with read_only true (or after granting the account write permission on the source). Refused: INCREMENTAL_ENGINE_DISABLED. EPIC K's production feature gate (#789): this DEPLOYMENT is configured not to run the incremental engine, so nothing here may open a repository. It is distinct from BACKUP_SET_NOT_INCREMENTAL, which is about the SET being the wrong kind: this one is answered by enabling incremental_engine.enabled in the deployment's configuration (or RETND_INCREMENTAL_ENGINE=1 in the engine process's environment), never by changing the request. Artifact backup sets are unaffected by it.",
+            "description": "Refused: BACKUP_SET_HISTORY_REPOINT_NOT_ACKNOWLEDGED, BACKUP_SET_CONNECTION_NOT_PROVEN, BACKUP_SET_SOURCE_NOT_WRITABLE. This id already has artifacts on record and the set would be created somewhere other than where they came from, re-sent with acknowledge_repoint once the message has been read; or the connection this set declares could not be proven, re-sent with skip_connection_check once the operator has decided to write it unproven; or the source answered and these credentials cannot write to it, so this set cannot delete from it, re-sent with read_only true (or after granting the account write permission on the source). Refused: INCREMENTAL_ENGINE_DISABLED. EPIC K's production feature gate (#789): this DEPLOYMENT is configured not to run the incremental engine, so nothing here may open a repository. It is distinct from BACKUP_SET_NOT_INCREMENTAL, which is about the SET being the wrong kind: this one is answered by enabling incremental_engine.enabled in the deployment's configuration (or RETND_INCREMENTAL_ENGINE=1 in the engine process's environment), never by changing the request. Artifact backup sets are unaffected by it. Refused: REPOSITORY_DOMAIN_EXISTS, REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE, REPOSITORY_SECRETS_DIRECTORY_UNSAFE, REPOSITORY_PASSPHRASE_EXISTS. Only for a create carrying repository_domain_declaration (#1707), on the same terms POST /repositories gives them: the domain is already declared, so leave the declaration out to join it; a maintenance record already names an owner for it, so re-send with repository_domain_declaration.maintenance_owner=another-instance to declare the boundary without claiming it; the directory a generated passphrase would be written to can be written by another account; or a passphrase file for this id is already beside config.yaml and is never written over. Nothing was written in any of the four.",
             "content": {
               "application/json": {
                 "schema": {
@@ -12739,7 +12783,11 @@
               "BACKUP_SET_HISTORY_REPOINT_NOT_ACKNOWLEDGED",
               "BACKUP_SET_CONNECTION_NOT_PROVEN",
               "BACKUP_SET_SOURCE_NOT_WRITABLE",
-              "INCREMENTAL_ENGINE_DISABLED"
+              "INCREMENTAL_ENGINE_DISABLED",
+              "REPOSITORY_DOMAIN_EXISTS",
+              "REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE",
+              "REPOSITORY_SECRETS_DIRECTORY_UNSAFE",
+              "REPOSITORY_PASSPHRASE_EXISTS"
             ]
           },
           "500": {
@@ -14731,7 +14779,7 @@
             ]
           },
           "409": {
-            "description": "Refused: ALREADY_CONFIGURED, BACKUP_SET_CONNECTION_NOT_PROVEN, BACKUP_SET_SOURCE_NOT_WRITABLE. A configuration already exists, so this operation is no longer available: change a configured deployment through the ordinary settings and backup-set operations. Or the connection this first set declares could not be proven, and nothing was written; re-send with skip_connection_check once the operator has decided to write it unproven. Or the source answered and these credentials cannot write to it, so this first set cannot delete from it; re-send with read_only true.",
+            "description": "Refused: ALREADY_CONFIGURED, BACKUP_SET_CONNECTION_NOT_PROVEN, BACKUP_SET_SOURCE_NOT_WRITABLE. A configuration already exists, so this operation is no longer available: change a configured deployment through the ordinary settings and backup-set operations. Or the connection this first set declares could not be proven, and nothing was written; re-send with skip_connection_check once the operator has decided to write it unproven. Or the source answered and these credentials cannot write to it, so this first set cannot delete from it; re-send with read_only true. Refused: REPOSITORY_DOMAIN_EXISTS, REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE, REPOSITORY_SECRETS_DIRECTORY_UNSAFE, REPOSITORY_PASSPHRASE_EXISTS. Only for a create carrying repository_domain_declaration (#1707), on the same terms POST /repositories gives them: the domain is already declared, so leave the declaration out to join it; a maintenance record already names an owner for it, so re-send with repository_domain_declaration.maintenance_owner=another-instance to declare the boundary without claiming it; the directory a generated passphrase would be written to can be written by another account; or a passphrase file for this id is already beside config.yaml and is never written over. Nothing was written in any of the four. Refused: INCREMENTAL_ENGINE_DISABLED. The create carried repository_domain_declaration and this deployment is configured not to run the incremental engine, so the domain would be one nothing could ever open; nothing was written.",
             "content": {
               "application/json": {
                 "schema": {
@@ -14742,7 +14790,12 @@
             "x-error-codes": [
               "ALREADY_CONFIGURED",
               "BACKUP_SET_CONNECTION_NOT_PROVEN",
-              "BACKUP_SET_SOURCE_NOT_WRITABLE"
+              "BACKUP_SET_SOURCE_NOT_WRITABLE",
+              "REPOSITORY_DOMAIN_EXISTS",
+              "REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE",
+              "REPOSITORY_SECRETS_DIRECTORY_UNSAFE",
+              "REPOSITORY_PASSPHRASE_EXISTS",
+              "INCREMENTAL_ENGINE_DISABLED"
             ]
           },
           "500": {

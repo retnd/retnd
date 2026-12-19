@@ -2799,6 +2799,19 @@ func backupSetCreateCommand(spec apicontract.BackupSetSpec, runNow, acknowledgeR
 	c.flagIfSet("uuid", spec.Uuid)
 	c.flagIfSet("source-mount-prefix", spec.SourceMountPrefix)
 	c.flagIfSet("repository-domain", spec.RepositoryDomain)
+	if d := spec.RepositoryDomainDeclaration; d != nil {
+		c.flagIfSet("repository-isolation", d.Isolation)
+		if d.GeneratePassphrase {
+			c.bare("generate-repository-passphrase")
+		}
+		c.flagIfSet("repository-passphrase-file", d.Passphrase.File)
+		c.flagIfSet("repository-passphrase-env", d.Passphrase.Env)
+		if len(d.Passphrase.Command) > 0 {
+			c.placeholderFlag("repository-passphrase-command", "the command that prints the repository passphrase")
+		}
+		c.flagIfSet("repository-location", d.Location)
+		c.flagIfSet("repository-owner", d.MaintenanceOwner)
+	}
 	c.flagIfSet("source-consistency", spec.SourceConsistency)
 	c.flagIfSet("verification-level", spec.VerificationLevel)
 	if spec.VerificationSamplePercent != nil {

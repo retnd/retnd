@@ -64,6 +64,7 @@ BLOCKING_FILES = ("safety-invariants.spec.ts", "workflow-recovery.spec.ts")
 # at, `cap` the most entries the list may hold, `skips` the most skipped
 # cases a run may report.
 KNOWN_RED = Path("scripts/e2e/known-red.txt")
+KNOWN_RED_SUITE_C = Path("scripts/e2e/known-red-suite-c.txt")
 HEADERS = ("pin", "cap", "skips", "floor")
 
 # The owner and issue every entry's refusal message suggests, and the
@@ -254,7 +255,15 @@ class Verdict:
         return not self.problems
 
 
-def judge(report: object, known: KnownRed, pin: str, today: _dt.date) -> Verdict:
+def judge(
+    report: object,
+    known: KnownRed,
+    pin: str,
+    today: _dt.date,
+    *,
+    blocking: tuple[str, ...] = BLOCKING_FILES,
+    list_path: Path = KNOWN_RED,
+) -> Verdict:
     """Why this run does not count, one line each, plus the counts the
     gate record carries as evidence. Empty problems means the run held.
     `today` is a UTC date; an entry is good THROUGH its expiry."""
@@ -285,7 +294,7 @@ def judge(report: object, known: KnownRed, pin: str, today: _dt.date) -> Verdict
                 f"refresh the spec in retnd-tests and take the line off, or renew it with a date no later than "
                 f"{renew_by}"
             )
-        if any(entry.spec.startswith(f + " :: ") for f in BLOCKING_FILES):
+        if any(entry.spec.startswith(f + " :: ") for f in blocking):
             problems.append(
                 f"BLOCKING SPEC LISTED: {entry.spec} (line {entry.line}); "
                 "the blocking files cannot be ratcheted, refresh the spec"
@@ -321,10 +330,11 @@ def judge(report: object, known: KnownRed, pin: str, today: _dt.date) -> Verdict
             failed += 1
             failed_specs.setdefault(spec, []).append(f"{project}:{status}")
 
-    for blocking in BLOCKING_FILES:
-        if blocking not in files_seen:
+    for blocking_file in blocking:
+        if blocking_file not in files_seen:
             problems.append(
-                f"BLOCKING FILE MISSING: {blocking} has no case in the report; the blocking set cannot be allowed to "
+                f"BLOCKING FILE MISSING: {blocking_file} has no case in the report; the blocking set cannot be "
+                "allowed to "
                 "vanish by a rename or a move, so this run does not count until the file is back under that name "
                 "(or BLOCKING_FILES in web_ui_ratchet.py follows it, on purpose)"
             )
@@ -338,13 +348,13 @@ def judge(report: object, known: KnownRed, pin: str, today: _dt.date) -> Verdict
     listed_failures = 0
     for spec, projects in sorted(failed_specs.items()):
         where = ", ".join(p for p in projects if p) or "?"
-        if any(spec.startswith(f + " :: ") for f in BLOCKING_FILES):
+        if any(spec.startswith(f + " :: ") for f in blocking):
             problems.append(f"BLOCKING FAILURE: {spec} [{where}]")
         elif listing_for(spec) is not None:
             listed_failures += 1
         else:
             problems.append(
-                f"NEW FAILURE: {spec} [{where}]; not in {KNOWN_RED}. Fix the spec or the product, or, if it is "
+                f"NEW FAILURE: {spec} [{where}]; not in {list_path}. Fix the spec or the product, or, if it is "
                 f"known drift, add this line (and lower nothing): "
                 f"{suggested_line(spec, today + _dt.timedelta(days=60))}"
             )

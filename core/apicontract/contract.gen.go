@@ -37,7 +37,7 @@ const (
 // hashes api/v1/openapi.json and compares. The full byte-for-byte
 // comparison still lives in scripts/api/check-contract-drift.sh, which is
 // the only thing that can also catch a hand edit to the body of this file.
-const ContractSHA256 = "60328f4316e09c3c446c1890a3e6ab4dbe3c976c3191d6cd6024d7df30a857ea"
+const ContractSHA256 = "90cbe0191a2ac80083ee50bb7ce704927d59e52b733c9b58256a766273c890c1"
 
 // ErrorCode is a stable, machine-readable failure token. The human-readable
 // message beside it on the wire MAY change without notice; this may not.
@@ -1001,7 +1001,7 @@ var Endpoints = []Endpoint{
 			400: {ErrorCodeInvalidRequest, ErrorCodeSSHKeyNotFound},
 			401: {ErrorCodeUnauthenticated},
 			403: {ErrorCodeCSRFTokenMissing, ErrorCodeCSRFTokenMismatch, ErrorCodeDestructiveOperationsDisabled},
-			409: {ErrorCodeBackupSetHistoryRepointNotAcknowledged, ErrorCodeBackupSetConnectionNotProven, ErrorCodeBackupSetSourceNotWritable, ErrorCodeIncrementalEngineDisabled},
+			409: {ErrorCodeBackupSetHistoryRepointNotAcknowledged, ErrorCodeBackupSetConnectionNotProven, ErrorCodeBackupSetSourceNotWritable, ErrorCodeIncrementalEngineDisabled, ErrorCodeRepositoryDomainExists, ErrorCodeRepositoryDomainMaintainedElsewhere, ErrorCodeRepositorySecretsDirectoryUnsafe, ErrorCodeRepositoryPassphraseExists},
 			500: {ErrorCodeInternal},
 			503: {ErrorCodeNotConfigured},
 		},
@@ -2350,7 +2350,7 @@ var Endpoints = []Endpoint{
 			400: {ErrorCodeInvalidRequest, ErrorCodeSSHKeyNotFound},
 			401: {ErrorCodeUnauthenticated},
 			403: {ErrorCodeCSRFTokenMissing, ErrorCodeCSRFTokenMismatch},
-			409: {ErrorCodeAlreadyConfigured, ErrorCodeBackupSetConnectionNotProven, ErrorCodeBackupSetSourceNotWritable},
+			409: {ErrorCodeAlreadyConfigured, ErrorCodeBackupSetConnectionNotProven, ErrorCodeBackupSetSourceNotWritable, ErrorCodeRepositoryDomainExists, ErrorCodeRepositoryDomainMaintainedElsewhere, ErrorCodeRepositorySecretsDirectoryUnsafe, ErrorCodeRepositoryPassphraseExists, ErrorCodeIncrementalEngineDisabled},
 			500: {ErrorCodeInternal},
 		},
 	},
@@ -3051,33 +3051,34 @@ type BackupSetRetention struct {
 // so the wizard that collects these answers can never be right about
 // one operation and wrong about the other.
 type BackupSetSpec struct {
-	CompletionStrategy                   string   `json:"completion_strategy"`
-	Disabled                             bool     `json:"disabled"`
-	Engine                               string   `json:"engine,omitempty"`
-	Host                                 string   `json:"host"`
-	Include                              []string `json:"include"`
-	KnownHostsLine                       string   `json:"known_hosts_line"`
-	LocalPath                            string   `json:"local_path"`
-	Name                                 string   `json:"name"`
-	Port                                 int      `json:"port"`
-	ReadOnly                             bool     `json:"read_only"`
-	RemotePath                           string   `json:"remote_path"`
-	RemoteType                           string   `json:"remote_type,omitempty"`
-	RepositoryDomain                     string   `json:"repository_domain,omitempty"`
-	SkipConnectionCheck                  bool     `json:"skip_connection_check"`
-	SourceConsistency                    string   `json:"source_consistency,omitempty"`
-	SourceMountPrefix                    string   `json:"source_mount_prefix,omitempty"`
-	SourceName                           string   `json:"source_name"`
-	SSHKeyID                             string   `json:"ssh_key_id"`
-	StableForSeconds                     int      `json:"stable_for_seconds"`
-	StaleAfterSeconds                    int      `json:"stale_after_seconds"`
-	User                                 string   `json:"user"`
-	Uuid                                 string   `json:"uuid,omitempty"`
-	ValidatorID                          string   `json:"validator_id"`
-	VerificationFullEverySeconds         *int64   `json:"verification_full_every_seconds,omitempty"`
-	VerificationLevel                    string   `json:"verification_level,omitempty"`
-	VerificationRestoreDrillEverySeconds *int64   `json:"verification_restore_drill_every_seconds,omitempty"`
-	VerificationSamplePercent            *int     `json:"verification_sample_percent,omitempty"`
+	CompletionStrategy                   string                       `json:"completion_strategy"`
+	Disabled                             bool                         `json:"disabled"`
+	Engine                               string                       `json:"engine,omitempty"`
+	Host                                 string                       `json:"host"`
+	Include                              []string                     `json:"include"`
+	KnownHostsLine                       string                       `json:"known_hosts_line"`
+	LocalPath                            string                       `json:"local_path"`
+	Name                                 string                       `json:"name"`
+	Port                                 int                          `json:"port"`
+	ReadOnly                             bool                         `json:"read_only"`
+	RemotePath                           string                       `json:"remote_path"`
+	RemoteType                           string                       `json:"remote_type,omitempty"`
+	RepositoryDomain                     string                       `json:"repository_domain,omitempty"`
+	RepositoryDomainDeclaration          *RepositoryDomainDeclaration `json:"repository_domain_declaration,omitempty"`
+	SkipConnectionCheck                  bool                         `json:"skip_connection_check"`
+	SourceConsistency                    string                       `json:"source_consistency,omitempty"`
+	SourceMountPrefix                    string                       `json:"source_mount_prefix,omitempty"`
+	SourceName                           string                       `json:"source_name"`
+	SSHKeyID                             string                       `json:"ssh_key_id"`
+	StableForSeconds                     int                          `json:"stable_for_seconds"`
+	StaleAfterSeconds                    int                          `json:"stale_after_seconds"`
+	User                                 string                       `json:"user"`
+	Uuid                                 string                       `json:"uuid,omitempty"`
+	ValidatorID                          string                       `json:"validator_id"`
+	VerificationFullEverySeconds         *int64                       `json:"verification_full_every_seconds,omitempty"`
+	VerificationLevel                    string                       `json:"verification_level,omitempty"`
+	VerificationRestoreDrillEverySeconds *int64                       `json:"verification_restore_drill_every_seconds,omitempty"`
+	VerificationSamplePercent            *int                         `json:"verification_sample_percent,omitempty"`
 }
 
 // BackupSetTwin is A twin plan, and with it the created set when the twin was
@@ -4701,6 +4702,18 @@ type ReencryptPlan struct {
 	Refused        int64             `json:"refused"`
 	SizesUnknown   int64             `json:"sizes_unknown"`
 	WouldReencrypt int64             `json:"would_reencrypt"`
+}
+
+// RepositoryDomainDeclaration is one repository domain as a create declares it beside the backup
+// set that names it (#1707). The id is the set's repository_domain,
+// so it is not repeated here. The answers are the ones POST
+// /repositories asks for, held to the same rules.
+type RepositoryDomainDeclaration struct {
+	GeneratePassphrase bool                          `json:"generate_passphrase"`
+	Isolation          string                        `json:"isolation"`
+	Location           string                        `json:"location"`
+	MaintenanceOwner   string                        `json:"maintenance_owner"`
+	Passphrase         RepositoryPassphraseReference `json:"passphrase"`
 }
 
 // RepositoryHealth is one repository domain's own health, which is a different question
@@ -6517,6 +6530,7 @@ var SchemaTypes = map[string]any{
 	"ReencryptGroup":                     ReencryptGroup{},
 	"ReencryptMedium":                    ReencryptMedium{},
 	"ReencryptPlan":                      ReencryptPlan{},
+	"RepositoryDomainDeclaration":        RepositoryDomainDeclaration{},
 	"RepositoryHealth":                   RepositoryHealth{},
 	"RepositoryMaintenance":              RepositoryMaintenance{},
 	"RepositoryMaintenanceRun":           RepositoryMaintenanceRun{},

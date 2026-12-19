@@ -184,6 +184,31 @@ type repositoryPassphraseReference struct {
 	Command []string `json:"command"`
 }
 
+type repositoryDomainDeclaration struct {
+	Isolation          string                        `json:"isolation"`
+	Passphrase         repositoryPassphraseReference `json:"passphrase"`
+	GeneratePassphrase bool                          `json:"generate_passphrase"`
+	Location           string                        `json:"location"`
+	MaintenanceOwner   string                        `json:"maintenance_owner"`
+}
+
+func (d *repositoryDomainDeclaration) request() *service.RepositoryDomainDeclaration {
+	if d == nil {
+		return nil
+	}
+	return &service.RepositoryDomainDeclaration{
+		Isolation:          d.Isolation,
+		GeneratePassphrase: d.GeneratePassphrase,
+		Location:           d.Location,
+		MaintenanceOwner:   d.MaintenanceOwner,
+		Passphrase: service.RepositoryPassphraseRef{
+			File:    d.Passphrase.File,
+			Env:     d.Passphrase.Env,
+			Command: d.Passphrase.Command,
+		},
+	}
+}
+
 func (b createRepositoryDomainRequest) request() service.CreateRepositoryDomainRequest {
 	return service.CreateRepositoryDomainRequest{
 		ID:          b.ID,
