@@ -69,7 +69,7 @@ import { suiteWithoutKey } from "./encryptionState";
 import { ForgetDialog, SupersedeDialog } from "./KeyLifecycleDialogs";
 import { KeptReferences } from "./KeptReferences";
 import { KeysTable } from "./KeysTable";
-import { externalWriter, holderChip, holderKey, providerKeyOf, supersedable, supersedeNote, keyUnresolvable } from "./keyStates";
+import { externalWriter, holderChip, holderKey, managedWriter, providerKeyOf, supersedable, supersedeNote, keyUnresolvable } from "./keyStates";
 import { ReencryptDialog } from "./ReencryptDialog";
 import { readKeys, readPolicy, readSuites } from "./offered";
 import { SuiteChangeFlow, SuiteChoice } from "./SuiteControls";
@@ -343,6 +343,7 @@ export function EncryptionCard({ readOnly }: { readOnly: boolean }) {
               <KeysTable
                 keys={keyList}
                 supersedeNotes={supersedeNotes}
+                managedWritten={managedWriter(p) || !externalWriter(p)}
                 readOnly={readOnly}
                 busy={busy}
                 onSupersede={(key) => { setFailure(null); setDialog({ kind: "supersede", key }); }}

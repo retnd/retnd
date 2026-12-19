@@ -365,7 +365,9 @@ Worth reading before you upgrade:
   Managed key active, External key file active, External key variable active or External key command
   active, "not checked yet" for a reference nothing has resolved, or "unreachable" for one that does
   not resolve, each with its own tooltip. Key and Created are the key the provider in force yields,
-  and the recovery bundle line is drawn for a managed provider only. No new colours.
+  and the recovery bundle line is drawn for a managed provider only. No new colours. A managed key
+  left Active under an external reference, with no backup set naming the managed key, no longer
+  says new copies are written under it in the Keys table.
 
 ### Fixed
 

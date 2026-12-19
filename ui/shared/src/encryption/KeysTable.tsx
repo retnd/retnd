@@ -24,10 +24,11 @@ function checkLine(k: EncryptionKey): string | null {
 }
 
 export function KeysTable({
-  keys, supersedeNotes, readOnly, busy, onSupersede, onReencrypt, onRetire
+  keys, supersedeNotes, managedWritten, readOnly, busy, onSupersede, onReencrypt, onRetire
 }: {
   keys: EncryptionKey[];
   supersedeNotes: ReadonlyMap<string, string>;
+  managedWritten: boolean;
   readOnly: boolean;
   busy: boolean;
   onSupersede(k: EncryptionKey): void;
@@ -73,7 +74,7 @@ export function KeysTable({
                     {prompt ? (
                       <span className="ekey-note" data-supersede-prompt="">{promptNote}</span>
                     ) : (
-                      <span className="ekey-note" data-key-state-copy="">{keyStateCopy(k.status)}</span>
+                      <span className="ekey-note" data-key-state-copy="">{keyStateCopy(k.status, k.provider === "external" || managedWritten)}</span>
                     )}
                     {check ? <span className="ekey-note" data-key-check="">{check}</span> : null}
                   </div>

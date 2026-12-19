@@ -4,6 +4,8 @@ import type { ChipState } from "./EncryptionChips";
 
 const STATE_WORDS: Record<KeyStatus, string> = { active: "Active", superseded: "Superseded", retired: "Retired" };
 
+const NOT_WRITTEN_COPY = "Nothing new is written under this key while an external key reference is in force. Copies already under it stay readable.";
+
 const STATE_COPY: Record<KeyStatus, string> = {
   active: "New copies are written under this key.",
   superseded: "Nothing new is written under this key. Copies already under it stay readable.",
@@ -12,7 +14,8 @@ const STATE_COPY: Record<KeyStatus, string> = {
 
 export const keyStateWord = (status: KeyStatus): string => STATE_WORDS[status] ?? status;
 
-export const keyStateCopy = (status: KeyStatus): string | null => STATE_COPY[status] ?? null;
+export const keyStateCopy = (status: KeyStatus, written = true): string | null =>
+  status === "active" && !written ? NOT_WRITTEN_COPY : STATE_COPY[status] ?? null;
 
 export const holderWord = (k: Pick<EncryptionKey, "provider">): string => (k.provider === "external" ? "External" : "Managed");
 
@@ -47,6 +50,9 @@ export function holderChip(p: Pick<EncryptionPolicy, "keyProvider">, keys: reado
   if (!key.resolvable) return "key-external-unreachable";
   return REFERENCE_STATE[p.keyProvider.source?.match(/^(file|env|command)\b/)?.[1] ?? ""] ?? "key-external";
 }
+
+export const managedWriter = (p: Pick<EncryptionPolicy, "keyProvider" | "sets">): boolean =>
+  p.keyProvider.kind === "managed" || p.sets.some((s) => s.effectiveKeyProvider.kind === "managed");
 
 export const externalWriter = (p: Pick<EncryptionPolicy, "keyProvider" | "sets">): boolean =>
   p.keyProvider.kind === "external" || p.sets.some((s) => s.keyProvider.kind === "external" || s.effectiveKeyProvider.kind === "external");
