@@ -17,14 +17,14 @@ A second coordinator. #1673 and #1676 already gave the gate a host table, a sche
 | rig-fresh | the fresh rig: the `1049` specs, plus `engine-unreachable` if item 2 of #1446 is ever proven | exclusive | mars,nas | 2 |
 | two-machine | the two-machine proof, after the shared installs of Phase 2 | exclusive | mars,nas | 7 |
 | core-machines | the core/tests Docker suites, once | exclusive | mars,nas | 4 |
-| suite-a-full | all 141 Suite A cases against a binary built from the tree | light | mars,nas,mac | 1 |
-| suite-c | Suite C, the UI to CLI equivalence suite | light | mars,nas,mac | 3 |
+| suite-a-full | all 141 Suite A cases against a binary built from the tree | light | mars,nas | 1 |
+| suite-c | Suite C, the UI to CLI equivalence suite, its Chromium in a sibling container from the pinned Playwright image | light | mars,nas | 13 |
 
-`scripts/release/e2e-hosts.txt` is the host table beside it, with the same three hosts and slots as `gate-hosts.txt`. mercury stays refused by the parser, and the shards that start rigs stay off the Mac, because the rig's product image is the amd64 one and the release stamp only accepts mars and the NAS (`RE_HOSTS_ALLOWED`). The estimates are the ones in #1446 after Phases 1 and 2 and they order the work (longest first), they never limit it.
+`scripts/release/e2e-hosts.txt` is the host table beside it, with the same three hosts and slots as `gate-hosts.txt`. mercury stays refused by the parser, and every shard stays off the Mac: the rig's product image is the amd64 one, the release stamp only accepts mars and the NAS (`RE_HOSTS_ALLOWED`), and the gate's own Playwright shard (`ui-browser*`) is off the Mac for the same reason. The estimates are the ones in #1446 after Phases 1 and 2, except Suite C's, which is the 13 minutes #1770 measured on the Mac. They order the work (longest first), they never limit it.
 
 ## One runner, the contract the scheduler already has
 
-`scripts/release/run-e2e-shard.sh <shard> [--host <h>]` is what `gate_shards.py` calls (`RETND_GATE_SHARD_RUNNER`). It refuses a shard that isn't in the manifest with a usage line and exit 2, runs the shard's command through `ci-docker.sh --host` the way `release-e2e.sh` does today (same fence: 60 percent of the host's memory capped at 16g, no swap, two thirds of the CPUs, divided by the shards that host carries), and ends its log with `==> ci-local: ok (shard <name>)`, `FAILED` or `INCOMPLETE`, so the scheduler's verdict rules, failover and retry apply unchanged. Every shard writes its tree id and the pin into its result.
+`scripts/release/run-e2e-shard.sh <shard> [--host <h>]` is what `gate_shards.py` calls (`RETND_GATE_SHARD_RUNNER`). It refuses a shard that isn't in the manifest with a usage line and exit 2, runs the shard's command through `ci-docker.sh --host` the way `release-e2e.sh` does today (same fence: 60 percent of the host's memory capped at 16g, no swap, two thirds of the CPUs, divided by the shards that host carries), and ends its log with `==> ci-local: ok (shard <name>)`, `FAILED` or `INCOMPLETE`, so the scheduler's verdict rules, failover and retry apply unchanged. Each shard runs under the gate's stall watchdog (`==> stall watchdog: STALLED: <step>`, the line `gate_shards.py` already reads) with a hard cap of twice its estimate, and Suite C keeps its own in-container stall check and cap from #1770. Every shard writes its tree id and the pin into its result.
 
 ## Getting the pin and the tree to each host
 
