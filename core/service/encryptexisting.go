@@ -87,6 +87,7 @@ func encryptExistingRefusal(err error) (code string, ok bool) {
 		{placement.ErrEncryptExistingNoRoom, "no_room"},
 		{placement.ErrEncryptExistingSourceUnreadable, "source_unreadable"},
 		{placement.ErrReencryptLocalCopyGone, "local_copy_gone"},
+		{placement.ErrReencryptTierStillSelects, "tier_still_selects"},
 		{placement.ErrNotEligible, "not_eligible"},
 	} {
 		if errors.Is(err, r.err) {

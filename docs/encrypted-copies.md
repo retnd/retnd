@@ -266,6 +266,13 @@ line, which shows the dry run before anything moves.
   retirement and deleted. A crash at any point resumes from the journal.
 - Same-medium rewrite is not offered, for the reason `encrypt-existing` gives: one copy per
   backup per medium, and an object key fixed by the backup.
+- **Point the retention tier at the destination first.** A copy that a tier still selects on its
+  medium is refused (`tier_still_selects`), by the dry run and the run alike, before anything is
+  written: its old copy could never be retired, and the old key would stop counting a copy that
+  tier still reads. The refusal names the tier. Move it with
+  `retnd settings patch --tier-medium daily=offsite` (the first time a tier leaves the local drive
+  it needs `--acknowledge-medium-disclosure`), or with `retnd backup-set retention` for a set
+  with its own chain, and run the dry run again.
 - `--dry-run` lists the selected copies grouped by suite and by key, each with the medium a run
   would use (`--to`, or the first other configured medium when you leave it out) or the refusal
   and its reason. It plans, reads and writes nothing. A run needs `--to`, so a medium is never
@@ -401,11 +408,12 @@ to run twice.
    key, which `key rotate` supersedes. There is no un-supersede: a key you superseded by mistake
    stays superseded, and you point the reference at a new key instead. If you try to retire an
    active external key without superseding it, the refusal says "supersede it first".
-3. **Move the old copies.** Re-encryption writes to another medium, so have one declared. If a
-   retention tier still selects the old copy on its medium, a run writes and verifies the new copy
-   and then refuses to delete the old one (`SOURCE_DELETE_PENDING`, exit 1), so point the tier at
-   the medium you are moving to first (`retnd settings patch --tier-medium daily=offsite_b`; the
-   first time a tier leaves the local drive it needs `--acknowledge-medium-disclosure`). Then
+3. **Move the old copies.** Re-encryption writes to another medium, so have one declared. Point
+   the retention tier that selects the old copies at the medium you are moving them to first
+   (`retnd settings patch --tier-medium daily=offsite_b`; the first time a tier leaves the local
+   drive it needs `--acknowledge-medium-disclosure`). The order is enforced: while a tier still
+   selects a copy on its medium, the dry run and the run both refuse it (`tier_still_selects`)
+   before anything is written, and name the tier. Then
    `retnd encryption reencrypt --key <id> --dry-run` says per copy whether it can move and what
    it would read and write, and `retnd encryption reencrypt --key <id> --to offsite_b` does it.
    If a run is stopped (Ctrl-C, or the destination stops answering), a copy that was not yet
@@ -436,8 +444,9 @@ Assume anyone who holds the key and can reach a copy can read it. What I do, in 
    still has a local copy is refused unless the run says `--from-local`, which is what you want
    here, because it writes the new copy from the local file and reads nothing from the old remote
    copy, so the old key does not have to resolve and no egress is spent on it. Point the retention
-   tier at the medium you are moving to first, as step 3 [above](#retiring-an-external-key) says,
-   or the run stops short of deleting the old copy and exits 1. Then run it with `--to`.
+   tier at the medium you are moving to first, as step 3 [above](#retiring-an-external-key) says:
+   until you do, the dry run and the run both refuse those copies (`tier_still_selects`) before
+   anything is written. Then run it with `--to`.
 3. **Retire the old key** once `key list` shows no ACTIVE copy under it, and forget its kept
    reference.
 4. **Purge what the provider still holds.** Re-encryption does not recall anything: bucket
@@ -612,9 +621,13 @@ What it does, per backup that has an ACTIVE copy on a medium:
 
 Every step is a phase of the same journaled move the engine uses for any copy, so a crash at any
 point resumes from the journal when you run the command again, and a half-written ciphertext is
-discarded and rewritten, never trusted. If the retirement is refused (a retention tier still
-selects the plaintext medium, say), the encrypted copy is kept and the plaintext copy stays, and
-the command says so.
+discarded and rewritten, never trusted. A copy whose medium a retention tier still selects is
+refused up front (`tier_still_selects`), by the dry run and the run alike, before anything is
+written, because its plaintext could never be retired. The refusal names the tier: point it at
+`--to` first (`retnd settings patch --tier-medium daily=offsite`, or `retnd backup-set retention`
+for a set with its own chain), then run it again. If the retirement is still refused later (the
+tier was moved back in the meantime, say), the encrypted copy is kept and the plaintext copy
+stays, and the command says so.
 
 Things worth knowing before you run it:
 
@@ -627,7 +640,8 @@ Things worth knowing before you run it:
   a run would encrypt it or refuse, with a code and a reason: `not_required`, `already_encrypted`,
   `no_plaintext_copy`, `key_unavailable`, `destination_unverifiable` (the destination can only
   verify at a class weaker than a full decrypt), `no_room` (the staging disk cannot hold the
-  ciphertext), `source_unreadable` (an archive class with no restore in effect) or
+  ciphertext), `source_unreadable` (an archive class with no restore in effect),
+  `tier_still_selects` (a retention tier still selects the plaintext copy's medium) or
   `not_eligible` (the move engine's own reasons). A refusal changes nothing.
 - **It reads each plaintext copy once and each new copy twice** (the verify, and the re-read before
   the plaintext is deleted). If your medium bills for reads, that is the cost.
