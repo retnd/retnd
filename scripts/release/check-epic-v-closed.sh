@@ -80,25 +80,33 @@ matrix=docs/conformance/epic-v-matrix.md
 if [ ! -f "$matrix" ]; then
   bad "$matrix does not exist"
 else
-  read -r rows blocked < <(awk -F'|' '
+  read -r rows blocked unread < <(awk -F'|' '
     function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
     {
       id = trim($2)
       if (id !~ /^(V-[0-9][0-9]|V[12]\.[0-9]+|VV\.[0-9]+)$/) next
       n++
+      found = 0
       for (i = 3; i < NF; i++) {
         c = trim($i)
-        if (c ~ /^(PASS|PARTIAL|BLOCKED|BY HAND)/) { if (c ~ /^BLOCKED/) b = b id ","; break }
+        if (c ~ /^(PASS|PARTIAL|BLOCKED|BY HAND)/) { found = 1; if (c ~ /^BLOCKED/) b = b id ","; break }
       }
+      if (!found) u = u id ","
     }
-    END { printf "%d %s\n", n + 0, (b == "" ? "-" : b) }
+    END { printf "%d %s %s\n", n + 0, (b == "" ? "-" : b), (u == "" ? "-" : u) }
   ' "$matrix")
   if [ "${rows:-0}" -eq 0 ]; then
     bad "$matrix has no EPIC V row (V-nn, V1.n, V2.n or VV.n) at all, so there is nothing to read as clean"
-  elif [ "$blocked" != "-" ]; then
-    bad "$matrix still has BLOCKED rows, and this epic does not close with one: $(printf '%s' "${blocked%,}" | tr ',' ' ')"
   else
-    ok "no row of $matrix is BLOCKED ($rows rows read)"
+    if [ "${unread:--}" != "-" ]; then
+      bad "$matrix has rows with no outcome the check can read: $(printf '%s' "${unread%,}" | tr ',' ' '). An outcome cell starts with PASS, PARTIAL, BLOCKED or BY HAND"
+    fi
+    if [ "$blocked" != "-" ]; then
+      bad "$matrix still has BLOCKED rows, and this epic does not close with one: $(printf '%s' "${blocked%,}" | tr ',' ' ')"
+    fi
+    if [ "${unread:--}" = "-" ] && [ "$blocked" = "-" ]; then
+      ok "no row of $matrix is BLOCKED or unreadable ($rows rows read)"
+    fi
   fi
 fi
 
@@ -110,9 +118,9 @@ else
     boxes="$(awk -v heading="### Phase $phase exit gate" '
       $0 == heading { inside = 1; next }
       inside && /^#/ { exit }
-      inside && /^- \[[ x]\]/ { print }
+      inside && /^[ \t]*[-*] \[[ xX]\]/ { print }
     ' "$spec")"
-    unticked="$(grep -E '^- \[ \]' <<<"$boxes" | cut -c1-120 || true)"
+    unticked="$(grep -E '^[[:space:]]*[-*] \[ \]' <<<"$boxes" | sed 's/^[[:space:]]*//' | cut -c1-120 || true)"
     if [ -z "$boxes" ]; then
       bad "$spec has no checkbox line under \"### Phase $phase exit gate\", so there is no exit gate to read as finished"
     elif [ -n "$unticked" ]; then
