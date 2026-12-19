@@ -25,6 +25,14 @@ test.describe("#1707 W2.1 F1: an incremental set's wizard never talks about dele
     await expect(page.getByTestId("retention-source-untouched")).toContainText("never deletes from its source");
   });
 
+  test("the Retention step still shows the chain that prunes an incremental set's restore points", async ({ page }) => {
+    await toRetention(page, "kopia");
+    await expect(page.getByText("Inherited chain")).toBeVisible();
+    await expect(page.getByText(/^(protected: never expired by any tier|not protected by the deployment's policy)$/)).toBeVisible();
+    await expect(page.getByText(/a held snapshot is never\s+expired, by any tier/)).toBeVisible();
+    await expect(page.getByTestId("retention-source-untouched")).toBeVisible();
+  });
+
   test("Review is reachable without a tick, its Delete from source row says never, and the save goes through", async ({ page }) => {
     await toRetention(page, "kopia");
     await rail(page, "Review").click();
