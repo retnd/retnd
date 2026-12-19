@@ -257,6 +257,7 @@ var routeSections = map[string]documentedRoute{
 	"/sets":                       {"reference.html", "web-sets"},
 	"/sets/new":                   {"first-run.html", "step1"},
 	"/sets/:source/:set":          {"reference.html", "web-set-detail"},
+	"/sets/:source/:set/twin":     {"reference.html", "web-twin"},
 	"/backups":                    {"reference.html", "web-backups"},
 	"/backups/:source/:set/:name": {"reference.html", "web-backup-detail"},
 	"/activity":                   {"reference.html", "web-activity"},

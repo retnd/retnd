@@ -881,6 +881,10 @@ bash scripts/tests/epic-o-closure.test.sh
 
 gate_step "the EPIC W closing check refuses a moved canonical deployment, a lost RETND_INCREMENTAL_ENGINE passthrough, any migration, a BLOCKED row or a document that says the engine is off by default, and can still fail (#1707)"
 bash scripts/tests/epic-w-closure.test.sh
+
+gate_step "no document says the incremental engine is off by default outside ADR 0018 and the records that quote it, and the check can still fail (#1707)"
+bash scripts/tests/engine-default-wording.test.sh
+bash scripts/docs/check-engine-default-wording.sh
 }
 
 gate_seg_core_build() {

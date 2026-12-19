@@ -261,6 +261,16 @@ Worth reading before you upgrade:
   ones the e2e run beside it or any other session uses. A cleanup
   that fails says `CLEANUP FAILED on <host>` and prints the command. `ci-docker.sh` gets `--cache-snapshot`
   and `--cache-remove-new` for it. Gate tooling only.
+- **The documents say the incremental engine is on by default** (#1707). The README, the reference page and the
+  runbooks no longer tell anybody to set `enabled: true` to get the engine, and
+  `scripts/docs/check-engine-default-wording.sh` (with its self-test, a step in the gate) now fails the build when a
+  Markdown or HTML file says it again, outside ADR 0018 and the records that quote it. `docs/incremental-engine.md`
+  gains the generated passphrase and its export, and says what this build does not do yet: a first set on a deployment
+  with no `config.yaml` has to be an artifact set or wait for the file. The runbooks gain a runbook 6 for
+  upgrading from 0.8.1 and rolling back, and runbook 4 is now about an engine somebody turned off on purpose. The site's
+  reference page documents the twin screen, its honest section says what EPIC W did not prove, and each provider's
+  acceptance document says how its app exposes a source tree to the engine. Words and one check only: no behaviour,
+  contract or configuration key changes.
 
 ### Changed
 
