@@ -16,7 +16,7 @@ SCRIPTS = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(SCRIPTS))
 
 from bdtools import harness  # noqa: E402
-from bdtools.e2e import bump_tests_pin, web_ui_ratchet  # noqa: E402
+from bdtools.e2e import bump_tests_pin, ui_browser, web_ui_ratchet  # noqa: E402
 from bdtools.e2e import run_tests_repo_gate as gate  # noqa: E402
 from bdtools.tests import testkit  # noqa: E402
 
@@ -46,6 +46,8 @@ def tree(listed: str) -> tuple[Path, Path]:
     (root / "ui" / "shared" / "node_modules").mkdir(parents=True)
     (root / "apps" / "generic").mkdir(parents=True)
     (checkout / "suites" / "equivalence" / "node_modules").mkdir(parents=True)
+    dockerfile = SCRIPTS / "e2e" / "suite-c.Dockerfile"
+    (root / "scripts" / "e2e" / "suite-c.Dockerfile").write_text(dockerfile.read_text(encoding="utf-8") if dockerfile.is_file() else "FROM scratch\n", encoding="utf-8")
     return root, checkout
 
 
@@ -107,16 +109,28 @@ def main() -> int:
 
     calls: list[tuple[list[str], dict[str, Any]]] = []
 
-    def recorder(written: dict[str, Any] | None, status: int = 0) -> Any:
+    def recorder(written: dict[str, Any] | None, status: int = 0, run_status: int | None = None) -> Any:
         def sh(argv: Any, **kwargs: Any) -> subprocess.CompletedProcess[str]:
-            calls.append((list(argv), kwargs))
-            target = (kwargs.get("env") or {}).get("PLAYWRIGHT_JSON_OUTPUT_NAME")
-            if target and written is not None:
-                Path(target).write_text(json.dumps(written), encoding="utf-8")
-            if status and argv[:3] == ["npx", "playwright", "test"]:
-                raise harness.CommandFailed(status, list(argv))
+            argv = list(argv)
+            calls.append((argv, kwargs))
+            if argv[:2] == ["docker", "run"]:
+                out = next((v.rsplit(":", 1)[0] for v in argv if v.endswith(":/out")), "")
+                if out and written is not None:
+                    Path(out, "playwright-report.json").write_text(json.dumps(written), encoding="utf-8")
+                code = run_status if run_status is not None else status
+                return subprocess.CompletedProcess(argv, code, "", "")
             return subprocess.CompletedProcess(argv, 0, "abc1234\n", "")
         return sh
+
+    def run_suite_c(root: Path, checkout: Path, sh: Any) -> Exception | None:
+        with ExitStack() as patches:
+            patches.enter_context(mock.patch.dict("os.environ", {"RETND_SUITE_C_PLATFORM": "linux/amd64"}))
+            patches.enter_context(mock.patch.object(harness, "sh", sh))
+            try:
+                gate.suite_c(root, checkout, build, pin)
+            except (harness.Failure, harness.CannotRun) as stopped:
+                return stopped
+        return None
 
     if hasattr(gate, "suite_a_full"):
         root, checkout = tree(listing([]))
@@ -132,27 +146,80 @@ def main() -> int:
     else:
         suite.bad("C run_tests_repo_gate has no suite_a_full")
 
+    dockerfile = SCRIPTS / "e2e" / "suite-c.Dockerfile"
+    pinned = dockerfile.read_text(encoding="utf-8") if dockerfile.is_file() else ""
+    suite.check(ui_browser.IMAGE in pinned and "/usr/local/go" in pinned,
+                "C scripts/e2e/suite-c.Dockerfile is the pinned Playwright image the ui-browser lane uses, with Go added for the suite's tools",
+                "C there is no suite-c.Dockerfile on the ui-browser lane's pinned Playwright image")
+    inner = getattr(gate, "SUITE_C_INNER", "")
+    suite.check("LANE_STALL" in inner and "LANE_CAP" in inner and "exit 98" in inner and "exit 124" in inner and "kill -TERM" in inner,
+                "C inside the container Suite C runs under a stall check and a hard cap that kill it",
+                "C the Suite C container has no stall check or no cap")
+
     if hasattr(gate, "suite_c"):
         root, checkout = tree(listing(["a.spec.ts :: t"]))
         calls.clear()
         ok = report([("a.spec.ts", "t", "unexpected"), ("b.spec.ts", "t", "expected")])
-        with mock.patch.object(harness, "sh", recorder(ok, status=1)):
-            gate.suite_c(root, checkout, build, pin)
-        built = [c for c in calls if "retnd-web" in " ".join(c[0]) and c[0][:2] == ["go", "build"]]
-        run = [c for c in calls if c[0][:3] == ["npx", "playwright", "test"]]
-        suite.check(len(built) == 1 and "-X main.commit=c0ffee" in " ".join(built[0][0]) and Path(built[0][1]["cwd"]) == root / "apps" / "generic",
-                    "C Suite C builds retnd-web from apps/generic with the tree's commit in it",
-                    "C Suite C does not build retnd-web with the commit", str(built))
-        env = run[0][1]["env"] if run else {}
-        suite.check(len(run) == 1 and Path(run[0][1]["cwd"]) == checkout / "suites" / "equivalence"
-                    and env.get("RETND_UI_DIR") == str(root / "ui" / "shared") and env.get("RETND_WEB_BINARY", "").endswith("retnd-web")
-                    and env.get("RETND_BINARY") == "/x/retnd" and "list,json" in " ".join(run[0][0]),
-                    "C Suite C runs Playwright in suites/equivalence with the UI dir, both binaries and the JSON reporter",
-                    "C Suite C is not run in suites/equivalence with its environment", str(run))
+        stopped = run_suite_c(root, checkout, recorder(ok, status=1))
+        built = [c for c in calls if c[0][:2] == ["go", "build"]]
+        suite.check(stopped is None and sorted(Path(c[1]["cwd"]).name for c in built) == ["core", "generic"]
+                    and all("-X main.commit=c0ffee" in " ".join(c[0]) and c[1]["env"].get("GOOS") == "linux"
+                            and c[1]["env"].get("GOARCH") == "amd64" and c[1]["env"].get("CGO_ENABLED") == "0" for c in built),
+                    "C Suite C builds retnd and retnd-web for linux on the daemon's architecture, CGO off, with the tree's commit",
+                    "C Suite C does not build both binaries for the container", str((stopped, built)))
+        runs = [c[0] for c in calls if c[0][:2] == ["docker", "run"]]
+        argv = runs[0] if runs else []
+        flags = " ".join(argv)
+        artifacts = root / ".e2e-gate" / "suite-c-artifacts"
+        bin_dir = root / ".e2e-gate" / "suite-c" / "bin"
+        suite.check(len(runs) == 1 and "--platform linux/amd64" in flags and f"{root}:{root}:ro" in argv and f"{artifacts}:/out" in argv
+                    and "--user" in argv and argv[argv.index("--memory") + 1] == argv[argv.index("--memory-swap") + 1]
+                    and any(a.startswith("retnd-suite-c:") for a in argv)
+                    and f"RETND_BINARY={bin_dir / 'retnd'}" in argv and f"RETND_WEB_BINARY={bin_dir / 'retnd-web'}" in argv
+                    and "RETND_COMMIT=c0ffee" in argv and f"RETND_SOURCE_DIR={root}" in argv
+                    and "LANE_CAP=2700" in argv and "LANE_STALL=600" in argv,
+                    "C Suite C's Chromium runs in a fenced sibling container from that image, the tree read-only, the report out through /out, capped at 2700s and stalled after 600s",
+                    "C Suite C does not run in the fenced suite-c container", flags)
+        suite.check(not any(c[0][:1] == ["npx"] for c in calls),
+                    "C nothing runs Playwright or npx on the gate's own host",
+                    "C Suite C still runs npx on the gate's own host", str([c[0] for c in calls if c[0][:1] == ["npx"]]))
+        name = argv[argv.index("--name") + 1] if "--name" in argv else "?"
+        suite.check(["docker", "rm", "-f", name] in [c[0] for c in calls],
+                    "C the Suite C container is removed by name on the way out", "C the Suite C container is not removed by name")
         lane = root / ".e2e-gate" / "suite-c-lane.json"
         suite.check(lane.is_file() and json.loads(lane.read_text(encoding="utf-8"))["listed_failures"] == 1,
                     "C a listed failure is accepted and counted in .e2e-gate/suite-c-lane.json",
                     "C the Suite C lane result is not written, or does not count a listed failure")
+
+        for code, word, what in ((98, "STALLED", "a stalled run"), (124, "cap", "a run past its cap")):
+            root, checkout = tree(listing([]))
+            stopped = run_suite_c(root, checkout, recorder(ok, run_status=code))
+            suite.check(isinstance(stopped, harness.Failure) and not isinstance(stopped, harness.CannotRun) and word in str(stopped.message),
+                        f"C {what} fails the gate and says so ({word})", f"C {what} was not a named failure", repr(stopped))
+        root, checkout = tree(listing([]))
+        stopped = run_suite_c(root, checkout, recorder(None, run_status=96))
+        suite.check(isinstance(stopped, harness.CannotRun),
+                    "C a container that could not be prepared is a run that could not happen (INCOMPLETE)",
+                    "C a container that could not be prepared was read as something else", repr(stopped))
+
+        root, checkout = tree(listing([]))
+        calls.clear()
+        timed_out = recorder(ok)
+
+        def hangs(argv: Any, **kwargs: Any) -> subprocess.CompletedProcess[str]:
+            if list(argv[:2]) == ["docker", "run"]:
+                calls.append((list(argv), kwargs))
+                raise harness.Failure("docker run did not finish within 3600s.")
+            result: subprocess.CompletedProcess[str] = timed_out(argv, **kwargs)
+            return result
+
+        stopped = run_suite_c(root, checkout, hangs)
+        hung = [c for c in calls if c[0][:2] == ["docker", "run"]]
+        hung_name = hung[0][0][hung[0][0].index("--name") + 1] if hung else "?"
+        suite.check(isinstance(stopped, harness.Failure) and bool(hung) and hung[0][1].get("timeout") == 2700 + 900
+                    and ["docker", "rm", "-f", hung_name] in [c[0] for c in calls],
+                    "C the container is also bounded from outside (cap plus 900s), and removed when that bound is hit",
+                    "C nothing bounds the container from outside, or it is left behind", repr((stopped, hung[:1])))
 
         root, checkout = tree(listing(["a.spec.ts :: t"]))
         main_copy = listing([], cap=0)
@@ -164,45 +231,25 @@ def main() -> int:
             result: subprocess.CompletedProcess[str] = listed_run(argv, **kwargs)
             return result
 
-        grown: list[str] = []
-        with mock.patch.object(harness, "sh", with_main_copy):
-            try:
-                gate.suite_c(root, checkout, build, pin)
-            except harness.Failure as refused_growth:
-                grown = [refused_growth.message, *refused_growth.details]
+        stopped = run_suite_c(root, checkout, with_main_copy)
+        grown = [stopped.message, *stopped.details] if isinstance(stopped, harness.Failure) else []
         suite.check(any("entry added since main" in line for line in grown) and any("cap grew" in line for line in grown),
                     "C Suite C's list is ratcheted against main's copy, so an entry or a cap cannot be added without the gate refusing it",
                     "C Suite C's list can grow past main's copy and the gate accepts it", str(grown))
 
         root, checkout = tree(listing([]))
-        calls.clear()
-        unlisted_refused = False
-        with mock.patch.object(harness, "sh", recorder(ok, status=1)):
-            try:
-                gate.suite_c(root, checkout, build, pin)
-            except harness.Failure:
-                unlisted_refused = True
-        suite.check(unlisted_refused, "C a Suite C failure that is not on the list refuses the gate", "C an unlisted Suite C failure was accepted")
+        stopped = run_suite_c(root, checkout, recorder(ok, status=1))
+        suite.check(isinstance(stopped, harness.Failure), "C a Suite C failure that is not on the list refuses the gate", "C an unlisted Suite C failure was accepted")
 
         root, checkout = tree(listing([]))
-        raised = None
-        with mock.patch.object(harness, "sh", recorder(None, status=1)):
-            try:
-                gate.suite_c(root, checkout, build, pin)
-            except Exception as error:
-                raised = error
-        suite.check(raised is not None and type(raised).__name__ in ("CannotRun", "Failure"),
-                    "C a Suite C run that leaves no report is not a pass", "C a Suite C run with no report passed")
+        stopped = run_suite_c(root, checkout, recorder(None, status=1))
+        suite.check(stopped is not None, "C a Suite C run that leaves no report is not a pass", "C a Suite C run with no report passed")
 
         root, checkout = tree(listing([]))
         (root / "ui" / "shared" / "node_modules").rmdir()
-        try:
-            with mock.patch.object(harness, "sh", recorder(clean)):
-                gate.suite_c(root, checkout, build, pin)
-        except harness.Failure:
-            suite.ok("C Suite C refuses a tree whose ui/shared is not installed, naming npm ci")
-        else:
-            suite.bad("C Suite C ran without ui/shared dependencies")
+        stopped = run_suite_c(root, checkout, recorder(clean))
+        suite.check(stopped is None, "C Suite C needs no node_modules on the gate's host, the container installs its own",
+                    "C Suite C still wants ui/shared installed on the gate's host", repr(stopped))
     else:
         suite.bad("C run_tests_repo_gate has no suite_c")
 
