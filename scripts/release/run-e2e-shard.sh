@@ -169,6 +169,9 @@ if [ "$rc" = 0 ]; then
   write_result "$rc" ok "shard ok"; exit 0
 fi
 if [ "$rc" != 3 ] && [ "$rc" -lt 128 ]; then
+  if grep -q '^ci-docker: ' "$progress"; then
+    incomplete "ci-docker.sh itself stopped before the shard could run: $(grep '^ci-docker: ' "$progress" | tail -n 1)" "$rc"
+  fi
   echo "==> ci-local: FAILED (shard $shard)"
   write_result "$rc" failed "exit $rc"; exit 1
 fi

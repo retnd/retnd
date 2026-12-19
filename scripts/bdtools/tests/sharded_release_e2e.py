@@ -85,6 +85,7 @@ case "$mode" in
   ticking) while :; do echo tick; sleep 1; done ;;
   fail) exit 1 ;;
   incomplete) exit 3 ;;
+  ci-docker-died) echo "ci-docker: could not read the docker socket's group from inside the toolchain image"; exit 2 ;;
   noblock) exit 0 ;;
 esac
 case "$shard" in
@@ -306,6 +307,10 @@ def runner_cases(suite: testkit.Suite, root: Path) -> None:
     text, status = shard("rig-workflow", mode="fail")
     suite.check(status == 1 and text.rstrip().endswith("==> ci-local: FAILED (shard rig-workflow)"),
                 "E a shard that exits 1 ends FAILED with exit 1", "E a failing shard was not FAILED", text)
+    text, status = shard("suite-a-full", mode="ci-docker-died")
+    suite.check(status == 3 and "ci-docker.sh itself stopped before the shard could run" in text and "FAILED" not in text,
+                "E ci-docker.sh dying on its own (the toolchain image gone mid-run) is INCOMPLETE, not a red shard",
+                "E a ci-docker.sh failure was reported as a failed shard", text)
     text, status = shard("rig-fresh", mode="incomplete")
     suite.check(status == 3 and "INCOMPLETE (shard rig-fresh)" in text,
                 "E a shard that exits 3 ends INCOMPLETE", "E exit 3 was not INCOMPLETE", text)
