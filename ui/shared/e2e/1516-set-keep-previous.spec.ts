@@ -62,6 +62,24 @@ test.describe("#1516 keep-checkbox-on-the-set-card", () => {
     await expect(card.getByText(ECHO + " --keep-previous", { exact: true })).toBeVisible();
   });
 
+  test("is ticked by default when the deployment's newest key has no copies yet and an older key still has them", async ({ page }) => {
+    await open(page, "/settings", SCENARIO.copies);
+    const settings = page.locator("[data-encryption-card]");
+    await expect(settings).toBeVisible();
+    await settings.getByRole("button", { name: "Use an external key reference instead" }).click();
+    const dlg = page.getByRole("dialog", { name: "Use an external key reference" });
+    await dlg.getByRole("textbox", { name: "Path to the key file" }).fill("/etc/retnd/keys/age-2027.txt");
+    await dlg.getByRole("checkbox", { name: KEEP_LABEL }).uncheck();
+    await dlg.getByRole("button", { name: "Save reference" }).click();
+    await expect(dlg).toBeHidden();
+    await expect(settings.locator('tr[data-key-id^="xk-"]')).toHaveCount(2);
+    await spaGo(page, SET_PATH);
+    const card = page.locator("[data-set-encryption]");
+    await expect(card).toBeVisible();
+    await openOwnKey(card);
+    await expect(card.getByRole("checkbox", { name: KEEP_LABEL })).toBeChecked();
+  });
+
   test("is not drawn when the set has no external reference of its own", async ({ page }) => {
     const card = await setCard(page, SCENARIO.inherited);
     const path = await openOwnKey(card);
