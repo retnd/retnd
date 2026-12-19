@@ -22,6 +22,10 @@ var assuranceNameCases = map[string][2]string{
 	"EventRecoveryTestValidatorEdited":   {EventRecoveryTestValidatorEdited, "recovery_test_validator_edited"},
 	"ActionRecovery":                     {ActionRecovery, "recovery"},
 	"ActionRecoveryTest":                 {ActionRecoveryTest, "recovery_test"},
+	"EventReencryptStart":                {EventReencryptStart, "reencrypt_start"},
+	"EventReencryptRefused":              {EventReencryptRefused, "reencrypt_refused"},
+	"EventReencryptEnd":                  {EventReencryptEnd, "reencrypt_end"},
+	"ActionReencrypt":                    {ActionReencrypt, "reencrypt"},
 }
 
 func TestAssuranceEventNamesAreStable(t *testing.T) {
