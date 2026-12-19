@@ -31,6 +31,15 @@ describe("the echo says what core/cliecho prints for the same route (#995)", () 
     expect(copiesCommand("api-server/var-backups/a.dump")).toBe("retnd encryption copies api-server/var-backups/a.dump");
   });
 
+  it("echoes a set's own reference keeping the one it replaces (#1516), as core/cliecho prints the same request", () => {
+    expect(setEncryptionCommand("production/auth-config", "required", { external: { file: "/etc/retnd/keys/age-2027.txt" } }, true)).toBe(
+      "retnd encryption backup-set production/auth-config --mode required --external-file /etc/retnd/keys/age-2027.txt --keep-previous"
+    );
+    expect(setEncryptionCommand("production/auth-config", "required", { external: { file: "/etc/retnd/keys/age-2027.txt" } }, false)).toBe(
+      "retnd encryption backup-set production/auth-config --mode required --external-file /etc/retnd/keys/age-2027.txt"
+    );
+  });
+
   it("echoes the lifecycle the external key card offers (#1516), spelled as core/cliecho prints it", () => {
     expect(keySupersedeCommand("xk-1")).toBe("retnd encryption key supersede xk-1");
     expect(policyPatchCommand({ keyProvider: { external: { file: "/etc/retnd/keys/new.txt" } }, keepPrevious: true })).toBe(

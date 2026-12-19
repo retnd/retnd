@@ -512,7 +512,12 @@ declared. `retnd repository create <domain> --isolation shared|isolated
 once per argv word), `POST /repositories`, and the *Define a repository
 domain* screen all write the same `repository_domains:` entry atomically
 and hot-reload the deployment, so the domain is nameable by a backup set
-at once. What they write is the DECLARATION: no store is created, no
+at once. A `backup-set create` that names a domain nothing declares yet
+can declare it in the same write when it carries the domain's answers
+(`--repository-isolation`, `--generate-repository-passphrase` or a
+passphrase reference, `--repository-owner`, and `--repository-location`
+while the deployment has no storage location yet), which is the only way a
+deployment with no config.yaml can declare one. What they write is the DECLARATION: no store is created, no
 storage is opened and no passphrase is resolved — the repository is
 realized by the first backup run that stores a snapshot in the domain,
 which is what already happened for a domain named on the add-backup-set
@@ -981,7 +986,11 @@ setting, because storage freed by deleted snapshots is never reclaimed. A
 window run by hand still runs. `repository create --owner another-instance`
 (and `maintenance_owner: another-instance` on the route) declares the domain
 with its maintenance turned off, so this deployment never claims a store
-somebody else looks after. While the record names that other instance, its
+somebody else looks after. On a fresh install with no config.yaml yet, the
+first `backup-set create` takes the same answer as `--repository-owner
+another-instance` beside the rest of the domain's declaration, which is how
+a clean machine declares a repository whose record still names the machine
+that died. While the record names that other instance, its
 health follows the owner's progress instead, so the domain isn't overdue
 unless the owner goes 14 days without a full window. There is no setting
 for the cadence and none for the safety margins: an unknown key under
@@ -1190,17 +1199,21 @@ Stated as limitations rather than left to be discovered:
   one, and changing or retiring it is an edit to `config.yaml`. A domain whose
   maintenance claim names a machine that is gone stays claimed by it, and
   declaring that domain on another machine needs `--owner another-instance`
+  (`--repository-owner another-instance` on a first `backup-set create`)
   until a verb exists to hand the claim over.
-- **A first set on a deployment with no `config.yaml` yet is an artifact
-  set, or it waits for the file.** With no configuration at all, a create for
-  a local source defaults to `kopia` (that is the default now), `kopia` needs
-  a repository domain, and `repository create` refuses until a `config.yaml`
-  exists. Today the first set on such a deployment has to be an artifact set
-  (`--engine artifact`), or `config.yaml` has to be written first. I found
-  this black-box against `main` on 2026-12-18, with the EPIC W suite in
-  `retnd-tests` (retnd/retnd-tests#112), and I read the wizard's first-run
-  route as reaching the same refusal without driving it. This build does not
-  yet get a fresh install from nothing to an incremental set in one go.
+- **The first-run wizard can't make an incremental first set yet.** With no
+  configuration at all, a create for a local source defaults to `kopia`,
+  `kopia` needs a repository domain, and `repository create` refuses until a
+  `config.yaml` exists. On the CLI the first `backup-set create` now declares
+  the domain it names when it carries the domain's answers
+  (`--repository-isolation`, `--generate-repository-passphrase` or a
+  passphrase reference, `--repository-location`), and
+  `repository_domain_declaration` on `POST /system/first-run` takes the same
+  answers, but the wizard doesn't send them yet, so in the browser the first
+  set still has to be an artifact set or wait for `config.yaml`. I found the
+  gap black-box against `main` on 2026-12-18 with the EPIC W suite in
+  `retnd-tests` (retnd/retnd-tests#112), and I read the wizard's route rather
+  than driving it.
 - **No recorded cost baseline.** FR-115 asks for the first run, a steady
   state run, memory, maintenance, retention apply and restore to be measured
   on a reference host and quoted where the engine is chosen. That run is the

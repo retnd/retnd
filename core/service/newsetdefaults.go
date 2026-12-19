@@ -115,8 +115,8 @@ func ApplyNewSetDefaultsFrom(defaults NewSetDefaults, req *CreateBackupSetReques
 	if req.Engine == "" {
 		req.Engine = string(defaults.Engine)
 		if defaults.Engine == model.EngineKopia && req.RepositoryDomain == "" {
-			return fmt.Errorf("%w: %s, and an incremental set needs a repository domain to keep them in; name one with repository_domain (--repository-domain), or ask for the artifact engine with engine: artifact (--engine artifact)",
-				ErrInvalidRequest, defaults.EngineReason)
+			return fmt.Errorf("%w: %s, and an incremental set needs a repository domain to keep them in; name one with repository_domain (--repository-domain), or ask for the artifact engine with engine: artifact (--engine artifact). A domain this deployment does not declare yet is declared by the same create when it carries that domain's answers: %s",
+				ErrInvalidRequest, defaults.EngineReason, repositoryDomainDeclarationFlags)
 		}
 	}
 	if req.Engine != string(model.EngineKopia) {

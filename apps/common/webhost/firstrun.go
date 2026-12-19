@@ -434,6 +434,7 @@ func (h *handlers) completeFirstRun(w http.ResponseWriter, r *http.Request) {
 		Engine:                        body.Engine,
 		UUID:                          body.UUID,
 		RepositoryDomain:              body.RepositoryDomain,
+		RepositoryDomainDeclaration:   body.RepositoryDomainDeclaration.request(),
 		SourceConsistency:             body.SourceConsistency,
 		VerificationLevel:             body.VerificationLevel,
 		VerificationSamplePercent:     body.VerificationSamplePercent,
