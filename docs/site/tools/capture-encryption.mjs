@@ -76,7 +76,7 @@ import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Clip, loadPlaywright, mb, openApp, optimise, quiet, SCREENS, screensTotal, settle, shot, VIEWPORT, withDevServer } from "./harness.mjs";
+import { Clip, clippedBy, loadPlaywright, mb, openApp, optimise, quiet, SCREENS, screensTotal, settle, shot, VIEWPORT, withDevServer } from "./harness.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const manifest = JSON.parse(readFileSync(resolve(HERE, "encryption-captures.json"), "utf8"));
@@ -720,6 +720,7 @@ try {
 // Shooting.
 
 const TALL = 2400;
+const NARROW_TALL = 6000;
 
 /** Settings scrolls smoothly (components.css), so where the page behind a
  *  dialog sits when the shutter opens depended on how far an animation had got,
@@ -765,17 +766,23 @@ async function hideDock(page) {
   await page.getByRole("button", { name: "Show terminal" }).waitFor({ timeout: 5000 }).catch(() => {});
 }
 
-/** A picture of the wrong thing is worse than no picture. The first batch run
- *  left it to a person to wonder whether the 360px card pictures framed the
- *  card, so: the first clip selector has to match, be visible, be as wide as
- *  the window allows (at least 280px) and no wider than the window, and not be
- *  a sliver. */
-async function assertFramed(page, clip, v, label) {
+async function assertFramed(page, clip, v, label, pad) {
   const box = await page.locator(clip[0]).first().boundingBox();
   if (!box) throw new Error(label + ": " + clip[0] + " has no box, so there is nothing to frame");
   if (box.width > v.width + 1 || box.width < Math.min(280, v.width - 80) || box.height < 40) {
     throw new Error(label + ": " + clip[0] + " is " + Math.round(box.width) + "x" + Math.round(box.height) + " in a " + v.width + "px window, which is not the thing this picture is of");
   }
+  let bottom = 0;
+  for (const sel of clip) {
+    for (const el of await page.locator(sel).all()) {
+      await el.scrollIntoViewIfNeeded();
+      const b = await el.boundingBox();
+      if (b) bottom = Math.max(bottom, b.y + b.height);
+    }
+  }
+  const windowHeight = page.viewportSize().height;
+  const cut = clippedBy({ y: 0, height: bottom }, windowHeight, pad);
+  if (cut > 0) throw new Error(label + ": the capture window is " + windowHeight + "px tall and the picture needs " + cut + "px more, so it would be cut off at the bottom. Raise TALL or NARROW_TALL.");
 }
 
 /**
@@ -796,7 +803,7 @@ async function assertFramed(page, clip, v, label) {
  */
 async function contentColumn(page, clip, v) {
   if (v.width !== 360) return clip;
-  await page.setViewportSize({ width: v.width, height: TALL });
+  await page.setViewportSize({ width: v.width, height: NARROW_TALL });
   await page.evaluate(({ sels, width }) => {
     const states = [];
     const column = document.createElement("div");
@@ -855,8 +862,9 @@ async function shootStills(app) {
       await settle(page, 400);
       await revealAgain(page);
       await assertClean(page, s.name + v.suffix);
-      await assertFramed(page, clip, v, s.name + v.suffix);
-      await shot(page, s.name + v.suffix, clip, { pad: clip[0] === "[data-capture-column]" ? 0 : 16 });
+      const pad = clip[0] === "[data-capture-column]" ? 0 : 16;
+      await assertFramed(page, clip, v, s.name + v.suffix, pad);
+      await shot(page, s.name + v.suffix, clip, { pad });
       written.push(s.name + v.suffix);
       await context.close();
     }

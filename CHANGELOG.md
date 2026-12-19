@@ -498,6 +498,13 @@ Worth reading before you upgrade:
   command were only in the terminal. The lead line now says the copies were refused by a retention tier, and
   each `tier_still_selects` verdict wraps in full, in a scroll area sized to the window so Cancel and Re-encrypt stay on screen. Every other refusal keeps the 80-character clip. No colour
   changes and no contract change.
+- **The missing-key banner reads as two sentences** (#1707). On the Retained-copy encryption card the
+  reason a key does not resolve ran into the next sentence ("the key file is missing from this host
+  Copies that need it are refused..."), and the Dashboard row doubled the full stop when a reason
+  already ended in one. Both now end the reason with exactly one full stop. The capture script also
+  refuses a picture its window would cut off at the bottom, and the 360px window is tall enough for the
+  whole Retained-copy encryption card, so the narrow `encryption-30` pictures show its last box and
+  both equivalent commands.
 
 ### Removed
 
