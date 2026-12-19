@@ -34,6 +34,16 @@
 # no output is parsed, so a line that says "exit 0" proves nothing. DH_SH and CI_DOCKER_SH
 # point at stand-ins for dh.sh and ci-docker.sh in the self-test.
 set -euo pipefail
+sharded=0
+shard_args=()
+if [ "${1:-}" = "--sharded" ]; then
+  sharded=1
+  shift
+  shard_args=("$@")
+elif [ "$#" -gt 0 ]; then
+  echo "release-e2e: usage: release-e2e.sh [--sharded [gate_shards.py run options]]" >&2
+  exit 2
+fi
 unset DH_UNFENCED GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR   # the fence is not optional for a release run
 
 root="$(git rev-parse --show-toplevel)"
@@ -58,12 +68,59 @@ tree="$(re_tree_id "$(git write-tree)")"
 dir="$(re_stamp_dir)"
 [ -z "${RELEASE_E2E_TEST_CMD:-}" ] || dir="$(re_test_stamp_dir)"
 mkdir -p "$dir"
+[ "$sharded" = 0 ] || [ -z "${RELEASE_E2E_TEST_CMD:-}" ] || die "--sharded runs the real shards, and RELEASE_E2E_TEST_CMD replaces the command: pick one."
 cmd="${RELEASE_E2E_TEST_CMD:-$RELEASE_E2E_CMD_DEFAULT}"
 log="$dir/last-run.log"
 tmp=""
 trap '[ -z "$tmp" ] || rm -f "$tmp"' EXIT
 
-if [ -n "${RELEASE_E2E_TEST_CMD:-}" ]; then
+if [ "$sharded" = 1 ]; then
+  runs="$dir/shards/$tree"
+  mkdir -p "$runs"
+  export RETND_E2E_OUT="$runs" RETND_E2E_TREE="$tree"
+  manifest="$tools/scripts/release/e2e-shards.txt"
+  pin="$(sed -n 's/^TESTS_REPO_SHA=//p' "$root/scripts/e2e/tests-repo.pin")"
+  manifest_sha="$( (sha256sum "$manifest" 2>/dev/null || shasum -a 256 "$manifest") | cut -d' ' -f1)"
+  echo "==> release-e2e: sharded over scripts/release/e2e-hosts.txt, tree $tree, results in $runs" >&2
+  placement=()
+  prev=""
+  for arg in "${shard_args[@]+"${shard_args[@]}"}"; do
+    case "$prev" in
+      --hosts-table|--host|--place|--hosts|--drain) placement+=("$prev" "$arg") ;;
+    esac
+    prev="$arg"
+  done
+  ci_docker="${CI_DOCKER_SH:-$tools/scripts/ci-docker.sh}"
+  export CI_DOCKER_REPO="$root"
+  for target in $(python3 "$tools/scripts/bdtools/release/gate_shards.py" targets --manifest "$manifest" "${placement[@]+"${placement[@]}"}"); do
+    echo "==> release-e2e: warming the dependency volumes on $target before any shard starts" >&2
+    set +e
+    bash "$ci_docker" --host "$target" --deps 2>&1 | tee -a "$log" >&2
+    warmed=${PIPESTATUS[0]}
+    set -e
+    [ "$warmed" = 0 ] || die "could not warm the dependency volumes on $target, so the shards would install them side by side."
+  done
+  set +e
+  python3 "$tools/scripts/bdtools/release/gate_shards.py" run --unsigned --manifest "$manifest" --manifest-sha "$manifest_sha" \
+    --dir "$runs" --gate-tree "$tree" --head "$(git rev-parse HEAD)" --worktree "$root" \
+    --runner "$tools/scripts/release/run-e2e-shard.sh" "${shard_args[@]+"${shard_args[@]}"}" 2>&1 | tee "$log"
+  status=${PIPESTATUS[0]}
+  if [ "$status" -eq 0 ]; then
+    python3 "$tools/scripts/bdtools/e2e/merge_reports.py" --out "$runs/merged-report.json" --tree "$tree" --pin "$pin" \
+      rig-workflow="$runs/rig-workflow.shard.json" rig-rest="$runs/rig-rest.shard.json" 2>&1 | tee -a "$log"
+    status=${PIPESTATUS[0]}
+  fi
+  if [ "$status" -eq 0 ]; then
+    python3 "$tools/scripts/bdtools/e2e/run_tests_repo_gate.py" --judge-merged "$runs/merged-report.json" 2>&1 | tee -a "$log"
+    status=${PIPESTATUS[0]}
+  fi
+  set -e
+  host=""
+  for h in $RE_HOSTS_ALLOWED; do
+    if grep -qx "host=$h" "$runs"/*.result 2>/dev/null; then host="${host:+$host+}$h"; fi
+  done
+  [ -n "$host" ] || host=unknown
+elif [ -n "${RELEASE_E2E_TEST_CMD:-}" ]; then
   host=test-override
   echo "==> release-e2e: *** TEST-ONLY *** running [$cmd] locally. The stamp goes to $dir, which pre-push never reads. This is not release evidence." >&2
   set +e

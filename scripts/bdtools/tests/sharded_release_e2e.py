@@ -1,0 +1,527 @@
+#!/usr/bin/env python3
+# ruff: noqa: E501
+from __future__ import annotations
+
+import importlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from typing import Any
+
+SCRIPTS = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(SCRIPTS))
+
+from bdtools.tests import testkit  # noqa: E402
+
+REPO = SCRIPTS.parent
+PLAN = REPO / "docs" / "design" / "1446-sharded-release-e2e.md"
+MANIFEST = SCRIPTS / "release" / "e2e-shards.txt"
+TABLE = SCRIPTS / "release" / "e2e-hosts.txt"
+RUNNER = SCRIPTS / "release" / "run-e2e-shard.sh"
+GATE_SHARDS = SCRIPTS / "bdtools" / "release" / "gate_shards.py"
+SHARDS = [
+    "rig-workflow", "rig-rest", "rig-fresh", "two-machine", "core-machines", "suite-a-full", "suite-c", "suite-w", "suite-d",
+]
+RIG_HOSTS = ["mars", "nas"]
+
+
+def report(name: str, passed: int, failed: int = 0, skipped: int = 0) -> dict[str, Any]:
+    return {
+        "stats": {"expected": passed, "unexpected": failed, "skipped": skipped},
+        "suites": [{"title": name, "file": name, "specs": []}],
+    }
+
+
+STUB_RUNNER = r"""#!/usr/bin/env bash
+shard="$1"; shift
+host=auto
+[ "${1:-}" = "--host" ] && host="$2"
+d="$STUB_DIR"
+echo "$shard $host start" >>"$d/calls"
+mode="$(cat "$d/mode-$shard" 2>/dev/null || echo ok)"
+sleep "${STUB_SLEEP:-0}"
+echo "==> toolchain: go go1.27.0 linux/amd64"
+echo "$shard $host end" >>"$d/calls"
+case "$mode" in
+  ok) echo "==> ci-local: ok (shard $shard)"; exit 0 ;;
+  fail) echo "==> ci-local: FAILED (shard $shard)"; exit 1 ;;
+  down-once)
+    if [ -e "$d/seen-$shard" ]; then echo "==> ci-local: ok (shard $shard)"; exit 0; fi
+    : >"$d/seen-$shard"
+    case "$host" in mars) target=devshell@192.168.0.100 ;; *) target=rom@192.168.0.10 ;; esac
+    : >"$d/down-$target"
+    echo "==> ci-local: INCOMPLETE (shard $shard). stand-in: the host went away"; exit 3 ;;
+esac
+exit 2
+"""
+
+STAND_INS = {
+    "ssh": 't="${@: -2:1}"\n[ -e "$STUB_DIR/down-$t" ] && { echo "ssh: connect to host $t: No route to host" >&2; exit 255; }\nexec bash -c "${@: -1}"\n',
+    "docker": "echo 29.0.0\n",
+    "uptime": 'echo " 10:00:00 up 3 days,  2 users,  load average: 0.50, 1.00, 1.00"\n',
+    "df": 'echo "Filesystem 1024-blocks Used Available Capacity Mounted on"\necho "/dev/x 999999999 1 99999999 1% $2"\n',
+}
+
+FAKE_DH = """#!/usr/bin/env bash
+case "$1" in d) echo "17179869184 8 true true true" ;; esac
+"""
+
+FAKE_CI_DOCKER = r"""#!/usr/bin/env bash
+echo "args=$* mem=$CI_DOCKER_MEMORY cpus=$CI_DOCKER_CPUS" >>"$STUB_DIR/ci-calls"
+cmd="${@: -1}"
+shard="${cmd##* }"
+case "$cmd" in
+  *"ci-local.sh --shard "*) shard="${cmd##*--shard }"; mode="${STUB_MODE:-$(cat "$STUB_DIR/mode-$shard" 2>/dev/null || echo ok)}" ;;
+  *) mode="${STUB_MODE:-$(cat "$STUB_DIR/mode-$shard" 2>/dev/null || echo ok)}" ;;
+esac
+echo "==> toolchain: go go1.27.0 linux/amd64"
+echo "stand-in container for $shard"
+case "$mode" in
+  silent) exec sleep 300 ;;
+  ticking) while :; do echo tick; sleep 1; done ;;
+  fail) exit 1 ;;
+  incomplete) exit 3 ;;
+  ci-docker-died) echo "ci-docker: could not read the docker socket's group from inside the toolchain image"; exit 2 ;;
+  noblock) exit 0 ;;
+esac
+case "$shard" in
+  rig-workflow|rig-rest)
+    tree="$(bash scripts/release/gate-tree.sh "$(git write-tree)")"
+    [ "$mode" != wrongtree ] || tree=ffffffffffffffffffffffffffffffffffffffff
+    python3 - "$STUB_DIR/report-$shard.json" "$shard" "$tree" "$STUB_PIN" <<'PY'
+import base64, gzip, json, sys
+report = json.load(open(sys.argv[1]))
+packed = base64.b64encode(gzip.compress(json.dumps({"shard": sys.argv[2], "tree": sys.argv[3], "pin": sys.argv[4], "report": report}).encode())).decode()
+print("==> e2e-shard-report: begin", packed, "==> e2e-shard-report: end", sep="\n")
+PY
+    ;;
+  two-machine|core-docker) echo "==> ci-local: ok (shard $shard)" ;;
+  --suite-w|--suite-d) echo "stand-in lane for $shard" ;;
+esac
+exit 0
+"""
+
+
+def stand_in_bin(root: Path) -> Path:
+    bin_dir = root / "bin"
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    for name, body in STAND_INS.items():
+        (bin_dir / name).write_text("#!/usr/bin/env bash\n" + body, encoding="utf-8")
+        (bin_dir / name).chmod(0o755)
+    return bin_dir
+
+
+def executable(path: Path, text: str) -> Path:
+    path.write_text(text, encoding="utf-8")
+    path.chmod(0o755)
+    return path
+
+
+def scheduler_run(root: Path, name: str, extra: list[str], stub: Path, out: Path, runner: Path, env: dict[str, str]) -> tuple[str, int]:
+    worktree = root / name / "wt"
+    worktree.mkdir(parents=True, exist_ok=True)
+    argv = [sys.executable, str(GATE_SHARDS), "run", "--unsigned", "--manifest", str(MANIFEST), "--manifest-sha", "m1",
+            "--dir", str(out), "--gate-tree", "tree1", "--head", "h1", "--worktree", str(worktree), "--runner", str(runner), *extra]
+    full = dict(os.environ, STUB_DIR=str(stub), **env)
+    full["PATH"] = f"{stand_in_bin(root)}:{full.get('PATH', '')}"
+    return testkit.run(argv, env=full, timeout=300)
+
+
+def records(out: Path) -> list[Path]:
+    return [p for p in out.glob("*.json") if not p.name.endswith((".attempts.json", ".shard.json"))]
+
+
+def overlap(calls: list[str], shards: set[str] | None = None) -> int:
+    now = most = 0
+    for call in calls:
+        shard, _host, what = call.split()
+        if shards is not None and shard not in shards:
+            continue
+        now += 1 if what == "start" else -1
+        most = max(most, now)
+    return most
+
+
+def scheduler_cases(suite: testkit.Suite, root: Path) -> None:
+    exclusive = {"rig-workflow", "rig-rest", "rig-fresh", "two-machine", "core-machines"}
+
+    def fresh(name: str) -> tuple[Path, Path, Path]:
+        stub, out = root / name / "stub", root / name / "out"
+        stub.mkdir(parents=True)
+        out.mkdir(parents=True)
+        return stub, out, executable(root / name / "runner.sh", STUB_RUNNER)
+
+    stub, out, runner = fresh("drained")
+    text, status = scheduler_run(root, "drained", ["--drain", "nas", "--jobs", "4"], stub, out, runner, {"STUB_SLEEP": "0.3"})
+    calls = (stub / "calls").read_text().splitlines()
+    hosts = {c.split()[1] for c in calls}
+    suite.check(status == 0 and hosts == {"mars"} and len(records(out)) == 9,
+                "H with the NAS drained the scheduler runs all nine shards on mars and records each unsigned",
+                "H a drained NAS run did not put all nine shards on mars", text)
+    suite.check(overlap(calls, exclusive) == 1 and overlap(calls) >= 2,
+                "H on one host at most one exclusive shard runs at a time, and a light shard runs beside it",
+                "H exclusive shards overlapped on one host, or nothing ran beside them", str(calls))
+    record = json.loads((out / "rig-rest.json").read_text())
+    suite.check(record["schema"] == "retnd.release-e2e.shard/1" and record["result"] == "ok" and record["host"] == "mars"
+                and "signature" not in record,
+                "H a shard's record names its schema, tree, host and result, and carries no signature",
+                "H a shard's record is not the unsigned release e2e record", str(record))
+
+    stub, out, runner = fresh("spread")
+    text, status = scheduler_run(root, "spread", ["--jobs", "4"], stub, out, runner, {"STUB_SLEEP": "0.3"})
+    spread = {c.split()[1] for c in (stub / "calls").read_text().splitlines()}
+    suite.check(status == 0 and spread == {"mars", "nas"},
+                "H with both hosts the exclusive shards spread over mars and the NAS",
+                "H the shards did not use both hosts", text)
+
+    stub, out, runner = fresh("failover")
+    (stub / "mode-rig-rest").write_text("down-once\n")
+    text, status = scheduler_run(root, "failover", ["--only", "rig-rest", "--place", "rig-rest=mars,nas"], stub, out, runner, {})
+    rest = [c for c in (stub / "calls").read_text().splitlines() if c.startswith("rig-rest ") and c.endswith(" start")]
+    record = json.loads((out / "rig-rest.json").read_text()) if (out / "rig-rest.json").is_file() else {}
+    suite.check(status == 4 and [c.split()[1] for c in rest] == ["mars", "nas"] and record.get("host") == "nas"
+                and "host mars drained" in text,
+                "I a shard INCOMPLETE on a host that then fails its probe moves to the NAS, and its attempt on mars stays in the record",
+                "I the shard did not move off the host that went away", text)
+
+    stub, out, runner = fresh("rerun")
+    (stub / "mode-suite-c").write_text("fail\n")
+    text, status = scheduler_run(root, "rerun", ["--drain", "nas"], stub, out, runner, {})
+    suite.check(status == 1 and "NOT RECORDED" in text and not (out / "suite-c.json").is_file() and len(records(out)) == 8,
+                "J a failed shard fails the run and the eight others stay recorded",
+                "J a failed shard did not leave the others recorded", text)
+    (stub / "mode-suite-c").write_text("ok\n")
+    (stub / "calls").unlink()
+    text, status = scheduler_run(root, "rerun", ["--drain", "nas"], stub, out, runner, {})
+    again = {c.split()[0] for c in (stub / "calls").read_text().splitlines()}
+    suite.check(status == 0 and again == {"suite-c"},
+                "J rerunning the same command runs the failed shard alone and reuses the eight recorded ones",
+                "J the rerun did not reuse the recorded shards", text + str(again))
+    log = out / "rig-rest.log"
+    log.write_text(log.read_text() + "edited\n")
+    (stub / "calls").unlink()
+    text, status = scheduler_run(root, "rerun", ["--drain", "nas"], stub, out, runner, {})
+    again = {c.split()[0] for c in (stub / "calls").read_text().splitlines()}
+    suite.check(status == 0 and again == {"rig-rest"},
+                "J a shard whose log was edited after it was recorded runs again",
+                "J an edited log was reused", text + str(again))
+
+
+def merge_cases(suite: testkit.Suite, root: Path) -> None:
+    merge_cli = SCRIPTS / "bdtools" / "e2e" / "merge_reports.py"
+    work = root / "merge"
+    work.mkdir()
+    web_ui = importlib.import_module("bdtools.e2e.web_ui_ratchet")
+
+    def result(name: str, tree: str, pin: str, files: list[str]) -> str:
+        path = work / f"{name}.json"
+        suites = [{"title": f, "file": f, "specs": [{"title": "a", "file": f, "tests": [
+            {"projectName": "", "status": "expected", "results": [{"attachments": ["x" * 1000]}]}]}]} for f in files]
+        path.write_text(json.dumps({"shard": name, "tree": tree, "pin": pin,
+                                    "report": {"stats": {"expected": len(files), "unexpected": 0, "skipped": 0}, "suites": suites}}))
+        return f"{name}={path}"
+
+    def merge_run(*shards: str) -> tuple[str, int]:
+        return testkit.run([sys.executable, str(merge_cli), "--out", str(work / "merged.json"), *shards], timeout=60)
+
+    text, status = merge_run(result("a", "t", "p", ["x.spec.ts"]), result("b", "t", "p", ["y.spec.ts"]))
+    merged = json.loads((work / "merged.json").read_text()) if (work / "merged.json").is_file() else {}
+    cases = web_ui.cases(merged) or []
+    suite.check(status == 0 and merged.get("stats", {}).get("expected") == 2 and len(cases) == 2,
+                "F the merge command writes one report the ratchet's own reader reads, with every case in it",
+                "F the merge command did not write a readable merged report", text)
+    (work / "merged.json").unlink()
+    text, status = merge_run(result("a", "t", "p", ["x.spec.ts"]), f"b={work / 'no-such.json'}")
+    suite.check(status == 3 and not (work / "merged.json").exists() and "INCOMPLETE" in text,
+                "F a shard whose result is missing makes the merge exit 3 and writes no report",
+                "F a missing shard result did not end the merge INCOMPLETE", text)
+    text, status = merge_run(result("a", "t1", "p", ["x.spec.ts"]), result("b", "t2", "p", ["y.spec.ts"]))
+    suite.check(status == 2 and "different trees" in text, "F shards from different trees exit 2", "F different trees were merged", text)
+    text, status = merge_run(result("a", "t", "p1", ["x.spec.ts"]), result("b", "t", "p2", ["y.spec.ts"]))
+    suite.check(status == 2 and "pins" in text, "F shards at different pins exit 2", "F different pins were merged", text)
+    text, status = merge_run(result("a", "t", "p", ["x.spec.ts"]), result("b", "t", "p", ["x.spec.ts"]))
+    suite.check(status == 2 and "twice" in text, "F a file that two shards both ran is refused, so no case counts twice", "F a file counted twice", text)
+    text, status = testkit.run([sys.executable, str(merge_cli), "--out", str(work / "merged.json"), "--tree", "other",
+                                result("a", "t", "p", ["x.spec.ts"])], timeout=60)
+    suite.check(status == 2, "F a merge asked for one tree refuses a shard that ran another", "F a merge ignored the tree it was asked for", text)
+
+
+def runner_cases(suite: testkit.Suite, root: Path) -> None:
+    work = root / "runner"
+    stub, out, tree = work / "stub", work / "out", work / "tree"
+    for d in (stub, out, tree):
+        d.mkdir(parents=True)
+    dh = executable(work / "dh.sh", FAKE_DH)
+    ci = executable(work / "ci-docker.sh", FAKE_CI_DOCKER)
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com"]
+    subprocess.run([*git, "init", "-q", str(tree)], check=True)
+    (tree / "file").write_text("x\n")
+    (tree / "scripts" / "release").mkdir(parents=True)
+    shutil.copy2(SCRIPTS / "release" / "gate-tree.sh", tree / "scripts" / "release" / "gate-tree.sh")
+    subprocess.run([*git, "-C", str(tree), "add", "-A"], check=True)
+    subprocess.run([*git, "-C", str(tree), "commit", "-q", "-m", "x"], check=True)
+    block_report = {"stats": {"expected": 1, "unexpected": 0, "skipped": 0}, "suites": []}
+
+    def shard(name: str, *extra: str, mode: str = "ok", env: dict[str, str] | None = None, cwd: Path = tree) -> tuple[str, int]:
+        full = dict(os.environ, STUB_DIR=str(stub), STUB_MODE=mode, STUB_PIN="p", DH_SH=str(dh), CI_DOCKER_SH=str(ci), RETND_E2E_POLL_S="1",
+                    RETND_E2E_GRACE_S="1", RETND_E2E_OUT=str(out), **(env or {}))
+        full["PATH"] = f"{stand_in_bin(root)}:{full.get('PATH', '')}"
+        return testkit.run(["bash", str(RUNNER), name, *extra], env=full, cwd=cwd, timeout=120)
+
+    for name in ("rig-workflow", "rig-rest"):
+        (stub / f"report-{name}.json").write_text(json.dumps(block_report))
+
+    text, status = shard("rig-rest")
+    kept = out / "rig-rest.shard.json"
+    held: dict[str, Any] = json.loads(kept.read_text()) if kept.is_file() else {}
+    suite.check(status == 0 and text.rstrip().endswith("==> ci-local: ok (shard rig-rest)") and held.get("host") == "mars"
+                and held.get("shard") == "rig-rest" and bool(held.get("tree")) and held.get("pin") == "p",
+                "E a rig shard's report block is taken out of its log into the shard result, with the host, the tree and the pin",
+                "E the runner did not keep a rig shard's report", text)
+    suite.check("e2e-shard-report" not in text and "H4sI" not in text,
+                "E the report block never reaches the log the scheduler hashes",
+                "E the report block leaked into the log", text[-400:])
+    suite.check("memory 6553m, no swap, cpus 4" in text and "--host devshell@192.168.0.100 --keep-on-failure .e2e-gate --deps" in (stub / "ci-calls").read_text(),
+                "E an exclusive shard gets 40 percent of the host's memory and half its CPUs, and goes through ci-docker.sh --host with --keep-on-failure",
+                "E the fence or the ci-docker.sh call is not what the plan says", text)
+
+    text, status = shard("suite-a-full")
+    suite.check(status == 0 and "memory 4096m, no swap, cpus 2" in text,
+                "E a light shard gets the small fence", "E the light fence is wrong", text)
+    text, status = shard("rig-fresh", "--host", "nas")
+    suite.check(status == 0 and "--host rom@192.168.0.10" in (stub / "ci-calls").read_text(),
+                "E --host nas goes to the NAS's ssh target", "E --host nas did not reach the NAS", text)
+
+    text, status = shard("rig-workflow", env={"RETND_E2E_TREE": "ffff"})
+    suite.check(status == 3 and "INCOMPLETE (shard rig-workflow)" in text and not (out / "rig-workflow.shard.json").is_file(),
+                "E a rig shard that ran another tree than the one asked for is INCOMPLETE and keeps no report",
+                "E a shard from another tree was accepted", text)
+    text, status = shard("rig-workflow", mode="noblock")
+    suite.check(status == 3 and "INCOMPLETE" in text and not (out / "rig-workflow.shard.json").is_file(),
+                "E a rig shard that exits 0 without a report is INCOMPLETE, never ok",
+                "E a rig shard without a report counted as ok", text)
+    text, status = shard("rig-workflow", mode="fail")
+    suite.check(status == 1 and text.rstrip().endswith("==> ci-local: FAILED (shard rig-workflow)"),
+                "E a shard that exits 1 ends FAILED with exit 1", "E a failing shard was not FAILED", text)
+    text, status = shard("suite-a-full", mode="ci-docker-died")
+    suite.check(status == 3 and "ci-docker.sh itself stopped before the shard could run" in text and "FAILED" not in text,
+                "E ci-docker.sh dying on its own (the toolchain image gone mid-run) is INCOMPLETE, not a red shard",
+                "E a ci-docker.sh failure was reported as a failed shard", text)
+    text, status = shard("rig-fresh", mode="incomplete")
+    suite.check(status == 3 and "INCOMPLETE (shard rig-fresh)" in text,
+                "E a shard that exits 3 ends INCOMPLETE", "E exit 3 was not INCOMPLETE", text)
+    text, status = shard("suite-w")
+    suite.check(status == 0 and "--suite-w" in (stub / "ci-calls").read_text() and "memory 4096m" in text,
+                "E suite-w and suite-d run the lane flags U3 added, as light shards",
+                "E suite-w did not run through its lane flag", text)
+    text, status = shard("suite-d", env={"RETND_E2E_STALL_S": "100"})
+    suite.check(status == 0 and "cap 3000 s" in text,
+                "E a lane shard's hard cap stays above the lane's own cap, so the lane's own cleanup runs first",
+                "E the suite-d cap is under its own lane's cap", text)
+    text, status = shard("two-machine")
+    suite.check(status == 0 and text.rstrip().endswith("==> ci-local: ok (shard two-machine)"),
+                "E two-machine runs the gate's own two-machine shard and ends ok on its verdict",
+                "E the two-machine shard did not end ok", text)
+    text, status = shard("core-machines", mode="noblock")
+    suite.check(status == 3 and "without ==> ci-local: ok (shard core-docker)" in text,
+                "E core-machines needs the gate's core-docker verdict, and exit 0 without it is INCOMPLETE",
+                "E core-machines passed without its verdict", text)
+
+    text, status = shard("rig-fresh", mode="silent", env={"RETND_E2E_STALL_S": "2"})
+    suite.check(status == 3 and "==> stall watchdog: STALLED: rig-fresh (no output for" in text,
+                "E a shard that prints nothing for the stall window is stopped and named STALLED, INCOMPLETE, not retried",
+                "E the stall watchdog did not stop a silent shard", text)
+    text, status = shard("rig-fresh", mode="ticking", env={"RETND_E2E_CAP_S": "3", "RETND_E2E_STALL_S": "100"})
+    suite.check(status == 3 and "==> stall watchdog: STALLED: rig-fresh (past 3s)" in text,
+                "E a shard that keeps printing is still stopped at its hard cap",
+                "E the hard cap did not stop a busy shard", text)
+
+    text, status = shard("no-such-shard")
+    suite.check(status == 2 and "usage" in text.lower(), "E an unknown shard is refused with a usage line", "E an unknown shard was not refused", text)
+    for refused in ("mac", "mercury"):
+        text, status = shard("rig-rest", "--host", refused)
+        suite.check(status == 2, f"E --host {refused} is refused", f"E --host {refused} was accepted", text)
+    (tree / "stray").write_text("x\n")
+    text, status = shard("rig-rest")
+    suite.check(status == 3 and "dirty" in text, "E a dirty tree is INCOMPLETE before anything ships", "E a dirty tree shipped", text)
+    (tree / "stray").unlink()
+
+
+def sandbox_cases(suite: testkit.Suite, root: Path) -> None:
+    pin = "9699ec5118a0d7748e988346192be37c7bbb5ec7"
+    stub = root / "sandbox-stub"
+    stub.mkdir()
+    work = root / "sandbox"
+    shutil.copytree(SCRIPTS / "bdtools", work / "scripts" / "bdtools", ignore=shutil.ignore_patterns("__pycache__", "tests", "selftest"))
+    for rel in ("release-e2e.sh", "release-e2e/lib.sh", "release/gate-tree.sh", "release/e2e-shards.txt", "release/e2e-hosts.txt",
+                "release/run-e2e-shard.sh"):
+        target = work / "scripts" / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(SCRIPTS / rel, target)
+    (work / "scripts" / "e2e").mkdir(parents=True, exist_ok=True)
+    (work / "scripts" / "e2e" / "tests-repo.pin").write_text(f"TESTS_REPO_URL=https://example.com/t.git\nTESTS_REPO_SHA={pin}\n")
+    (work / "scripts" / "e2e" / "known-red.txt").write_text(f"pin={pin}\ncap=0\nskips=95\nfloor=200\n")
+    (work / ".gitignore").write_text(".e2e-gate/\n__pycache__/\n")
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-C", str(work)]
+    subprocess.run([*git, "init", "-q", "-b", "main"], check=True)
+    subprocess.run([*git, "add", "-A"], check=True)
+    subprocess.run([*git, "commit", "-q", "-m", "x"], check=True)
+    dh = executable(root / "sandbox-dh.sh", FAKE_DH)
+    ci = executable(root / "sandbox-ci-docker.sh", FAKE_CI_DOCKER)
+
+    def report(files: dict[str, int], failing: str = "") -> dict[str, Any]:
+        suites: list[dict[str, Any]] = []
+        for name, count in files.items():
+            tests = [{"projectName": "", "status": "expected"} for _ in range(count)]
+            suites.append({"title": name, "file": name, "specs": [{"title": f"case {i}", "file": name, "tests": [t]} for i, t in enumerate(tests)]})
+        if failing:
+            suites[0]["specs"][0]["tests"][0]["status"] = "unexpected"
+        total = sum(files.values())
+        return {"stats": {"expected": total - (1 if failing else 0), "unexpected": 1 if failing else 0, "skipped": 0}, "suites": suites}
+
+    def reports(failing: str = "") -> None:
+        (stub / "report-rig-workflow.json").write_text(json.dumps(report({"workflow-recovery.spec.ts": 3, "workflow-run.spec.ts": 5}, failing)))
+        (stub / "report-rig-rest.json").write_text(json.dumps(report({"safety-invariants.spec.ts": 4, "other.spec.ts": 200})))
+
+    def run(*extra: str, modes: dict[str, str] | None = None) -> tuple[str, int]:
+        for old in stub.glob("mode-*"):
+            old.unlink()
+        for name, mode in (modes or {}).items():
+            (stub / f"mode-{name}").write_text(mode + "\n")
+        full = dict(os.environ, STUB_DIR=str(stub), STUB_PIN=pin, DH_SH=str(dh), CI_DOCKER_SH=str(ci), RETND_E2E_POLL_S="1",
+                    PYTHONDONTWRITEBYTECODE="1")
+        full["PATH"] = f"{stand_in_bin(root)}:{full.get('PATH', '')}"
+        return testkit.run(["bash", "scripts/release-e2e.sh", "--sharded", *extra], env=full, cwd=work, timeout=300)
+
+    def stamps() -> list[Path]:
+        return sorted((work / ".git" / "release-e2e").glob("*.stamp"))
+
+    reports()
+    text, status = run("--drain", "nas", "--jobs", "4")
+    stamp = stamps()[0].read_text() if stamps() else ""
+    warmed = (stub / "ci-calls").read_text().splitlines() if (stub / "ci-calls").is_file() else []
+    suite.check(bool(warmed) and "--host devshell@192.168.0.100 --deps mem=" in warmed[0]
+                and not any("rom@192.168.0.10" in call for call in warmed),
+                "G the dependency volumes are warmed once on each host in use before the first shard starts, and not on a drained host",
+                "G the sharded run did not warm the dependency volumes first", "\n".join(warmed[:3]))
+    suite.check(status == 0 and "host=mars\n" in stamp and "status=green" in stamp and "command=bash scripts/e2e/run-tests-repo-gate.sh --full" in stamp,
+                "G the sharded run merges the Suite B shards, judges them once, and writes the stamp the release already reads, host=mars",
+                "G the sharded run did not stamp green on mars", text[-1500:])
+    suite.check("browser lane: 212 passed, 0 failed" in text,
+                "G the ratchet judged the one merged report: every case of both rig shards in one verdict",
+                "G the ratchet did not judge the merged report", text[-1500:])
+    for stale in stamps():
+        stale.unlink()
+    shutil.rmtree(work / ".git" / "release-e2e" / "shards")
+
+    text, status = run("--jobs", "4")
+    stamp = stamps()[0].read_text() if stamps() else ""
+    suite.check(status == 0 and "host=mars+nas\n" in stamp
+                and any("--host rom@192.168.0.10 --deps" in call for call in (stub / "ci-calls").read_text().splitlines()),
+                "G with both hosts taking part the stamp says host=mars+nas",
+                "G the stamp did not name both hosts", text[-1500:])
+    for stale in stamps():
+        stale.unlink()
+    shutil.rmtree(work / ".git" / "release-e2e" / "shards")
+
+    for label, modes, want in (
+        ("a rig shard with no report", {"rig-rest": "noblock"}, 3),
+        ("a rig shard from another tree", {"rig-rest": "wrongtree"}, 3),
+        ("a red shard", {"suite-c": "fail"}, 1),
+    ):
+        text, status = run("--drain", "nas", "--jobs", "4", modes=modes)
+        suite.check(status == want and not stamps(), f"G {label}: exit {want} and no stamp", f"G {label} still stamped or exited {status}", text[-1500:])
+        shutil.rmtree(work / ".git" / "release-e2e" / "shards")
+
+    reports(failing="workflow-recovery.spec.ts")
+    text, status = run("--drain", "nas", "--jobs", "4")
+    suite.check(status != 0 and not stamps() and "BLOCKING FAILURE" in text,
+                "G a failing case in a blocking file of one shard refuses the merged run, and nothing is stamped",
+                "G the ratchet did not hold on the merged report", text[-1500:])
+
+
+def main() -> int:
+    suite = testkit.Suite("sharded release e2e")
+
+    plan = PLAN.read_text(encoding="utf-8") if PLAN.is_file() else ""
+    suite.check(all(name in plan for name in SHARDS) and "gate_shards.py" in plan and "second coordinator" in plan,
+                "A the plan names every shard and says it reuses gate_shards.py rather than a second coordinator",
+                "A docs/design/1446-sharded-release-e2e.md is missing, or does not name the shards and the scheduler it reuses")
+
+    names = MANIFEST.read_text(encoding="utf-8") if MANIFEST.is_file() else ""
+    listed = [line.split()[0] for line in names.splitlines() if line.strip() and not line.lstrip().startswith("#")]
+    suite.check(listed == SHARDS, "B scripts/release/e2e-shards.txt lists the nine release e2e shards, in order",
+                "B scripts/release/e2e-shards.txt does not list the nine release e2e shards", str(listed))
+
+    try:
+        gate = importlib.import_module("bdtools.release.gate_shards")
+        table = gate.parse_hosts(TABLE.read_text(encoding="utf-8"), SHARDS)
+    except Exception as unparsed:
+        table = None
+        suite.bad("C scripts/release/e2e-hosts.txt parses against the shard names with the gate's own parser", str(unparsed))
+    if table is not None:
+        rows = {name: gate.row_for(table, name) for name in SHARDS}
+        suite.check(all(rows[n].klass == "exclusive" and list(rows[n].hosts) == RIG_HOSTS for n in SHARDS[:5]),
+                    "C the rig shards, the two-machine proof and the core machine suites are exclusive and only on mars and the NAS",
+                    "C a heavy shard is not exclusive on mars,nas only", str({n: (rows[n].klass, rows[n].hosts) for n in SHARDS[:5]}))
+        suite.check(all(rows[n].klass == "light" and list(rows[n].hosts) == RIG_HOSTS for n in SHARDS[5:]),
+                    "C full Suite A, Suite C, Suite W and Suite D are light shards on mars and the NAS only, off the Mac like every release shard",
+                    "C a Suite lane is not a light shard on mars,nas only")
+
+    proc = subprocess.run(
+        [sys.executable, str(GATE_SHARDS), "place", "--manifest", str(MANIFEST), "--hosts-table", str(TABLE), "--drain", "mars"],
+        capture_output=True, text=True, check=False,
+    )
+    placed = {line.split()[0]: line.split()[2] for line in proc.stdout.splitlines() if line.strip()}
+    suite.check(proc.returncode == 0 and sorted(placed) == sorted(SHARDS) and "mars" not in " ".join(placed.values()),
+                "D with mars drained the same scheduler places every shard on the other hosts",
+                "D gate_shards.py place does not place the release e2e shards with mars drained", proc.stdout + proc.stderr)
+
+    refused = subprocess.run(["bash", str(RUNNER), "no-such-shard"], capture_output=True, text=True, check=False) if RUNNER.is_file() else None
+    suite.check(refused is not None and refused.returncode == 2 and "usage" in (refused.stderr + refused.stdout).lower(),
+                "E run-e2e-shard.sh refuses a shard that is not in the manifest, with a usage line and exit 2",
+                "E scripts/release/run-e2e-shard.sh is missing or does not refuse an unknown shard")
+
+    try:
+        merge = importlib.import_module("bdtools.e2e.merge_reports")
+        merged = merge.merge([
+            {"report": report("a.spec.ts", 3, 1, 1), "tree": "t1", "pin": "p1"},
+            {"report": report("b.spec.ts", 4), "tree": "t1", "pin": "p1"},
+        ])
+        suite.check(merged["stats"] == {"expected": 7, "unexpected": 1, "skipped": 1}
+                    and [s["title"] for s in merged["suites"]] == ["a.spec.ts", "b.spec.ts"],
+                    "F merging shard reports adds their counts and keeps every file suite, for one judge to read",
+                    "F the merged report does not add counts and keep the suites", str(merged))
+        for label, shards, expected in (
+            ("a shard with no report is incomplete, never a partial pass", [{"report": report("a", 1), "tree": "t", "pin": "p"}, {"report": None, "tree": "t", "pin": "p"}], merge.Incomplete),
+            ("a shard from another tree is refused", [{"report": report("a", 1), "tree": "t1", "pin": "p"}, {"report": report("b", 1), "tree": "t2", "pin": "p"}], merge.Refused),
+            ("a shard at another pin is refused", [{"report": report("a", 1), "tree": "t", "pin": "p1"}, {"report": report("b", 1), "tree": "t", "pin": "p2"}], merge.Refused),
+        ):
+            try:
+                merge.merge(shards)
+            except expected:
+                suite.ok(f"F {label}")
+            else:
+                suite.bad(f"F {label}")
+    except ImportError as missing:
+        suite.bad("F scripts/bdtools/e2e/merge_reports.py exists", str(missing))
+
+    release = (SCRIPTS / "release-e2e.sh").read_text(encoding="utf-8")
+    suite.check("e2e-shards.txt" in release and "gate_shards.py" in release,
+                "G release-e2e.sh hands the shards to gate_shards.py when asked to shard",
+                "G release-e2e.sh does not know the sharded release e2e")
+    with tempfile.TemporaryDirectory(prefix="sharded-release-e2e.") as scratch:
+        root = Path(scratch)
+        scheduler_cases(suite, root)
+        merge_cases(suite, root)
+        runner_cases(suite, root)
+        sandbox_cases(suite, root)
+    return suite.finish()
+
+
+if __name__ == "__main__":
+    sys.exit(main())
