@@ -29,6 +29,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"sort"
 	"sync"
@@ -162,7 +163,8 @@ func (r *repository) Snapshot(ctx context.Context, req backupengine.SnapshotRequ
 			}
 
 			m.Description = req.Description
-			m.Tags = req.Tags
+			m.Tags = maps.Clone(req.Tags)
+			delete(m.Tags, backupengine.TagKeySourceComplete)
 
 			// Pinned before it is saved: no retention policy in this
 			// repository, global or otherwise, may expire a manifest
