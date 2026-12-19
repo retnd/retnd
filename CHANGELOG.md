@@ -320,6 +320,12 @@ Worth reading before you upgrade:
 
 ### Changed
 
+- **A gate, shard or machines run takes its containers and networks with it** (#1446). Everything a
+  run makes carries a `retnd.run=<run id>` label next to the worktree one, `ci-docker.sh` and the
+  release e2e shard runner remove by that label on every exit (TERM and the watchdog's kill
+  included), and `release-e2e.sh --sharded` sweeps each host it uses for exited or orphaned labelled
+  leftovers older than six hours before it starts. `--sharded` also refuses the scheduler options
+  that would change what runs or what is recorded. Gate tooling only.
 - **Gate shards no longer depend on gh or on the scratch path's name** (#1672). The compat and conformance
   self-tests run their go tests with a stub `gh` first on the PATH (`scripts/bdtools/selftest_gh/gh`), the
   gate self-test's U cases really run their fixture's core test, a deploy test no longer trips on a scratch

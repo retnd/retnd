@@ -64,12 +64,23 @@ incomplete() {
   echo "==> ci-local: INCOMPLETE (shard $shard). run-e2e-shard: $1"
   write_result "${2:--}" incomplete "$1"; exit 3
 }
+remove_run() {
+  [ -n "${run_id:-}" ] || return 0
+  local id ids=() nets=() gone=0
+  while IFS= read -r id; do [ -z "$id" ] || ids+=("$id"); done < <(bash "$dh" d "$host" ps -aq --filter "label=retnd.run=$run_id" 2>/dev/null)
+  [ "${#ids[@]}" = 0 ] || bash "$dh" d "$host" rm -f "${ids[@]}" >/dev/null 2>&1
+  while IFS= read -r id; do [ -z "$id" ] || nets+=("$id"); done < <(bash "$dh" d "$host" network ls -q --filter "label=retnd.run=$run_id" 2>/dev/null)
+  for id in ${nets[@]+"${nets[@]}"}; do bash "$dh" d "$host" network rm "$id" >/dev/null 2>&1 && gone=$((gone + 1)); done
+  [ "${#ids[@]}" = 0 ] && [ "$gone" = 0 ] || echo "==> run-e2e-shard: removed ${#ids[@]} container(s) and $gone network(s) left by run $run_id on $host"
+}
 on_signal() {
   if [ -n "$child" ]; then
     kill -TERM "$child" 2>/dev/null
-    for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$child" 2>/dev/null || break; sleep 0.5; done
+    waited=0
+    while kill -0 "$child" 2>/dev/null && [ "$waited" -lt "${grace_s:-60}" ]; do sleep 1; waited=$((waited + 1)); done
     kill -KILL "$child" 2>/dev/null
   fi
+  remove_run
   incomplete "interrupted"
 }
 trap on_signal INT TERM HUP
@@ -80,6 +91,7 @@ trap on_signal INT TERM HUP
   || incomplete "RCM_CI_PLATFORM=$RCM_CI_PLATFORM would run emulated on $host, which is linux/amd64 native"
 
 dh="${DH_SH:-/Users/rom/workspace/dh.sh}"
+run_id="e2e-$shard-$$-$(date +%s)"
 info="$(bash "$dh" d "$host" info --format '{{.MemTotal}} {{.NCPU}} {{.MemoryLimit}} {{.SwapLimit}} {{.CPUCfsQuota}}')" \
   || incomplete "docker on $host did not answer"
 set -- $info
@@ -139,7 +151,7 @@ exec 3> >(awk -v b="==> e2e-shard-report: begin" -v e="==> e2e-shard-report: end
   inblock { print > blk; fflush(blk); next }
   { print; print > prog; fflush(prog); fflush() }')
 awkpid=$!
-RCM_CI_PLATFORM=linux/amd64 bash "$ci_docker" --host "$target" --keep-on-failure .e2e-gate --deps bash -c "echo \"==> toolchain: go \$(go env GOVERSION)\" && $cmd" >&3 2>&1 &
+RCM_CI_PLATFORM=linux/amd64 RETND_RUN_ID="$run_id" bash "$ci_docker" --host "$target" --keep-on-failure .e2e-gate --deps bash -c "echo \"==> toolchain: go \$(go env GOVERSION)\" && $cmd" >&3 2>&1 &
 child=$!
 watchdog &
 dog=$!
@@ -151,6 +163,7 @@ child=""
 exec 3>&-
 wait "$awkpid" 2>/dev/null
 wait
+remove_run
 
 if [ -s "$marker" ]; then
   why="$(cat "$marker")"

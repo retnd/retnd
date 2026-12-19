@@ -226,7 +226,7 @@ func startExecHost(t *testing.T, network, alias string, inNetwork bool) *ExecHos
 	h.containerName = name
 	h.mu.Unlock()
 
-	args := []string{"run", "-d", "--name", name, dockerlease.LabelFlag, dockerlease.LabelSpec}
+	args := []string{"run", "-d", "--name", name, dockerlease.LabelFlag, dockerlease.LabelSpec, dockerlease.LabelFlag, dockerlease.RunSpec}
 	if network != "" {
 		args = append(args, "--network", network, "--network-alias", alias)
 	}

@@ -39,7 +39,17 @@ shard_args=()
 if [ "${1:-}" = "--sharded" ]; then
   sharded=1
   shift
-  shard_args=("$@")
+  while [ "$#" -gt 0 ]; do
+    opt="${1%%=*}"
+    case "$opt" in
+      --drain|--place|--host|--hosts|--jobs|--only)
+        if [ "$opt" != "$1" ]; then shard_args+=("$opt" "${1#*=}"); shift
+        elif [ "$#" -ge 2 ]; then shard_args+=("$1" "$2"); shift 2
+        else echo "release-e2e: $1 needs a value" >&2; exit 2; fi ;;
+      --force) shard_args+=("$1"); shift ;;
+      *) echo "release-e2e: --sharded takes --drain, --place, --host, --hosts, --jobs, --only and --force, not [$1]: the manifest, host table, runner, tree and record directory are the release's own" >&2; exit 2 ;;
+    esac
+  done
 elif [ "$#" -gt 0 ]; then
   echo "release-e2e: usage: release-e2e.sh [--sharded [gate_shards.py run options]]" >&2
   exit 2
@@ -86,13 +96,15 @@ if [ "$sharded" = 1 ]; then
   prev=""
   for arg in "${shard_args[@]+"${shard_args[@]}"}"; do
     case "$prev" in
-      --hosts-table|--host|--place|--hosts|--drain) placement+=("$prev" "$arg") ;;
+      --host|--place|--hosts|--drain) placement+=("$prev" "$arg") ;;
     esac
     prev="$arg"
   done
   ci_docker="${CI_DOCKER_SH:-$tools/scripts/ci-docker.sh}"
   export CI_DOCKER_REPO="$root"
   for target in $(python3 "$tools/scripts/bdtools/release/gate_shards.py" targets --manifest "$manifest" "${placement[@]+"${placement[@]}"}"); do
+    echo "==> release-e2e: sweeping $target for labelled leftovers of killed runs older than ${RELEASE_E2E_SWEEP_HOURS:-6}h" >&2
+    DOCKER_HOST="ssh://$target" python3 "$tools/scripts/bdtools/release/sweep_leftovers.py" --older-than-hours "${RELEASE_E2E_SWEEP_HOURS:-6}" 2>&1 | tee -a "$log" >&2
     echo "==> release-e2e: warming the dependency volumes on $target before any shard starts" >&2
     set +e
     bash "$ci_docker" --host "$target" --deps 2>&1 | tee -a "$log" >&2

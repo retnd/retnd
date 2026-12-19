@@ -1,7 +1,6 @@
 package machines
 
 import (
-	"encoding/hex"
 	"fmt"
 	"net"
 	"os"
@@ -28,21 +27,24 @@ const shipperDockerTimeout = 90 * time.Second
 
 func ReceiverURL(t *testing.T, port int) (url, network string) {
 	t.Helper()
-	if _, err := os.Stat("/.dockerenv"); err != nil {
-		return fmt.Sprintf("http://host.docker.internal:%d", port), ""
+	hostGateway := fmt.Sprintf("http://host.docker.internal:%d", port)
+	self := os.Getenv("RETND_CI_CONTAINER")
+	if _, err := os.Stat("/.dockerenv"); err != nil && self == "" {
+		return hostGateway, ""
 	}
 
-	self, err := os.Hostname()
-	if err != nil {
-		t.Fatalf("machines: this container would not say its own name: %v", err)
-	}
-	if mountinfo, err := os.ReadFile("/proc/self/mountinfo"); err == nil {
-		if id := containerIDFromMountinfo(string(mountinfo)); id != "" {
-			self = id
+	if self == "" {
+		var err error
+		if self, err = os.Hostname(); err != nil {
+			t.Fatalf("machines: this container would not say its own name: %v", err)
 		}
 	}
-	if mode, _, err := dockerRun(dockerNetworkTimeout, "inspect", "--format", "{{.HostConfig.NetworkMode}}", self); err == nil && strings.TrimSpace(mode) == "host" {
-		return fmt.Sprintf("http://host.docker.internal:%d", port), ""
+	mode, stderr, err := dockerRun(dockerNetworkTimeout, "inspect", "--format", "{{.HostConfig.NetworkMode}}", self)
+	if err != nil {
+		t.Fatalf("machines: could not ask how %s is networked: %v\n%s", self, err, stderr)
+	}
+	if mode == "host" {
+		return hostGateway, ""
 	}
 	network = "o12-pipeline-" + shortID(t)
 	createNetwork(t, network)
@@ -61,25 +63,11 @@ func ReceiverURL(t *testing.T, port int) (url, network string) {
 	return fmt.Sprintf("http://%s:%d", ip, port), network
 }
 
-func containerIDFromMountinfo(mountinfo string) string {
-	for _, line := range strings.Split(mountinfo, "\n") {
-		_, rest, found := strings.Cut(line, "/containers/")
-		if !found {
-			continue
-		}
-		id, _, _ := strings.Cut(rest, "/")
-		if raw, err := hex.DecodeString(id); err == nil && len(raw) == 32 {
-			return id
-		}
-	}
-	return ""
-}
-
 func StartShipper(t *testing.T, spec ShipperSpec) *Shipper {
 	t.Helper()
 	ensureImageStaged(t, func(string) {}, spec.Image)
 
-	create := []string{"create", dockerlease.LabelFlag, dockerlease.LabelSpec}
+	create := []string{"create", dockerlease.LabelFlag, dockerlease.LabelSpec, dockerlease.LabelFlag, dockerlease.RunSpec}
 	for _, e := range spec.Env {
 		create = append(create, "-e", e)
 	}

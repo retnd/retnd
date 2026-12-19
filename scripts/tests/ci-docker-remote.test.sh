@@ -124,7 +124,7 @@ chmod +x "$bin"/*
 # script's arguments; the environment is whatever the caller exports.
 run_script() {
   : > "$log/docker"; : > "$log/rsync"; : > "$log/tar"; : > "$log/ssh"; : > "$log/ssh-stdin"; : > "$log/rsync-list"; : > "$log/tar-list"
-  env -u DOCKER_HOST -u CI_DOCKER_HOST FAKE_LOG="$log" PATH="$bin:$PATH" "$@" > "$work/out" 2>&1
+  env -u DOCKER_HOST -u CI_DOCKER_HOST -u RETND_RUN_ID FAKE_LOG="$log" PATH="$bin:$PATH" "$@" > "$work/out" 2>&1
   echo $? > "$work/rc"
 }
 rc() { cat "$work/rc"; }
@@ -956,7 +956,7 @@ fi
 for r24_mode in remote local; do
   : > "$log/docker"; : > "$log/ssh"
   r24_args=(--fast); [ "$r24_mode" = local ] || r24_args=(--host "$host" --fast)
-  env -u DOCKER_HOST -u CI_DOCKER_HOST FAKE_LOG="$log" PATH="$bin:$PATH" FAKE_GATE_SLEEP=60 FAKE_RUN_LEFTOVERS="c5" \
+  env -u DOCKER_HOST -u CI_DOCKER_HOST -u RETND_RUN_ID FAKE_LOG="$log" PATH="$bin:$PATH" FAKE_GATE_SLEEP=60 FAKE_RUN_LEFTOVERS="c5" \
     bash "$script" "${r24_args[@]}" > "$work/out" 2>&1 &
   r24_pid=$!
   for _ in $(seq 1 100); do grep -q 'bash scripts/ci-local.sh' "$log/docker" 2>/dev/null && break; sleep 0.1; done

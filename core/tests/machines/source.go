@@ -436,6 +436,7 @@ func startSourceOn(t *testing.T, f *Source, opts sourceOptions) *Source {
 	args := []string{
 		"run", "-d", "--name", name,
 		dockerlease.LabelFlag, dockerlease.LabelSpec,
+		dockerlease.LabelFlag, dockerlease.RunSpec,
 	}
 	if opts.Network != "" {
 		args = append(args, "--network", opts.Network)
@@ -1237,7 +1238,7 @@ func waitForPublishedPort(t *testing.T, containerID string) int {
 // server for a key type that was never captured.
 func keyscan(t *testing.T, host string, port int, outPath string) {
 	t.Helper()
-	deadline := time.Now().Add(15 * time.Second)
+	deadline := time.Now().Add(60 * time.Second)
 	var lastOut []byte
 	var lastErr error
 	for time.Now().Before(deadline) {
@@ -1611,7 +1612,7 @@ func (f *Source) probeCap(t *testing.T, n int) (held int, acceptedOneMore bool) 
 	// killed run's probe is swept rather than left behind.
 	baseline := f.EstablishedConnections(t)
 	id, errOut, err := dockerRun(dockerRunTimeout, "run", "-d",
-		"--network", f.network, dockerlease.LabelFlag, dockerlease.LabelSpec,
+		"--network", f.network, dockerlease.LabelFlag, dockerlease.LabelSpec, dockerlease.LabelFlag, dockerlease.RunSpec,
 		f.image, "sh", "-c", script)
 	if err != nil {
 		t.Fatalf("machines: the connection-cap probe could not be started against %s: %v\n%s", f.probeTarget(), err, errOut)
