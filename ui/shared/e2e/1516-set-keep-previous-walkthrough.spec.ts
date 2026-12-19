@@ -36,7 +36,7 @@ for (const theme of ["light", "dark"] as const) {
     await beat(page, 3600);
 
     await card.getByRole("button", { name: "Save reference for this set" }).click();
-    await expect(card.getByText("Key: file: /etc/retnd/keys/set-2026.txt")).toBeVisible();
+    await expect(card.getByText("Key: file /etc/retnd/keys/set-2026.txt")).toBeVisible();
     await into(card);
     await beat(page, 2400);
 

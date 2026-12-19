@@ -38,9 +38,9 @@ test.describe("#1516 kept-for-reading", () => {
     const c = await card(page, SCENARIO.rotation);
     await expect(c.locator("[data-kept-references]").getByText("Kept for reading", { exact: true })).toBeVisible();
     await expect(kept(c)).toHaveCount(2);
-    await expect(kept(c).nth(0)).toContainText("file: /etc/retnd/keys/age-2025.txt");
+    await expect(kept(c).nth(0)).toContainText("file /etc/retnd/keys/age-2025.txt");
     await expect(kept(c).nth(0).locator("[data-kept-last]")).toHaveText("last yielded " + KEY.stranded);
-    await expect(kept(c).nth(1)).toContainText("env: RETND_OLD_KEY");
+    await expect(kept(c).nth(1)).toContainText("env RETND_OLD_KEY");
     await expect(kept(c).nth(1).locator("[data-kept-last]")).toHaveText("not resolved yet");
   });
 
@@ -58,7 +58,7 @@ test.describe("#1516 kept-for-reading", () => {
     const c = await card(page, SCENARIO.forgettable);
     await kept(c).nth(1).getByRole("button", { name: "Forget" }).click();
     const dlg = dialog(page, "Forget this reference?");
-    await expect(dlg).toContainText("Remove env: RETND_OLD_KEY from the references kept for reading? Copies under its key would stop opening.");
+    await expect(dlg).toContainText("Remove env RETND_OLD_KEY from the references kept for reading? Copies under its key would stop opening.");
     await expect(dlg.getByText("retnd encryption policy patch --forget-previous 1", { exact: true })).toBeVisible();
     await dlg.getByRole("button", { name: "Cancel" }).click();
     await expect(kept(c)).toHaveCount(2);
@@ -167,7 +167,7 @@ test.describe("#1516 keep-checkbox-on-the-external-dialog", () => {
     const sup = dialog(page, "Supersede " + KEY.stranded + "?");
     await expect(sup).toBeVisible();
     await expect(kept(c)).toHaveCount(1);
-    await expect(kept(c).nth(0)).toContainText("file: /etc/retnd/keys/age-2025.txt");
+    await expect(kept(c).nth(0)).toContainText("file /etc/retnd/keys/age-2025.txt");
     await sup.getByRole("button", { name: "Not now" }).click();
     await expect(keyRow(c, KEY.stranded).getByRole("button", { name: "Supersede" })).toBeVisible();
     await expect(keyRow(c, KEY.stranded).locator("[data-supersede-prompt]")).toBeVisible();

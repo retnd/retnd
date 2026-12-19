@@ -4,7 +4,7 @@ import { measureContrast, open, setTheme, spaGo } from "./helpers";
 
 const SET = "production/auth-config";
 const SET_PATH = "/sets/" + SET;
-const OLD_SET_REFERENCE = "file: /etc/retnd/keys/set-2025.txt";
+const OLD_SET_REFERENCE = "file /etc/retnd/keys/set-2025.txt";
 const NEW_FILE = "/etc/retnd/keys/set-2026.txt";
 
 const SCENARIO = {
@@ -94,7 +94,7 @@ test.describe("#1516 keep-checkbox-on-the-set-card", () => {
     await path.fill(NEW_FILE);
     await card.getByRole("button", { name: "Save reference for this set" }).click();
     await expect(card.getByRole("button", { name: "Save reference for this set" })).toHaveCount(0);
-    await expect(card.getByText("Key: file: " + NEW_FILE)).toBeVisible();
+    await expect(card.getByText("Key: file " + NEW_FILE)).toBeVisible();
     await spaGo(page, "/settings");
     const kept = page.locator("[data-encryption-card] [data-kept-reference]");
     await expect(kept).toHaveCount(1);
@@ -107,7 +107,7 @@ test.describe("#1516 keep-checkbox-on-the-set-card", () => {
     await card.getByRole("checkbox", { name: KEEP_LABEL }).uncheck();
     await path.fill(NEW_FILE);
     await card.getByRole("button", { name: "Save reference for this set" }).click();
-    await expect(card.getByText("Key: file: " + NEW_FILE)).toBeVisible();
+    await expect(card.getByText("Key: file " + NEW_FILE)).toBeVisible();
     await spaGo(page, "/settings");
     await expect(page.locator("[data-encryption-card]")).toBeVisible();
     await expect(page.locator("[data-encryption-card] [data-kept-reference]")).toHaveCount(0);

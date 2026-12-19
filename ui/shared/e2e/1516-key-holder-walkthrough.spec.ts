@@ -32,11 +32,11 @@ for (const theme of ["light", "dark"] as const) {
     await beat(page, 1600);
     await dlg.getByRole("button", { name: "Save reference" }).click();
     await expect(dlg).toBeHidden();
-    await expect(chip).toContainText("External key not checked yet");
+    await expect(chip).toContainText("External key file active");
     await into(card.locator(".card__header"));
     await beat(page, 2400);
     await chip.hover();
-    await expect(page.locator(".tooltip__pop:visible")).toContainText("nothing has confirmed that it resolves");
+    await expect(page.locator(".tooltip__pop:visible")).toContainText("New copies are written under the key the file you named yields");
     await page.waitForTimeout(2600);
     await beat(page, 600);
 
