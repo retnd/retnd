@@ -111,6 +111,13 @@ Worth reading before you upgrade:
   bills per request, and `repository maintenance run` prints it first. Proven against MinIO; no
   real provider's bucket was run. The contract change is additive (`medium` on
   `CreateRepositoryDomainRequest`, `bucket_requests` on `RepositoryMaintenance`).
+- **Define a repository domain can name a storage medium** (#1703). A *Stored in* select lists the
+  declared s3 mediums and nothing is chosen for you: *This machine* is no medium, and the location
+  box locks while a medium is picked, because a domain names one or the other. Choosing a medium
+  shows the warning that its location is fixed once the domain holds a snapshot, and the terminal
+  line under the form prints `--medium`. With no s3 medium declared the select says so and points
+  at the storage destinations. No contract change: `medium` was already on
+  `CreateRepositoryDomainRequest`.
 - **A new set gets the engine its source can use** (#1702). `GET /backup-sets/defaults` says, for
   a `local` and an `sftp` source, which engine a new set starts on and why, and the budget an
   incremental set is written with (`content_sample` at 5 percent, a full read every 7 days, a
@@ -321,10 +328,25 @@ Worth reading before you upgrade:
   `--owner another-instance`. The maintenance claim doesn't move: see runbook 5 in
   `docs/incremental-runbooks.md`.
 
+- **A dead machine's incomplete point doesn't come back as the restore point** (#1707). Every tree
+  manifest now carries `retnd.source-complete`, `true` or `false`, from the same verdict the
+  catalog records for the run. Adoption reads it: a `true` point behaves as before, a `false` one is
+  adopted and listed with its reason but is never last known good and never in a retention plan,
+  and a point written by 0.8.1 (no tag) is adopted and verified, listed as "completeness not on
+  record", and never last known good by itself. Both can still be restored with `--snapshot`. When
+  a set has only untagged points, `snapshot restore` without `--snapshot` refuses and names the
+  newest ones. 0.8.1 reads the extra label without trouble, so rolling back is unaffected.
+
 - **The Actions button on the Backups page keeps the same margin as the row checkbox** (#1652).
   In the retained backups table the button sat about 3.5px closer to the card's right edge than
   the checkbox does to its left edge. The Actions column now has the same gutter on the right
   that the select column has on the left. Nothing else on the page moves, and no colour changes.
+- **The Keys table no longer says "no longer written by any provider" about a key a provider may still
+  write** (#1768). The note beside Supersede is now chosen by what the card knows about that key:
+  "no longer written by any provider" only when no deployment or backup set provider is external,
+  "last yielded by a reference kept for reading" when a kept reference last yielded it, and "a newer
+  active external key exists" otherwise. The server still refuses a Supersede while a provider yields
+  the key. No colour changes and no contract change.
 
 ### Fixed
 

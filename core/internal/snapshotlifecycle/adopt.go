@@ -25,6 +25,10 @@ func isRepositoryAdoption(run state.SnapshotRun) bool {
 	return strings.HasPrefix(run.RunID, repositoryAdoptionPrefix)
 }
 
+func CompletenessNotOnRecord(run state.SnapshotRun) bool {
+	return isRepositoryAdoption(run) && run.SourceComplete == nil
+}
+
 func (r *Reconciler) Adopt(ctx context.Context, req ReconcileRequest) (ReconcileReport, error) {
 	if r.Catalog == nil {
 		return ReconcileReport{}, ErrNoCatalog
@@ -304,6 +308,13 @@ func (r *Reconciler) resumeRepositoryAdoption(
 			upd.Directories = &info.Directories
 			upd.LogicalBytes = &info.Bytes
 			upd.Reason = &reason
+
+			switch info.Tags[backupengine.TagKeySourceComplete] {
+			case "true":
+				upd.SourceComplete = new(true)
+			case "false":
+				upd.SourceComplete = new(false)
+			}
 		}
 
 		if err := r.move(ctx, &run, phase, upd); err != nil {

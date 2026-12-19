@@ -70,10 +70,10 @@ test.describe("#1516 kept-for-reading", () => {
 });
 
 test.describe("#1516 supersede-from-durable-state", () => {
-  test("an active external key no provider yields is offered Supersede on its row, with the reason", async ({ page }) => {
+  test("an active external key a kept reference last yielded is offered Supersede on its row, with the reason", async ({ page }) => {
     const c = await card(page, SCENARIO.rotation);
     const row = keyRow(c, KEY.stranded);
-    await expect(row.locator("[data-supersede-prompt]")).toHaveText("no longer written by any provider");
+    await expect(row.locator("[data-supersede-prompt]")).toHaveText("last yielded by a reference kept for reading");
     await expect(row.getByRole("button", { name: "Supersede" })).toBeVisible();
     await expect(keyRow(c, KEY.provided).getByRole("button", { name: "Supersede" })).toHaveCount(0);
     await expect(keyRow(c, KEY.managedSuperseded).getByRole("button", { name: "Supersede" })).toHaveCount(0);

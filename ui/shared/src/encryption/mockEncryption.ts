@@ -58,6 +58,7 @@ export const ENCRYPTION_SCENARIOS = [
   "encryption-external-rotation",
   "encryption-external-unchecked",
   "encryption-external-writer",
+  "encryption-external-newer",
   "encryption-external-replace",
   "encryption-external-orphan",
   "encryption-external-set",
@@ -440,7 +441,7 @@ export function createMockEncryption(scenario: string, setIds: () => string[]) {
       if (k.status === "retired") {
         return Promise.reject(refuse("ENCRYPTION_KEY_STATE", "keycustody: the key is not in a state that can be superseded: " + id + " was retired at " + k.retiredAt));
       }
-      if (scenario === "encryption-external-writer" && id === X_OLD) return Promise.reject(refuse("ENCRYPTION_KEY_IN_USE", WRITER_REFUSAL));
+      if ((scenario === "encryption-external-writer" || scenario === "encryption-external-newer") && id === X_OLD) return Promise.reject(refuse("ENCRYPTION_KEY_IN_USE", WRITER_REFUSAL));
       if (id === providerKeyId) {
         return Promise.reject(refuse(
           "ENCRYPTION_KEY_IN_USE",
