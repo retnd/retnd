@@ -15,14 +15,7 @@ fail() {
   [ $# -gt 1 ] && printf '%s\n' "$2" | sed 's/^/         | /' >&2
 }
 
-[ -f "$CHECK" ] || { fail "scripts/docs/check-engine-default-wording.sh exists"; out="$(ENGINE_DEFAULT_ROOT="$REPO_ROOT" bash "$CHECK" 2>&1)"
-if [ $? -eq 0 ]; then
-  pass "the real tree: no document says the engine is off by default"
-else
-  fail "the real tree: no document says the engine is off by default" "$out"
-fi
-
-echo "engine-default-wording: $checks checks, $failures failures"; exit 1; }
+[ -f "$CHECK" ] || { fail "scripts/docs/check-engine-default-wording.sh exists"; echo "engine-default-wording: $checks checks, $failures failures"; exit 1; }
 
 SANDBOX="$(mktemp -d "${TMPDIR:-/tmp}/engine-default-wording.XXXXXX")"
 case "$SANDBOX" in
@@ -78,6 +71,13 @@ accepted "ADR 0018 saying it" docs/adr/0018-shipping-the-incremental-engine-behi
 accepted "a released changelog entry saying it" CHANGELOG.md '# Changelog\n\n## [Unreleased]\n\n- on now\n\n## [0.7.0]\n\n- incremental snapshots, off by default\n'
 accepted "an epic specification quoting it" docs/EPIC-W-incremental-by-default.md 'Every document says the incremental engine is "off by default".\n'
 accepted "\"off by default\" about something that is not the engine" docs/guide.md 'The metrics route is off by default.\n'
+
+out="$(ENGINE_DEFAULT_ROOT="$REPO_ROOT" bash "$CHECK" 2>&1)"
+if [ $? -eq 0 ]; then
+  pass "the real tree: no document says the engine is off by default"
+else
+  fail "the real tree: no document says the engine is off by default" "$out"
+fi
 
 echo "engine-default-wording: $checks checks, $failures failures"
 [ "$failures" -eq 0 ]
