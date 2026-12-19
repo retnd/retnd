@@ -51,6 +51,7 @@ Worth reading before you upgrade:
 
 ### Added
 
+- **EPIC W's closing check** (#1707). `scripts/release/check-epic-w-closed.sh` refuses while a row of `docs/conformance/epic-w-matrix.md` is `BLOCKED` or has a status it can't read, while the canonical deployment moved beyond the `RETND_INCREMENTAL_ENGINE` passthrough, when a migration was added, and while `scripts/docs/check-engine-default-wording.sh` finds a document that gets the engine's default wrong. Its self-test is a gate step now, and the check itself joins `release.yml` once no row is `BLOCKED`.
 - **The keys card in Settings tells Active, Superseded and Retired apart and does the external key
   lifecycle** (#1516). A superseded key used to be drawn as "Retired" with a Retire button beside
   it, and now each of the three states has its own word, glyph and edge. The table is called Keys,
@@ -267,6 +268,16 @@ Worth reading before you upgrade:
   ones the e2e run beside it or any other session uses. A cleanup
   that fails says `CLEANUP FAILED on <host>` and prints the command. `ci-docker.sh` gets `--cache-snapshot`
   and `--cache-remove-new` for it. Gate tooling only.
+- **The documents say the incremental engine is on by default** (#1707). The README, the reference page and the
+  runbooks no longer tell anybody to set `enabled: true` to get the engine, and
+  `scripts/docs/check-engine-default-wording.sh` (with its self-test, a step in the gate) now fails the build when a
+  Markdown or HTML file says it again, outside ADR 0018 and the records that quote it. `docs/incremental-engine.md`
+  gains the generated passphrase and its export, and says what this build does not do yet: a first set on a deployment
+  with no `config.yaml` has to be an artifact set or wait for the file. The runbooks gain a runbook 6 for
+  upgrading from 0.8.1 and rolling back, and runbook 4 is now about an engine somebody turned off on purpose. The site's
+  reference page documents the twin screen, its honest section says what EPIC W did not prove, and each provider's
+  acceptance document says how its app exposes a source tree to the engine. Words and one check only: no behaviour,
+  contract or configuration key changes.
 
 ### Changed
 
@@ -285,6 +296,17 @@ Worth reading before you upgrade:
   works a Vault and a KMS resolver through.
 
 ### Fixed
+
+- **A clean machine finds the restore points its repository already holds** (#1707). Declaring an
+  incremental set over a repository that holds snapshots for it, and each cycle's reconciliation
+  until the set has run on that machine, now adopts each snapshot tagged with the set's name and
+  domain into the catalog under the declared set's lineage, then verifies it. A point is a restore
+  point only once its own verification passes, and an older one never takes last known good off a
+  newer one. A snapshot tagged for the set but written for another domain, or one that turns up
+  after the set has run here, is quarantined, not adopted. Adoption reads the repository and writes
+  only the catalog. So `snapshot list` and `snapshot restore` without `--snapshot` work on a rebuilt machine with the backup root and the exported passphrase, declared
+  `--owner another-instance`. The maintenance claim doesn't move: see runbook 5 in
+  `docs/incremental-runbooks.md`.
 
 - **The Actions button on the Backups page keeps the same margin as the row checkbox** (#1652).
   In the retained backups table the button sat about 3.5px closer to the card's right edge than
