@@ -522,10 +522,9 @@ launch() {
   exec "$@"
 }
 
-# In remote mode the container the command runs in is named after the scratch
-# directory and labelled, so cleanup can `docker rm -f` it by name (#1375).
-cname=()
-[ -z "$scratch_name" ] || cname=(--name "$scratch_name" --label retnd.ci-docker=1)
+gate_container="${scratch_name:-ci-docker-$$-$(date +%s)}"
+cname=(--name "$gate_container")
+[ -z "$scratch_name" ] || cname+=(--label retnd.ci-docker=1)
 
 xdg_env=()
 declare -a mounts=(
@@ -557,7 +556,7 @@ fi
 # A remote run is on the daemon's machine, never this one: Linux.
 if [ -n "$target" ]; then gate_host_os=Linux; else gate_host_os="$(uname -s)"; fi
 [ "${#xdg_env[@]}" -gt 0 ] || xdg_env=(env)
-xdg_env+=("RETND_GATE_HOST_OS=$gate_host_os")
+xdg_env+=("RETND_GATE_HOST_OS=$gate_host_os" "RETND_CI_CONTAINER=$gate_container")
 
 # The host's own uid, not root, plus the socket's group (set once the image
 # exists, below).
