@@ -166,6 +166,12 @@ expect_fail "the matrix: a BLOCKED phase 1 exit-gate row is refused, and named" 
 expect_fail "the matrix: a BLOCKED phase 2 exit-gate row is refused, and named" "$r" "V2.1"
 r="$(make_repo g4-ledger)"; matrix PASS PASS "BLOCKED (#1517)" > "$r/docs/conformance/epic-v-matrix.md"; (cd "$r" && git commit -qam x)
 expect_fail "the matrix: a BLOCKED ledger row is refused, and named" "$r" "VV.1"
+r="$(make_repo g4-unread)"; matrix "FAIL (2026-12-18)" PASS PASS > "$r/docs/conformance/epic-v-matrix.md"; (cd "$r" && git commit -qam x)
+expect_fail "the matrix: a detailed row whose outcome is not PASS, PARTIAL, BLOCKED or BY HAND is refused, and named" "$r" "no outcome the check can read: V-01"
+r="$(make_repo g4-unread-empty)"; matrix "" PASS PASS > "$r/docs/conformance/epic-v-matrix.md"; (cd "$r" && git commit -qam x)
+expect_fail "the matrix: a detailed row with an empty outcome is refused rather than read as clean" "$r" "no outcome the check can read: V-01"
+r="$(make_repo g4-unread-gate)"; matrix PASS "TODO" PASS > "$r/docs/conformance/epic-v-matrix.md"; (cd "$r" && git commit -qam x)
+expect_fail "the matrix: an exit-gate row whose status is not one the check knows is refused, and named" "$r" "V1.1 V2.1"
 r="$(make_repo g4-absent)"; rm "$r/docs/conformance/epic-v-matrix.md"; (cd "$r" && git commit -qam x)
 expect_fail "the matrix: a missing matrix file is refused" "$r" "docs/conformance/epic-v-matrix.md does not exist"
 r="$(make_repo g4-empty)"; printf '| # | Outcome |\n|---|---|\n' > "$r/docs/conformance/epic-v-matrix.md"; (cd "$r" && git commit -qam x)
@@ -175,6 +181,8 @@ r="$(make_repo g5-phase1)"; spec "[ ]" "[x]" > "$r/docs/EPIC-V-encryption-residu
 expect_fail "the spec: an unticked phase 1 exit-gate box is refused, and quoted" "$r" "A phase one claim."
 r="$(make_repo g5-phase2)"; spec "[x]" "[ ]" > "$r/docs/EPIC-V-encryption-residue.md"; (cd "$r" && git commit -qam x)
 expect_fail "the spec: an unticked phase 2 exit-gate box is refused, and quoted" "$r" "A phase two claim."
+r="$(make_repo g5-nested)"; printf '%s\n' '# spec' '' '### Phase 1 exit gate' '' '- [x] **A phase one claim.**' '  - [ ] **A nested step left open.**' '' '### Phase 2 exit gate' '' '- [x] **A phase two claim.**' > "$r/docs/EPIC-V-encryption-residue.md"; (cd "$r" && git commit -qam x)
+expect_fail "the spec: an unticked box indented under an exit-gate line is refused, and quoted" "$r" "A nested step left open."
 r="$(make_repo g5-no-boxes)"; printf '%s\n' '### Phase 1 exit gate' '' '1. **A claim.**' '' '### Phase 2 exit gate' '' '- [x] **Two.**' > "$r/docs/EPIC-V-encryption-residue.md"; (cd "$r" && git commit -qam x)
 expect_fail "the spec: an exit gate with no checkbox line is refused" "$r" "no checkbox line"
 
