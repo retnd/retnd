@@ -6,8 +6,12 @@
 # #913 refreshed the specs (retnd-tests#99) and took every drift entry off:
 # the wizard, backup-sets, backups, shell, dashboard, activity and
 # provider-treatment ones, plus the two recovery ones, were all stale specs
-# and none was a product defect. Two flaky entries are left, and cap= came
-# down to match. The paragraph below is the list as it was written.
+# and none was a product defect. Two flaky entries were left, and they came off
+# on 2026-12-19 with cap= at 0: 20 of 20 fresh runs on the Mac and 45 of 45 on
+# MARS (amd64) of each spec at retnd-tests f660746f, none failed. Both specs are
+# byte for byte the same at this pin; the harness around them lost the bm_ cookie
+# names and gained a helper only workflow-run uses.
+# The paragraph below is the list as it was written.
 #
 # Every one of these was red on main on 2026-10-21, the day the local gate
 # became the only gate, and every one is UI drift in the spec rather than a
@@ -60,9 +64,7 @@
 # that repository's old issue tracker, and the former-name guard allows
 # that word in no tracked file here, so they are listed up to it.
 pin=75ef0e42384ff4170c90dff5af6e82a76709479f
-cap=2
+cap=0
 skips=95
 floor=200
 
-terminal-dock.spec.ts :: a table taller than the window it is read in › its last row can be scrolled entirely clear of the terminal | https://github.com/retnd/retnd-tests/issues/43 | spdrman | 2027-01-30 | flaky
-workflow-config.spec.ts :: a backup set's workflow configuration, in a browser › with the Host Workflow Runner stopped, the check says the runner is why | https://github.com/retnd/retnd-tests/issues/43 | spdrman | 2027-01-30 | flaky
