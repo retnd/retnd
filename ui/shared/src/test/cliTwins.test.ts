@@ -389,6 +389,30 @@ cases("pages/backupSetCommands", [
   ],
   [
     "backupSetCreateCommand",
+    "a first create declaring its domain",
+    {
+      name: "photos", remoteType: "local", remotePath: "/srv/photos", localPath: "/data/backups/photos", engine: "kopia", repositoryDomain: "home",
+      repositoryDomainDeclaration: { isolation: "isolated", generatePassphrase: true, location: "/data/backups" }
+    }
+  ],
+  [
+    "backupSetCreateCommand",
+    "a clean machine declaring a domain another instance maintains",
+    {
+      name: "photos", remoteType: "local", remotePath: "/srv/photos", localPath: "/data/backups/photos", engine: "kopia", repositoryDomain: "home",
+      repositoryDomainDeclaration: { isolation: "shared", passphrase: { file: "/etc/retnd/home.passphrase" }, location: "/data/backups", maintenanceOwner: "another-instance" }
+    }
+  ],
+  [
+    "backupSetCreateCommand",
+    "a declaration reading its passphrase from the environment",
+    {
+      name: "photos", remoteType: "local", remotePath: "/srv/photos", localPath: "/data/backups/photos", engine: "kopia", repositoryDomain: "home",
+      repositoryDomainDeclaration: { isolation: "isolated", passphrase: { env: "RETND_HOME_PASSPHRASE" } }
+    }
+  ],
+  [
+    "backupSetCreateCommand",
     "a budget of never",
     { name: "photos", remoteType: "local", remotePath: "/srv/photos", localPath: "/data/backups/photos", engine: "kopia", repositoryDomain: "primary-nas", verificationFullEverySeconds: 0 }
   ],

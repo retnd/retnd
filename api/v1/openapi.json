@@ -3007,8 +3007,7 @@
           "ssh_key_id",
           "known_hosts_line",
           "remote_path",
-          "local_path",
-          "completion_strategy"
+          "local_path"
         ]
       },
       "FirstRunStatusResponse": {

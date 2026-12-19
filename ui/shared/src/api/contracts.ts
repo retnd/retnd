@@ -506,6 +506,14 @@ export interface EditHoldTaken {
  * either way, which is why `runImmediately` has a documented refusal
  * rather than a second request shape.
  */
+export interface RepositoryDomainDeclaration {
+  isolation: "isolated" | "shared";
+  generatePassphrase?: boolean;
+  passphrase?: { file?: string; env?: string; command?: string[] };
+  location?: string;
+  maintenanceOwner?: "this" | "another-instance";
+}
+
 export interface CreateBackupSetRequest {
   sourceName?: string;
   name: string;
@@ -517,7 +525,7 @@ export interface CreateBackupSetRequest {
   remotePath: string;
   localPath: string;
   include: string[];
-  completionStrategy: "rename" | "marker" | "stable";
+  completionStrategy?: "rename" | "marker" | "stable";
   stableForSeconds?: number;
   staleAfterSeconds?: number;
   /** The registered application validator to run against every artifact
@@ -565,11 +573,8 @@ export interface CreateBackupSetRequest {
    * when the edit form has no field for it.
    */
   engine?: BackupEngine;
-  /** The encrypted store this set's snapshots live in. A domain nothing
-   *  declares yet is created with the deployment's own defaults; joining
-   *  one that exists shares its key, its credential, its maintenance and
-   *  its blast radius with every other set in it. */
   repositoryDomain?: string;
+  repositoryDomainDeclaration?: RepositoryDomainDeclaration;
   sourceConsistency?: SourceConsistency;
   verificationLevel?: VerificationLevel;
   verificationSamplePercent?: number;
