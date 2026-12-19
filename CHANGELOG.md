@@ -108,6 +108,14 @@ Worth reading before you upgrade:
   because not knowing what it opens isn't the same as it opening nothing; the CLI's
   `--forget-previous` still forgets one that resolves to nothing. `last_key_id` was already in the
   contract, only its description changed.
+- **The policy names the key each provider yields** (#1516). `key_provider` (the deployment's, and
+  each set's `key_provider` and `effective_key_provider`) now carries `last_key_id` for an external
+  reference: the key it yielded the last time the engine resolved it. A patch or set PUT that names
+  a reference resolves it in the same call, and the serving engine resolves every declared reference
+  (the providers and the kept ones) once when it starts, so a kept reference whose key has no copies
+  no longer reads "not resolved yet" until something happens to open it. `retnd encryption policy`
+  and `retnd encryption backup-set <id>` read through the serving engine when one serves and the
+  route to it is named, like the writes do. The field is additive and a read still resolves nothing.
 - **An external key can be superseded, kept for reading and retired** (#1514). `retnd encryption
   key supersede <id>` and `POST /encryption/keys/{id}/supersede` take an external key out of
   service: nothing new is written under it, a set whose reference still yields it has its copies

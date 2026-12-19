@@ -174,6 +174,13 @@ func (b *BackupService) RunOnSchedule(ctx context.Context) error {
 	// be polled every minute is not a reason to rebuild a health report
 	// every minute. It stops when ctx does; the deferred receive keeps
 	// this method from returning while it is still running.
+	resolveStopped := make(chan struct{})
+	go func() {
+		defer close(resolveStopped)
+		b.keys.resolveDeclared(ctx)
+	}()
+	defer func() { <-resolveStopped }()
+
 	alertsStopped := make(chan struct{})
 	go func() {
 		defer close(alertsStopped)

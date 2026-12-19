@@ -393,11 +393,12 @@ to run twice.
    `retnd encryption backup-set`). The replaced reference moves into
    `retained_copy_encryption.previous_external_keys` in the same configuration write. Nothing is
    ever written under a kept reference; it is only there so the old copies keep opening, and
-   `retnd encryption policy` lists it with its index and the key it last yielded. The patch
-   resolves the reference it keeps in the same call, so its answer already names that key and the
-   Settings card offers Supersede for it at once. If the old reference doesn't resolve, the save
-   still goes through and the kept reference reads "not resolved yet" until a cycle or an alert
-   pass resolves it. A backup made
+   `retnd encryption policy` lists it with its index and the key it last yielded, asking the
+   serving engine when one serves (run on its own, with no engine, it has resolved nothing and says
+   "not resolved yet"). The patch resolves the reference it keeps in the same call, so its answer
+   already names that key and the Settings card offers Supersede for it at once. If the old
+   reference doesn't resolve, the save still goes through and the kept reference reads "not
+   resolved yet" until a cycle, an alert pass or the next engine start resolves it. A backup made
    after this lands under the new key. If you skip this step, step 2 refuses with "a key provider
    still yields this key, so new copies would be written under it", names the provider, and tells
    you to point it at the new key first.

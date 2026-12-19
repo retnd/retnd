@@ -9775,6 +9775,11 @@
           "source": {
             "type": "string",
             "x-go-omitempty": true
+          },
+          "last_key_id": {
+            "type": "string",
+            "x-go-omitempty": true,
+            "description": "For an external provider: the key its reference yielded the last time this engine resolved it (a patch or set PUT that named it, the resolve when the engine starts, a backup cycle, an alert pass). Absent for managed and none, and for a reference nothing has resolved since the engine started; a read never resolves it."
           }
         },
         "required": [
