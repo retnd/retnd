@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/retnd/retnd/core/internal/app"
 	"github.com/retnd/retnd/core/internal/lifecycle"
 	"github.com/retnd/retnd/core/internal/model"
+	"github.com/retnd/retnd/core/internal/obs"
 	"github.com/retnd/retnd/core/internal/placement"
 	"github.com/retnd/retnd/core/internal/state"
 )
@@ -303,9 +305,56 @@ func (b *BackupService) StartEncryptExisting(ctx context.Context, req apicontrac
 				b.logger.Error(context.Background(), "encrypt-existing-panic", fmt.Errorf("recovered panic: %v", r))
 			}
 		}()
-		if _, err := inner.EncryptExisting(opCtx, plans); err != nil && opCtx.Err() == nil {
-			b.logger.Error(context.Background(), "encrypt-existing", err)
-		}
+		b.runCopyOperation(opCtx, inner, obs.EncryptExistingRun, "encrypted", "encrypt-existing", opID, set.String(), plans)
 	}()
 	return ScrubStarted{BackupSetID: set.String(), OperationID: opID}, nil
+}
+
+func (b *BackupService) runCopyOperation(opCtx context.Context, inner *app.Service, run obs.CopyRun, moved, errName, opID, set string, plans []placement.Plan) {
+	began := time.Now()
+	b.logger.CopyRunStart(context.Background(), run, opID, set, len(plans))
+	report, err := inner.EncryptExisting(opCtx, plans)
+	counts := obs.CopyRunCounts{
+		OpID: opID, Set: set, Selected: len(plans), Planned: report.Planned, Resumed: report.Resumed,
+		Completed: report.Completed, Abandoned: report.Abandoned, Refused: report.Refused,
+		Cancelled: errors.Is(context.Cause(opCtx), app.ErrOperationCancelled),
+	}
+	selected := make(map[string]bool, len(plans))
+	for _, p := range plans {
+		selected[p.Artifact.String()] = true
+	}
+	reached := map[string]bool{}
+	done := 0
+	for _, o := range report.Outcomes {
+		id := o.Artifact.String()
+		if selected[id] && !reached[id] {
+			reached[id] = true
+			if o.Phase == placement.Done {
+				done++
+			}
+		}
+		if o.Refused == "" || o.Phase == placement.Done {
+			continue
+		}
+		code, ok := encryptExistingRefusal(o.Err)
+		if !ok || o.Err == nil {
+			code = strings.ToLower(string(o.Phase))
+		}
+		b.logger.CopyRunRefused(context.Background(), run, opID, set, id, code, o.Refused)
+	}
+	counts.Left = len(selected) - len(reached)
+	switch {
+	case err != nil && opCtx.Err() == nil:
+		b.logger.Error(context.Background(), errName, err)
+		counts.Failed, counts.Reason = true, err.Error()
+	case counts.Cancelled:
+		counts.Reason = fmt.Sprintf("cancelled: %d of %d copies %s before the stop", done, counts.Selected, moved)
+	case done < counts.Selected || counts.Refused > 0 || counts.Abandoned > 0:
+		counts.Reason = fmt.Sprintf("%d of %d copies %s; %d refused, %d abandoned", done, counts.Selected, moved, counts.Refused, counts.Abandoned)
+		if counts.Left > 0 {
+			counts.Reason += fmt.Sprintf("; %d left for the next run, since a run moves at most %d copies and finishes what an earlier run left in flight first", counts.Left, inner.Config.EffectiveMaxMovesPerCycle())
+		}
+	}
+	counts.Duration = time.Since(began)
+	b.logger.CopyRunEnd(context.Background(), run, counts)
 }
