@@ -66,6 +66,9 @@ from __future__ import annotations
 import datetime
 import json
 import os
+import secrets
+import signal
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -528,15 +531,99 @@ def fresh_first_run_half(root: Path, checkout: Path) -> None:
         refuse("the first-run specs did not all run and pass against the fresh rig.", *problems)
 
 
-def body(root: Path) -> int:
+ROOMY_AVAILABLE_KB = 12 * 1024 * 1024
+ROOMY_CPUS = 8
+
+
+def room_for_two_rigs(meminfo: str, cpus: int) -> bool:
+    for line in meminfo.splitlines():
+        if line.startswith("MemAvailable:"):
+            try:
+                return int(line.split()[1]) >= ROOMY_AVAILABLE_KB and cpus >= ROOMY_CPUS
+            except (IndexError, ValueError):
+                return False
+    return False
+
+
+def rigs_in_parallel() -> bool:
+    mode = os.environ.get("RETND_E2E_RIGS", "auto")
+    if mode not in ("auto", "serial", "parallel"):
+        refuse(f"RETND_E2E_RIGS={mode} is not one of auto, serial or parallel.")
+    if mode != "auto":
+        return mode == "parallel"
+    try:
+        meminfo = Path("/proc/meminfo").read_text(encoding="utf-8")
+    except OSError:
+        meminfo = ""
+    return room_for_two_rigs(meminfo, os.cpu_count() or 1)
+
+
+def start_fresh_rig(root: Path) -> tuple[subprocess.Popen[bytes], Path]:
+    work = root / ".e2e-gate"
+    work.mkdir(parents=True, exist_ok=True)
+    log = work / "fresh-rig.log"
+    run_id = f"fresh-{os.getpid()}-{secrets.token_hex(3)}"
+    harness.note(f"the fresh rig starts now as {run_id}, beside the browser half, and logs to {log}")
+    with log.open("wb") as sink:
+        child = subprocess.Popen(
+            [sys.executable, str(Path(__file__).resolve()), "--fresh-only"],
+            cwd=root,
+            env={**os.environ, "E2E_RUN_ID": run_id},
+            stdout=sink,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+    return child, log
+
+
+def finish_fresh_rig(child: subprocess.Popen[bytes], log: Path) -> None:
+    harness.step("the fresh rig, started beside the browser half, said:")
+    status = child.wait()
+    print(log.read_text(encoding="utf-8", errors="replace"), flush=True)
+    if status != 0:
+        refuse(f"the fresh rig run exited {status}; its whole log is above.")
+
+
+def stop_fresh_rig(child: subprocess.Popen[bytes]) -> None:
+    try:
+        os.killpg(child.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        return
+    try:
+        child.wait(timeout=120)
+    except subprocess.TimeoutExpired:
+        pass
+    deadline = time.monotonic() + 120
+    while time.monotonic() < deadline:
+        try:
+            os.killpg(child.pid, 0)
+        except ProcessLookupError:
+            return
+        time.sleep(1)
+    harness.note(f"the fresh rig (process group {child.pid}) did not stop within two minutes of being asked to")
+
+
+def body(root: Path, fresh_only: bool = False) -> int:
     pin = read_the_pin(root)
     require_on_main(pin)
     require_the_tools()
     checkout = pinned_checkout(pin)
+    if fresh_only:
+        fresh_first_run_half(root, checkout)
+        return harness.EXIT_OK
     build = build_under_test(root)
     smoke_slice(root, checkout, build)
-    browser_half(root, checkout, pin)
-    fresh_first_run_half(root, checkout)
+    if not rigs_in_parallel():
+        browser_half(root, checkout, pin)
+        fresh_first_run_half(root, checkout)
+        return harness.EXIT_OK
+    child, log = start_fresh_rig(root)
+    try:
+        browser_half(root, checkout, pin)
+        finish_fresh_rig(child, log)
+    except BaseException:
+        stop_fresh_rig(child)
+        raise
     return harness.EXIT_OK
 
 
@@ -544,13 +631,14 @@ def main() -> int:
     harness.set_program(PROGRAM, step_clock=True)
     harness.install_signal_handlers()
     root = harness.repo_root(Path(__file__))
-    # The bash cd'd to the repository root and then used relative paths
-    # (core, ui/shared, scripts/e2e/tests-repo.pin) throughout. Kept, so
-    # that `go build ./cmd/retnd` and every path in a diagnostic
-    # read the same as they did. Arguments are ignored, as they were: this
-    # gate takes none and the shim passes "$@" through.
     os.chdir(root)
-    return harness.finish(lambda: body(root))
+    extra = sys.argv[1:]
+    if extra not in ([], ["--fresh-only"]):
+        print("usage: run-tests-repo-gate.sh [--fresh-only]", file=sys.stderr)
+        return harness.EXIT_USAGE
+    if extra == ["--fresh-only"]:
+        signal.signal(signal.SIGTERM, lambda _signum, _frame: None)
+    return harness.finish(lambda: body(root, fresh_only=bool(extra)))
 
 
 if __name__ == "__main__":
