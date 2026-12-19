@@ -887,6 +887,23 @@ retnd backup-set create <source>/<set> --remote-type local --remote-path <path> 
   --repository-domain <domain>
 ```
 
+On a machine with no `config.yaml` yet, steps 2 and 3 are one command,
+because the first create declares the domain it names (the setup wizard's
+form does the same):
+
+```bash
+retnd backup-set create <source>/<set> --remote-type local --remote-path <path> \
+  --repository-domain <domain> --repository-isolation <isolated|shared> \
+  --repository-passphrase-file <exported passphrase> \
+  --repository-location <backup root> --repository-owner another-instance
+```
+
+It adopts right after it writes the first configuration, exactly as below.
+If adoption can't finish then, the set is still created and the create says
+`adoption pending, a run will do it`. The setup wizard gives adoption two
+seconds before it answers, so on a big repository the first run adopts what
+it didn't get to.
+
 Use the same `<source>/<set>` name as before. `--uuid` is optional: the
 manifests carry the set's name and its domain as tags, not its uuid, so
 that's what the create matches on. Every snapshot in the repository tagged

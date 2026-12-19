@@ -418,11 +418,7 @@ func (f *FirstRun) CreateInitialConfig(ctx context.Context, req CreateBackupSetR
 		return BackupSet{}, err
 	}
 
-	logTo := f.defaults.LogTo
-	if logTo == nil {
-		logTo = os.Stdout
-	}
-	finishDeclared, err := declareNamedRepositoryDomain(ctx, cfg, f.defaults.ConfigPath, obs.New(logTo, obs.LevelFromEnv()), req)
+	finishDeclared, err := declareNamedRepositoryDomain(ctx, cfg, f.defaults.ConfigPath, obs.New(f.logTo(), obs.LevelFromEnv()), req)
 	if err != nil {
 		return BackupSet{}, err
 	}
@@ -503,6 +499,13 @@ func (f *FirstRun) CreateInitialConfig(ctx context.Context, req CreateBackupSetR
 	applyValidators()
 
 	return toServiceBackupSet(cfg, f.defaults.ConfigPath, sourceName, findBackupSet(cfg, sourceName, req.Name)), nil
+}
+
+func (f *FirstRun) logTo() io.Writer {
+	if f.defaults.LogTo == nil {
+		return os.Stdout
+	}
+	return f.defaults.LogTo
 }
 
 // writeConfigPayload is the file-write half of the two create paths
