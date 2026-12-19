@@ -420,13 +420,13 @@ fi
 missed=""
 while IFS= read -r p; do
   [ -n "$p" ] || continue
-  printf '%s\n' "$p" | grep -Eq "$deploy_re" || missed="$missed $p"
+  grep -Eq "$deploy_re" <<<"$p" || missed="$missed $p"
 done < <(awk '{print $2}' "$REPO_ROOT/core/tests/deploymentdiff/testdata/digests.txt")
 assert_eq "A15 every file digests.txt records matches deployment_files_re" "" "$missed"
 missed=""
 while IFS= read -r p; do
   [ -n "$p" ] || continue
-  printf '%s\n' "$p" | grep -Eq "$inputs_re" || missed="$missed $p"
+  grep -Eq "$inputs_re" <<<"$p" || missed="$missed $p"
 done < <(awk '{print $2}' "$REPO_ROOT/provenance/checksums.txt")
 assert_eq "A15 every file provenance/checksums.txt records matches distribution_inputs_re" "" "$missed"
 
