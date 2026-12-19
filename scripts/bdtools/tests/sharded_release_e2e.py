@@ -326,6 +326,13 @@ def runner_cases(suite: testkit.Suite, root: Path) -> None:
     suite.check(status == 0 and text.rstrip().endswith("==> ci-local: ok (shard two-machine)"),
                 "E two-machine runs the gate's own two-machine shard and ends ok on its verdict",
                 "E the two-machine shard did not end ok", text)
+    (stub / "ci-calls").write_text("")
+    text, status = shard("core-machines")
+    calls = (stub / "ci-calls").read_text()
+    warm = "go test -race -count=1 -run '^$' ./tests/crashmatrix/... ./tests/sftpintegration/... ./tests/sshexecintegration/... ./tests/miniointegration/... ./tests/conformance/... ./tests/machinegate/... ./tests/containerhooks/... ./tests/logpipeline/..."
+    suite.check(status == 0 and warm in calls and calls.index(warm) < calls.index("ci-local.sh --shard core-docker"),
+                "E core-machines compiles its race test packages before the gate's own step, so a cold cache cannot spend the gate's 45 second first window",
+                "E core-machines went straight to the gate step, so a cold cache stalls it", calls)
     text, status = shard("core-machines", mode="noblock")
     suite.check(status == 3 and "without ==> ci-local: ok (shard core-docker)" in text,
                 "E core-machines needs the gate's core-docker verdict, and exit 0 without it is INCOMPLETE",
