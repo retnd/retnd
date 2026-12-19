@@ -180,6 +180,7 @@ func (s *Store) withExternalRecord(ctx context.Context, rec KeyRecord, fn func(k
 		}
 		matched := false
 		var fnErr error
+		var yielded, yieldedSuite string
 		err := WithExternalKey(ctx, ref, func(key []byte) error {
 			f, err := s.formatOf(rec.SuiteID)
 			if err != nil {
@@ -187,6 +188,9 @@ func (s *Store) withExternalRecord(ctx context.Context, rec KeyRecord, fn func(k
 			}
 			recipient, err := f.Recipient(key)
 			if err != nil || recipient != rec.Recipient {
+				if r, suite, err := s.recipientOfAnySuite(key); err == nil {
+					yielded, yieldedSuite = externalKeyID(r), suite
+				}
 				return errExternalNoMatch
 			}
 			matched = true
@@ -198,6 +202,10 @@ func (s *Store) withExternalRecord(ctx context.Context, rec KeyRecord, fn func(k
 			s.noteExternalResolved(ref, rec.ID)
 			return err
 		case errors.Is(err, errExternalNoMatch):
+			if yielded != "" {
+				s.noteExternalSuite(ref, yieldedSuite)
+				s.noteExternalResolved(ref, yielded)
+			}
 			tried = append(tried, ref.String()+": yields a different key")
 		default:
 			tried = append(tried, ref.String()+": "+err.Error())
