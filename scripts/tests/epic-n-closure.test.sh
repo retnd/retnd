@@ -38,6 +38,7 @@ case "$SANDBOX" in
   *) echo "refusing to use sandbox path [$SANDBOX]" >&2; exit 1 ;;
 esac
 trap 'rm -rf "$SANDBOX"' EXIT
+. "$REPO_ROOT/scripts/tests/lib/closure-to-file.sh"
 
 # A repository with every guarded place present, committed as the base.
 # $1 names it. Prints its path; the base commit is in $BASE_SHA.
@@ -208,6 +209,9 @@ make_stub_go TestEpicNIsClosed
 r="$(make_repo go-slow-ok)"; add_0015 "$r"; mkdir -p "$r/core"
 out="$(SKIP_GO=0 STUB_BIN="$SANDBOX/stubbin" run_check "$r")"; rc=$?
 if [ "$rc" -eq 0 ] && grep -q 'epic-n-closed: ok$' <<<"$out"; then pass "the Go run: a passing test whose ok line comes after a delay passes (#1407)"; else fail "the Go run: a slow ok line passes" "exit $rc: $out"; fi
+
+r="$(make_repo to-file)"; add_0015 "$r"
+closure_to_file_case "the Go run: a check whose output goes to a file keeps its earlier lines and gains no NUL byte" "$CHECK" "$r" TestEpicNIsClosed EPIC_N_TIP=WORKTREE
 
 # The base commit.
 r="$(make_repo nobase)"; BASE_SHA=0000000000000000000000000000000000000000

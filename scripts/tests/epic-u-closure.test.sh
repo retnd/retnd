@@ -38,6 +38,7 @@ case "$SANDBOX" in
   *) echo "refusing to use sandbox path [$SANDBOX]" >&2; exit 1 ;;
 esac
 trap 'rm -rf "$SANDBOX"' EXIT
+. "$REPO_ROOT/scripts/tests/lib/closure-to-file.sh"
 
 matrix_table() { # $1 = status cell of the one exit-gate row
   printf '%s\n' \
@@ -234,6 +235,12 @@ r="$(make_repo g4-missing-clip)"; add_0022 "$r"; rm "$r/docs/site/screens/agents
 expect_fail "the captures: a manifest clip missing from docs/site/screens is refused, and named" "$r" "missing clips"
 r="$(make_repo g4-no-manifest)"; add_0022 "$r"; rm "$r/docs/site/tools/agents-captures.json"
 expect_fail "the captures: a missing manifest is refused" "$r" "agents-captures.json does not exist"
+
+r="$(make_repo to-file)"; add_0022 "$r"
+mkdir -p "$SANDBOX/stubbin-to-file"
+printf '#!/bin/sh\nprintf "agents-mint\\nagents-audit\\n"\n' > "$SANDBOX/stubbin-to-file/jq"
+chmod +x "$SANDBOX/stubbin-to-file/jq"
+closure_to_file_case "the Go run: a check whose output goes to a file keeps its earlier lines and gains no NUL byte" "$CHECK" "$r" TestEpicUIsClosed EPIC_U_TIP=WORKTREE
 
 # The base commit.
 r="$(make_repo nobase)"
