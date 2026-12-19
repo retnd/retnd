@@ -64,7 +64,8 @@ export const ENCRYPTION_SCENARIOS = [
   "encryption-external-orphan",
   "encryption-external-managed-active",
   "encryption-external-set",
-  "encryption-external-set-empty"
+  "encryption-external-set-empty",
+  "encryption-external-tier-held"
 ] as const;
 
 /** Scenarios whose key has a confirmed bundle. */
@@ -564,13 +565,27 @@ export function createMockEncryption(scenario: string, setIds: () => string[], m
         const first = onto(from, candidates[0], holds);
         return { to: candidates[0], refusal: first?.refusal ?? null, reason: first?.reason ?? null };
       };
+      const heldByTier = (artifactId: string, keyId: string, v: Pick<ReencryptPlanCopy, "to" | "refusal" | "reason">) =>
+        scenario === "encryption-external-tier-held" && v.refusal === null && v.to !== null
+          ? {
+              to: v.to,
+              refusal: "tier_still_selects",
+              reason:
+                "placement: a retention tier still selects the copy on its medium: a retention tier still selects the copy of " + artifactId +
+                ' on "offsite_s3" (the daily tier selects it (both) and its medium is "offsite_s3"), so a run would write and verify the new copy ' +
+                "and then be refused the old copy's delete, and key " + keyId + " would count no ACTIVE copy while that tier still reads under it; " +
+                'point that tier at "' + v.to + '" first (retnd settings patch --tier-medium NAME=' + v.to +
+                ", or retnd backup-set retention for a set with its own chain), then run this again"
+            }
+          : v;
       if (req.key) {
         const k = keys.find((x) => x.id === req.key);
         const n = k?.copiesRecording ?? 0;
         const unknown = Math.min(2, n);
         const moved = new Map<string, { read: number; written: number }>();
         const copies: ReencryptPlanCopy[] = Array.from({ length: n }, (_, i) => {
-          const v = verdict("offsite_s3", []);
+          const artifactId = "production/postgres-primary/postgres-prod-202608" + String(10 + i) + ".dump.zst";
+          const v = heldByTier(artifactId, req.key ?? "", verdict("offsite_s3", []));
           const to = v.to;
           const sized = i < n - unknown;
           if (sized && to !== null && v.refusal === null) {
@@ -580,7 +595,7 @@ export function createMockEncryption(scenario: string, setIds: () => string[], m
             moved.set(to, { read: prior.read + stored, written: prior.written + stored });
           }
           return {
-            artifactId: "production/postgres-primary/postgres-prod-202608" + String(10 + i) + ".dump.zst",
+            artifactId,
             medium: "offsite_s3", suite: k?.suite ?? AGE, keyId: req.key ?? "", ...v
           };
         });
