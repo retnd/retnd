@@ -280,12 +280,13 @@ Worth reading before you upgrade:
 ### Fixed
 
 - **A clean machine finds the restore points its repository already holds** (#1707). Declaring an
-  incremental set over a repository that holds snapshots for it, and every cycle's reconciliation,
-  now adopts each snapshot tagged with the set's name and domain into the catalog under the declared
-  set's lineage, then verifies it. A point is a restore point only once its own verification passes.
-  A snapshot tagged for the set but written for another domain is quarantined, not adopted. Adoption
-  reads the repository and writes only the catalog. So `snapshot list` and `snapshot restore` without
-  `--snapshot` work on a rebuilt machine with the backup root and the exported passphrase, declared
+  incremental set over a repository that holds snapshots for it, and each cycle's reconciliation
+  until the set has run on that machine, now adopts each snapshot tagged with the set's name and
+  domain into the catalog under the declared set's lineage, then verifies it. A point is a restore
+  point only once its own verification passes, and an older one never takes last known good off a
+  newer one. A snapshot tagged for the set but written for another domain, or one that turns up
+  after the set has run here, is quarantined, not adopted. Adoption reads the repository and writes
+  only the catalog. So `snapshot list` and `snapshot restore` without `--snapshot` work on a rebuilt machine with the backup root and the exported passphrase, declared
   `--owner another-instance`. The maintenance claim doesn't move: see runbook 5 in
   `docs/incremental-runbooks.md`.
 

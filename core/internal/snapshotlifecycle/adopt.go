@@ -14,7 +14,7 @@ import (
 const repositoryAdoptionPrefix = "adopted:"
 
 type repositoryListing interface {
-	ListRepositorySnapshots(ctx context.Context) ([]backupengine.SnapshotInfo, error)
+	ListRepositorySnapshots(ctx context.Context, tags map[string]string) ([]backupengine.SnapshotInfo, error)
 }
 
 func repositoryAdoptionRunID(domain model.RepositoryDomainID, snapshotID string) string {
@@ -84,7 +84,7 @@ func (r *Reconciler) repositoryPoints(ctx context.Context, req ReconcileRequest)
 		return nil, nil, nil
 	}
 
-	all, err := listing.ListRepositorySnapshots(ctx)
+	all, err := listing.ListRepositorySnapshots(ctx, map[string]string{backupengine.TagKeyBackupSet: req.Set.String()})
 	if err != nil {
 		return nil, nil, fmt.Errorf("snapshotlifecycle: listing every snapshot repository %s holds: %w", req.Domain, err)
 	}
@@ -132,17 +132,34 @@ func (r *Reconciler) adoptRepositoryPoints(
 		}
 	}
 
-	prior, err := r.Catalog.LastKnownGoodSnapshot(ctx, req.SetUUID)
-	hadPrior := err == nil
-
-	if err != nil && !errors.Is(err, state.ErrSnapshotRunNotFound) {
-		return verdicts, fmt.Errorf("snapshotlifecycle: reading %s's last-known-good snapshot: %w", req.Set, err)
+	ranHere, err := r.lineageRanHere(ctx, req)
+	if err != nil {
+		return verdicts, err
 	}
-
-	adopted := false
 
 	for _, info := range here {
 		if _, ours := owned[string(info.ID)]; ours {
+			continue
+		}
+
+		if ranHere {
+			if info.Source == req.Source {
+				continue
+			}
+
+			v, err := r.quarantineBecause(ctx, req, info, fmt.Sprintf(
+				"this snapshot is in repository %s and carries backup set %s's tags, but it appeared after the set started running here "+
+					"and this catalog didn't write it, so it was not adopted; it has been quarantined rather than deleted",
+				req.Domain, req.Set))
+			if err != nil {
+				return verdicts, err
+			}
+
+			if v != nil {
+				owned[string(info.ID)] = v.RunID
+				verdicts = append(verdicts, *v)
+			}
+
 			continue
 		}
 
@@ -152,24 +169,63 @@ func (r *Reconciler) adoptRepositoryPoints(
 		if err != nil {
 			return verdicts, err
 		}
-
-		adopted = adopted || len(more) > 0
 	}
 
-	if !hadPrior || !adopted {
-		return verdicts, nil
+	return verdicts, r.keepTheNewestRestorePoint(ctx, req, present)
+}
+
+func (r *Reconciler) lineageRanHere(ctx context.Context, req ReconcileRequest) (bool, error) {
+	runs, err := r.Catalog.ListSnapshotRuns(ctx, req.SetUUID, r.historyLimit())
+	if err != nil {
+		return false, fmt.Errorf("snapshotlifecycle: reading %s's snapshot history: %w", req.Set, err)
 	}
 
-	current, err := r.Catalog.LastKnownGoodSnapshot(ctx, req.SetUUID)
-	if err != nil || current.RunID == prior.RunID || current.StartedAt.After(prior.StartedAt) {
-		return verdicts, nil
+	for _, run := range runs {
+		if !isRepositoryAdoption(run) && run.RunID != quarantineRunID(model.RepositoryDomainID(run.Domain), run.SnapshotID) {
+			return true, nil
+		}
 	}
 
-	if err := r.Catalog.RepointLastKnownGood(ctx, req.SetUUID, prior.RunID); err != nil {
-		return verdicts, fmt.Errorf("snapshotlifecycle: keeping %s's last-known-good snapshot on run %s: %w", req.Set, prior.RunID, err)
+	return false, nil
+}
+
+func (r *Reconciler) keepTheNewestRestorePoint(ctx context.Context, req ReconcileRequest, present map[string]backupengine.SnapshotInfo) error {
+	lkg, err := r.Catalog.LastKnownGoodSnapshot(ctx, req.SetUUID)
+	switch {
+	case errors.Is(err, state.ErrSnapshotRunNotFound):
+		return nil
+	case err != nil:
+		return fmt.Errorf("snapshotlifecycle: reading %s's last-known-good snapshot: %w", req.Set, err)
+	case !isRepositoryAdoption(lkg):
+		return nil
 	}
 
-	return verdicts, nil
+	runs, err := r.Catalog.ListSnapshotRuns(ctx, req.SetUUID, r.historyLimit())
+	if err != nil {
+		return fmt.Errorf("snapshotlifecycle: reading %s's snapshot history: %w", req.Set, err)
+	}
+
+	for _, run := range runs {
+		if run.Phase != state.PhaseSuccess || run.SnapshotID == "" || !inThisView(run, req) {
+			continue
+		}
+
+		if _, ok := present[run.SnapshotID]; !ok {
+			continue
+		}
+
+		if run.RunID == lkg.RunID || !run.StartedAt.After(lkg.StartedAt) {
+			return nil
+		}
+
+		if err := r.Catalog.RepointLastKnownGood(ctx, req.SetUUID, run.RunID); err != nil {
+			return fmt.Errorf("snapshotlifecycle: keeping %s's last-known-good snapshot on its newest restore point %s: %w", req.Set, run.RunID, err)
+		}
+
+		return nil
+	}
+
+	return nil
 }
 
 func (r *Reconciler) adoptRepositoryPoint(
@@ -267,6 +323,12 @@ func (r *Reconciler) resumeRepositoryAdoption(
 	}}
 
 	more, err := r.resolveUnverified(ctx, req, r.reload(ctx, run.RunID, run), present)
+
+	for i := range more {
+		if more[i].Kind == VerdictVerified {
+			more[i].Reason = "this snapshot, adopted from the repository, passed its own verification and is now a restore point"
+		}
+	}
 
 	return append(verdicts, more...), err
 }

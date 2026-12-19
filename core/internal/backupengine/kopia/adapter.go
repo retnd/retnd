@@ -213,8 +213,8 @@ func (r *repository) ListSnapshots(ctx context.Context, src backupengine.Source)
 	return out, nil
 }
 
-func (r *repository) ListRepositorySnapshots(ctx context.Context) ([]backupengine.SnapshotInfo, error) {
-	ids, err := snapshot.ListSnapshotManifests(ctx, r.rep, nil, nil)
+func (r *repository) ListRepositorySnapshots(ctx context.Context, tags map[string]string) ([]backupengine.SnapshotInfo, error) {
+	ids, err := snapshot.ListSnapshotManifests(ctx, r.rep, nil, tags)
 	if err != nil {
 		return nil, fmt.Errorf("listing repository snapshots: %w", err)
 	}

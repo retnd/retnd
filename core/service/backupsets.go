@@ -940,7 +940,9 @@ func (b *BackupService) createBackupSet(ctx context.Context, req CreateBackupSet
 	}
 
 	if findBackupSet(cfg, sourceName, req.Name).Engine == model.EngineKopia {
+		b.configMu.Unlock()
 		_, _ = b.state.Load().inner.AdoptRepositorySnapshots(ctx, sourceName, req.Name)
+		b.configMu.Lock()
 	}
 
 	if req.RunImmediately && !req.Disabled {

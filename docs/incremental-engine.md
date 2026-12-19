@@ -1153,7 +1153,10 @@ Stated as limitations rather than left to be discovered:
   adopts and verifies the snapshots its repository holds for it, so
   `snapshot list` and `snapshot restore` work from the backup root and the
   exported passphrase alone. The maintenance claim still names the dead
-  machine, and there's no verb in this release that moves it. See
+  machine, and there's no verb in this release that moves it. Verification
+  proves an adopted point intact, not complete: a point the dead machine
+  kept but refused because its pass missed part of the source can come
+  back as a restore point. See
   [runbook 5](incremental-runbooks.md#runbook-5-a-rebuilt-machine-with-only-the-backup-root-and-the-passphrase).
 - **The `retnd snapshot retention` preview opens the repository** before
   it decides anything, so against a domain whose repository has never

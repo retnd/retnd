@@ -857,7 +857,19 @@ A snapshot tagged for this set but written for a different domain is
 quarantined and named, not adopted. Nothing in the repository is written,
 claimed, maintained or deleted by any of this. If the repository couldn't
 be read at create time, the next cycle's reconciliation does the same
-adoption.
+adoption, before that cycle's own backup.
+
+Adoption stops once the set has run on this machine. A point tagged for
+the set that turns up after that, which this catalog didn't write, is
+somebody else's (another instance on the same domain, or the old machine
+coming back), so it's quarantined and named rather than adopted.
+
+Verification proves an adopted point is intact, not that the old
+machine's pass read the whole source. That record was in the old state
+database. So a point the old machine kept but never offered, because its
+pass hit files it couldn't read, can come back here as a restore point.
+If the old machine's last runs failed on source errors, name the point you
+want with `--snapshot`...
 
 ### Step 4: check what came back, then restore
 
