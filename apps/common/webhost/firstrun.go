@@ -175,6 +175,8 @@ func (h *handlers) configured() bool {
 // setup request cannot hang a connection for the life of the process.
 const activationTimeout = 10 * time.Minute
 
+const firstRunAdoptionTimeout = 2 * time.Second
+
 // firstRunStatusResponse is GET /api/v1/system/first-run's body: the one
 // question the shared UI asks before deciding whether to render the setup
 // flow or the application, and (retnd#1049) the guide that leads a fresh
@@ -493,7 +495,9 @@ func (h *handlers) completeFirstRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	_ = h.firstRun.AdoptRepositorySnapshots(r.Context(), set)
+	adoptionCtx, cancelAdoption := context.WithTimeout(context.WithoutCancel(r.Context()), firstRunAdoptionTimeout)
+	_ = h.firstRun.AdoptRepositorySnapshots(adoptionCtx, set)
+	cancelAdoption()
 
 	// The configuration exists now. Ask the host to bring a real service
 	// up against it, in this process, so the operator never has to
