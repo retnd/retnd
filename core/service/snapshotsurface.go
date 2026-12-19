@@ -11,6 +11,7 @@ import (
 	"github.com/retnd/retnd/core/internal/health"
 	"github.com/retnd/retnd/core/internal/model"
 	"github.com/retnd/retnd/core/internal/repomaintenance"
+	"github.com/retnd/retnd/core/internal/snapshotlifecycle"
 	"github.com/retnd/retnd/core/internal/snapshotretention"
 	"github.com/retnd/retnd/core/internal/state"
 )
@@ -590,7 +591,7 @@ func toSnapshot(run state.SnapshotRun, holds []state.SnapshotHold) Snapshot {
 		Holds:                  toSnapshotHolds(run.Set.String(), holds),
 	}
 
-	if run.CompletedAt != nil && !run.StartedAt.IsZero() {
+	if run.CompletedAt != nil && !run.StartedAt.IsZero() && !snapshotlifecycle.IsRepositoryAdoption(run) {
 		d := run.CompletedAt.Sub(run.StartedAt)
 		out.Duration = &d
 	}

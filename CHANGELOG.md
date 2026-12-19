@@ -377,6 +377,27 @@ Worth reading before you upgrade:
 
 ### Fixed
 
+- **An incremental set reads as restore points, never as artifacts** (#1707). A set on the
+  incremental engine was judged from its artifact journal, which it never writes, so after
+  verified snapshots its card still said "no artifact has ever been discovered", Newest known-good
+  read never and Last run read not recorded. Its verdict now comes from its snapshot catalog: no
+  restore point yet is DEGRADED, a known-good restore point inside `stale_after` is HEALTHY, and
+  an old one with nothing recent is STALE, each in restore-point words, and the card's Newest
+  known-good and Last run are read from the catalog. An adopted point counts from when its snapshot
+  was taken, not from when this machine adopted it, and a newest run that failed keeps the set
+  DEGRADED beside an older known-good point. The wizard no longer shows an incremental set
+  the remote-source block, its deletion tick or "yes, after a verified backup", because that
+  engine never deletes from its source; the operation panel under a restore or a verification says
+  nothing is deleted and draws no Cleaning remote source stage; and a cycle that walked no
+  artifacts no longer claims every backup it touched reached durable storage.
+- **Save & enable says what it does** (#1707). Its tooltip said no backup starts now, but a set the
+  schedule has never run is due at once (FR-1), so its first run starts within a few seconds. The
+  text now says that and Save, enable & run says it asks for the run itself. The engine's
+  behaviour is unchanged.
+- **An adopted restore point shows no duration** (#1707). The duration of a point adopted from the
+  repository was the time between when it was taken and when it was adopted, so it grew with how
+  long the repository sat before a clean machine found it. An adopted point has no run of its own
+  here, so the column reads not measured, as its entry and byte counters already did.
 - **A clean machine finds the restore points its repository already holds** (#1707). Declaring an
   incremental set over a repository that holds snapshots for it, and each cycle's reconciliation
   until the set has run on that machine, now adopts each snapshot tagged with the set's name and

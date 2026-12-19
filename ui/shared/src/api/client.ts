@@ -991,7 +991,7 @@ function fromWireBackupSet(bs: WireBackupSet, health?: WireBackupSetHealth): Bac
     // known-good backup for this set, which is the one case where the
     // card's "never" is the truth.
     newestKnownGoodAt: health?.newest_good_backup_at ?? null,
-    lastRunAt: null,
+    lastRunAt: engine === "kopia" ? (health?.last_completed_backup_at ?? null) : null,
     // Four gaps, said as gaps. Every one of these was a literal here
     // ("not-run", 0, 0, 0) that no wire field fed, and every one of them
     // renders somewhere as a confident value nobody chose: a card that
@@ -2487,6 +2487,7 @@ function fromWireOperation(op: WireOperation): Operation {
     setName: op.backup_set_id ?? "All backup sets",
     kind: "transfer",
     label: op.action ? op.action.replace(/_/g, " ") : "operation",
+    ...(op.action ? { action: op.action } : {}),
     status: toOperationStatus(op.status),
     progress: op.progress ? fromWireProgress(op.progress) : null,
     // A run cycle reads from every source and writes only to this
