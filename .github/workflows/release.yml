@@ -363,6 +363,22 @@ jobs:
       - name: Refuse a release while EPIC U is open
         run: bash scripts/release/check-epic-u-closed.sh
 
+  require-epic-w-closed:
+    name: EPIC W is closed (matrix, canonical deployment, no migration, the engine's default in the docs)
+    needs: decide
+    if: needs.decide.outputs.repoint != 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Refuse a release while EPIC W is open
+        run: bash scripts/release/check-epic-w-closed.sh
+
   compliance-artifacts:
     name: compliance artifacts are what this tree generates
     needs: decide
@@ -426,7 +442,7 @@ jobs:
 
   publish:
     name: build, push, sign and attest
-    needs: [decide, require-release-gate, require-epic-n-closed, require-epic-t-closed, require-epic-u-closed, compliance-artifacts]
+    needs: [decide, require-release-gate, require-epic-n-closed, require-epic-t-closed, require-epic-u-closed, require-epic-w-closed, compliance-artifacts]
     runs-on: ubuntu-latest
     permissions:
       contents: read
