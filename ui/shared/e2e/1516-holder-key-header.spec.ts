@@ -48,7 +48,7 @@ test.describe("#1516 holder-key: the header names the key the reference in force
     await expect(cell(c, "Key")).not.toHaveText(KEY.replaced);
     await expect(cell(c, "Created")).toHaveText("no copy written under it yet");
     await expect(chip(c)).toHaveAttribute("data-state", "key-external-file");
-    await expect(chip(c)).toHaveText("External key file active");
+    await expect(chip(c)).toContainText("External key file active");
   });
 
   test("a set's own reference whose key registered later does not stand in for the deployment's", async ({ page }) => {

@@ -17,8 +17,8 @@ export type SetEncryptionMode = "inherit" | EncryptionMode;
 /** A key provider as it reads back (never a reference that could be parsed). */
 export interface KeyProviderState {
   kind: "managed" | "external" | "none";
-  /** The description of an external source ("file: /path"), absent otherwise. */
   source: string | null;
+  lastKeyId?: string | null;
 }
 
 /** An external key reference as it goes in: exactly one of the three. Write-only. */

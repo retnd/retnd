@@ -116,6 +116,14 @@ Worth reading before you upgrade:
   no longer reads "not resolved yet" until something happens to open it. `retnd encryption policy`
   and `retnd encryption backup-set <id>` read through the serving engine when one serves and the
   route to it is named, like the writes do. The field is additive and a read still resolves nothing.
+- **The Encryption card header names the key the reference in force yields** (#1516). Key and
+  Created used to be the newest active external key across every key, which named the old key
+  right after you replaced a reference (until a backup registered the new one, and then read
+  "unreachable" once the alert pass gave up on the old one) and named a set's own key when that set
+  registered one later. They follow `key_provider.last_key_id` now; a key nothing has written a copy
+  under yet reads "no copy written under it yet", and when the engine hasn't resolved the
+  reference the header falls back to the old guess and says "not resolved yet" beside it. A key a
+  provider in force yields is never offered Supersede.
 - **An external key can be superseded, kept for reading and retired** (#1514). `retnd encryption
   key supersede <id>` and `POST /encryption/keys/{id}/supersede` take an external key out of
   service: nothing new is written under it, a set whose reference still yields it has its copies
