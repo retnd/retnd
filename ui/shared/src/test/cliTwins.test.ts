@@ -272,6 +272,7 @@ cases("encryption/encryptionCommands", [
   ["policyResetCommand", "the policy"],
   ["setEncryptionCommand", "a set, required, the managed key", SET, "required", { managed: true }],
   ["setEncryptionCommand", "a set, off", SET, "off"],
+  ["setEncryptionCommand", "a set's own external file, keeping the replaced reference", SET, "required", { external: { file: "/etc/retnd/keys/age-2027.txt" } }, true],
   ["setEncryptionCommand", "a hostile set id", HOSTILE_SET, "required"],
   ["setEncryptionResetCommand", "a set", SET],
   ["keyListCommand", "the keys"],
@@ -352,6 +353,9 @@ cases("pages/repositoryCommands", [
   ["repositoryCreateCommand", "a passphrase file", { domain: "offsite-b2", isolation: "shared", description: "Second copy, off site", location: "/mnt/offsite", owner: "another-instance", passphrase: { kind: "file", value: "/etc/retnd/offsite-b2.passphrase" } }],
   ["repositoryCreateCommand", "a passphrase variable", { domain: "production", isolation: "shared", passphrase: { kind: "env", value: "RETND_PRODUCTION_PASSPHRASE" } }],
   ["repositoryCreateCommand", "a hostile domain", { domain: HOSTILE, isolation: "isolated", passphrase: { kind: "generate" } }],
+  ["repositoryCreateCommand", "a storage medium", { domain: "offsite-s3", isolation: "shared", medium: "offsite_s3", passphrase: { kind: "generate" } }],
+  ["repositoryCreateCommand", "a storage medium and a passphrase file", { domain: "cold", isolation: "isolated", description: "Cold copy", medium: "offsite_cold", passphrase: { kind: "file", value: "/etc/retnd/cold.passphrase" } }],
+  ["repositoryCreateCommand", "a hostile medium", { domain: "vault", isolation: "isolated", medium: HOSTILE, passphrase: { kind: "generate" } }],
   ["passphraseExportCommand", "a path", "vault", "/config/exports/vault.passphrase"],
   ["passphraseExportCommand", "no path yet", "vault", ""],
   ["passphraseExportCommand", "a hostile path", "vault", HOSTILE],
@@ -385,6 +389,30 @@ cases("pages/backupSetCommands", [
   ],
   [
     "backupSetCreateCommand",
+    "a first create declaring its domain",
+    {
+      name: "photos", remoteType: "local", remotePath: "/srv/photos", localPath: "/data/backups/photos", engine: "kopia", repositoryDomain: "home",
+      repositoryDomainDeclaration: { isolation: "isolated", generatePassphrase: true, location: "/data/backups" }
+    }
+  ],
+  [
+    "backupSetCreateCommand",
+    "a clean machine declaring a domain another instance maintains",
+    {
+      name: "photos", remoteType: "local", remotePath: "/srv/photos", localPath: "/data/backups/photos", engine: "kopia", repositoryDomain: "home",
+      repositoryDomainDeclaration: { isolation: "shared", passphrase: { file: "/etc/retnd/home.passphrase" }, location: "/data/backups", maintenanceOwner: "another-instance" }
+    }
+  ],
+  [
+    "backupSetCreateCommand",
+    "a declaration reading its passphrase from the environment",
+    {
+      name: "photos", remoteType: "local", remotePath: "/srv/photos", localPath: "/data/backups/photos", engine: "kopia", repositoryDomain: "home",
+      repositoryDomainDeclaration: { isolation: "isolated", passphrase: { env: "RETND_HOME_PASSPHRASE" } }
+    }
+  ],
+  [
+    "backupSetCreateCommand",
     "a budget of never",
     { name: "photos", remoteType: "local", remotePath: "/srv/photos", localPath: "/data/backups/photos", engine: "kopia", repositoryDomain: "primary-nas", verificationFullEverySeconds: 0 }
   ],
@@ -394,9 +422,9 @@ cases("pages/backupSetCommands", [
     { name: HOSTILE, remoteType: "local", remotePath: HOSTILE, localPath: HOSTILE, repositoryDomain: HOSTILE }
   ],
   ["backupSetTwinCommand", "the plan", { setId: SET, repositoryDomain: "primary-nas" }],
-  ["backupSetTwinCommand", "the plan with a name", { setId: SET, repositoryDomain: "primary-nas", name: "var-backups-kopia" }],
+  ["backupSetTwinCommand", "the plan with a name", { setId: SET, repositoryDomain: "primary-nas", name: "var-backups-incremental" }],
   ["backupSetTwinCommand", "the create", { setId: SET, repositoryDomain: "primary-nas", apply: true }],
-  ["backupSetTwinCommand", "the create with a name", { setId: SET, repositoryDomain: "primary-nas", name: "var-backups-kopia", apply: true }],
+  ["backupSetTwinCommand", "the create with a name", { setId: SET, repositoryDomain: "primary-nas", name: "var-backups-incremental", apply: true }],
   ["backupSetTwinCommand", "hostile values", { setId: HOSTILE_SET, repositoryDomain: HOSTILE, name: HOSTILE, apply: true }]
 ]);
 

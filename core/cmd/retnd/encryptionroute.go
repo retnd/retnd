@@ -16,6 +16,7 @@ import (
 // something does. It is wider than "config writes" because the key ops
 // change the journal and the key directory of the process that holds them.
 type encryptionRoute interface {
+	EncryptionPolicy(ctx context.Context) (apicontract.EncryptionPolicy, error)
 	PatchEncryptionPolicy(ctx context.Context, req apicontract.EncryptionPolicyPatch) (apicontract.EncryptionPolicy, error)
 	ResetEncryptionPolicy(ctx context.Context) (apicontract.EncryptionPolicy, error)
 	SetBackupSetEncryption(ctx context.Context, id string, o apicontract.EncryptionOverride) (apicontract.EncryptionSetPolicy, error)
@@ -30,6 +31,10 @@ type encryptionRoute interface {
 	StartDecryptVerify(ctx context.Context, req apicontract.StartDecryptVerifyRequest) (service.ScrubStarted, error)
 	StartEncryptExisting(ctx context.Context, req apicontract.StartEncryptExistingRequest) (service.ScrubStarted, error)
 	StartReencrypt(ctx context.Context, req apicontract.StartReencryptRequest) (service.ScrubStarted, error)
+}
+
+func (r *engineRoute) EncryptionPolicy(ctx context.Context) (apicontract.EncryptionPolicy, error) {
+	return r.client.GetEncryptionPolicy(ctx)
 }
 
 func (r *engineRoute) PatchEncryptionPolicy(ctx context.Context, req apicontract.EncryptionPolicyPatch) (apicontract.EncryptionPolicy, error) {

@@ -293,6 +293,7 @@ export interface CreateRepositoryDomainRequest {
    *  service refuses "this" for a repository whose record already names
    *  another instance. */
   maintenanceOwner?: "this" | "another-instance";
+  medium?: string;
 }
 
 /**

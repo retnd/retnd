@@ -46,7 +46,7 @@ for (const theme of ["light", "dark"] as const) {
     const reencrypt = page.getByRole("dialog", { name: "Re-encrypt the copies under " + DRAINING });
     await expect(reencrypt.getByRole("button", { name: "Choose a destination" })).toBeDisabled();
     await beat(page, 2200);
-    await reencrypt.getByRole("radio", { name: "offsite_cold" }).click();
+    await reencrypt.getByRole("radio", { name: "usb_shelf" }).click();
     await expect(reencrypt.locator("[data-reencrypt-bytes]")).toContainText("a run that resumes after an interruption");
     await expect(reencrypt.getByRole("button", { name: "Re-encrypt 9 copies" })).toBeEnabled();
     await beat(page, 3600);

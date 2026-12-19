@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
+	"time"
 
 	"github.com/retnd/retnd/core/internal/backupengine"
 	"github.com/retnd/retnd/core/internal/config"
@@ -241,17 +243,47 @@ func (s *Service) restorePoint(
 	}
 
 	run, err := catalog.LastKnownGoodSnapshot(ctx, snapshotLineage(bs))
-	if err != nil {
-		if errors.Is(err, state.ErrSnapshotRunNotFound) {
-			return "", fmt.Errorf("%w: %s", ErrSetHasNoSnapshots, bs.ID)
-		}
-
+	if err != nil && !errors.Is(err, state.ErrSnapshotRunNotFound) {
 		return "", fmt.Errorf("reading the last known good snapshot of %s: %w", bs.ID, err)
 	}
 
-	if run.SnapshotID == "" {
-		return "", fmt.Errorf("%w: %s", ErrSetHasNoSnapshots, bs.ID)
+	if err == nil && run.SnapshotID != "" {
+		return run.SnapshotID, nil
 	}
 
-	return run.SnapshotID, nil
+	runs, err := catalog.ListSnapshotRuns(ctx, snapshotLineage(bs), snapshotlifecycle.DefaultHistoryLimit)
+	if err != nil {
+		return "", fmt.Errorf("reading the snapshot history of %s: %w", bs.ID, err)
+	}
+
+	unrecorded := &CompletenessNotOnRecordError{Set: bs.ID.String()}
+
+	for _, run := range runs {
+		if len(unrecorded.Newest) < 3 && run.Phase == state.PhaseFailed && run.SnapshotID != "" &&
+			run.VerificationStatus == state.SnapshotVerificationPassed && snapshotlifecycle.CompletenessNotOnRecord(run) {
+			unrecorded.Newest = append(unrecorded.Newest, run)
+		}
+	}
+
+	if len(unrecorded.Newest) > 0 {
+		return "", unrecorded
+	}
+
+	return "", fmt.Errorf("%w: %s", ErrSetHasNoSnapshots, bs.ID)
+}
+
+type CompletenessNotOnRecordError struct {
+	Set    string
+	Newest []state.SnapshotRun
+}
+
+func (e *CompletenessNotOnRecordError) Error() string {
+	named := make([]string, 0, len(e.Newest))
+	for _, run := range e.Newest {
+		named = append(named, run.SnapshotID+" ("+run.StartedAt.UTC().Format(time.RFC3339)+")")
+	}
+
+	return fmt.Sprintf("none of %s's restore points records whether its source pass covered the whole source, so a restore won't pick one for you; "+
+		"the newest are %s, so name one, for example retnd snapshot restore %s --snapshot %s --to <directory>",
+		e.Set, strings.Join(named, ", "), e.Set, e.Newest[0].SnapshotID)
 }

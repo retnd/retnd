@@ -9,6 +9,7 @@ export function repositoryCreateCommand(args: {
   isolation?: "shared" | "isolated";
   description?: string;
   location?: string;
+  medium?: string;
   owner?: "this" | "another-instance";
   passphrase?: { kind: "generate" } | { kind: "file" | "env"; value: string };
 }): string {
@@ -18,6 +19,7 @@ export function repositoryCreateCommand(args: {
     (args.isolation ? " --isolation " + args.isolation : "") +
     (args.description ? " --description " + shellQuote(args.description) : "") +
     (args.location ? " --location " + shellQuote(args.location) : "") +
+    (args.medium ? " --medium " + shellQuote(args.medium) : "") +
     (args.owner ? " --owner " + args.owner : "") +
     (passphrase?.kind === "file" && passphrase.value ? " --passphrase-file " + shellQuote(passphrase.value) : "") +
     (passphrase?.kind === "env" && passphrase.value ? " --passphrase-env " + shellQuote(passphrase.value) : "") +

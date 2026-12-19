@@ -495,6 +495,14 @@ export interface EditHoldTaken {
   stopped: RunningWork | null;
 }
 
+export interface RepositoryDomainDeclaration {
+  isolation: "isolated" | "shared";
+  generatePassphrase?: boolean;
+  passphrase?: { file?: string; env?: string; command?: string[] };
+  location?: string;
+  maintenanceOwner?: "this" | "another-instance";
+}
+
 /**
  * Everything needed to create a backup set, in one request.
  *
@@ -517,7 +525,7 @@ export interface CreateBackupSetRequest {
   remotePath: string;
   localPath: string;
   include: string[];
-  completionStrategy: "rename" | "marker" | "stable";
+  completionStrategy?: "rename" | "marker" | "stable";
   stableForSeconds?: number;
   staleAfterSeconds?: number;
   /** The registered application validator to run against every artifact
@@ -565,11 +573,8 @@ export interface CreateBackupSetRequest {
    * when the edit form has no field for it.
    */
   engine?: BackupEngine;
-  /** The encrypted store this set's snapshots live in. A domain nothing
-   *  declares yet is created with the deployment's own defaults; joining
-   *  one that exists shares its key, its credential, its maintenance and
-   *  its blast radius with every other set in it. */
   repositoryDomain?: string;
+  repositoryDomainDeclaration?: RepositoryDomainDeclaration;
   sourceConsistency?: SourceConsistency;
   verificationLevel?: VerificationLevel;
   verificationSamplePercent?: number;
@@ -2593,7 +2598,7 @@ export interface ScrubStart {
  *  own end line is the fact. */
 export interface AssuranceOperationCancelled {
   operationId: string;
-  kind: "scrub" | "recovery_test";
+  kind: "scrub" | "recovery_test" | "reencrypt" | "encrypt_existing";
   backupSetId: string;
   status: "cancelling";
 }
@@ -2604,7 +2609,7 @@ export interface AssuranceOperationCancelled {
  *  an id with nothing on record is OPERATION_NOT_FOUND. */
 export interface AssuranceOperationRecord {
   operationId: string;
-  kind: "scrub" | "recovery_test" | "recovery";
+  kind: "scrub" | "recovery_test" | "recovery" | "reencrypt" | "encrypt_existing";
   backupSetId: string;
   /** `unfinished` is a run with no end line that the engine is not running:
    *  the process running it stopped before it could write one. */

@@ -266,6 +266,13 @@ line, which shows the dry run before anything moves.
   retirement and deleted. A crash at any point resumes from the journal.
 - Same-medium rewrite is not offered, for the reason `encrypt-existing` gives: one copy per
   backup per medium, and an object key fixed by the backup.
+- **Point the retention tier at the destination first.** A copy that a tier still selects on its
+  medium is refused (`tier_still_selects`), by the dry run and the run alike, before anything is
+  written: its old copy could never be retired, and the old key would stop counting a copy that
+  tier still reads. The refusal names the tier. Move it with
+  `retnd settings patch --tier-medium daily=offsite` (the first time a tier leaves the local drive
+  it needs `--acknowledge-medium-disclosure`), or with `retnd backup-set retention` for a set
+  with its own chain, and run the dry run again.
 - `--dry-run` lists the selected copies grouped by suite and by key, each with the medium a run
   would use (`--to`, or the first other configured medium when you leave it out) or the refusal
   and its reason. It plans, reads and writes nothing. A run needs `--to`, so a medium is never
@@ -386,7 +393,12 @@ to run twice.
    `retnd encryption backup-set`). The replaced reference moves into
    `retained_copy_encryption.previous_external_keys` in the same configuration write. Nothing is
    ever written under a kept reference; it is only there so the old copies keep opening, and
-   `retnd encryption policy` lists it with its index and the key it last yielded. A backup made
+   `retnd encryption policy` lists it with its index and the key it last yielded, asking the
+   serving engine when one serves (run on its own, with no engine, it has resolved nothing and says
+   "not resolved yet"). The patch resolves the reference it keeps in the same call, so its answer
+   already names that key and the Settings card offers Supersede for it at once. If the old
+   reference doesn't resolve, the save still goes through and the kept reference reads "not
+   resolved yet" until a cycle, an alert pass or the next engine start resolves it. A backup made
    after this lands under the new key. If you skip this step, step 2 refuses with "a key provider
    still yields this key, so new copies would be written under it", names the provider, and tells
    you to point it at the new key first.
@@ -397,11 +409,12 @@ to run twice.
    key, which `key rotate` supersedes. There is no un-supersede: a key you superseded by mistake
    stays superseded, and you point the reference at a new key instead. If you try to retire an
    active external key without superseding it, the refusal says "supersede it first".
-3. **Move the old copies.** Re-encryption writes to another medium, so have one declared. If a
-   retention tier still selects the old copy on its medium, a run writes and verifies the new copy
-   and then refuses to delete the old one (`SOURCE_DELETE_PENDING`, exit 1), so point the tier at
-   the medium you are moving to first (`retnd settings patch --tier-medium daily=offsite_b`; the
-   first time a tier leaves the local drive it needs `--acknowledge-medium-disclosure`). Then
+3. **Move the old copies.** Re-encryption writes to another medium, so have one declared. Point
+   the retention tier that selects the old copies at the medium you are moving them to first
+   (`retnd settings patch --tier-medium daily=offsite_b`; the first time a tier leaves the local
+   drive it needs `--acknowledge-medium-disclosure`). The order is enforced: while a tier still
+   selects a copy on its medium, the dry run and the run both refuse it (`tier_still_selects`)
+   before anything is written, and name the tier. Then
    `retnd encryption reencrypt --key <id> --dry-run` says per copy whether it can move and what
    it would read and write, and `retnd encryption reencrypt --key <id> --to offsite_b` does it.
    If a run is stopped (Ctrl-C, or the destination stops answering), a copy that was not yet
@@ -411,7 +424,9 @@ to run twice.
    with the dry run to start from, while any ACTIVE copy still records it.
 5. **Forget the kept reference:** `retnd encryption policy patch --forget-previous <index>`,
    refused (it names the key and the dry run) while the reference still opens ACTIVE copies. A
-   kept reference that no longer resolves can always go.
+   kept reference that no longer resolves can always go from the CLI. The Settings card keeps
+   Forget off for a reference that hasn't resolved, because it can't tell what that reference
+   still opens.
 
 `previous_external_keys` holds at most 16 entries, each exactly one source, and none may be a
 reference a key provider already uses. It is deployment-wide on purpose: a reference kept for
@@ -430,8 +445,9 @@ Assume anyone who holds the key and can reach a copy can read it. What I do, in 
    still has a local copy is refused unless the run says `--from-local`, which is what you want
    here, because it writes the new copy from the local file and reads nothing from the old remote
    copy, so the old key does not have to resolve and no egress is spent on it. Point the retention
-   tier at the medium you are moving to first, as step 3 [above](#retiring-an-external-key) says,
-   or the run stops short of deleting the old copy and exits 1. Then run it with `--to`.
+   tier at the medium you are moving to first, as step 3 [above](#retiring-an-external-key) says:
+   until you do, the dry run and the run both refuse those copies (`tier_still_selects`) before
+   anything is written. Then run it with `--to`.
 3. **Retire the old key** once `key list` shows no ACTIVE copy under it, and forget its kept
    reference.
 4. **Purge what the provider still holds.** Re-encryption does not recall anything: bucket
@@ -495,7 +511,10 @@ export AWS_SHARED_CREDENTIALS_FILE
 Both use `set -eu` and never `set -x`, which would echo the key onto stderr. The command runs
 with `PATH=/usr/local/bin:/usr/bin:/bin` and no other environment, so credentials come from files
 the script reads, never from the daemon's environment. Stdout is the key and nothing else; stderr
-is for diagnostics.
+is for diagnostics. Besides the cycles, the alert passes and the policy writes that need it, the
+serving engine runs each declared command once when it starts, so the Settings card and
+`retnd encryption policy` can name the key it yields after a restart. A resolver that waits on a
+person times out there after 15 seconds, and nothing is recorded against its key.
 
 The config that names it, for the whole deployment or one set:
 
@@ -606,9 +625,13 @@ What it does, per backup that has an ACTIVE copy on a medium:
 
 Every step is a phase of the same journaled move the engine uses for any copy, so a crash at any
 point resumes from the journal when you run the command again, and a half-written ciphertext is
-discarded and rewritten, never trusted. If the retirement is refused (a retention tier still
-selects the plaintext medium, say), the encrypted copy is kept and the plaintext copy stays, and
-the command says so.
+discarded and rewritten, never trusted. A copy whose medium a retention tier still selects is
+refused up front (`tier_still_selects`), by the dry run and the run alike, before anything is
+written, because its plaintext could never be retired. The refusal names the tier: point it at
+`--to` first (`retnd settings patch --tier-medium daily=offsite`, or `retnd backup-set retention`
+for a set with its own chain), then run it again. If the retirement is still refused later (the
+tier was moved back in the meantime, say), the encrypted copy is kept and the plaintext copy
+stays, and the command says so.
 
 Things worth knowing before you run it:
 
@@ -621,7 +644,8 @@ Things worth knowing before you run it:
   a run would encrypt it or refuse, with a code and a reason: `not_required`, `already_encrypted`,
   `no_plaintext_copy`, `key_unavailable`, `destination_unverifiable` (the destination can only
   verify at a class weaker than a full decrypt), `no_room` (the staging disk cannot hold the
-  ciphertext), `source_unreadable` (an archive class with no restore in effect) or
+  ciphertext), `source_unreadable` (an archive class with no restore in effect),
+  `tier_still_selects` (a retention tier still selects the plaintext copy's medium) or
   `not_eligible` (the move engine's own reasons). A refusal changes nothing.
 - **It reads each plaintext copy once and each new copy twice** (the verify, and the re-read before
   the plaintext is deleted). If your medium bills for reads, that is the cost.

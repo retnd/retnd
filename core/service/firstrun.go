@@ -44,6 +44,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sync"
@@ -53,6 +54,7 @@ import (
 
 	"github.com/retnd/retnd/core/internal/config"
 	"github.com/retnd/retnd/core/internal/mediumcheck"
+	"github.com/retnd/retnd/core/internal/obs"
 	"github.com/retnd/retnd/core/internal/transport"
 	"github.com/retnd/retnd/core/internal/transport/rclone"
 )
@@ -103,6 +105,8 @@ type FirstRunDefaults struct {
 	// PollInterval is the new configuration's top-level poll_interval.
 	// Zero means DefaultFirstRunPollInterval.
 	PollInterval time.Duration
+
+	LogTo io.Writer
 }
 
 // FirstRun serves the setup flow of an instance that has no configuration
@@ -414,6 +418,13 @@ func (f *FirstRun) CreateInitialConfig(ctx context.Context, req CreateBackupSetR
 		return BackupSet{}, err
 	}
 
+	finishDeclared, err := declareNamedRepositoryDomain(ctx, cfg, f.defaults.ConfigPath, obs.New(f.logTo(), obs.LevelFromEnv()), req)
+	if err != nil {
+		return BackupSet{}, err
+	}
+	written := false
+	defer func() { finishDeclared(written) }()
+
 	// #670: the local hard drive becomes a real declared destination
 	// from first boot, rather than the implicit backstop it always was
 	// before. Its path is the backup root newSet just established, so
@@ -484,9 +495,17 @@ func (f *FirstRun) CreateInitialConfig(ctx context.Context, req CreateBackupSetR
 	if err := writeConfigExclusively(f.defaults.ConfigPath, encoded); err != nil {
 		return BackupSet{}, err
 	}
+	written = true
 	applyValidators()
 
 	return toServiceBackupSet(cfg, f.defaults.ConfigPath, sourceName, findBackupSet(cfg, sourceName, req.Name)), nil
+}
+
+func (f *FirstRun) logTo() io.Writer {
+	if f.defaults.LogTo == nil {
+		return os.Stdout
+	}
+	return f.defaults.LogTo
 }
 
 // writeConfigPayload is the file-write half of the two create paths

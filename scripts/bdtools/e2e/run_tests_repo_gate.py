@@ -64,8 +64,13 @@ between.
 from __future__ import annotations
 
 import datetime
+import hashlib
 import json
 import os
+import secrets
+import shutil
+import signal
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -77,7 +82,7 @@ from typing import NoReturn
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from bdtools import harness
-from bdtools.e2e import tests_pin, web_ui_ratchet
+from bdtools.e2e import tests_pin, ui_browser, web_ui_ratchet
 
 PROGRAM = "e2e gate"
 
@@ -310,6 +315,281 @@ def smoke_slice(root: Path, checkout: Path, build: dict[str, str]) -> None:
     )
 
 
+def suite_a_full(root: Path, checkout: Path, build: dict[str, str]) -> None:
+    harness.step("Suite A, all of it, against that binary")
+    harness.sh(
+        ["make", "-C", str(checkout), "suite-a"],
+        capture=False,
+        env=dict(
+            os.environ,
+            RETND_MODE="local",
+            RETND_BINARY=build["binary"],
+            RETND_COMMIT=build["commit"],
+            RETND_SOURCE_DIR=str(root),
+        ),
+    )
+
+
+SUITE_C_NOT_RUNNABLE = 95
+SUITE_C_PREP_FAILED = 96
+SUITE_C_STALLED = 98
+SUITE_C_CAPPED = 124
+
+SUITE_C_INNER = r"""
+set -u
+tree=$1 tests=$2
+w=/tmp/w
+mkdir -p "$w/product/ui" "$w/tests" /tmp/h
+tar -C "$tree/ui" --exclude=node_modules --exclude=./shared/dist --exclude=./shared/test-results -cf - . \
+  | tar -C "$w/product/ui" -xf - || exit 96
+for entry in "$tree"/* "$tree"/.[!.]*; do
+  [ -e "$entry" ] || continue
+  name=${entry##*/}
+  case $name in ui|.git|node_modules) continue ;; esac
+  ln -s "$entry" "$w/product/$name"
+done
+tar -C "$tests" -cf - . | tar -C "$w/tests" -xf - || exit 96
+echo "==> suite c: npm ci in a copy of ui/shared, inside the container"
+(cd "$w/product/ui/shared" && npm ci --no-audit --no-fund --loglevel=error) || exit 96
+echo "==> suite c: npm ci in a copy of suites/equivalence, with the image's @playwright/test"
+cd "$w/tests/suites/equivalence" || exit 96
+npm ci --no-audit --no-fund --loglevel=error || exit 96
+npm i --no-save --no-audit --no-fund --loglevel=error "@playwright/test@$LANE_PW" || exit 96
+export RETND_UI_DIR="$w/product/ui/shared" PLAYWRIGHT_JSON_OUTPUT_NAME=/out/playwright-report.json
+set -- npx playwright test --reporter=list,json --output /tmp/pw-out
+echo "==> suite c: $* (cap ${LANE_CAP}s, stalled after ${LANE_STALL}s without output)"
+log=/tmp/suite-c.log
+: >"$log"
+setsid "$@" >"$log" 2>&1 &
+pid=$!
+tail -n +1 -F --pid="$pid" "$log" 2>/dev/null &
+tailer=$!
+started=$(date +%s)
+last=-1
+idle=0
+verdict=""
+while kill -0 "$pid" 2>/dev/null; do
+  sleep 5
+  size=$(stat -c %s "$log")
+  if [ "$size" = "$last" ]; then idle=$((idle + 5)); else idle=0; last=$size; fi
+  if [ "$idle" -ge "$LANE_STALL" ]; then verdict=stalled; fi
+  if [ "$(( $(date +%s) - started ))" -ge "$LANE_CAP" ]; then verdict=capped; fi
+  if [ -n "$verdict" ]; then
+    sleep 1
+    echo "==> suite c: $verdict (${idle}s without output, $(( $(date +%s) - started ))s in). The process table:"
+    ps -eo pid,etimes,rss,args | cut -c1-200 | head -n 40
+    kill -TERM -- "-$pid" 2>/dev/null
+    sleep 10
+    kill -KILL -- "-$pid" 2>/dev/null
+    wait "$pid" 2>/dev/null
+    kill "$tailer" 2>/dev/null
+    [ "$verdict" = stalled ] && exit 98
+    exit 124
+  fi
+done
+wait "$pid"
+status=$?
+wait "$tailer" 2>/dev/null
+case $status in 126|127) exit 95 ;; esac
+exit "$status"
+"""
+
+
+def suite_c_setting(name: str, default: str) -> str:
+    raw = os.environ.get(name, "") or default
+    if not raw.isdigit() or int(raw) <= 0:
+        refuse(f"{name}={raw!r} is not a positive number of seconds.")
+    return raw
+
+
+def suite_c_platform() -> str:
+    platform = os.environ.get("RETND_SUITE_C_PLATFORM", "")
+    if platform:
+        return platform
+    arch = harness.sh(["docker", "info", "--format", "{{.Architecture}}"], check=False).stdout.strip()
+    platform = ui_browser.NATIVE.get(arch, "")
+    if not platform:
+        harness.cannot_run(
+            f"cannot name a platform for a daemon that reports architecture {arch!r}.",
+            "Set RETND_SUITE_C_PLATFORM (linux/amd64, linux/arm64) to run Suite C here.",
+        )
+    return platform
+
+
+def suite_c_image(root: Path, platform: str) -> str:
+    dockerfile = root / "scripts" / "e2e" / "suite-c.Dockerfile"
+    tag = "retnd-suite-c:" + hashlib.sha256(dockerfile.read_bytes()).hexdigest()[:12]
+    if harness.sh_ok(["docker", "image", "inspect", tag]):
+        return tag
+    harness.step(f"building {tag}: the pinned Playwright image with Go, for Suite C")
+    built = harness.sh(
+        ["docker", "build", "--platform", platform, "-t", tag, "-f", str(dockerfile), str(dockerfile.parent)],
+        check=False,
+        capture=False,
+    )
+    if built.returncode != 0:
+        harness.cannot_run(f"could not build {tag} from {dockerfile}, so this machine cannot run Suite C.")
+    return tag
+
+
+def suite_c_binaries(root: Path, build: dict[str, str], platform: str) -> Path:
+    out = root / ".e2e-gate" / "suite-c" / "bin"
+    out.mkdir(parents=True, exist_ok=True)
+    short_sha = harness.sh_out(["git", "rev-parse", "--short", "HEAD"])
+    for name, module in (("retnd", "core"), ("retnd-web", "apps/generic")):
+        harness.sh(
+            [
+                "go",
+                "build",
+                "-ldflags",
+                f"-X main.version={short_sha} -X main.commit={build['commit']}",
+                "-o",
+                str(out / name),
+                f"./cmd/{name}",
+            ],
+            capture=False,
+            cwd=root / module,
+            env=dict(os.environ, GOWORK="off", GOOS="linux", GOARCH=platform.split("/")[-1], CGO_ENABLED="0"),
+        )
+    return out
+
+
+def suite_c_tests(root: Path, checkout: Path, pin: dict[str, str]) -> Path:
+    stage = root / ".e2e-gate" / "suite-c"
+    tests = stage / f"tests-{pin['sha'][:12]}"
+    if (tests / ".complete").is_file():
+        return tests
+    scratch = stage / f"tests-scratch.{os.getpid()}.{int(time.time())}"
+    shutil.copytree(checkout, scratch, ignore=shutil.ignore_patterns("node_modules", ".git", ".work", ".complete"))
+    (scratch / ".complete").write_text("", encoding="utf-8")
+    try:
+        os.rename(str(scratch), str(tests))
+    except OSError:
+        pass
+    if not (tests / ".complete").is_file():
+        refuse(f"could not publish the Suite C copy of the pinned tests to {tests}.", f"Scratch left at {scratch}.")
+    return tests
+
+
+def suite_c_run(
+    root: Path, image: str, platform: str, binaries: Path, tests: Path, artifacts: Path, commit: str
+) -> int:
+    cap = int(suite_c_setting("RETND_SUITE_C_TIMEOUT", "2700"))
+    stall = suite_c_setting("RETND_SUITE_C_STALL", "600")
+    cpus = os.environ.get("RETND_SUITE_C_CPUS", "4")
+    memory = os.environ.get("RETND_SUITE_C_MEMORY", "6g")
+    name = f"retnd-suite-c-{os.getpid()}-{secrets.token_hex(3)}"
+    cmd = [
+        "docker", "run", "--rm", "--init", "--name", name, "--platform", platform,
+        "--user", f"{os.getuid()}:{os.getgid()}",
+        "--cpus", cpus, "--memory", memory, "--memory-swap", memory, "--shm-size", "1g", "--pids-limit", "4096",
+        "-e", "CI=1", "-e", "HOME=/tmp/h", "-e", "GOPATH=/tmp/go", "-e", "GOCACHE=/tmp/gocache",
+        "-e", "GOTOOLCHAIN=local",
+        "-e", f"LANE_PW={ui_browser.playwright_version(ui_browser.IMAGE)}",
+        "-e", f"LANE_CAP={cap}", "-e", f"LANE_STALL={stall}",
+        "-e", "RETND_MODE=local", "-e", f"RETND_BINARY={binaries / 'retnd'}",
+        "-e", f"RETND_WEB_BINARY={binaries / 'retnd-web'}", "-e", f"RETND_COMMIT={commit}",
+        "-e", f"RETND_SOURCE_DIR={root}",
+        "-v", f"{root}:{root}:ro", "-v", f"{artifacts}:/out", "-w", "/tmp",
+        image, "bash", "-c", SUITE_C_INNER, "suite-c", str(root), str(tests),
+    ]  # fmt: skip
+    harness.step(f"Suite C in {image} ({cpus} cpus, {memory}, cap {cap}s, stalled after {stall}s without output)")
+    try:
+        return harness.sh(cmd, check=False, capture=False, timeout=cap + 900).returncode
+    finally:
+        harness.sh_ok(["docker", "rm", "-f", name])
+
+
+def against_main(
+    verdict: web_ui_ratchet.Verdict, known: web_ui_ratchet.KnownRed, list_path: Path
+) -> web_ui_ratchet.Verdict:
+    base_text = harness.sh_out(["git", "show", f"origin/main:{list_path}"], check=False)
+    baseline_problems: list[str] = []
+    if base_text.strip():
+        try:
+            baseline_problems = web_ui_ratchet.against_baseline(known, web_ui_ratchet.parse_known_red(base_text))
+        except ValueError as bad:
+            harness.note(f"main's copy of {list_path} does not parse ({bad}); nothing to ratchet against")
+    else:
+        harness.note(f"no origin/main copy of {list_path} to ratchet against in this checkout")
+    if not baseline_problems:
+        return verdict
+    return web_ui_ratchet.Verdict(
+        (*verdict.problems, *baseline_problems),
+        verdict.passed, verdict.failed, verdict.skipped, verdict.listed_failures,
+    )
+
+
+def suite_c(root: Path, checkout: Path, build: dict[str, str], pin: dict[str, str]) -> None:
+    list_path = root / web_ui_ratchet.KNOWN_RED_SUITE_C
+    if not list_path.is_file():
+        refuse(f"{web_ui_ratchet.KNOWN_RED_SUITE_C} is missing, so Suite C has nothing to be judged against.")
+    try:
+        known = web_ui_ratchet.parse_known_red(list_path.read_text(encoding="utf-8"))
+    except ValueError as bad:
+        refuse(f"{web_ui_ratchet.KNOWN_RED_SUITE_C} does not parse: {bad}")
+    harness.require_docker()
+    platform = suite_c_platform()
+    image = suite_c_image(root, platform)
+    binaries = suite_c_binaries(root, build, platform)
+    tests = suite_c_tests(root, checkout, pin)
+
+    artifacts = root / ".e2e-gate" / "suite-c-artifacts"
+    artifacts.mkdir(parents=True, exist_ok=True)
+    report_path = artifacts / "playwright-report.json"
+    report_path.unlink(missing_ok=True)
+    lane_path = root / ".e2e-gate" / "suite-c-lane.json"
+    lane_path.unlink(missing_ok=True)
+
+    harness.step("Suite C, the UI to CLI equivalence suite, judged against its known-red list")
+    status = suite_c_run(root, image, platform, binaries, tests, artifacts, build["commit"])
+    if status == SUITE_C_STALLED:
+        refuse("Suite C STALLED: no output for its stall window, so it was killed (the process table is above).")
+    if status == SUITE_C_CAPPED:
+        refuse("Suite C hit its cap and was killed (RETND_SUITE_C_TIMEOUT moves it).")
+    if status in (SUITE_C_PREP_FAILED, 125, 126, 127):
+        harness.cannot_run(f"the Suite C container could not be prepared or started (exit {status}, see above).")
+    if status == SUITE_C_NOT_RUNNABLE:
+        refuse("Suite C's Playwright could not be run in its container (exit 126 or 127, see above).")
+    if not report_path.is_file():
+        harness.cannot_run(f"Suite C left no Playwright report at {report_path}.")
+    try:
+        parsed = web_ui_ratchet.load_report(report_path)
+    except ValueError as bad:
+        parsed = None
+        harness.note(f"the report at {report_path} is not JSON: {bad}")
+    today = datetime.datetime.now(datetime.timezone.utc).date()
+    verdict = web_ui_ratchet.judge(
+        parsed, known, pin["sha"], today, blocking=(), list_path=web_ui_ratchet.KNOWN_RED_SUITE_C
+    )
+    verdict = against_main(verdict, known, web_ui_ratchet.KNOWN_RED_SUITE_C)
+    lane_path.write_text(
+        json.dumps(
+            {
+                "pin": pin["sha"],
+                "passed": verdict.passed,
+                "failed": verdict.failed,
+                "skipped": verdict.skipped,
+                "listed_failures": verdict.listed_failures,
+                "known_red_entries": len(known.entries),
+                "known_red_cap": known.cap,
+                "judged": "ok" if verdict.ok else "refused",
+                "problems": list(verdict.problems),
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    harness.note(
+        f"Suite C: {verdict.passed} passed, {verdict.failed} failed "
+        f"({verdict.listed_failures} listed in {web_ui_ratchet.KNOWN_RED_SUITE_C}), {verdict.skipped} skipped, "
+        f"at retnd-tests {pin['sha'][:12]}"
+    )
+    if not verdict.ok:
+        refuse("Suite C does not hold against its known-red list.", *verdict.problems)
+
+
 def record_id_baseline(web_ui: Path, destination: Path) -> None:
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.unlink(missing_ok=True)
@@ -434,28 +714,7 @@ def browser_half(root: Path, checkout: Path, pin: dict[str, str]) -> None:
         harness.note(f"the report at {report_path} is not JSON: {bad}")
     today = datetime.datetime.now(datetime.timezone.utc).date()
     verdict = web_ui_ratchet.judge(parsed, known, pin["sha"], today)
-    # The ratchet against main's copy of the list: the cap and the skip
-    # budget cannot grow, an entry cannot be added, an expiry cannot move
-    # later, without the diff saying so, because the one commit that edits
-    # the list is also the one that would pass it. origin/main is the
-    # anchor; a checkout with no origin/main (a fresh clone of a fork, a
-    # fixture) has nothing to ratchet against and says so.
-    base_text = harness.sh_out(["git", "show", f"origin/main:{web_ui_ratchet.KNOWN_RED}"], check=False)
-    baseline_problems: list[str] = []
-    if base_text.strip():
-        try:
-            baseline_problems = web_ui_ratchet.against_baseline(known, web_ui_ratchet.parse_known_red(base_text))
-        except ValueError as bad:
-            harness.note(
-                f"main's copy of {web_ui_ratchet.KNOWN_RED} does not parse ({bad}); nothing to ratchet against"
-            )
-    else:
-        harness.note(f"no origin/main copy of {web_ui_ratchet.KNOWN_RED} to ratchet against in this checkout")
-    if baseline_problems:
-        verdict = web_ui_ratchet.Verdict(
-            (*verdict.problems, *baseline_problems),
-            verdict.passed, verdict.failed, verdict.skipped, verdict.listed_failures,
-        )
+    verdict = against_main(verdict, known, web_ui_ratchet.KNOWN_RED)
     lane_path.write_text(
         json.dumps(
             {
@@ -528,15 +787,104 @@ def fresh_first_run_half(root: Path, checkout: Path) -> None:
         refuse("the first-run specs did not all run and pass against the fresh rig.", *problems)
 
 
-def body(root: Path) -> int:
+ROOMY_AVAILABLE_KB = 12 * 1024 * 1024
+ROOMY_CPUS = 8
+
+
+def room_for_two_rigs(meminfo: str, cpus: int) -> bool:
+    for line in meminfo.splitlines():
+        if line.startswith("MemAvailable:"):
+            try:
+                return int(line.split()[1]) >= ROOMY_AVAILABLE_KB and cpus >= ROOMY_CPUS
+            except (IndexError, ValueError):
+                return False
+    return False
+
+
+def rigs_in_parallel() -> bool:
+    mode = os.environ.get("RETND_E2E_RIGS", "auto")
+    if mode not in ("auto", "serial", "parallel"):
+        refuse(f"RETND_E2E_RIGS={mode} is not one of auto, serial or parallel.")
+    if mode != "auto":
+        return mode == "parallel"
+    try:
+        meminfo = Path("/proc/meminfo").read_text(encoding="utf-8")
+    except OSError:
+        meminfo = ""
+    return room_for_two_rigs(meminfo, os.cpu_count() or 1)
+
+
+def start_fresh_rig(root: Path) -> tuple[subprocess.Popen[bytes], Path]:
+    work = root / ".e2e-gate"
+    work.mkdir(parents=True, exist_ok=True)
+    log = work / "fresh-rig.log"
+    run_id = f"fresh-{os.getpid()}-{secrets.token_hex(3)}"
+    harness.note(f"the fresh rig starts now as {run_id}, beside the browser half, and logs to {log}")
+    with log.open("wb") as sink:
+        child = subprocess.Popen(
+            [sys.executable, str(Path(__file__).resolve()), "--fresh-only"],
+            cwd=root,
+            env={**os.environ, "E2E_RUN_ID": run_id},
+            stdout=sink,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+    return child, log
+
+
+def finish_fresh_rig(child: subprocess.Popen[bytes], log: Path) -> None:
+    harness.step("the fresh rig, started beside the browser half, said:")
+    status = child.wait()
+    print(log.read_text(encoding="utf-8", errors="replace"), flush=True)
+    if status != 0:
+        refuse(f"the fresh rig run exited {status}; its whole log is above.")
+
+
+def stop_fresh_rig(child: subprocess.Popen[bytes]) -> None:
+    try:
+        os.killpg(child.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        return
+    try:
+        child.wait(timeout=120)
+    except subprocess.TimeoutExpired:
+        pass
+    deadline = time.monotonic() + 120
+    while time.monotonic() < deadline:
+        try:
+            os.killpg(child.pid, 0)
+        except ProcessLookupError:
+            return
+        time.sleep(1)
+    harness.note(f"the fresh rig (process group {child.pid}) did not stop within two minutes of being asked to")
+
+
+def body(root: Path, fresh_only: bool = False, full: bool = False) -> int:
     pin = read_the_pin(root)
     require_on_main(pin)
     require_the_tools()
     checkout = pinned_checkout(pin)
+    if fresh_only:
+        fresh_first_run_half(root, checkout)
+        return harness.EXIT_OK
     build = build_under_test(root)
-    smoke_slice(root, checkout, build)
-    browser_half(root, checkout, pin)
-    fresh_first_run_half(root, checkout)
+    if full:
+        suite_a_full(root, checkout, build)
+    else:
+        smoke_slice(root, checkout, build)
+    if rigs_in_parallel():
+        child, log = start_fresh_rig(root)
+        try:
+            browser_half(root, checkout, pin)
+            finish_fresh_rig(child, log)
+        except BaseException:
+            stop_fresh_rig(child)
+            raise
+    else:
+        browser_half(root, checkout, pin)
+        fresh_first_run_half(root, checkout)
+    if full:
+        suite_c(root, checkout, build, pin)
     return harness.EXIT_OK
 
 
@@ -544,13 +892,14 @@ def main() -> int:
     harness.set_program(PROGRAM, step_clock=True)
     harness.install_signal_handlers()
     root = harness.repo_root(Path(__file__))
-    # The bash cd'd to the repository root and then used relative paths
-    # (core, ui/shared, scripts/e2e/tests-repo.pin) throughout. Kept, so
-    # that `go build ./cmd/retnd` and every path in a diagnostic
-    # read the same as they did. Arguments are ignored, as they were: this
-    # gate takes none and the shim passes "$@" through.
     os.chdir(root)
-    return harness.finish(lambda: body(root))
+    extra = sys.argv[1:]
+    if extra not in ([], ["--fresh-only"], ["--full"]):
+        print("usage: run-tests-repo-gate.sh [--fresh-only | --full]", file=sys.stderr)
+        return harness.EXIT_USAGE
+    if extra == ["--fresh-only"]:
+        signal.signal(signal.SIGTERM, lambda _signum, _frame: None)
+    return harness.finish(lambda: body(root, fresh_only=extra == ["--fresh-only"], full=extra == ["--full"]))
 
 
 if __name__ == "__main__":

@@ -1,0 +1,17 @@
+pin=f660746f9fab59e9ac48173722a86af47f5f57e9
+cap=13
+skips=0
+floor=30
+assurance-recovery.986.spec.ts :: recovery: Recover artifact and `retnd recover` › a corrupted local copy is refused on both routes with the same sentence and the code the usage text names | https://github.com/retnd/retnd/issues/1446 | spdrman | 2027-01-30 | flaky
+assurance-recovery.986.spec.ts :: recovery: Recover artifact and `retnd recover` › a recovery to a staging name places the same verified bytes from either surface | https://github.com/retnd/retnd/issues/1446 | spdrman | 2027-01-30 | flaky
+backup-set-create.spec.ts :: create a backup set › creating one through the API leaves the same backend state as creating it through the CLI | https://github.com/retnd/retnd/issues/1446 | spdrman | 2027-01-30 | flaky
+contract-gaps.spec.ts :: the matrix's gap rows › every path the UI client calls is served, or is a gap this matrix names | https://github.com/retnd/retnd/issues/1446 | spdrman | 2027-01-30 | flaky
+contract-gaps.spec.ts :: the matrix's gap rows › every subverb the binary offers under a covered command has an entry | https://github.com/retnd/retnd/issues/1446 | spdrman | 2027-01-30 | flaky
+contract-gaps.spec.ts :: the matrix's gap rows › the CLI verbs this matrix claims, and the ones it claims are missing | https://github.com/retnd/retnd/issues/1446 | spdrman | 2027-01-30 | flaky
+contract-gaps.spec.ts :: the matrix's gap rows › the absent paths are absent from the authoritative contract too | https://github.com/retnd/retnd/issues/1446 | spdrman | 2027-01-30 | flaky
+contract-gaps.spec.ts :: the matrix's gap rows › the destructive gate, not a missing route, is what blocks the mutation rows | https://github.com/retnd/retnd/issues/1446 | spdrman | 2027-01-30 | flaky
+encryption-suites.1319.spec.ts :: retnd#1319: rotating across suites in the browser and on the CLI › each step echoes the CLI's argv, and both deployments end in the same registry and policy | https://github.com/retnd/retnd/issues/1446 | spdrman | 2027-01-30 | flaky
+exit-codes.986.spec.ts :: recover: the printed command and the CLI exit with the same real status › refusal: a corrupted copy is refused by the browser, and the printed command and the CLI exit with the same non-zero status | https://github.com/retnd/retnd/issues/1446 | spdrman | 2027-01-30 | flaky
+exit-codes.986.spec.ts :: recover: the printed command and the CLI exit with the same real status › success: a staging recovery in the browser, its printed command, and the CLI all exit 0 | https://github.com/retnd/retnd/issues/1446 | spdrman | 2027-01-30 | flaky
+harness.spec.ts :: the equivalence harness › two untouched sides of the same scenario agree on every dimension | https://github.com/retnd/retnd/issues/1446 | spdrman | 2027-01-30 | flaky
+settings-write.spec.ts :: settings write: last-known-good protection › turning it off in the Web UI leaves the same backend state as editing the config and running check | https://github.com/retnd/retnd/issues/1446 | spdrman | 2027-01-30 | flaky
