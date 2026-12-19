@@ -215,6 +215,30 @@ of this is unchanged either way: the shipped package asks for no Docker socket, 
       reported success with the hook skipped
 
 
+## A source tree for the incremental engine (EPIC W)
+
+Since #1702 a new set on a directory this deployment can walk starts on the incremental engine, so this is the part of the procedure that says how UGOS gives the engine a tree to walk. This repository ships no UGOS stack yet (the UPK is #83) and this procedure covers notifications only, so the RETND_INCREMENTAL_ENGINE passthrough has nothing to be carried by here.
+
+A UGOS install of the canonical image gets its source tree the way the Docker hosts above do: one more bind mount on the engine container, read-only where the app allows it, at a path outside the state, configuration and backup directories, for example `/data/source/documents`. I have not read a UGOS install flow, so I do not name its screens.
+
+Declare the set against the in-container path, never the host one. The domain comes first (`--generate-passphrase` is the quickest way to get one on a fresh install):
+
+```bash
+retnd repository create documents --isolation shared --generate-passphrase
+retnd backup-set create production/documents \
+  --engine kopia --repository-domain documents \
+  --remote-type local --remote-path /data/source/documents
+```
+
+A local source is refused when it is, sits inside or holds the state directory (`/data/state`), the configuration directory (`/etc/retnd/config`), a storage medium's path or another set's source or `local_path`, so keep the source tree out of those. The incremental engine never deletes from its source, which is why a read-only mount is fine: the write probe records the source as read-only, and that answer passes.
+
+- [ ] The mount is in the engine container and the tree is readable there: `docker compose -p retnd ... exec retnd ls /data/source/documents`
+- [ ] `backup-set create` with that `--remote-path` succeeds, and the same command with a path under `/data/state` is refused with the overlap sentence
+- [ ] `retnd fetch --backup-set production/documents` ends in a `SUCCESS` snapshot, and `retnd snapshot restore production/documents --to <a scratch directory the engine can write>` brings back a tree that matches the source
+- [ ] Nothing in the host source tree changed after the run, which is what a read-only mount makes impossible to get wrong
+
+I have not run this section on UGOS's own platform, so it is as uncertified as the rest of this procedure until the evidence table says otherwise.
+
 ## Evidence to record
 
 - Screenshots of each notification as the administrator saw it, with the

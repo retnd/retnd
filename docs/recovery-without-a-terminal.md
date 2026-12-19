@@ -426,6 +426,11 @@ key was created. Which key a copy needs is written in the copy's sidecar (`key_i
 the bundle's own metadata. Losing the bundle and the host together loses the copies, and
 nothing can recreate the key.
 
+A copy written under a key that has since been superseded opens the same way, with the stock `age`
+tool and that key's own identity: superseding stops new copies being written under a key, it
+does not change the copies already there. If the key was exposed, the terminal procedure is in
+[After a key is compromised](encrypted-copies.md#after-a-key-is-compromised).
+
 Each copy was also written under a **suite**, and the procedure is the same for both suites
 this build ships. The only difference is the oldest `age` that can open it:
 
