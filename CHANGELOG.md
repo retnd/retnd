@@ -283,6 +283,12 @@ Worth reading before you upgrade:
   In the retained backups table the button sat about 3.5px closer to the card's right edge than
   the checkbox does to its left edge. The Actions column now has the same gutter on the right
   that the select column has on the left. Nothing else on the page moves, and no colour changes.
+- **The Keys table no longer says "no longer written by any provider" about a key a provider may still
+  write** (#1768). The note beside Supersede is now chosen by what the card knows about that key:
+  "no longer written by any provider" only when no deployment or backup set provider is external,
+  "last yielded by a reference kept for reading" when a kept reference last yielded it, and "a newer
+  active external key exists" otherwise. The server still refuses a Supersede while a provider yields
+  the key. No colour changes and no contract change.
 
 ### Fixed
 

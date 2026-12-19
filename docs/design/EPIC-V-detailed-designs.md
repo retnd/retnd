@@ -684,7 +684,7 @@ Table renamed "Keys"; columns Key, Holder, Created, Status, Copies, Actions.
 |---|---|---|---|---|
 | Active managed | Managed | badge **Active** (ok edge) | count, link | (none; Rotate and Export stay above the table) |
 | Active external, a provider yields it | External | **Active** | count, link | none |
-| Active external, no provider yields it (left over from a reference change) | External | **Active, no longer written by any provider** | count, link | **Supersede** |
+| Active external, no provider yields it (left over from a reference change) | External | **Active** and a note that is true for that key: "no longer written by any provider" only when no provider is external, otherwise "last yielded by a reference kept for reading" or "a newer active external key exists" (#1768) | count, link | **Supersede** |
 | Superseded with copies (the backlog) | either | badge **Superseded** (warn edge, warn-quiet fill) | "N copies still under it", link, and **Re-encrypt…** | **Retire** (opens the dialog, which shows the count first) |
 | Superseded, 0 copies | either | **Superseded** | 0 | **Retire** |
 | Retired | either | **Retired** (dashed edge, secondary ink) and the time | 0 | none |
