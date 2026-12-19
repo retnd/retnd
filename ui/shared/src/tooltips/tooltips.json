@@ -1767,6 +1767,10 @@
     "label": "Declare it without claiming maintenance",
     "html": "Sends the same declaration with <code>maintenance_owner: another-instance</code> (<code>--repository-owner another-instance</code>). This instance declares the domain and can back up to it and restore from it, and runs no maintenance on it: ownership moves by transfer, never by declaration. Nothing is sent until you press the save button again."
   },
+  "wizard.incremental.existing-passphrase": {
+    "label": "Name its existing passphrase",
+    "html": "That repository was made by another instance, with its own passphrase, and a passphrase generated here can't open it. This opens the Repository step on <strong>A file on this machine</strong> so you can name that passphrase, such as the copy <code>repository passphrase export</code> wrote, and declares the domain without claiming its maintenance (<code>--repository-owner another-instance</code>). Nothing is sent until you press the save button again."
+  },
   "wizard.incremental.back-to-domain": {
     "label": "Back to Repository",
     "html": "Opens the Repository step with every answer kept, so you can change what the refusal names and save again. Nothing was written."

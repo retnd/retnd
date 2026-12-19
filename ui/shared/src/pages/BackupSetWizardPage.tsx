@@ -289,7 +289,8 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
   const declarationMissing = [
     newDomain.trim() === "" ? "New domain id" : null,
     passphraseSource !== "generate" && passphraseRef.trim() === "" ? passphraseRefLabel : null,
-    askLocation && repositoryLocation.trim() === "" ? "Where the repository is stored" : null
+    askLocation && repositoryLocation.trim() === "" ? "Where the repository is stored" : null,
+    maintainedElsewhere && passphraseSource === "generate" ? "the passphrase that repository already has, since a generated one can't open it" : null
   ].filter((label): label is string => label !== null);
   const declaration: RepositoryDomainDeclaration | undefined = declaring
     ? {
@@ -1033,23 +1034,16 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
                   label="Directory to back up" value={remoteFolder} onChange={setRemoteFolder} mono span
                   help={FIELD_HELP.wizardRemoteFolder}
                 />
-                {/* Issue #927: this said "Ignore paths matching" while
-                    being, in every other respect, an INCLUDE list — the
-                    state, the `include` it is sent as, its own field help
-                    and the two other surfaces that draw the same data
-                    ("Include patterns" on the edit form, "Include" on the
-                    detail page) all agree. An operator who believed the
-                    label and typed `*.tmp` here got a set that backs up
-                    only `*.tmp`: discovery drops a non-matching basename
-                    with a bare `continue`, so nothing refuses the save and
-                    no run reports an error — the symptom is empty backups,
-                    noticed days later. The wording is editSetInclude's own
-                    ("filename patterns to back up"), which also keeps it
-                    parallel to the directory field above it. */}
-                <Field
-                  label="Filename patterns to back up" value={includePatterns} onChange={setIncludePatterns} mono
-                  help={FIELD_HELP.wizardIncludePatterns}
-                />
+                {incremental ? (
+                  <p data-testid="source-include-incremental" style={{ margin: 0, fontSize: "var(--text-sm)", color: "var(--text-2)", maxWidth: "78ch" }}>
+                    {"An incremental set snapshots everything under this directory, so it takes no filename patterns. Patterns are the artifact engine's answer, and the field comes back here if you pick that engine on the Engine step."}
+                  </p>
+                ) : (
+                  <Field
+                    label="Filename patterns to back up" value={includePatterns} onChange={setIncludePatterns} mono
+                    help={FIELD_HELP.wizardIncludePatterns}
+                  />
+                )}
               </div>
             </StepBody>
           ) : null}
@@ -1752,6 +1746,11 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
                           <Field label={passphraseRefLabel} value={passphraseRef} onChange={setPassphraseRef} mono span />
                         </div>
                       )}
+                      {maintainedElsewhere ? (
+                        <p data-testid="declaration-elsewhere" style={{ margin: "8px 0 0", fontSize: "var(--text-sm)", color: "var(--text-2)", maxWidth: "78ch" }}>
+                          {"This create declares the domain without claiming it: another instance keeps its maintenance, and its repository already exists, so the passphrase is the one that repository was made with, such as the copy repository passphrase export wrote."}
+                        </p>
+                      ) : null}
                       <p style={{ margin: "8px 0 0", fontSize: "var(--text-sm)", color: "var(--text-2)", maxWidth: "78ch" }}>
                         {"A passphrase printed by a command is declared from a terminal, with "}
                         <span className="mono">--repository-passphrase-command</span>
@@ -2317,7 +2316,22 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
                     dismissible={false}
                     actions={
                       <>
-                        {declarationRefusal.code === "REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE" ? (
+                        {declarationRefusal.code === "REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE" && passphraseSource === "generate" ? (
+                          <InfoTooltip id="wizard.incremental.existing-passphrase">
+                            <button
+                              className="btn btn--primary"
+                              onClick={() => {
+                                setMaintainedElsewhere(true);
+                                setPassphraseSource("file");
+                                setDeclarationRefusal(null);
+                                setStep(4);
+                              }}
+                            >
+                              Name its existing passphrase
+                            </button>
+                          </InfoTooltip>
+                        ) : null}
+                        {declarationRefusal.code === "REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE" && passphraseSource !== "generate" ? (
                           <InfoTooltip id="wizard.incremental.declare-elsewhere">
                             <button
                               className="btn btn--primary"
@@ -2345,6 +2359,9 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
                     }
                   >
                     {declarationRefusal.message}
+                    {declarationRefusal.code === "REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE" && passphraseSource === "generate"
+                      ? " That repository already exists, encrypted with the passphrase it was made with, so a passphrase generated here can't open it: name that passphrase instead, such as the copy repository passphrase export wrote."
+                      : null}
                   </WarningBanner>
                 </div>
               )}
