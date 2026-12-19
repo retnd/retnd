@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/retnd/retnd/core/internal/backupengine"
 	"github.com/retnd/retnd/core/internal/snapshotlifecycle"
 	"github.com/retnd/retnd/core/internal/state"
 )
@@ -20,6 +21,10 @@ func (s *Service) AdoptRepositorySnapshots(ctx context.Context, sourceName, setN
 	}
 
 	opened, closeRepository, err := s.openSetRepository(ctx, bs)
+	if errors.Is(err, backupengine.ErrRepositoryNotFound) {
+		return snapshotlifecycle.ReconcileReport{Set: bs.ID}, nil
+	}
+
 	if err != nil {
 		return snapshotlifecycle.ReconcileReport{}, err
 	}

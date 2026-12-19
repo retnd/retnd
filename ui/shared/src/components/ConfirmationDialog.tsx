@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 /**
@@ -76,6 +76,7 @@ function OpenDialog({
   children
 }: ConfirmationDialogProps) {
   const cancelRef = useRef<HTMLButtonElement>(null);
+  const titleId = useId();
   const [typed, setTyped] = useState("");
 
   const phraseSatisfied = confirmPhrase === undefined || typed === confirmPhrase;
@@ -98,7 +99,7 @@ function OpenDialog({
       <div
         role="dialog"
         aria-modal="true"
-        aria-labelledby="confirm-title"
+        aria-labelledby={titleId}
         className={"dialog" + (destructive ? " dialog--destructive" : "")}
         style={{ maxWidth: 476 }}
       >
@@ -114,7 +115,7 @@ function OpenDialog({
               {eyebrow}
             </div>
           ) : null}
-          <h2 id="confirm-title" style={{ margin: "8px 0 0", fontSize: 18 }}>{title}</h2>
+          <h2 id={titleId} style={{ margin: "8px 0 0", fontSize: 18 }}>{title}</h2>
         </div>
         <div
           style={{

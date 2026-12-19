@@ -492,6 +492,17 @@ Worth reading before you upgrade:
   first create, a configured create and `POST /repositories` now refuse the combination with
   `INVALID_REQUEST` before anything is written, and the sentence says to name the passphrase the
   repository already has (a file or a variable). The contract descriptions say so; no field changed.
+- **The first create on a brand-new repository no longer says adoption is pending** (#1707). A
+  create that declared a domain whose repository didn't exist yet printed `restore points: adoption
+  pending, a run will do it: opening repository home: backupengine: repository not found` and
+  logged it as a warning, though there was nothing to adopt and the first run creates the
+  repository anyway. A repository that isn't there is now nothing to adopt: no line, no warning, no
+  pending state. A repository that exists and won't open (a wrong passphrase, say) still prints it.
+- **Exporting a passphrase over plain HTTP asks first** (#1707). The export dialog never raised the
+  "This connection is not encrypted" question before it sent the password, so over HTTP on a LAN
+  it refused with "Nothing was sent" and only worked after another act in the same page had been
+  answered. It asks now, like a restore does: a yes holds for the page, a no sends nothing and
+  says so, and the dialog stays on step 1.
 
 ### Removed
 
