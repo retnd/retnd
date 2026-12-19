@@ -336,7 +336,14 @@ or set `RETND_INCREMENTAL_ENGINE=0` in `container/.env` and restart.
 `environment:` block, each variable by name, and `RETND_INCREMENTAL_ENGINE` is
 in it for the engine service since #1702. That is the one declared change this
 release makes to the canonical deployment, and it is there so the kill switch
-needs no file edit.
+needs no file edit. Unset or empty (the compose default) means the
+file decides, and a file that says nothing means the engine is on. The
+adapter stacks that are held to the canonical one carry the same line, empty:
+Portainer (also as a field in its template), CasaOS and ZimaOS, and Dockge imports
+the canonical file itself. The TrueNAS, Unraid, OpenMediaVault, Synology and
+Proxmox VE stacks do not name it, so on those the switch is the `config.yaml`
+line above, or a `RETND_INCREMENTAL_ENGINE` entry you add to the engine
+service's `environment:` yourself.
 
 Where the environment override is the right tool is a process you launch
 yourself, and it is worth knowing for exactly two situations — proving
@@ -362,15 +369,23 @@ incremental backup sets still loads and still backs up every `artifact` set on
 schedule, and only the incremental ones refuse. See
 [`docs/incremental-engine.md`](incremental-engine.md) for what the gate does
 and does not cover, and
-[`docs/incremental-runbooks.md`](incremental-runbooks.md#runbook-4-the-engine-is-refusing-because-the-gate-is-off)
+[`docs/incremental-runbooks.md`](incremental-runbooks.md#runbook-4-the-engine-was-turned-off-on-purpose-and-something-is-refusing)
 for the refusal.
 
-One storage note for a deployment that enables it: a repository's bytes live
+Two storage notes, since the engine is on unless you turn it off. A repository's bytes live
 under the `/data/backups` mount, in the reserved namespace
 `<backup_root>/.retnd/repositories/<domain>/`. That path must be on a
 filesystem the container can write to and that is not walked by anything else
 &mdash; exclude `.retnd` from any SMB/AFP share, scanner or backup-of-the-backup
 that covers the backup volume.
+
+The other: the canonical stack mounts no directory for the engine to walk, so a
+local source for an incremental set is one more bind mount on the engine service,
+read-only where the platform allows it, at a path outside `/data/state`,
+`/data/backups` and `/etc/retnd/config`, declared with `retnd backup-set create
+--remote-type local --remote-path <that in-container path>`. Each provider's
+acceptance document in [`docs/acceptance/`](acceptance/README.md) says how its
+platform does that.
 
 ## No privileged mode
 
