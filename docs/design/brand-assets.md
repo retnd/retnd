@@ -49,6 +49,8 @@ user-unit coordinate system.
 | `docs/design/984-recovery-assurance.png` | export of its `.html` | dated design note | record only |
 | `docs/design/994-retained-copy-encryption.png` | export of its `.html` | dated design note | record only |
 | `docs/design/1350-agents.png` | export of its `.html` | dated design note | record only |
+| `docs/design/1516-external-rotation-and-backlog.png` | export of its `.html` | dated design note | record only |
+| `docs/design/1703-incremental-by-default-ui.png` | export of its `.html` | dated design note | record only |
 | `docs/design/906-shell-verification-findings.png` | export of its `.html` | dated design note | record only |
 | `docs/design/899-observability.png` | export of its `.html` | dated design note | record only |
 | `docs/design/activity-error-diagnostic.png` | export of its `.html` | dated design note | record only |
