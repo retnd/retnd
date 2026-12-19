@@ -59,7 +59,9 @@ export const ENCRYPTION_SCENARIOS = [
   "encryption-external-unchecked",
   "encryption-external-writer",
   "encryption-external-replace",
-  "encryption-external-orphan"
+  "encryption-external-orphan",
+  "encryption-external-set",
+  "encryption-external-set-empty"
 ] as const;
 
 /** Scenarios whose key has a confirmed bundle. */
@@ -117,6 +119,8 @@ const M_SUPERSEDED = "mk-2026-09-03-a";
 const M_UNREACHABLE = "mk-2026-05-05-a";
 const M_RETIRED = "mk-2026-02-11-a";
 const CURRENT_REFERENCE = "file: /etc/retnd/keys/age-2026.txt";
+const SET_REFERENCE = "file: /etc/retnd/keys/set-2025.txt";
+const SET_WITH_OWN_REFERENCE = "production/auth-config";
 const OLD_REFERENCE = "file: /etc/retnd/keys/age-2025.txt";
 const CHECKED_AT = "2026-08-29T06:10:00Z";
 
@@ -132,11 +136,14 @@ const externalKey = (id: string, over: Partial<EncryptionKey>): EncryptionKey =>
   keyOf(id, { provider: "external", bundleConfirmed: false, bundleConfirmedAt: null, bundleExportedAt: null, checkedAt: CHECKED_AT, ...over });
 
 function externalKeys(scenario: string): EncryptionKey[] {
-  if (scenario === "encryption-external-unchecked") {
+  if (scenario === "encryption-external-unchecked" || scenario === "encryption-external-set-empty") {
     return [externalKey(X_UNCHECKED, {
       createdAt: "2026-12-17T08:00:00Z", resolvable: false, resolvability: "not_checked", checkedAt: null,
       reason: "not resolved yet: no backup cycle or alert pass has used this key"
     })];
+  }
+  if (scenario === "encryption-external-set") {
+    return [externalKey(X_NEW, { createdAt: "2026-11-02T08:00:00Z", copiesRecording: 31 })];
   }
   const old = externalKey(X_OLD, { createdAt: "2026-06-14T08:00:00Z", copiesRecording: 12 });
   if (scenario === "encryption-external-replace") return [old];
@@ -189,12 +196,16 @@ export function createMockEncryption(scenario: string, setIds: () => string[]) {
       ? { kind: "external", source: scenario === "encryption-external-unchecked" ? "env: RETND_KEY_2027" : scenario === "encryption-external-replace" ? OLD_REFERENCE : CURRENT_REFERENCE }
       : MANAGED
     : NONE;
-  let providerKeyId: string | null = externalProvider ? (scenario === "encryption-external-replace" ? X_OLD : scenario === "encryption-external-unchecked" ? X_UNCHECKED : X_NEW) : null;
+  let providerKeyId: string | null = externalProvider ? (scenario === "encryption-external-replace" ? X_OLD : scenario === "encryption-external-unchecked" || scenario === "encryption-external-set-empty" ? X_UNCHECKED : X_NEW) : null;
   const previous: KeptReference[] = keptReferences(scenario);
   let suite = ext ? AGE : startingSuite(scenario);
   let suiteConfigured = scenario === "encryption-suite-change" ? AGE : "default";
   const suites = suitesFor(scenario);
-  const overrides = new Map<string, { mode: SetEncryption["mode"]; provider: KeyProviderState }>();
+  const overrides = new Map<string, { mode: SetEncryption["mode"]; provider: KeyProviderState }>(
+    scenario === "encryption-external-set" || scenario === "encryption-external-set-empty"
+      ? [[SET_WITH_OWN_REFERENCE, { mode: "required", provider: { kind: "external", source: SET_REFERENCE } }]]
+      : []
+  );
   const keys: EncryptionKey[] = ext
     ? externalKeys(scenario)
     : on
@@ -336,6 +347,18 @@ export function createMockEncryption(scenario: string, setIds: () => string[]) {
       const p = o.keyProvider
         ? "managed" in o.keyProvider ? MANAGED : { kind: "external" as const, source: describeReference(o.keyProvider.external) }
         : NONE;
+      const own = overrides.get(id)?.provider;
+      if (o.keepPrevious) {
+        if (!own || own.kind !== "external" || !own.source || p.kind === "none") {
+          return Promise.reject(new RetndError({
+            code: "INVALID_REQUEST",
+            message: "keep_previous keeps the external reference a new key_provider replaces, and this set's own provider is not one.",
+            status: 400
+          }));
+        }
+        const replaced = own.source;
+        if (!previous.some((r) => r.source === replaced)) previous.push({ index: previous.length, source: replaced, lastKeyId: providerKeyId });
+      }
       overrides.set(id, { mode: o.mode, provider: p });
       return later(resolveSet(id));
     },

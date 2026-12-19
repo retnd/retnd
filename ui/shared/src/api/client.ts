@@ -4938,7 +4938,8 @@ export const httpApi: RetndApi = {
   setBackupSetEncryption: (source, set, override) => {
     const body: WireEncryptionOverride = {
       mode: override.mode,
-      ...(override.keyProvider ? { key_provider: toWireKeyProvider(override.keyProvider) } : {})
+      ...(override.keyProvider ? { key_provider: toWireKeyProvider(override.keyProvider) } : {}),
+      ...(override.keepPrevious ? { keep_previous: true } : {})
     };
     return request<WireEncryptionSetPolicy>(backupSetPath(source, set) + "/encryption", {
       method: "PUT",

@@ -15,7 +15,7 @@
     },
     {
       "path": "ui/shared/src/encryption/encryptionCommands.ts",
-      "sha256": "e9df9056a5a9e587de3dd8f6ccda912c0bf91a19490518771a9ed5b880570ea5"
+      "sha256": "2e566338a74ede6d3890937f92aaa0629d26120cdea54ef3760e0eeefb177ede"
     },
     {
       "path": "ui/shared/src/hooks/runCommands.ts",
@@ -51,7 +51,7 @@
     },
     {
       "path": "ui/shared/src/test/cliTwins.test.ts",
-      "sha256": "d6d3a64cc1ca69d2e1bb99e2529272ab7824865505d087a934258753f4d6afdb"
+      "sha256": "97851b971929a730dfb01774468bd85039e0a46e1ae613e6e087b7d0aba95cf1"
     }
   ],
   "twins": [
@@ -510,6 +510,12 @@
       "fn": "setEncryptionCommand",
       "case": "a set, off",
       "line": "retnd encryption backup-set api-server/var-backups --mode off"
+    },
+    {
+      "module": "encryption/encryptionCommands",
+      "fn": "setEncryptionCommand",
+      "case": "a set's own external file, keeping the replaced reference",
+      "line": "retnd encryption backup-set api-server/var-backups --mode required --external-file /etc/retnd/keys/age-2027.txt --keep-previous"
     },
     {
       "module": "encryption/encryptionCommands",

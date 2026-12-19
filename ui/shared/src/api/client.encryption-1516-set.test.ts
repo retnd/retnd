@@ -11,14 +11,14 @@ const WIRE_SET = {
 };
 
 function sent() {
-  const fetchMock = vi.fn(async (_url: string, _init?: { body?: string }) => ({
+  const fetchMock = vi.fn(async () => ({
     ok: true,
     status: 200,
     headers: { get: () => null },
     json: async () => WIRE_SET
   }));
   vi.stubGlobal("fetch", fetchMock);
-  return () => JSON.parse(fetchMock.mock.calls[0][1]?.body ?? "{}") as Record<string, unknown>;
+  return (call = 0) => JSON.parse((fetchMock.mock.calls[call] as unknown as [string, { body?: string }])[1].body ?? "{}") as Record<string, unknown>;
 }
 
 afterEach(() => vi.unstubAllGlobals());
@@ -39,6 +39,6 @@ describe("a set's key reference on the wire (#1516)", () => {
     await httpApi.setBackupSetEncryption("src", "set-1", { mode: "required", keyProvider: { external: { file: "/etc/retnd/keys/new.txt" } } });
     expect(body()).not.toHaveProperty("keep_previous");
     await httpApi.setBackupSetEncryption("src", "set-1", { mode: "off", keepPrevious: false });
-    expect(JSON.parse(vi.mocked(fetch).mock.calls[1][1]?.body as string)).toEqual({ mode: "off" });
+    expect(body(1)).toEqual({ mode: "off" });
   });
 });

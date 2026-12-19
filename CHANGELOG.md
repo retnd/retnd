@@ -303,6 +303,12 @@ Worth reading before you upgrade:
   `pre_migration_copy_problem` and `pre_migration_copy_path`. A backup set's verdict and the exit
   status don't change, and the fields are absent on any start that migrated nothing. The contract
   change is additive.
+- **A set's own key reference can keep the one it replaces from the browser** (#1516). The Retained-copy
+  encryption card on a set saved a new external reference with no way to keep the old one, so copies
+  written under the old key stopped opening, even though `retnd encryption backup-set ... --keep-previous`
+  and `keep_previous` on the API already did it. Replacing a set's own external reference now shows the
+  same "Keep the current reference" box the deployment dialog has, ticked when a key has copies, and
+  the command beside it carries `--keep-previous` when it is. Nothing changed on the wire.
 
 ### Removed
 
