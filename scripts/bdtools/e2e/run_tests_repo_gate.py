@@ -310,6 +310,125 @@ def smoke_slice(root: Path, checkout: Path, build: dict[str, str]) -> None:
     )
 
 
+def suite_a_full(root: Path, checkout: Path, build: dict[str, str]) -> None:
+    harness.step("Suite A, all of it, against that binary")
+    harness.sh(
+        ["make", "-C", str(checkout), "suite-a"],
+        capture=False,
+        env=dict(
+            os.environ,
+            RETND_MODE="local",
+            RETND_BINARY=build["binary"],
+            RETND_COMMIT=build["commit"],
+            RETND_SOURCE_DIR=str(root),
+        ),
+    )
+
+
+def build_web(root: Path, build: dict[str, str]) -> str:
+    out = root / ".e2e-gate" / "retnd-web"
+    short_sha = harness.sh_out(["git", "rev-parse", "--short", "HEAD"])
+    harness.sh(
+        [
+            "go",
+            "build",
+            "-ldflags",
+            f"-X main.version={short_sha} -X main.commit={build['commit']}",
+            "-o",
+            str(out),
+            "./cmd/retnd-web",
+        ],
+        capture=False,
+        cwd=root / "apps" / "generic",
+        env=dict(os.environ, GOWORK="off"),
+    )
+    return str(out)
+
+
+def suite_c(root: Path, checkout: Path, build: dict[str, str], pin: dict[str, str]) -> None:
+    equivalence = checkout / "suites" / "equivalence"
+    ui = root / "ui" / "shared"
+    if not (ui / "node_modules").is_dir():
+        refuse(
+            f"{ui} has no installed dependencies, so Suite C cannot build the bundle it serves.",
+            "cd ui/shared && npm ci",
+        )
+    list_path = root / web_ui_ratchet.KNOWN_RED_SUITE_C
+    if not list_path.is_file():
+        refuse(f"{web_ui_ratchet.KNOWN_RED_SUITE_C} is missing, so Suite C has nothing to be judged against.")
+    try:
+        known = web_ui_ratchet.parse_known_red(list_path.read_text(encoding="utf-8"))
+    except ValueError as bad:
+        refuse(f"{web_ui_ratchet.KNOWN_RED_SUITE_C} does not parse: {bad}")
+    web = build_web(root, build)
+    if not (equivalence / "node_modules").is_dir():
+        harness.sh(["npm", "ci", "--no-audit", "--no-fund"], capture=False, cwd=equivalence)
+    harness.sh(["npx", "playwright", "install", "chromium"], capture=False, cwd=equivalence)
+
+    artifacts = root / ".e2e-gate" / "suite-c-artifacts"
+    artifacts.mkdir(parents=True, exist_ok=True)
+    report_path = artifacts / "playwright-report.json"
+    report_path.unlink(missing_ok=True)
+    lane_path = root / ".e2e-gate" / "suite-c-lane.json"
+    lane_path.unlink(missing_ok=True)
+
+    harness.step("Suite C, the UI to CLI equivalence suite, judged against its known-red list")
+    try:
+        harness.sh(
+            ["npx", "playwright", "test", "--reporter=list,json"],
+            capture=False,
+            cwd=equivalence,
+            env=dict(
+                os.environ,
+                RETND_MODE="local",
+                RETND_BINARY=build["binary"],
+                RETND_WEB_BINARY=web,
+                RETND_COMMIT=build["commit"],
+                RETND_SOURCE_DIR=str(root),
+                RETND_UI_DIR=str(ui),
+                PLAYWRIGHT_JSON_OUTPUT_NAME=str(report_path),
+            ),
+        )
+    except harness.CommandFailed:
+        pass
+    if not report_path.is_file():
+        harness.cannot_run(f"Suite C left no Playwright report at {report_path}.")
+    try:
+        parsed = web_ui_ratchet.load_report(report_path)
+    except ValueError as bad:
+        parsed = None
+        harness.note(f"the report at {report_path} is not JSON: {bad}")
+    today = datetime.datetime.now(datetime.timezone.utc).date()
+    verdict = web_ui_ratchet.judge(
+        parsed, known, pin["sha"], today, blocking=(), list_path=web_ui_ratchet.KNOWN_RED_SUITE_C
+    )
+    lane_path.write_text(
+        json.dumps(
+            {
+                "pin": pin["sha"],
+                "passed": verdict.passed,
+                "failed": verdict.failed,
+                "skipped": verdict.skipped,
+                "listed_failures": verdict.listed_failures,
+                "known_red_entries": len(known.entries),
+                "known_red_cap": known.cap,
+                "judged": "ok" if verdict.ok else "refused",
+                "problems": list(verdict.problems),
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    harness.note(
+        f"Suite C: {verdict.passed} passed, {verdict.failed} failed "
+        f"({verdict.listed_failures} listed in {web_ui_ratchet.KNOWN_RED_SUITE_C}), {verdict.skipped} skipped, "
+        f"at retnd-tests {pin['sha'][:12]}"
+    )
+    if not verdict.ok:
+        refuse("Suite C does not hold against its known-red list.", *verdict.problems)
+
+
 def record_id_baseline(web_ui: Path, destination: Path) -> None:
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.unlink(missing_ok=True)
@@ -528,15 +647,20 @@ def fresh_first_run_half(root: Path, checkout: Path) -> None:
         refuse("the first-run specs did not all run and pass against the fresh rig.", *problems)
 
 
-def body(root: Path) -> int:
+def body(root: Path, full: bool = False) -> int:
     pin = read_the_pin(root)
     require_on_main(pin)
     require_the_tools()
     checkout = pinned_checkout(pin)
     build = build_under_test(root)
-    smoke_slice(root, checkout, build)
+    if full:
+        suite_a_full(root, checkout, build)
+    else:
+        smoke_slice(root, checkout, build)
     browser_half(root, checkout, pin)
     fresh_first_run_half(root, checkout)
+    if full:
+        suite_c(root, checkout, build, pin)
     return harness.EXIT_OK
 
 
@@ -550,7 +674,11 @@ def main() -> int:
     # read the same as they did. Arguments are ignored, as they were: this
     # gate takes none and the shim passes "$@" through.
     os.chdir(root)
-    return harness.finish(lambda: body(root))
+    extra = sys.argv[1:]
+    if extra not in ([], ["--full"]):
+        print("usage: run-tests-repo-gate.sh [--full]", file=sys.stderr)
+        return harness.EXIT_USAGE
+    return harness.finish(lambda: body(root, full=bool(extra)))
 
 
 if __name__ == "__main__":

@@ -16,7 +16,8 @@ SCRIPTS = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(SCRIPTS))
 
 from bdtools import harness  # noqa: E402
-from bdtools.e2e import bump_tests_pin, run_tests_repo_gate as gate, web_ui_ratchet  # noqa: E402
+from bdtools.e2e import bump_tests_pin, web_ui_ratchet  # noqa: E402
+from bdtools.e2e import run_tests_repo_gate as gate  # noqa: E402
 from bdtools.tests import testkit  # noqa: E402
 
 PIN = "9699ec5118a0d7748e988346192be37c7bbb5ec7"
@@ -46,6 +47,31 @@ def tree(listed: str) -> tuple[Path, Path]:
     (root / "apps" / "generic").mkdir(parents=True)
     (checkout / "suites" / "equivalence" / "node_modules").mkdir(parents=True)
     return root, checkout
+
+
+def run_order(full: bool) -> list[str]:
+    order: list[str] = []
+    build = {"binary": "/x/retnd", "commit": "c0ffee"}
+
+    def step(name: str, value: Any = None) -> Any:
+        order.append(name)
+        return value
+
+    with ExitStack() as patches:
+        for name in ("require_on_main", "require_the_tools", "pinned_checkout"):
+            patches.enter_context(mock.patch.object(gate, name, return_value=None))
+        patches.enter_context(mock.patch.object(gate, "read_the_pin", return_value={"sha": PIN, "url": "u"}))
+        patches.enter_context(mock.patch.object(gate, "build_under_test", lambda *_a: step("build", build)))
+        patches.enter_context(mock.patch.object(gate, "smoke_slice", lambda *_a: step("smoke")))
+        patches.enter_context(mock.patch.object(gate, "suite_a_full", lambda *_a: step("suite-a-full"), create=True))
+        patches.enter_context(mock.patch.object(gate, "browser_half", lambda *_a: step("browser")))
+        patches.enter_context(mock.patch.object(gate, "fresh_first_run_half", lambda *_a: step("fresh")))
+        patches.enter_context(mock.patch.object(gate, "suite_c", lambda *_a: step("suite-c"), create=True))
+        try:
+            gate.body(Path("."), full=full)
+        except TypeError as refused_arg:
+            order.append(str(refused_arg))
+    return order
 
 
 def main() -> int:
@@ -129,20 +155,20 @@ def main() -> int:
 
         root, checkout = tree(listing([]))
         calls.clear()
-        refused = False
+        unlisted_refused = False
         with mock.patch.object(harness, "sh", recorder(ok, status=1)):
             try:
                 gate.suite_c(root, checkout, build, pin)
             except harness.Failure:
-                refused = True
-        suite.check(refused, "C a Suite C failure that is not on the list refuses the gate", "C an unlisted Suite C failure was accepted")
+                unlisted_refused = True
+        suite.check(unlisted_refused, "C a Suite C failure that is not on the list refuses the gate", "C an unlisted Suite C failure was accepted")
 
         root, checkout = tree(listing([]))
         raised = None
         with mock.patch.object(harness, "sh", recorder(None, status=1)):
             try:
                 gate.suite_c(root, checkout, build, pin)
-            except Exception as error:  # noqa: BLE001
+            except Exception as error:
                 raised = error
         suite.check(raised is not None and type(raised).__name__ in ("CannotRun", "Failure"),
                     "C a Suite C run that leaves no report is not a pass", "C a Suite C run with no report passed")
@@ -160,20 +186,7 @@ def main() -> int:
         suite.bad("C run_tests_repo_gate has no suite_c")
 
     for full, want in ((True, ["build", "suite-a-full", "browser", "fresh", "suite-c"]), (False, ["build", "smoke", "browser", "fresh"])):
-        order: list[str] = []
-        with ExitStack() as patches:
-            for name in ("read_the_pin", "require_on_main", "require_the_tools", "pinned_checkout"):
-                patches.enter_context(mock.patch.object(gate, name, return_value={"sha": PIN, "url": "u"} if name == "read_the_pin" else None))
-            patches.enter_context(mock.patch.object(gate, "build_under_test", lambda *_a: order.append("build") or build))
-            patches.enter_context(mock.patch.object(gate, "smoke_slice", lambda *_a: order.append("smoke")))
-            patches.enter_context(mock.patch.object(gate, "suite_a_full", lambda *_a: order.append("suite-a-full"), create=True))
-            patches.enter_context(mock.patch.object(gate, "browser_half", lambda *_a: order.append("browser")))
-            patches.enter_context(mock.patch.object(gate, "fresh_first_run_half", lambda *_a: order.append("fresh")))
-            patches.enter_context(mock.patch.object(gate, "suite_c", lambda *_a: order.append("suite-c"), create=True))
-            try:
-                gate.body(Path("."), full=full)
-            except TypeError as refused_arg:
-                order.append(str(refused_arg))
+        order = run_order(full)
         suite.check(order == want, f"D body(full={full}) runs {want}", f"D body(full={full}) runs the wrong steps", str(order))
 
     lib = (SCRIPTS / "release-e2e" / "lib.sh").read_text(encoding="utf-8")

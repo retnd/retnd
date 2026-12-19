@@ -614,6 +614,9 @@ bash scripts/tests/tests-checkout.test.sh
 gate_step "the web-ui ratchet refuses a new failure, a listed pass, an expired or other-pin entry and a grown skip count (#1260)"
 bash scripts/tests/web-ui-ratchet.test.sh
 
+gate_step "the release e2e runs all of Suite A and Suite C beside Suite B, Suite C judged against its own known-red list (#1446)"
+bash scripts/tests/release-full-suites.test.sh
+
 gate_step "the e2e drivers and the rig stamp every phase with the UTC clock and the length of the one before it, the selftests do not (#1446)"
 bash scripts/tests/step-clock.test.sh
 
