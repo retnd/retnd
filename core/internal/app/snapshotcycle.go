@@ -233,6 +233,8 @@ func (s *Service) reconcileSnapshots(
 		SourceIdentity: bs.SourceIdentity,
 		Repository:     repo,
 		Maintenance:    s.maintenanceRecord(ctx, bs.Repository.Domain),
+
+		VerificationLevel: bs.VerificationLevel,
 	})
 	if err != nil {
 		s.logger().Error(ctx, "snapshot-reconcile", err)

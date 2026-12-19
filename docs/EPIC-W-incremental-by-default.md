@@ -273,7 +273,7 @@ Dependency order: this specification, then #1698, then {#1699, #1700, #1701}, th
 - [ ] A bucket-backed domain takes a run, reconciles after a cut network, and restores.
 - [ ] The baselines are recorded from MERCURY and quoted in the wizard and in `docs/incremental-engine.md`.
 - [ ] The 0.8.1 binary still runs the artifact sets of a deployment the new build has started.
-- [ ] No document on `main` says the engine is off by default except ADR 0018.
+- [x] No document on `main` says the engine is off by default except ADR 0018.
 - [ ] The matrix has no `BLOCKED` row, and `scripts/ci-local.sh` is green with the new `gate_step`.
 
 ---

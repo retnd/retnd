@@ -614,6 +614,9 @@ bash scripts/tests/tests-checkout.test.sh
 gate_step "the web-ui ratchet refuses a new failure, a listed pass, an expired or other-pin entry and a grown skip count (#1260)"
 bash scripts/tests/web-ui-ratchet.test.sh
 
+gate_step "the fresh rig starts beside the browser half when the host has room, and the order is the old one when it has not (#1446)"
+bash scripts/tests/rig-parallel.test.sh
+
 gate_step "the e2e drivers and the rig stamp every phase with the UTC clock and the length of the one before it, the selftests do not (#1446)"
 bash scripts/tests/step-clock.test.sh
 
@@ -878,6 +881,16 @@ bash scripts/observability/check-dashboard-metrics.sh
 # open mode and carries its own lie table. No containers, no browser, no network.
 gate_step "the EPIC O closing check refuses a moved canonical deployment, any migration, a BLOCKED row or an unticked exit-gate box, and can still fail (#903)"
 bash scripts/tests/epic-o-closure.test.sh
+
+gate_step "the EPIC W closing check refuses a moved canonical deployment, a lost RETND_INCREMENTAL_ENGINE passthrough, any migration, a BLOCKED row or a document that says the engine is off by default, and can still fail (#1707)"
+bash scripts/tests/epic-w-closure.test.sh
+
+gate_step "no document says the incremental engine is off by default outside ADR 0018 and the records that quote it, and the check can still fail (#1707)"
+bash scripts/tests/engine-default-wording.test.sh
+bash scripts/docs/check-engine-default-wording.sh
+
+gate_step "the EPIC V closing check refuses a moved canonical deployment, a migration, a compat fixture beyond 15 and 70, a BLOCKED row or an unticked exit-gate box, and can still fail (#1517)"
+bash scripts/tests/epic-v-closure.test.sh
 }
 
 gate_seg_core_build() {
