@@ -373,6 +373,16 @@ Worth reading before you upgrade:
   active external key exists" otherwise. The server still refuses a Supersede while a provider yields
   the key. No colour changes and no contract change.
 
+- **The Encryption card header names the key holder that is actually in force** (#1516). With an
+  external key reference the header still said "Managed key active" and showed the managed key's id
+  and recovery bundle, while Key holder under it showed the external file. The chip now reads
+  Managed key active, External key file active, External key variable active or External key command
+  active, "not checked yet" for a reference nothing has resolved, or "unreachable" for one that does
+  not resolve, each with its own tooltip. Key and Created are the key the provider in force yields,
+  and the recovery bundle line is drawn for a managed provider only. No new colours. A managed key
+  left Active under an external reference, with no backup set naming the managed key, no longer
+  says new copies are written under it in the Keys table.
+
 - **The re-encrypt dry run proposes a medium that can take the copy, and a run leaves its report**
   (#1517). With no `--to`, the dry run used to propose the first configured medium that wasn't the
   copy's own, which on a deployment a first run seeded is local disk, so every copy came back

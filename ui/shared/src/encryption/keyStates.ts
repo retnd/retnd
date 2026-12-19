@@ -1,7 +1,10 @@
 import type { EncryptionKey, EncryptionPolicy, KeptReference, KeyStatus, ReencryptPlan } from "@shared/types/encryption";
 import { bytes } from "@shared/utilities/format";
+import type { ChipState } from "./EncryptionChips";
 
 const STATE_WORDS: Record<KeyStatus, string> = { active: "Active", superseded: "Superseded", retired: "Retired" };
+
+const NOT_WRITTEN_COPY = "Nothing new is written under this key while an external key reference is in force. Copies already under it stay readable.";
 
 const STATE_COPY: Record<KeyStatus, string> = {
   active: "New copies are written under this key.",
@@ -11,7 +14,8 @@ const STATE_COPY: Record<KeyStatus, string> = {
 
 export const keyStateWord = (status: KeyStatus): string => STATE_WORDS[status] ?? status;
 
-export const keyStateCopy = (status: KeyStatus): string | null => STATE_COPY[status] ?? null;
+export const keyStateCopy = (status: KeyStatus, written = true): string | null =>
+  status === "active" && !written ? NOT_WRITTEN_COPY : STATE_COPY[status] ?? null;
 
 export const holderWord = (k: Pick<EncryptionKey, "provider">): string => (k.provider === "external" ? "External" : "Managed");
 
@@ -25,6 +29,30 @@ export function providerKeyOf(keys: readonly EncryptionKey[]): EncryptionKey | n
   if (external.length === 0) return null;
   return external.reduce((newest, k) => (k.createdAt > newest.createdAt ? k : newest));
 }
+
+export function holderKey(p: Pick<EncryptionPolicy, "keyProvider">, keys: readonly EncryptionKey[]): EncryptionKey | null {
+  if (p.keyProvider.kind === "managed") return keys.find((k) => k.status === "active" && k.provider !== "external") ?? null;
+  if (p.keyProvider.kind === "external") return providerKeyOf(keys);
+  return null;
+}
+
+const REFERENCE_STATE: Record<string, ChipState> = {
+  file: "key-external-file",
+  env: "key-external-env",
+  command: "key-external-command"
+};
+
+export function holderChip(p: Pick<EncryptionPolicy, "keyProvider">, keys: readonly EncryptionKey[]): ChipState | null {
+  const key = holderKey(p, keys);
+  if (p.keyProvider.kind === "managed") return key ? "key-active" : null;
+  if (p.keyProvider.kind !== "external") return null;
+  if (!key || key.resolvability === "not_checked") return "key-external-unchecked";
+  if (!key.resolvable) return "key-external-unreachable";
+  return REFERENCE_STATE[p.keyProvider.source?.match(/^(file|env|command)\b/)?.[1] ?? ""] ?? "key-external";
+}
+
+export const managedWriter = (p: Pick<EncryptionPolicy, "keyProvider" | "sets">): boolean =>
+  p.keyProvider.kind === "managed" || p.sets.some((s) => s.effectiveKeyProvider.kind === "managed");
 
 export const externalWriter = (p: Pick<EncryptionPolicy, "keyProvider" | "sets">): boolean =>
   p.keyProvider.kind === "external" || p.sets.some((s) => s.keyProvider.kind === "external" || s.effectiveKeyProvider.kind === "external");

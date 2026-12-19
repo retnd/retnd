@@ -61,6 +61,7 @@ export const ENCRYPTION_SCENARIOS = [
   "encryption-external-newer",
   "encryption-external-replace",
   "encryption-external-orphan",
+  "encryption-external-managed-active",
   "encryption-external-set",
   "encryption-external-set-empty"
 ] as const;
@@ -119,6 +120,7 @@ const X_UNCHECKED = "xk-2026-12-17-a";
 const M_SUPERSEDED = "mk-2026-09-03-a";
 const M_UNREACHABLE = "mk-2026-05-05-a";
 const M_RETIRED = "mk-2026-02-11-a";
+const M_LEFT_ACTIVE = "mk-2026-12-10-a";
 const CURRENT_REFERENCE = "file: /etc/retnd/keys/age-2026.txt";
 const SET_REFERENCE = "file: /etc/retnd/keys/set-2025.txt";
 const SET_WITH_OWN_REFERENCE = "production/auth-config";
@@ -158,7 +160,8 @@ function externalKeys(scenario: string): EncryptionKey[] {
     }),
     old,
     keyOf(M_SUPERSEDED, { status: "superseded", createdAt: "2026-09-03T08:00:00Z", copiesRecording: 9 }),
-    externalKey(X_NEW, { createdAt: "2026-11-02T08:00:00Z", copiesRecording: 31 })
+    externalKey(X_NEW, { createdAt: "2026-11-02T08:00:00Z", copiesRecording: 31 }),
+    ...(scenario === "encryption-external-managed-active" ? [keyOf(M_LEFT_ACTIVE, { createdAt: "2026-12-10T08:00:00Z" })] : [])
   ];
 }
 
