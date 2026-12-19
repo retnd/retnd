@@ -64,13 +64,15 @@ export const ENCRYPTION_SCENARIOS = [
   "encryption-external-orphan",
   "encryption-external-managed-active",
   "encryption-external-set",
-  "encryption-external-set-empty"
+  "encryption-external-set-empty",
+  "encryption-external-tier-held",
+  "encryption-suite-tier-held"
 ] as const;
 
 /** Scenarios whose key has a confirmed bundle. */
 const CONFIRMED = new Set<string>([
   "encryption-confirmed", "encryption-verified", "encryption-verify-failed",
-  "encryption-suite-change", "encryption-suite-lifecycle", "encryption-suite-canary"
+  "encryption-suite-change", "encryption-suite-lifecycle", "encryption-suite-canary", "encryption-suite-tier-held"
 ]);
 
 const PQ = "age-pq/v1";
@@ -84,7 +86,7 @@ export const PQ_CANARY = "age1pq1" + "q".repeat(1980) + "CANARY1318TAIL";
 /** The registry as the route answers it, per scenario. The sentences are
  *  placeholders of the right shape; the build prints Describe()'s own. */
 function suitesFor(scenario: string): EncryptionSuite[] {
-  const lifecycle = scenario === "encryption-suite-lifecycle";
+  const lifecycle = lifecycleScenario(scenario);
   const canary = scenario === "encryption-suite-canary";
   const list: EncryptionSuite[] = [
     {
@@ -131,6 +133,8 @@ const OLD_REFERENCE = "file /etc/retnd/keys/age-2025.txt";
 const CHECKED_AT = "2026-08-29T06:10:00Z";
 
 const isExternalScenario = (scenario: string) => scenario.startsWith("encryption-external-");
+
+const lifecycleScenario = (scenario: string) => scenario === "encryption-suite-lifecycle" || scenario === "encryption-suite-tier-held";
 
 const keyOf = (id: string, over: Partial<EncryptionKey>): EncryptionKey => ({
   id, status: "active", createdAt: "2026-01-01T00:00:00Z", retiredAt: null, resolvable: true, resolvability: "resolves", reason: null,
@@ -247,7 +251,7 @@ export function createMockEncryption(scenario: string, setIds: () => string[], m
           copiesRecording: scenario === "encryption-in-use" ? 41 : 0,
           suite: startingSuite(scenario)
         },
-        ...(scenario === "encryption-suite-lifecycle"
+        ...(lifecycleScenario(scenario)
           ? [{
               id: KEY_OLD, status: "superseded" as const, createdAt: "2026-08-14T08:00:00Z", retiredAt: null,
               resolvable: true, resolvability: "resolves" as const, reason: null, bundleConfirmed: true,
@@ -515,7 +519,7 @@ export function createMockEncryption(scenario: string, setIds: () => string[], m
       if (on) {
         copies.push({
           medium: "offsite_s3", encrypted: true, format: copySuite(scenario, "offsite_s3"), formatVersion: 1,
-          keyId: scenario === "encryption-suite-canary" ? PQ_CANARY : scenario === "encryption-key-missing" || scenario === "encryption-suite-lifecycle" ? KEY_OLD : KEY_A,
+          keyId: scenario === "encryption-suite-canary" ? PQ_CANARY : scenario === "encryption-key-missing" || lifecycleScenario(scenario) ? KEY_OLD : KEY_A,
           keyResolvable: scenario !== "encryption-key-missing",
           storedDigestAlgorithm: "sha256", storedSize: 14_200_000_000,
           storedDigest: "sha256:f17c0de1", plaintextDigest: "sha256:a04b7e22"
@@ -564,13 +568,27 @@ export function createMockEncryption(scenario: string, setIds: () => string[], m
         const first = onto(from, candidates[0], holds);
         return { to: candidates[0], refusal: first?.refusal ?? null, reason: first?.reason ?? null };
       };
+      const heldByTier = (artifactId: string, keyId: string, v: Pick<ReencryptPlanCopy, "to" | "refusal" | "reason">) =>
+        (scenario === "encryption-external-tier-held" || scenario === "encryption-suite-tier-held") && v.refusal === null && v.to !== null
+          ? {
+              to: v.to,
+              refusal: "tier_still_selects",
+              reason:
+                "placement: a retention tier still selects the copy on its medium: a retention tier still selects the copy of " + artifactId +
+                ' on "offsite_s3" (the daily tier selects it (both) and its medium is "offsite_s3"), so a run would write and verify the new copy ' +
+                "and then be refused the old copy's delete, and key " + keyId + " would count no ACTIVE copy while that tier still reads under it; " +
+                'point that tier at "' + v.to + '" first (retnd settings patch --tier-medium NAME=' + v.to +
+                ", or retnd backup-set retention for a set with its own chain), then run this again"
+            }
+          : v;
       if (req.key) {
         const k = keys.find((x) => x.id === req.key);
         const n = k?.copiesRecording ?? 0;
         const unknown = Math.min(2, n);
         const moved = new Map<string, { read: number; written: number }>();
         const copies: ReencryptPlanCopy[] = Array.from({ length: n }, (_, i) => {
-          const v = verdict("offsite_s3", []);
+          const artifactId = "production/postgres-primary/postgres-prod-202608" + String(10 + i) + ".dump.zst";
+          const v = heldByTier(artifactId, req.key ?? "", verdict("offsite_s3", []));
           const to = v.to;
           const sized = i < n - unknown;
           if (sized && to !== null && v.refusal === null) {
@@ -580,7 +598,7 @@ export function createMockEncryption(scenario: string, setIds: () => string[], m
             moved.set(to, { read: prior.read + stored, written: prior.written + stored });
           }
           return {
-            artifactId: "production/postgres-primary/postgres-prod-202608" + String(10 + i) + ".dump.zst",
+            artifactId,
             medium: "offsite_s3", suite: k?.suite ?? AGE, keyId: req.key ?? "", ...v
           };
         });
@@ -598,7 +616,10 @@ export function createMockEncryption(scenario: string, setIds: () => string[], m
       const copies: ReencryptPlanCopy[] = Array.from({ length: n }, (_, i) => ({
         artifactId: "production/postgres-primary/postgres-prod-202608" + String(10 + i) + ".dump.zst",
         medium: "offsite_s3", suite: req.suite ?? "", keyId: key,
-        ...verdict("offsite_s3", req.suite === AGE && i >= n - 2 && proposed ? [proposed] : [])
+        ...heldByTier(
+          "production/postgres-primary/postgres-prod-202608" + String(10 + i) + ".dump.zst", key,
+          verdict("offsite_s3", scenario !== "encryption-suite-tier-held" && req.suite === AGE && i >= n - 2 && proposed ? [proposed] : [])
+        )
       }));
       return later({ copies, media: [], sizesUnknown: 0 });
     },
@@ -635,7 +656,7 @@ export function overlayEncryption(scenario: string, a: BackupArtifact): BackupAr
             ...p, encrypted: true,
             // In the lifecycle scenario the age/v1 copy records the old age/v1
             // key; every other copy records the scenario's active key.
-            encryptionKeyId: isExternalScenario(scenario) ? X_NEW : scenario === "encryption-suite-canary" ? PQ_CANARY : missing || (scenario === "encryption-suite-lifecycle" && p.medium === "offsite_s3") ? KEY_OLD : KEY_A,
+            encryptionKeyId: isExternalScenario(scenario) ? X_NEW : scenario === "encryption-suite-canary" ? PQ_CANARY : missing || (lifecycleScenario(scenario) && p.medium === "offsite_s3") ? KEY_OLD : KEY_A,
             encryptionKeyResolvable: !missing,
             encryptionSuite: copySuite(scenario, p.medium),
             // The only copy with a decrypt-verify on record: a content class with a time.
@@ -666,6 +687,6 @@ export function encryptionOperationRecord(operationId: string): AssuranceOperati
  *  lifecycle scenario the off-site copies are the old age/v1 ones and the
  *  cold copies the new age-pq/v1 ones, so one list shows both. */
 function copySuite(scenario: string, medium: string): string {
-  if (scenario === "encryption-suite-lifecycle") return medium === "offsite_s3" ? AGE : PQ;
+  if (lifecycleScenario(scenario)) return medium === "offsite_s3" ? AGE : PQ;
   return startingSuite(scenario);
 }

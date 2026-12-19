@@ -2257,7 +2257,7 @@
   },
   "encryption.key.reencrypt": {
     "label": "Re-encrypt these copies",
-    "html": "Asks for a dry run scoped to this key first: each copy under it, the medium it would move to, why a copy will not move, and the bytes a run would read and write per medium. Nothing starts until you press Re-encrypt. A run moves each copy to another medium under the active key and retires the old copy only after the new one decrypt-verifies."
+    "html": "Asks for a dry run scoped to this key first: each copy under it, the medium it would move to, why a copy will not move (a refusal by a retention tier is shown whole, with the command that moves the tier), and the bytes a run would read and write per medium. Nothing starts until you press Re-encrypt. A run moves each copy to another medium under the active key and retires the old copy only after the new one decrypt-verifies."
   },
   "encryption.previous.keep": {
     "label": "Keep the current reference",
