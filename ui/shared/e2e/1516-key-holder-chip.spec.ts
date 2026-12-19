@@ -100,6 +100,21 @@ test.describe("#1516 the card header names the key holder in force", () => {
   }
 });
 
+test.describe("#1516 the Keys table does not say a managed key left Active is still written to", () => {
+  test("a managed key left Active under an external file says nothing new is written under it", async ({ page }) => {
+    const c = await card(page, SCENARIO.managedLeftBehind);
+    const left = c.locator('tr[data-key-id="' + KEY.managedLeftBehind + '"]');
+    await expect(left.locator("[data-key-state]")).toHaveText("Active");
+    await expect(left.locator("[data-key-state-copy]")).toHaveText("Nothing new is written under this key while an external key reference is in force. Copies already under it stay readable.");
+    await expect(c.locator('tr[data-key-id="' + KEY.external + '"] [data-key-state-copy]')).toHaveText("New copies are written under this key.");
+  });
+
+  test("a managed provider's Active key still says new copies are written under it", async ({ page }) => {
+    const c = await card(page, SCENARIO.managed);
+    await expect(c.locator('tr[data-key-id="' + KEY.managed + '"] [data-key-state-copy]')).toHaveText("New copies are written under this key.");
+  });
+});
+
 test.describe("#1516 the chip's tooltip says what is true for the provider", () => {
   test("a managed key's chip explains the managed key", async ({ page }) => {
     const c = await card(page, SCENARIO.managed);

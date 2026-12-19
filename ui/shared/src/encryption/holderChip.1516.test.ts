@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { TOOLTIP_IDS } from "@shared/tooltips/tooltips";
 import type { EncryptionKey, EncryptionPolicy, KeyProviderState } from "@shared/types/encryption";
-import { holderChip, holderKey } from "./keyStates";
+import { holderChip, holderKey, keyStateCopy, managedWriter } from "./keyStates";
 
 const key = (over: Partial<EncryptionKey>): EncryptionKey => ({
   id: "k", status: "active", createdAt: "2026-01-01T00:00:00Z", retiredAt: null, resolvable: true, resolvability: "resolves", reason: null,
@@ -85,5 +85,36 @@ describe("the registry entries for the holder chips (#1516)", () => {
     ]) {
       expect(TOOLTIP_IDS, id).toContain(id);
     }
+  });
+});
+
+describe("keyStateCopy (#1516): an Active managed key says new copies go under it only while something writes under it", () => {
+  const set = (keyProvider: KeyProviderState, effectiveKeyProvider: KeyProviderState) => ({
+    backupSetId: "production/auth-config", mode: "inherit" as const, effectiveMode: "required" as const, isOverride: keyProvider.kind !== "none", keyProvider, effectiveKeyProvider
+  });
+  const NONE: KeyProviderState = { kind: "none", source: null };
+
+  it("a managed provider writes under the managed key", () => {
+    expect(managedWriter({ keyProvider: MANAGED, sets: [set(NONE, MANAGED)] })).toBe(true);
+  });
+
+  it("an external provider with every set inheriting it writes under no managed key", () => {
+    expect(managedWriter({ keyProvider: external("file /etc/retnd/keys/age-2026.txt"), sets: [set(NONE, external("file /etc/retnd/keys/age-2026.txt"))] })).toBe(false);
+    expect(managedWriter({ keyProvider: external("file /etc/retnd/keys/age-2026.txt"), sets: [] })).toBe(false);
+  });
+
+  it("an external provider with a set that names the managed key still writes under it for that set", () => {
+    expect(managedWriter({ keyProvider: external("file /etc/retnd/keys/age-2026.txt"), sets: [set(MANAGED, MANAGED)] })).toBe(true);
+  });
+
+  it("an Active managed key nothing writes under says so, and keeps its old copies readable", () => {
+    expect(keyStateCopy("active", false)).toBe("Nothing new is written under this key while an external key reference is in force. Copies already under it stay readable.");
+  });
+
+  it("an Active key something writes under keeps its sentence, and the other states are unchanged", () => {
+    expect(keyStateCopy("active", true)).toBe("New copies are written under this key.");
+    expect(keyStateCopy("active")).toBe("New copies are written under this key.");
+    expect(keyStateCopy("superseded", false)).toBe("Nothing new is written under this key. Copies already under it stay readable.");
+    expect(keyStateCopy("retired", false)).toBe("Out of service. No active copy records it.");
   });
 });
