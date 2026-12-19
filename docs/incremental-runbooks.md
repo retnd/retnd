@@ -71,7 +71,7 @@ existing set is already doing correctly. Mount the tree locally (NFS,
 SMB, a bind mount into the container) if you want it snapshotted, and
 create a new set on the mount with `backup-set create`, not a twin.
 
-### Step 1 — check the gate is not off
+### Step 1: check the gate is not off
 
 The incremental engine is on unless somebody turned it off, so there is
 nothing to switch on here. What there is to do is make sure nothing in the
@@ -560,7 +560,7 @@ answer is that instance, not a flag.
 The daemon of the instance that owns the domain maintains it on its own
 (quick hourly, full daily), and `retnd repository maintenance run <domain>
 [--full]` runs one window now. A window that was interrupted left unreferenced
-blobs and nothing else — it never removes referenced content, so running it
+blobs and nothing else (it never removes referenced content), so running it
 again is safe, and a failed window raises the maintenance alert until one
 succeeds. Its safety comes from time
 rather than locking: content younger than 24 hours is not collected, two

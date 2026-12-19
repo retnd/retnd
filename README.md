@@ -324,8 +324,8 @@ incremental_engine:
 the file in both directions. With the engine turned off, a configuration that
 declares incremental sets still loads and still backs up every artifact set on
 schedule; the incremental ones refuse with one sentence naming both ways to
-turn it back on. An absent `engine:` key in a file still means `artifact`. **Nothing ever converts an `artifact` set into a `kopia` one** —
-not on upgrade, not on reload, not as a convenience — and moving a source onto
+turn it back on. An absent `engine:` key in a file still means `artifact`. **Nothing ever converts an `artifact` set into a `kopia` one**:
+not on upgrade, not on reload, not as a convenience. Moving a source onto
 the incremental engine is a new backup set you create beside the old one.
 
 ### Scanning is not incremental storage

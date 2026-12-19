@@ -490,7 +490,7 @@ repository_domains:
 | `id` | yes | how a backup set names it, and the directory its bytes live in. No slashes, not `.` or `..`, no control characters |
 | `description` | no | never interpreted. It exists because a list of five domain ids with no prose is a list nobody reviews, and reviewing it is how an isolation mistake gets caught before an audit does |
 | `isolation` | **yes** | `shared` or `isolated`. There is no default in either direction: defaulting to shared would make an isolation boundary a belief, and defaulting to isolated would silently forgo the deduplication that is the reason to run the engine |
-| `passphrase` | yes, for a domain a set references | `file`, `env` or `command` — a reference, never material. `--generate-passphrase` writes a `file` reference for you ([below](#a-domain-with-a-generated-passphrase)) |
+| `passphrase` | yes, for a domain a set references | `file`, `env` or `command`, a reference and never material. `--generate-passphrase` writes a `file` reference for you ([below](#a-domain-with-a-generated-passphrase)) |
 | `medium` | no | a declared s3 storage medium to hold the repository instead of the backup root ([below](#a-domain-on-an-s3-medium)) |
 | `maintenance.enabled` | no | `false` stops this deployment's daemon maintaining this domain ([Maintenance](#maintenance)) |
 
