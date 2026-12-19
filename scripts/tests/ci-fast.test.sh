@@ -361,6 +361,75 @@ assert_not_contains "A12 so mypy did not run" ': mypy ' "$(calls "$fix")"
 fast "$fix" -- docs/x.md
 assert_not_contains "A12 a docs-only change does not run mypy" ': mypy ' "$(calls "$fix")"
 
+# A14 (#1697): a change to a file that a test hashes runs that test. #1547
+# edited distribution/packaging/canonical.json, whose digest
+# core/tests/deploymentdiff records, and the tier ran nothing of core's: a
+# JSON file belongs to no Go package of core, so main went red. The same
+# blind spot sat in front of the provenance checksums and the compose
+# contract, which read the compose files, the Dockerfile and the manifest
+# from outside their own directory. A change to a deployment file now runs
+# core/tests/deploymentdiff, a change to a distributed artifact runs the two
+# distribution packages that read it, and a change to neither runs neither.
+fix="$(make_repo)"
+mkdir -p "$fix/core/tests/deploymentdiff" "$fix/distribution/packaging" "$fix/distribution/compose"
+printf 'package deploymentdiff\n' >"$fix/core/tests/deploymentdiff/deploymentdiff_test.go"
+printf 'module example.invalid/distribution\n\ngo 1.27.0\n' >"$fix/distribution/go.mod"
+printf 'package packaging\n' >"$fix/distribution/packaging/provenance_test.go"
+printf 'package compose\n' >"$fix/distribution/compose/release_test.go"
+mkdir -p "$fix/ui/shared/node_modules"
+for p in container/compose.yaml apps/casaos/compose/retnd.yml apps/truenas/compose/retnd.yaml \
+  apps/unraid/template/retnd.xml apps/unraid/template/retnd-ui.xml apps/truenas/catalog/app.yaml \
+  apps/truenas/catalog/templates/docker-compose.yaml distribution/packaging/canonical.json; do
+  fast "$fix" -- "$p"
+  assert_eq "A14 $p passes" 0 "$status"
+  assert_contains "A14 $p runs core/tests/deploymentdiff" \
+    'core: go test -p 2 -timeout 20m ./tests/deploymentdiff' "$(calls "$fix")"
+done
+for p in container/compose.yaml container/Dockerfile apps/casaos/icon.svg apps/portainer/templates.json LICENSE \
+  ui/shared/package-lock.json provenance/checksums.txt provenance/sbom.spdx.json; do
+  fast "$fix" -- "$p"
+  assert_eq "A14 $p passes" 0 "$status"
+  dist="$(calls "$fix" | grep 'distribution: go test' || true)"
+  assert_contains "A14 $p runs distribution/packaging" './packaging' "$dist"
+  assert_contains "A14 $p runs distribution/compose" './compose' "$dist"
+done
+fast "$fix" -- container/Dockerfile apps/casaos/icon.svg
+assert_not_contains "A14 a file only the distribution tests read does not run deploymentdiff" \
+  './tests/deploymentdiff' "$(calls "$fix")"
+fast "$fix" -- docs/x.md
+assert_not_contains "A14 a docs change runs no deploymentdiff" './tests/deploymentdiff' "$(calls "$fix")"
+assert_not_contains "A14 and no distribution test" 'distribution: go test' "$(calls "$fix")"
+fast "$fix" -- core/internal/a/a.go
+assert_not_contains "A14 a Go change in another package runs no deploymentdiff" './tests/deploymentdiff' "$(calls "$fix")"
+assert_not_contains "A14 and no distribution test" 'distribution: go test' "$(calls "$fix")"
+fast "$fix" -- provenance/local-gate.json
+assert_not_contains "A14 the signed gate record is not a hashed input" 'distribution: go test' "$(calls "$fix")"
+
+# A15 (#1697): the patterns cover what the tests actually hash. The two
+# patterns are read out of ci-fast.sh, and every path the real digests.txt
+# and the real provenance/checksums.txt record has to match one of them, so a
+# file added to either list without the tier hearing about it fails here
+# instead of on main.
+deploy_re="$(sed -n "s/^deployment_files_re='\(.*\)'$/\1/p" "$REPO_ROOT/scripts/ci-fast.sh")"
+inputs_re="$(sed -n "s/^distribution_inputs_re='\(.*\)'$/\1/p" "$REPO_ROOT/scripts/ci-fast.sh")"
+if [ -n "$deploy_re" ] && [ -n "$inputs_re" ]; then
+  pass "A15 ci-fast.sh names both patterns"
+else
+  fail "A15 ci-fast.sh names deployment_files_re and distribution_inputs_re"
+fi
+missed=""
+while IFS= read -r p; do
+  [ -n "$p" ] || continue
+  printf '%s\n' "$p" | grep -Eq "$deploy_re" || missed="$missed $p"
+done < <(awk '{print $2}' "$REPO_ROOT/core/tests/deploymentdiff/testdata/digests.txt")
+assert_eq "A15 every file digests.txt records matches deployment_files_re" "" "$missed"
+missed=""
+while IFS= read -r p; do
+  [ -n "$p" ] || continue
+  printf '%s\n' "$p" | grep -Eq "$inputs_re" || missed="$missed $p"
+done < <(awk '{print $2}' "$REPO_ROOT/provenance/checksums.txt")
+assert_eq "A15 every file provenance/checksums.txt records matches distribution_inputs_re" "" "$missed"
+
 # ------------------------------------------- Group B: the hook, for real
 
 echo "==> B. the hook and the stamp"
