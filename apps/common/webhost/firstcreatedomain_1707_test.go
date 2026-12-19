@@ -26,17 +26,18 @@ const declaringFirstRunBody = `{
 	"repository_domain_declaration": {
 		"isolation": "isolated",
 		"generate_passphrase": true,
-		"location": "/data/backups"
+		"location": "/data/backups",
+		"maintenance_owner": "another-instance"
 	}
 }`
 
 func wantDeclaration(t *testing.T, got *service.RepositoryDomainDeclaration) {
 	t.Helper()
-	want := service.RepositoryDomainDeclaration{Isolation: "isolated", GeneratePassphrase: true, Location: "/data/backups"}
+	want := service.RepositoryDomainDeclaration{Isolation: "isolated", GeneratePassphrase: true, Location: "/data/backups", MaintenanceOwner: "another-instance"}
 	if got == nil {
 		t.Fatal("the repository_domain_declaration the body carried never reached the service request")
 	}
-	if got.Isolation != want.Isolation || got.GeneratePassphrase != want.GeneratePassphrase || got.Location != want.Location || got.Passphrase.File != "" || got.Passphrase.Env != "" || len(got.Passphrase.Command) != 0 {
+	if got.Isolation != want.Isolation || got.GeneratePassphrase != want.GeneratePassphrase || got.Location != want.Location || got.MaintenanceOwner != want.MaintenanceOwner || got.Passphrase.File != "" || got.Passphrase.Env != "" || len(got.Passphrase.Command) != 0 {
 		t.Fatalf("the declaration arrived as %+v, want %+v", *got, want)
 	}
 }
@@ -55,7 +56,7 @@ func TestCompleteFirstRun_CarriesTheDomainDeclaration_1707(t *testing.T) {
 
 func TestCreateBackupSet_CarriesTheDomainDeclaration_1707(t *testing.T) {
 	tr := newBackupSetsTestRouter(t)
-	body := strings.TrimSuffix(strings.TrimSpace(validCreateBody), "}") + `, "repository_domain_declaration": {"isolation": "isolated", "generate_passphrase": true, "location": "/data/backups"}}`
+	body := strings.TrimSuffix(strings.TrimSpace(validCreateBody), "}") + `, "repository_domain_declaration": {"isolation": "isolated", "generate_passphrase": true, "location": "/data/backups", "maintenance_owner": "another-instance"}}`
 	if rec := postBackupSet(t, tr.router, body, true); rec.Code != http.StatusCreated {
 		t.Fatalf("status = %d, want %d, body: %s", rec.Code, http.StatusCreated, rec.Body.String())
 	}

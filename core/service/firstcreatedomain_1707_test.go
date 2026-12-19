@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/retnd/retnd/core/internal/app"
 	"github.com/retnd/retnd/core/internal/backupengine"
 	"github.com/retnd/retnd/core/internal/config"
 	"github.com/retnd/retnd/core/internal/model"
@@ -455,5 +456,122 @@ func TestTheFirstCreatePutsThePassphraseOnNoSurface_1707(t *testing.T) {
 	planted := append([]byte(strings.Join(said, "\n")), []byte("planted "+passphrase)...)
 	if !carriesPassphrase(planted, passphrase) {
 		t.Fatal("the scan does not find a planted passphrase, so the test above proves nothing")
+	}
+}
+
+func plantMaintenanceRecordUnder(t *testing.T, backupRoot, domain, owner string) {
+	t.Helper()
+	dir, err := backupengine.ReservedLocalStateDir(backupRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := backupengine.NewFileMaintenanceOwnershipStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Create(context.Background(), backupengine.MaintenanceOwnership{Domain: model.RepositoryDomainID(domain), Owner: backupengine.MaintenanceOwner(owner)}); err != nil {
+		t.Fatalf("planting the ownership record: %v", err)
+	}
+}
+
+func TestACleanMachineDeclaresTheDomainADeadMachineMaintainedOnItsFirstCreate_1707(t *testing.T) {
+	t.Setenv(config.IncrementalEngineEnvVar, "")
+	fr, configPath, _ := newTestFirstRun(t)
+	ctx := context.Background()
+	req := freshFirstCreate(t)
+	plantMaintenanceRecordUnder(t, req.RepositoryDomainDeclaration.Location, "home", "the-machine-that-died")
+
+	_, err := fr.CreateInitialConfig(ctx, req)
+	if !errors.Is(err, ErrRepositoryDomainMaintainedElsewhere) {
+		t.Fatalf("err = %v, want ErrRepositoryDomainMaintainedElsewhere", err)
+	}
+	for _, want := range []string{"the-machine-that-died", "--repository-owner another-instance", "maintenance_owner"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("the refusal does not say %q: %v", want, err)
+		}
+	}
+	if strings.Contains(err.Error(), "repository create") {
+		t.Errorf("the refusal sends a deployment with no configuration to repository create, which refuses without one: %v", err)
+	}
+
+	req.RepositoryDomainDeclaration.MaintenanceOwner = "another-instance"
+	if _, err := fr.CreateInitialConfig(ctx, req); err != nil {
+		t.Fatalf("a first create declaring a domain another instance maintains was refused: %v", err)
+	}
+	declared, ok := declaredDomainIn(t, configPath, "home")
+	if !ok {
+		t.Fatal("the first create did not declare home")
+	}
+	if declared.Maintenance.Enabled == nil || *declared.Maintenance.Enabled {
+		t.Errorf("home was declared with its maintenance on, so this deployment would maintain a store another instance's record names: %+v", declared.Maintenance)
+	}
+	if held := (&app.Service{Config: &config.Config{Capacity: config.Capacity{BackupRoot: req.RepositoryDomainDeclaration.Location}}}).MaintenanceOwnerOf(ctx, "home"); held != "the-machine-that-died" {
+		t.Errorf("the ownership record now names %q, want the-machine-that-died: a declaration never moves ownership", held)
+	}
+}
+
+func TestTheFirstCreateRefusesAnOwnerAnswerItDoesNotKnow_1707(t *testing.T) {
+	t.Setenv(config.IncrementalEngineEnvVar, "")
+	fr, configPath, _ := newTestFirstRun(t)
+	req := freshFirstCreate(t)
+	req.RepositoryDomainDeclaration.MaintenanceOwner = "the-neighbour"
+	_, err := fr.CreateInitialConfig(context.Background(), req)
+	if !errors.Is(err, ErrInvalidRequest) {
+		t.Fatalf("err = %v, want ErrInvalidRequest", err)
+	}
+	for _, want := range []string{"this", "another-instance"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("the refusal does not say %q: %v", want, err)
+		}
+	}
+	if _, statErr := os.Stat(configPath); !errors.Is(statErr, os.ErrNotExist) {
+		t.Errorf("a refused first create wrote %s", configPath)
+	}
+	if names := passphraseFilesBeside(t, configPath); len(names) != 0 {
+		t.Errorf("a refused first create left %v beside the configuration", names)
+	}
+}
+
+func TestTheFirstCreateLogsTheDirectoryItRefusesAndThePassphraseItGenerates_1707(t *testing.T) {
+	t.Setenv(config.IncrementalEngineEnvVar, "")
+	configPath, statePath := emptyInstall(t)
+	var logged bytes.Buffer
+	fr, err := NewFirstRun(FirstRunDefaults{ConfigPath: configPath, StateDatabase: statePath, LogTo: &logged})
+	if err != nil {
+		t.Fatal(err)
+	}
+	configDir := filepath.Dir(configPath)
+	if err := os.MkdirAll(configDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(configDir, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(configDir, 0o700) })
+
+	src := freshLocalSource(t)
+	_, err = fr.CreateInitialConfig(context.Background(), firstCreateDeclaring(src, generatedIsolatedAt(src)))
+	if !errors.Is(err, ErrRepositorySecretsDirectoryUnsafe) {
+		t.Fatalf("err = %v, want ErrRepositorySecretsDirectoryUnsafe", err)
+	}
+	if !strings.Contains(err.Error(), "log names the directory") {
+		t.Fatalf("the refusal no longer points at the log, so this test proves nothing: %v", err)
+	}
+	if !strings.Contains(logged.String(), "repository_passphrase_refused") || !strings.Contains(logged.String(), configDir) {
+		t.Errorf("the refusal says this deployment's log names the directory, and the first create logged:\n%s", logged.String())
+	}
+
+	if err := os.Chmod(configDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	logged.Reset()
+	if _, err := fr.CreateInitialConfig(context.Background(), firstCreateDeclaring(src, generatedIsolatedAt(src))); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(logged.String(), "repository_passphrase_generated") {
+		t.Errorf("the first create generated a passphrase and logged nothing about it:\n%s", logged.String())
+	}
+	if carriesPassphrase(logged.Bytes(), readGeneratedPassphrase(t, configPath, "home")) {
+		t.Fatal("the first create logged the passphrase it generated")
 	}
 }

@@ -1,10 +1,14 @@
 package main
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/retnd/retnd/core/internal/backupengine"
+	"github.com/retnd/retnd/core/internal/model"
 )
 
 type freshInstall struct {
@@ -111,5 +115,37 @@ func TestBackupSetCreate_TheFirstCreateSaysWhatToType_1707(t *testing.T) {
 				t.Error("a refused first create generated a passphrase")
 			}
 		})
+	}
+}
+
+func TestBackupSetCreate_ACleanMachineDeclaresTheDomainADeadMachineMaintained_1707(t *testing.T) {
+	f := aFreshInstall(t)
+	dir, err := backupengine.ReservedLocalStateDir(f.root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := backupengine.NewFileMaintenanceOwnershipStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Create(context.Background(), backupengine.MaintenanceOwnership{Domain: model.RepositoryDomainID("home"), Owner: backupengine.MaintenanceOwner("the-machine-that-died")}); err != nil {
+		t.Fatal(err)
+	}
+	answers := []string{"--repository-domain", "home", "--repository-isolation", "isolated", "--generate-repository-passphrase", "--repository-location", f.root}
+
+	code, stdout, stderr := runCaptured(t, f.create(answers...)...)
+	if code == exitOK {
+		t.Fatalf("the first create claimed a repository the dead machine's record names:\n%s", stdout)
+	}
+	if !strings.Contains(stderr, "--repository-owner another-instance") {
+		t.Errorf("the refusal does not say what a deployment with no configuration can type:\n%s", stderr)
+	}
+
+	code, stdout, stderr = runCaptured(t, f.create(append(answers, "--repository-owner", "another-instance")...)...)
+	if code != exitOK {
+		t.Fatalf("the first create declaring the domain as another instance's = %d\n%s%s", code, stdout, stderr)
+	}
+	if !strings.Contains(stdout, "another instance maintains") {
+		t.Errorf("the first create does not say this deployment will not maintain the repository:\n%s", stdout)
 	}
 }

@@ -750,7 +750,7 @@ const wholeSpecCreateBody = `{
 	"engine": "kopia",
 	"uuid": "6d1a7e3c-0f0d-4d5e-9a2b-3c4d5e6f7a8b",
 	"repository_domain": "production-vault",
-	"repository_domain_declaration": {"isolation": "isolated", "generate_passphrase": true, "location": "/data/backups"},
+	"repository_domain_declaration": {"isolation": "isolated", "generate_passphrase": true, "location": "/data/backups", "maintenance_owner": "another-instance"},
 	"source_consistency": "externally_quiesced",
 	"verification_level": "content_sample",
 	"verification_sample_percent": 17,

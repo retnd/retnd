@@ -19,6 +19,7 @@ func TestBackupSetSpecToWire_CarriesTheDomainDeclaration_1707(t *testing.T) {
 			Isolation:          "isolated",
 			GeneratePassphrase: true,
 			Location:           "/data/backups",
+			MaintenanceOwner:   "another-instance",
 		},
 	})
 	if err != nil {
@@ -36,7 +37,7 @@ func TestBackupSetSpecToWire_CarriesTheDomainDeclaration_1707(t *testing.T) {
 	if !ok {
 		t.Fatalf("a routed first create dropped the domain declaration: %s", raw)
 	}
-	for _, want := range []string{`"isolation":"isolated"`, `"generate_passphrase":true`, `"location":"/data/backups"`} {
+	for _, want := range []string{`"isolation":"isolated"`, `"generate_passphrase":true`, `"location":"/data/backups"`, `"maintenance_owner":"another-instance"`} {
 		if !strings.Contains(string(declaration), want) {
 			t.Errorf("the routed declaration %s does not carry %s", declaration, want)
 		}
