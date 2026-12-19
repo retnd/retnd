@@ -23,6 +23,7 @@ test.describe("#1707 W2.1 F1: an incremental set's wizard never talks about dele
     await expect(page.getByText("Remote source handling")).toHaveCount(0);
     await expect(tick(page)).toHaveCount(0);
     await expect(page.getByTestId("retention-source-untouched")).toContainText("never deletes from its source");
+    await expect(page.getByText(/free space on the server/)).toHaveCount(0);
   });
 
   test("the Retention step still shows the chain that prunes an incremental set's restore points", async ({ page }) => {
@@ -46,6 +47,7 @@ test.describe("#1707 W2.1 F1: an incremental set's wizard never talks about dele
   test("control: the artifact engine still asks for the tick and still says it deletes after a verified backup", async ({ page }) => {
     await toRetention(page, "artifact");
     await expect(tick(page)).toBeVisible();
+    await expect(page.getByText(/whether retnd may free space on the server/)).toBeVisible();
     await tick(page).check();
     await rail(page, "Review").click();
     await expect(page.getByText("yes, after a verified backup")).toBeVisible();
