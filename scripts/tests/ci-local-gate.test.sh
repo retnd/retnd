@@ -2740,6 +2740,7 @@ func TestGitHubCitations(t *testing.T) {
 GOSTUB
   printf '#!/bin/sh\nexit 1\n' >"$1/bin/gh"
   chmod +x "$1/bin/gh"
+  printf '#!/usr/bin/env bash\ncd core && GOWORK=off exec go test -count=1 ./...\n' >"$1/scripts/architecture/run-core-tests.sh"
   mkdir -p "$1/.gh-config-empty"
 }
 
