@@ -322,6 +322,8 @@ const (
 	// about which set or which domain the run was for; an orphan is
 	// adopted only when all three agree.
 	TagKeyRun = "retnd.run"
+
+	TagKeySourceComplete = "retnd.source-complete"
 )
 
 // SnapshotRequest asks for one snapshot of one source.
@@ -1299,6 +1301,8 @@ type TreeSnapshotRequest struct {
 	// A TagKeyRun entry here does not win. RunID is authoritative,
 	// because two sources for one fact are one fact and one bug.
 	Tags map[string]string
+
+	SourceComplete func() bool
 }
 
 // TreeSnapshotInfo reports one stored tree snapshot.

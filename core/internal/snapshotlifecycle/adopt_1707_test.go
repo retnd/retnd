@@ -69,9 +69,10 @@ func repositoryPoint(id string, set model.BackupSetID, domain string, start time
 		Files:  2,
 		Bytes:  20,
 		Tags: map[string]string{
-			backupengine.TagKeyBackupSet: set.String(),
-			backupengine.TagKeyDomain:    domain,
-			backupengine.TagKeyRun:       "run-on-the-dead-machine-" + id,
+			backupengine.TagKeyBackupSet:      set.String(),
+			backupengine.TagKeyDomain:         domain,
+			backupengine.TagKeyRun:            "run-on-the-dead-machine-" + id,
+			backupengine.TagKeySourceComplete: "true",
 		},
 	}
 }
@@ -421,7 +422,7 @@ func TestReconcile_AnOlderAdoptedPointResumedAfterACrashDoesNotTakeLastKnownGood
 	for i, phase := range []state.SnapshotPhase{
 		state.PhaseSourceScan, state.PhaseSnapshotWrite, state.PhaseManifestCommitted, state.PhaseVerification,
 	} {
-		upd := state.SnapshotRunUpdate{At: older.Add(time.Duration(i+1) * time.Second), SnapshotID: new("snap-older")}
+		upd := state.SnapshotRunUpdate{At: older.Add(time.Duration(i+1) * time.Second), SnapshotID: new("snap-older"), SourceComplete: new(true)}
 		if err := j.AdvanceSnapshotRun(ctx, crashed, phase, upd); err != nil {
 			t.Fatalf("seeding the crashed adoption at %s: %v", phase, err)
 		}

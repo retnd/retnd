@@ -370,6 +370,9 @@ export const SCENARIOS = [
   "maintenance-fails",
   "maintenance-no-deployment-id",
   "custody-states",
+  "medium-none",
+  "medium-refused",
+  "medium-read-fails",
 ] as const;
 
 export type Scenario = (typeof SCENARIOS)[number];
@@ -5686,6 +5689,18 @@ export function createMockApi(
       if (MOCK_REPOSITORIES.some((repo) => repo.domain === req.domain))
         return mockRefusal("REPOSITORY_DOMAIN_EXISTS", "this deployment already declares a repository domain of that id: " + req.domain, "cid_mock409");
 
+      const medium = (req.medium ?? "").trim();
+      if (medium !== "" && (req.location ?? "").trim() !== "")
+        return mockRefusal("INVALID_REQUEST", "name a storage medium or a location, not both; a domain on a medium is stored in that medium's bucket", "cid_mock400");
+      if (medium !== "") {
+        const named = scenario === "medium-refused" ? undefined : settings.mediums.find((m) => m.id === medium);
+        if (!named)
+          return mockRefusal("INVALID_REQUEST", "medium \"" + medium + "\" is not declared in storage_mediums; this domain's repository lives on that medium, so it has to stay declared for as long as the domain names it", "cid_mock400");
+        if (named.type !== "s3")
+          return mockRefusal("INVALID_REQUEST", "medium \"" + medium + "\" is a " + named.type + " medium, and a repository can only be placed in an s3 bucket", "cid_mock400");
+      }
+      const placed = medium === "" ? "" : ". Its repository is stored in the bucket of storage medium " + medium + ", and that location is fixed once the domain holds a snapshot";
+
       const generated = req.generatePassphrase === true;
       const unprobed = {
         domain: req.domain,
@@ -5720,7 +5735,7 @@ export function createMockApi(
         reachable: true,
         readable: false,
         detail:
-          "the storage answered and holds no repository, which is what an empty or wrongly-mounted location looks like; nothing has been created here, deliberately"
+          "the storage answered and holds no repository, which is what an empty or wrongly-mounted location looks like; nothing has been created here, deliberately" + placed
       });
       maintenanceRecords[req.domain] = {
         domain: req.domain,
@@ -6351,7 +6366,11 @@ export function createMockApi(
       return delay("mock-credential-" + importedCredentialCount, 400);
     },
 
-    listStorageMediums: () => delay(structuredClone(settings.mediums), 200),
+    listStorageMediums: () => {
+      if (scenario === "medium-read-fails") return mockRefusal("INVALID_REQUEST", "the storage mediums could not be read", "cid_mock500");
+      const declared = scenario === "medium-none" ? settings.mediums.filter((m) => m.type !== "s3") : settings.mediums;
+      return delay(structuredClone(declared), 200);
+    },
 
     getStorageMedium: (mediumId) => {
       const medium = settings.mediums.find((m) => m.id === mediumId);

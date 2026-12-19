@@ -1,9 +1,10 @@
 # Incremental-engine runbooks
 
-Five procedures for the incremental engine: putting a source on it,
+Six procedures for the incremental engine: putting a source on it,
 recovering a repository that will not open or has lost content,
-recovering a credential, dealing with the production gate refusing, and
-bringing a rebuilt machine back onto a repository it didn't write.
+recovering a credential, dealing with the engine having been turned off on
+purpose, bringing a rebuilt machine back onto a repository it didn't write,
+and upgrading from 0.8.1 and rolling back again.
 
 The engine itself — what it does, what it measures, what it promises — is
 [`docs/incremental-engine.md`](incremental-engine.md). The artifact
@@ -13,8 +14,9 @@ is [`docs/recovery.md`](recovery.md) and is unaffected by anything here.
 - [Runbook 1: moving a source onto the incremental engine](#runbook-1-moving-a-source-onto-the-incremental-engine)
 - [Runbook 2: a repository that will not open, or has lost content](#runbook-2-a-repository-that-will-not-open-or-has-lost-content)
 - [Runbook 3: credential recovery](#runbook-3-credential-recovery)
-- [Runbook 4: the engine is refusing because the gate is off](#runbook-4-the-engine-is-refusing-because-the-gate-is-off)
+- [Runbook 4: the engine was turned off on purpose, and something is refusing](#runbook-4-the-engine-was-turned-off-on-purpose-and-something-is-refusing)
 - [Runbook 5: a rebuilt machine with only the backup root and the passphrase](#runbook-5-a-rebuilt-machine-with-only-the-backup-root-and-the-passphrase)
+- [Runbook 6: upgrading from 0.8.1, and rolling back](#runbook-6-upgrading-from-081-and-rolling-back)
 
 ---
 
@@ -71,25 +73,19 @@ existing set is already doing correctly. Mount the tree locally (NFS,
 SMB, a bind mount into the container) if you want it snapshotted, and
 create a new set on the mount with `backup-set create`, not a twin.
 
-### Step 1 — turn the gate on
+### Step 1: check the gate is not off
 
-The incremental engine is on unless you turn it off. Check that nothing in
-the deployment does: an `incremental_engine: { enabled: false }` block in
-`config.yaml` or `RETND_INCREMENTAL_ENGINE=0` in the environment of the
-engine's process, which is what turns it off. To state it outright:
-
-```yaml
-incremental_engine:
-  enabled: true
-```
-
-`RETND_INCREMENTAL_ENGINE=1` in the environment does the same and overrides
-the file in both directions, but on the standard container deployment it is
-for a command you launch yourself rather than for the long-running processes:
-`container/compose.yaml` declares the environment it passes through by name
-and does not pass this one, so `container/.env` is not a place to set it. See
-[`docs/deployment.md`](deployment.md#the-incremental-engines-gate-and-where-to-set-it-in-a-container-deployment).
-**On a compose deployment, put it in `config.yaml`.**
+The incremental engine is on unless somebody turned it off, so there is
+nothing to switch on here. What there is to do is make sure nothing in the
+deployment has: an `incremental_engine: { enabled: false }` block in
+`config.yaml`, or `RETND_INCREMENTAL_ENGINE=0` in the environment of the
+engine's process. The variable overrides the file in both directions, so
+`RETND_INCREMENTAL_ENGINE=1` turns it on whatever the file says. On the
+standard container deployment `container/compose.yaml` passes it through to
+the engine by name, so `container/.env` is a place to set it. See
+[`docs/deployment.md`](deployment.md#the-incremental-engines-gate-and-where-to-set-it-in-a-container-deployment),
+and [runbook 4](#runbook-4-the-engine-was-turned-off-on-purpose-and-something-is-refusing)
+for telling which of the two did it and for turning it back on.
 
 With the gate off, the twin in step 4 is refused with
 `INCREMENTAL_ENGINE_DISABLED`, on the plan as well as on `--apply`.
@@ -101,8 +97,12 @@ and the web interface's *Define a repository domain* screen do the same:
 each writes the `repository_domains:` entry below to `config.yaml`
 atomically and reloads the deployment, and none of them creates a store
 or resolves the passphrase, because the repository is realized by the
-first run that stores a snapshot in it. First prepare the passphrase
-file described further down, then:
+first run that stores a snapshot in it. Either let it generate the
+passphrase (`--generate-passphrase` instead of `--passphrase-file`, which keeps a
+0600 file beside `config.yaml` and holds the domain at `DEGRADED` until you have
+exported it with `retnd repository passphrase export <domain> --to <file>`,
+kept it off this machine and run `retnd repository passphrase confirm-export
+<domain>`), or prepare the passphrase file described further down and then:
 
 ```bash
 retnd repository create production --isolation shared \
@@ -110,7 +110,10 @@ retnd repository create production --isolation shared \
 ```
 
 `--passphrase-env NAME` and `--passphrase-command` (once per word of the
-command) take the other two sources. The entry it writes is the same one
+command) take the other two sources. To keep the repository in an s3 bucket
+instead of under the backup root, add `--medium <id>` for a declared s3
+storage medium (the *Stored in* select on the same screen); that location
+is fixed once the domain holds a snapshot. The entry it writes is the same one
 you could type into `config.yaml` by hand:
 
 ```yaml
@@ -559,10 +562,12 @@ maintains it, and one claimed by another instance is refused before the
 repository is touched at all. If the owner is another instance, the
 answer is that instance, not a flag.
 
-This build schedules no maintenance and has no verb that starts one, so
-there is nothing to run here and nothing to interrupt. What an
-interrupted maintenance would have left is unreferenced blobs and nothing
-else — it never removes referenced content. Its safety comes from time
+The daemon of the instance that owns the domain maintains it on its own
+(quick hourly, full daily), and `retnd repository maintenance run <domain>
+[--full]` runs one window now. A window that was interrupted left unreferenced
+blobs and nothing else (it never removes referenced content), so running it
+again is safe, and a failed window raises the maintenance alert until one
+succeeds. Its safety comes from time
 rather than locking: content younger than 24 hours is not collected, two
 garbage collections four hours apart must agree before deleted content
 leaves the index, and an unreferenced pack blob is left alone for a day.
@@ -742,64 +747,98 @@ nothing here ever reports one back to be resubmitted.
 
 ---
 
-## Runbook 4: the engine is refusing because the gate is off
+## Runbook 4: the engine was turned off on purpose, and something is refusing
+
+The incremental engine is on unless somebody turned it off (#1702), so this
+runbook starts from a deployment where somebody did: a line in
+`config.yaml`, or a variable in the environment of the engine's process. If
+nobody did and you are seeing the refusal anyway, the first section is how to
+find out what did.
 
 ### The symptom
 
+Either of these two sentences, depending on what turned it off:
+
 ```text
-the incremental (kopia) backup engine is disabled in this deployment: set
-incremental_engine.enabled: true in config.yaml, or
-RETND_INCREMENTAL_ENGINE=1 in the environment, to enable it; existing
-artifact backup sets are unaffected
+the incremental (kopia) backup engine is turned off in this deployment by
+incremental_engine.enabled: false in config.yaml: set
+incremental_engine.enabled: true, or remove the line, to turn it back on;
+existing artifact backup sets are unaffected
 ```
 
-as HTTP **409** with error code `INCREMENTAL_ENGINE_DISABLED`, or as an
-ordinary CLI failure (exit `1`).
+```text
+the incremental (kopia) backup engine is turned off in this deployment by
+RETND_INCREMENTAL_ENGINE=0 in the environment: unset RETND_INCREMENTAL_ENGINE,
+or set it to 1, to turn it back on; existing artifact backup sets are
+unaffected
+```
+
+It arrives as HTTP **409** with error code `INCREMENTAL_ENGINE_DISABLED`, or as
+an ordinary CLI failure (exit `1`), and the web interface says the engine is
+turned off in this deployment and shows the same sentence.
 
 ### What it means, and what it does not
 
-It means this deployment has not enabled the incremental engine, and the
-thing you asked for is one of the gated ones: creating or updating a
-`kopia` set, running its snapshot cycle, verifying a snapshot,
-maintaining a repository, or restoring from a snapshot. A restore is
-**refused rather than silently skipped**, which is the correct behaviour
-and the reason you are reading a refusal rather than an empty directory.
+It means somebody wrote `enabled: false` or set `RETND_INCREMENTAL_ENGINE=0`,
+and the thing you asked for is one of the gated ones: creating or updating a
+`kopia` set, running its snapshot cycle, verifying a snapshot, maintaining a
+repository, or restoring from a snapshot. A restore is **refused rather than
+silently skipped**, which is the correct behaviour and the reason you are
+reading a refusal rather than an empty directory.
 
 It does **not** mean anything is wrong with your data, your repository or
 your artifact sets. A configuration holding `kopia` sets still loads and
-validates with the gate off, and every artifact set goes on backing up on
+validates with the engine off, and every artifact set goes on backing up on
 its schedule. That is deliberate: turning the engine off must never be a
 choice between the engine and the rest of the deployment's backups.
 
-### Check what is actually in force
+### Which one did it
 
-The environment wins over the file, in both directions, so a deployment
-that "has it enabled in `config.yaml`" can still be disabled by a
-variable in whatever launched the process — a systemd unit, a compose
-`environment:` entry somebody added, a wrapper script, or the `-e` on the
-`docker compose exec` you are typing right now. Ask the process rather
-than the deployment's files:
+The sentence already says. The first one names `config.yaml`, the second the
+environment, and the daemon says the same once on its `daemon_start` line:
+`incremental_engine_enabled` is what the gate resolved to and
+`incremental_engine_from` is where from (`default`, `config_file` or
+`environment`). `default` with `incremental_engine_enabled: false` cannot happen,
+because the default is on.
+
+The environment wins over the file, in both directions, so a file that says
+`enabled: true` (or says nothing) is still switched off by a variable in
+whatever launched the process: a systemd unit, `container/.env`, a wrapper
+script, or the `-e` on the `docker compose exec` you are typing right now.
+Ask the process rather than the deployment's files:
 
 ```bash
 docker compose -p retnd ... exec retnd printenv RETND_INCREMENTAL_ENGINE
 grep -n -A2 '^incremental_engine' /etc/retnd/config/config.yaml
 ```
 
-- variable set to `1|true|yes|on` → enabled, whatever the file says;
-- variable set to `0|false|no|off` → disabled, whatever the file says;
-- variable unset or empty → the file decides; an absent block is
-  disabled.
+- variable set to `0|false|no|off` → off, whatever the file says;
+- variable set to `1|true|yes|on` → on, whatever the file says;
+- variable unset or empty → the file decides, and an absent block means **on**.
 
 A value that is neither spelling is refused when the configuration is
-validated, naming the variable and the spellings it accepts — a typo in
-the switch that decides whether backups happen must not resolve to "off".
+validated, naming the variable and the spellings it accepts: a typo in the
+switch that decides whether backups happen must not resolve to "off".
 
-### Enabling it
+### Turning it back on
 
-Add the block and restart the serving process: there is no config watcher
-and no SIGHUP reload, so a hand edit is read
-at start. Then confirm against something that only works with the gate
-open:
+Undo whichever one the sentence named. If it was the file, remove the
+`incremental_engine` block or set `enabled: true`. If it was the environment,
+unset the variable or set it to `1`: on the standard container deployment
+that is `container/.env` (the stack passes the variable through to the
+engine by name, and so do Dockge, which imports it, and the CasaOS, Portainer
+and ZimaOS stacks; the other adapter stacks do not, and there the file is the
+switch), followed by `docker compose up -d` so the engine
+container is recreated with the new environment. There is no config watcher
+and no SIGHUP reload, so a hand edit to `config.yaml` is read when a process
+starts: restart the engine. If both were set, undo both, or the other one
+keeps it off.
+
+Turning it back on has the consequences the upgrade table in
+[ADR 0037](adr/0037-incremental-by-default.md) describes for a deployment
+that already declares `kopia` sets: they start running, take a first full
+read, and maintenance starts for the domains this instance owns. Then confirm
+against something that only works with the engine on:
 
 ```bash
 retnd repository health
@@ -807,13 +846,15 @@ retnd repository health
 
 ### Deliberately keeping it off
 
-That is a supported posture and needs no further action. Leave the
-`kopia` sets configured and disable them so the refusal stops appearing
-in the feed on every cycle:
+That is a supported posture and needs no further action. Leave the `kopia`
+sets configured and disable them so the refusal stops appearing in the feed on
+every cycle:
 
 ```bash
 retnd backup-set enabled <source>/<set> off
 ```
+
+---
 
 ## Runbook 5: a rebuilt machine with only the backup root and the passphrase
 
@@ -865,11 +906,20 @@ somebody else's (another instance on the same domain, or the old machine
 coming back), so it's quarantined and named rather than adopted.
 
 Verification proves an adopted point is intact, not that the old
-machine's pass read the whole source. That record was in the old state
-database. So a point the old machine kept but never offered, because its
-pass hit files it couldn't read, can come back here as a restore point.
-If the old machine's last runs failed on source errors, name the point you
-want with `--snapshot`...
+machine's pass read the whole source. That's what the manifest's
+`retnd.source-complete` tag is for: every point this release writes says
+`true` or `false`. A `true` point is adopted and verified as above. A
+`false` one, a pass that hit files it couldn't read, is adopted and listed
+with its reason, but it's never last known good and never part of a
+retention plan. You can still restore it with `--snapshot`, and it may be
+the only copy of what it does hold.
+
+Points written by 0.8.1 carry no tag. They're adopted and verified, listed
+as "completeness not on record", and never become last known good by
+themselves. When they're all the set has, `snapshot restore` without
+`--snapshot` refuses and names the newest ones. So if the old machine ran
+0.8.1 and its last runs failed on source errors, pick the point you want
+and name it with `--snapshot`...
 
 ### Step 4: check what came back, then restore
 
@@ -878,8 +928,9 @@ retnd snapshot list <source>/<set>
 retnd snapshot restore <source>/<set> --to <empty directory>
 ```
 
-`*` marks last known good, which is the newest point that verified, and
-`snapshot restore` without `--snapshot` reads it. From here the set backs
+`*` marks last known good, which is the newest point that verified and
+says its pass was complete, and `snapshot restore` without `--snapshot`
+reads it. From here the set backs
 up as usual.
 
 ### What doesn't come back: maintenance
@@ -890,3 +941,76 @@ moves it. The record still names the dead machine, so storage freed by
 deleted snapshots stays occupied, and `repository health` reads overdue once
 that owner has gone 14 days without a full window. Restores and new
 backups aren't affected by any of that...
+
+---
+
+## Runbook 6: upgrading from 0.8.1, and rolling back
+
+The proof for everything below is the upgrade and rollback test in the EPIC W
+suite, `TestUpgradingFrom081AndRollingBackLosesNothing_1707`
+(retnd/retnd-tests#112). It builds 0.8.1 from source, writes a 0.8.1
+configuration by hand, runs 0.8.1, starts this build on the same state, then
+runs 0.8.1 again on what this build left, and checks the artifact sets lost
+nothing at either step.
+
+### What changes on the first start
+
+The CHANGELOG's "Worth reading before you upgrade" list is the authority and
+this is the part of it that needs a decision from you. What you see depends
+on what your `config.yaml` says:
+
+| Your deployment | What happens on the first start | Way back |
+| --- | --- | --- |
+| No `incremental_engine` block and no `kopia` set | The engine resolves on and nothing runs: no repository is opened, no probe runs, nothing new is written. The next set you create on a local source is incremental | `incremental_engine: { enabled: false }` stops new sets proposing it |
+| No block, and `kopia` sets already declared | Those sets start running. Until now each cycle refused them. They take a first full read, a repository is created in each declared domain, and maintenance starts for domains this instance owns | `incremental_engine: { enabled: false }` or `RETND_INCREMENTAL_ENGINE=0` |
+| `enabled: false` written down | Exactly what you have today | Already there |
+| `RETND_INCREMENTAL_ENGINE` set | It still wins over the file both ways, and on compose it now reaches the engine | Unset it |
+
+Two lines of the list are easy to miss. A settings save on 0.8.1 **drops
+`enabled: false`** from the file, and a file that lost it reads as on, so
+check the line is really still there before you upgrade. And a domain declared
+with `repository create --owner another-instance` before this release has
+nothing in `config.yaml` that says so: add `maintenance: { enabled: false }`
+under that domain first, or this deployment's daemon can claim it before the
+instance that really looks after it does.
+
+An absent `engine:` key still means `artifact`, so no existing artifact set
+changes engine, artifacts or journal rows. The repository format did not
+move, so 0.8.1 opens what this build wrote.
+
+### Rolling back to 0.8.1
+
+0.8.1 reads every key it already knew and refuses the ones this build added,
+as unknown keys, so **take them out before you start 0.8.1**. Each is only
+there if something wrote it:
+
+| Key | Written by | What to do |
+| --- | --- | --- |
+| `retained_copy_encryption.previous_external_keys` | `--keep-previous` | delete the key by hand |
+| `repository_maintenance` | you, to turn the schedule off | delete the block |
+| `maintenance` under a repository domain | you, or `repository create --owner another-instance` | delete it from the domain |
+| `retention.selection` | `--selection additional` | delete the key |
+| `medium` under a repository domain | `repository create --medium` | see below, taking the key out is not enough |
+
+A deployment that set none of them needs no edit. Check with `retnd check`
+under 0.8.1: it names the first key it refuses (`field repository_maintenance
+not found`).
+
+**`medium` is different.** A domain on an s3 medium keeps its repository in the
+bucket, and 0.8.1 looks for a repository under the backup root and finds
+nothing. Taking the key out does not bring the repository back. Copy the
+repository down from the bucket into
+`<backup_root>/.retnd/repositories/<domain>/` first, then take the key out,
+or leave a deployment whose domains name a medium on this build.
+
+Once the file is clean, 0.8.1 starts, and:
+
+- the artifact sets keep running, with the artifacts and journal rows they
+  had;
+- incremental sets refuse with 0.8.1's gate sentence, because 0.8.1 has the
+  gate off unless the file enables them. Add `incremental_engine: { enabled:
+  true }` under 0.8.1 if you want them to run there;
+- the repository opens under either build, because its format did not move,
+  so nothing is lost and no snapshot is unreadable by the older binary.
+
+Going forward again is the first-start table above.

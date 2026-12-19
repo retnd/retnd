@@ -122,9 +122,11 @@ deployment with no key yet gets the build's default, `age-pq/v1`, when its first
 unknown fields, so a per-set rotation cadence, chunk size or suite is refused outright rather
 than ignored.
 
-`retnd encryption policy` shows what each set resolves to. Everything below is also a button in
+`retnd encryption policy` shows what each set resolves to. Most of what follows is also a button in
 the web UI (Settings, then "Retained-copy encryption", and a card under Retention on each
-backup set's page). Each copy shows as Plaintext, or Encrypted beside a second chip (Verified
+backup set's page). Some of it is terminal only: `encrypt-existing`, `decrypt`, `key import`,
+`reencrypt --from-local`, and `--keep-previous` on a backup set's own provider (the Settings card has
+the keep box for the deployment's provider). Each copy shows as Plaintext, or Encrypted beside a second chip (Verified
 recoverable, Not decrypt-verified, Key missing or Decrypt failed) on a backup's own page, where
 the plaintext digest and each copy's stored-bytes digest are also listed under their own names.
 The Backups list gets an Encryption column only when a copy on it is encrypted.
@@ -139,6 +141,11 @@ one-way door the [changelog](../CHANGELOG.md) names. Do not write the key until 
 `suite:` is a second door of the same kind. A file that writes it cannot be read by a build
 that predates suites (0.7.2 and older, and any development build of EPIC N alone). If
 you never write the field you get the build's default and no door at all.
+
+`previous_external_keys` is a third door, and only a deployment that uses `--keep-previous` ever
+walks through it: a build from before it refuses a file that carries the key, and the way back is
+deleting the key from `config.yaml` by hand, which also means those references no longer open the
+old copies, so do it only once nothing records the keys they yielded.
 
 ## Encryption suites
 
@@ -364,47 +371,102 @@ The row records no reference, so the product cannot tell that a reference now yi
 key. If you point a reference at another key, new copies register that key as a new row and are
 written under it, and the copies already written stay recorded against the old row. They open
 only while some declared reference (the global provider or a set's) still yields the old key, so
-**keep the old reference declared** under a different name or path; one that is removed from the
-configuration is a key this deployment can no longer read. If you do drop one while ACTIVE copies still
+**keep the old reference declared**: `policy patch --external-file NEW --keep-previous` moves the replaced
+one into `previous_external_keys` for you ([Retiring an external key](#retiring-an-external-key)), and
+a reference you just delete is a key this deployment can no longer read. If you do drop one while ACTIVE copies still
 record its key, the health section reads degraded and `ENCRYPTION_KEY_UNRESOLVABLE` is raised for each
 affected set, naming the key and the copies (never the reference or the key), and retiring that key is
 refused naming the copies. A verify of an old copy through a
 reference that now yields another key is refused and says so. There is no KMS or Vault provider: an external `command` reaches either, and
 the next section works one through.
 
-## Moving an external key on, and retiring the old one
+## Retiring an external key
 
 An external key stays `active` until you say otherwise, and nothing stops a reference from
-yielding it again, so retiring one is a sequence of steps, each refused when it is done out of
-order and each safe to run twice:
+yielding it again, so retiring one is a sequence of steps. Each is refused when it is done out of
+order, the refusal says what stands in the way, nothing changes when it refuses, and each is safe
+to run twice.
 
-1. Point the provider at the new key and keep the old reference for reading:
+1. **Point the provider at the new key and keep the old reference for reading.**
    `retnd encryption policy patch --external-file /etc/retnd/keys/age-2027.txt --keep-previous`
    (or `--external-env`, `--external-command`; a set's own provider takes the same flag on
    `retnd encryption backup-set`). The replaced reference moves into
    `retained_copy_encryption.previous_external_keys` in the same configuration write. Nothing is
    ever written under a kept reference; it is only there so the old copies keep opening, and
-   `retnd encryption policy` lists it with its index and the key it last yielded.
-2. Supersede the old key: `retnd encryption key supersede <id>`. From then on nothing new is
+   `retnd encryption policy` lists it with its index and the key it last yielded. A backup made
+   after this lands under the new key. If you skip this step, step 2 refuses with "a key provider
+   still yields this key, so new copies would be written under it", names the provider, and tells
+   you to point it at the new key first.
+2. **Supersede the old key:** `retnd encryption key supersede <id>`. From then on nothing new is
    written under it: a set whose reference still yields it has its copies refused before anything
    is staged, and `ENCRYPTION_KEY_UNRESOLVABLE` names the set. Supersede is refused while the
    deployment's provider or any set's still yields the key, whatever the mode, and for a managed
    key, which `key rotate` supersedes. There is no un-supersede: a key you superseded by mistake
-   stays superseded, and you point the reference at a new key instead.
-3. Point the retention tier that selects the old copies at the medium you are moving them to
-   (`retnd settings patch --tier-medium daily=offsite`), then move them with
-   `retnd encryption reencrypt --key <id> --dry-run` and the same with `--to offsite` instead of
-   `--dry-run`. The order is enforced: while a tier still selects a copy on its medium, the dry
-   run and the run both refuse it (`tier_still_selects`) before anything is written, and name the
-   tier.
-4. Retire the key: `retnd encryption key retire <id>`, refused naming the copies while any ACTIVE
-   copy still records it.
-5. Forget the kept reference: `retnd encryption policy patch --forget-previous <index>`, refused
-   while it still opens ACTIVE copies. A kept reference that no longer resolves can always go.
+   stays superseded, and you point the reference at a new key instead. If you try to retire an
+   active external key without superseding it, the refusal says "supersede it first".
+3. **Move the old copies.** Re-encryption writes to another medium, so have one declared. Point
+   the retention tier that selects the old copies at the medium you are moving them to first
+   (`retnd settings patch --tier-medium daily=offsite_b`; the first time a tier leaves the local
+   drive it needs `--acknowledge-medium-disclosure`). The order is enforced: while a tier still
+   selects a copy on its medium, the dry run and the run both refuse it (`tier_still_selects`)
+   before anything is written, and name the tier. Then
+   `retnd encryption reencrypt --key <id> --dry-run` says per copy whether it can move and what
+   it would read and write, and `retnd encryption reencrypt --key <id> --to offsite_b` does it.
+   If a run is stopped (Ctrl-C, or the destination stops answering), a copy that was not yet
+   verified is discarded, the copy it was made from is untouched, and the run says so; run it
+   again to carry on.
+4. **Retire the key:** `retnd encryption key retire <id>`, refused naming the copies, and ending
+   with the dry run to start from, while any ACTIVE copy still records it.
+5. **Forget the kept reference:** `retnd encryption policy patch --forget-previous <index>`,
+   refused (it names the key and the dry run) while the reference still opens ACTIVE copies. A
+   kept reference that no longer resolves can always go.
 
 `previous_external_keys` holds at most 16 entries, each exactly one source, and none may be a
 reference a key provider already uses. It is deployment-wide on purpose: a reference kept for
 reading belongs to a key, and any set's copy may be under any key.
+
+## After a key is compromised
+
+Assume anyone who holds the key and can reach a copy can read it. What I do, in this order:
+
+1. **Stop writing under it.** For an external key, point the provider at a new key with
+   `--keep-previous` and supersede the old one ([above](#retiring-an-external-key), steps 1 and
+   2). For a managed key, `retnd encryption key rotate`, then export and confirm the new key's
+   recovery bundle. Either way new backups are under the new key from here.
+2. **Re-encrypt what is already out there.** `retnd encryption reencrypt --key <old id> --dry-run`
+   first: it names every copy and the bytes it would read and write per medium. An artifact that
+   still has a local copy is refused unless the run says `--from-local`, which is what you want
+   here, because it writes the new copy from the local file and reads nothing from the old remote
+   copy, so the old key does not have to resolve and no egress is spent on it. Point the retention
+   tier at the medium you are moving to first, as step 3 [above](#retiring-an-external-key) says:
+   until you do, the dry run and the run both refuse those copies (`tier_still_selects`) before
+   anything is written. Then run it with `--to`.
+3. **Retire the old key** once `key list` shows no ACTIVE copy under it, and forget its kept
+   reference.
+4. **Purge what the provider still holds.** Re-encryption does not recall anything: bucket
+   versioning, provider-side backups and replicas keep the old ciphertext, and the compromised
+   key still opens it. Delete those versions and backups at the provider, and keep the old key
+   offline (not in the configuration) until they are gone.
+5. **Check.** `retnd encryption verify <source/set/backup> --medium M --allow-egress` decrypt-verifies
+   a copy under the new key.
+
+If the old key is lost rather than exposed, copies under it cannot be opened by a re-encryption
+that reads them, and they keep the key from being retired. `--from-local` is the one way past
+that, for the backups that still have a local copy.
+
+## What re-encryption does not do
+
+Four things, said plainly:
+
+- **It needs another medium.** The new copy is written to a medium other than the one the old copy
+  is on, and a medium is never chosen for you (`--to`). There is no same-medium rewrite.
+- **It reads about twice the data.** It reads the old copy off its medium, writes the new one, and
+  reads the new one back to verify it; a resumed run reads the destination once more before the old
+  copy is retired. The dry run prints the bound.
+- **It cannot move an artifact that still has a local copy unless the run says `--from-local`**
+  (#1545). With the flag the new copy is written from the local file instead.
+- **It does not recall copies a provider retains.** Bucket versioning and provider backups keep the
+  old ciphertext. Keep the old key offline until those are purged.
 
 ## An external key from a secrets manager, worked through
 

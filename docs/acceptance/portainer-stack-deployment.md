@@ -393,6 +393,36 @@ point of the runner being a host unit and not a container in this stack.
       (`docker ps -a --filter label=retnd.workflow-hook=1` is empty)
 
 
+## A source tree for the incremental engine (EPIC W)
+
+Since #1702 a new set on a directory this deployment can walk starts on the incremental engine, so this is the part of the procedure that says how Portainer gives the engine a tree to walk. The one change EPIC W makes to the canonical deployment is the `RETND_INCREMENTAL_ENGINE` passthrough from W1.5 (#1702), and this stack (`apps/portainer/compose/retnd.yml`, with a field for it in `templates.json` and a line in `retnd.env`) carries it: the engine service names the variable, empty, so the file decides and `RETND_INCREMENTAL_ENGINE=0` there is the kill switch with no edit to `config.yaml`.
+
+The stack mounts state, the backup root, the configuration directory, the key, `known_hosts`, the workflow scripts and the runner's socket directory, and no tree to back up. In the stack editor add one line to the `volumes:` of the engine service, `retnd`:
+
+```yaml
+      - /opt/retnd/source/documents:/data/source/documents:ro
+```
+
+Put the host side wherever the tree really is; `/opt/retnd/source` is only where I would collect trees that have nowhere better to live.
+
+Declare the set against the in-container path, never the host one. The domain comes first (`--generate-passphrase` is the quickest way to get one on a fresh install):
+
+```bash
+retnd repository create documents --isolation shared --generate-passphrase
+retnd backup-set create production/documents \
+  --engine kopia --repository-domain documents \
+  --remote-type local --remote-path /data/source/documents
+```
+
+A local source is refused when it is, sits inside or holds the state directory (`/data/state`), the configuration directory (`/etc/retnd/config`), a storage medium's path or another set's source or `local_path`, so keep the source tree out of those. The incremental engine never deletes from its source, which is why a read-only mount is fine: the write probe records the source as read-only, and that answer passes.
+
+- [ ] The mount is in the engine container and the tree is readable there: `docker compose -p retnd ... exec retnd ls /data/source/documents`
+- [ ] `backup-set create` with that `--remote-path` succeeds, and the same command with a path under `/data/state` is refused with the overlap sentence
+- [ ] `retnd fetch --backup-set production/documents` ends in a `SUCCESS` snapshot, and `retnd snapshot restore production/documents --to <a scratch directory the engine can write>` brings back a tree that matches the source
+- [ ] Nothing in the host source tree changed after the run, which is what a read-only mount makes impossible to get wrong
+
+I have not run this section on Portainer's own platform, so it is as uncertified as the rest of this procedure until the evidence table says otherwise.
+
 ## Evidence (section 68)
 
 Fill this in in the same commit that flips Portainer CE from build-supported and
