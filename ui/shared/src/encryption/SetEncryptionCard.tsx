@@ -36,7 +36,7 @@ import { EMPTY_REFERENCE, ExternalReferenceFields, referenceOf } from "./Externa
 import type { ReferenceDraft } from "./ExternalReferenceFields";
 import { setEncryptionCommand, setEncryptionResetCommand } from "./encryptionCommands";
 import { clipText } from "./ClippedText";
-import { keyUnresolvable, providerKeyOf } from "./keyStates";
+import { keyUnresolvable } from "./keyStates";
 import { readKeys, readPolicy } from "./offered";
 import "./encryption.css";
 
@@ -140,7 +140,7 @@ export function SetEncryptionCard({
 
   const reference = referenceOf(draft);
   const ownReference = mine.keyProvider.kind === "external" ? (mine.keyProvider.source ?? "the current reference") : null;
-  const keepDefault = ownReference !== null && (providerKeyOf(keys.data ?? [])?.copiesRecording ?? 0) > 0;
+  const keepDefault = ownReference !== null && (keys.data ?? []).some((k) => k.provider === "external" && k.status !== "retired" && k.copiesRecording > 0);
   const keeping = ownReference !== null && (keepChoice ?? keepDefault);
   const resolved = mine.effectiveMode === "required" ? "required" : "off";
 
