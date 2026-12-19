@@ -115,7 +115,7 @@ image with `docker build -q`.
 | `CI_LOCAL_SKIP_DOCKER` | `0` | `1` runs without a Docker daemon. The Docker-backed steps are ledgered and the run ends INCOMPLETE |
 | `CI_LOCAL_SKIP_JS` | `0` | `1` skips the JS workspaces (lint, typecheck, unit tests, builds). INCOMPLETE |
 | `CI_LOCAL_SKIP_E2E` | `0` | `1` skips the browser suite and the CLI smoke slice from retnd-tests. INCOMPLETE |
-| `RETND_E2E_RIGS` | `auto` | `parallel` starts the fresh rig (the first-run specs) beside the browser half, `serial` runs it after as before, `auto` is `parallel` only on a Linux host with 12 GiB available and 6 cpus. The fresh rig is a child with its own `E2E_RUN_ID` and logs to `.e2e-gate/fresh-rig.log` |
+| `RETND_E2E_RIGS` | `auto` | `parallel` starts the fresh rig (the first-run specs) beside the browser half, `serial` runs it after as before, `auto` is `parallel` only on a Linux host with 12 GiB available and 8 cpus, so mars gets two rigs and the NAS one. The fresh rig is a child with its own `E2E_RUN_ID` and logs to `.e2e-gate/fresh-rig.log` |
 | `CI_LOCAL_SKIP_TWO_MACHINE` | `0` | `1` skips the two-machine end-to-end backup proof (#356). INCOMPLETE |
 | `CI_LOCAL_SKIP_UI_BROWSER` | `0` | `1` skips the Chromium lane: the browser spec slices in `ui/shared/e2e` and the assurance UI mutation self-test (#1532, #1537). INCOMPLETE |
 | `RETND_UI_BROWSER_CPUS`, `RETND_UI_BROWSER_MEMORY` | `4`, `4g` | the Chromium lane's container fence (`scripts/e2e/ui-browser.sh`) |
