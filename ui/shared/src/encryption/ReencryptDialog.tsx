@@ -48,6 +48,10 @@ export type ReencryptSelector = { suite: string } | { key: string };
 
 const COPY_ROWS = 20;
 
+const TIER_REFUSAL = "tier_still_selects";
+
+const refusedByTier = (c: ReencryptPlanCopy) => c.refusal === TIER_REFUSAL;
+
 export function ReencryptDialog({ selector, onClose }: { selector: ReencryptSelector; onClose(): void }) {
   const api = useApi();
   const [to, setTo] = useState<string | null>(null);
@@ -67,6 +71,8 @@ export function ReencryptDialog({ selector, onClose }: { selector: ReencryptSele
   const copies = current?.copies ?? proposed;
   const moving = current ? current.copies.filter((c) => c.refusal === null).length : 0;
   const error = scoped.error ?? proposal.error;
+  const allRefusedByTier = proposed.length > 0 && proposed.every(refusedByTier);
+  const wholeVerdicts = copies.some(refusedByTier);
 
   const run = async () => {
     if (to === null) return;
@@ -100,7 +106,9 @@ export function ReencryptDialog({ selector, onClose }: { selector: ReencryptSele
       ) : (
         <div data-reencrypt-plan="" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {destinations.length === 0 ? (
-            <p style={{ margin: 0 }}>{"No copy under " + clipText(subject) + " can move: the engine proposed no destination."}</p>
+            <p style={{ margin: 0 }}>
+              {"No copy under " + clipText(subject) + " can move: " + (allRefusedByTier ? "refused by a retention tier." : "the engine proposed no destination.")}
+            </p>
           ) : (
             <InfoTooltip id="encryption.reencrypt" block>
               <div role="radiogroup" aria-label="Destination" className="echoice" data-reencrypt-destinations="">
@@ -121,8 +129,8 @@ export function ReencryptDialog({ selector, onClose }: { selector: ReencryptSele
                 ". The engine never picks the medium: choose one of the destinations it proposed, and the dry run is asked again for that medium."}
           </p>
           {byKeyId ? (
-            <div className="table-scroll" style={{ maxHeight: 152, overflowY: "auto" }}>
-              <table className="ekeys" aria-label="Copies under this key">
+            <div className="table-scroll" style={{ maxHeight: wholeVerdicts ? "min(46vh, 380px)" : 152, overflowY: "auto" }}>
+              <table className={wholeVerdicts ? "ekeys ekeys--verdicts" : "ekeys"} aria-label="Copies under this key">
                 <thead>
                   <tr><th scope="col">Copy</th><th scope="col">From</th><th scope="col">Verdict</th></tr>
                 </thead>
@@ -134,7 +142,7 @@ export function ReencryptDialog({ selector, onClose }: { selector: ReencryptSele
                       <td>
                         {c.refusal === null
                           ? "would re-encrypt" + (c.to ? " to " + clipText(c.to) : "")
-                          : "refused: " + clipText(c.reason ?? c.refusal)}
+                          : "refused: " + (refusedByTier(c) ? (c.reason ?? c.refusal) : clipText(c.reason ?? c.refusal))}
                       </td>
                     </tr>
                   ))}
@@ -169,7 +177,7 @@ export function ReencryptDialog({ selector, onClose }: { selector: ReencryptSele
                           {[...new Set(g.refused.map((c) => c.reason ?? c.refusal ?? ""))].map((reason) => (
                             <li key={reason}>
                               {g.refused.filter((c) => (c.reason ?? c.refusal ?? "") === reason).length + ": "}
-                              <ClippedText value={reason} />
+                              {g.refused.some((c) => refusedByTier(c) && (c.reason ?? c.refusal ?? "") === reason) ? reason : <ClippedText value={reason} />}
                             </li>
                           ))}
                         </ul>

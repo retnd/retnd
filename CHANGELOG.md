@@ -492,6 +492,12 @@ Worth reading before you upgrade:
   first create, a configured create and `POST /repositories` now refuse the combination with
   `INVALID_REQUEST` before anything is written, and the sentence says to name the passphrase the
   repository already has (a file or a variable). The contract descriptions say so; no field changed.
+- **The Re-encrypt dialog shows a retention tier's refusal whole** (#1516). When every copy under a key was
+  refused because a tier still selects its medium, each verdict was cut at 80 characters ("a retention ti...")
+  and the lead line said the engine proposed no destination, so the tier's name and the `--tier-medium`
+  command were only in the terminal. The lead line now says the copies were refused by a retention tier, and
+  each `tier_still_selects` verdict wraps in full. Every other refusal keeps the 80-character clip. No colour
+  changes and no contract change.
 
 ### Removed
 
