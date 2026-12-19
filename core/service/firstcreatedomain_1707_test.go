@@ -495,6 +495,8 @@ func TestACleanMachineDeclaresTheDomainADeadMachineMaintainedOnItsFirstCreate_17
 	}
 
 	req.RepositoryDomainDeclaration.MaintenanceOwner = "another-instance"
+	req.RepositoryDomainDeclaration.GeneratePassphrase = false
+	req.RepositoryDomainDeclaration.Passphrase = RepositoryPassphraseRef{File: passphraseFile(t)}
 	if _, err := fr.CreateInitialConfig(ctx, req); err != nil {
 		t.Fatalf("a first create declaring a domain another instance maintains was refused: %v", err)
 	}

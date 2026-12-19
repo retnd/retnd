@@ -2829,7 +2829,7 @@
           },
           "generate_passphrase": {
             "type": "boolean",
-            "description": "Have this deployment generate the passphrase, exactly as POST /repositories does with the same field: written once, mode 0600, beside config.yaml, never over a file already there for this id (REPOSITORY_PASSPHRASE_EXISTS), and removed again if the configuration this create writes is not written."
+            "description": "Have this deployment generate the passphrase, exactly as POST /repositories does with the same field: written once, mode 0600, beside config.yaml, never over a file already there for this id (REPOSITORY_PASSPHRASE_EXISTS), and removed again if the configuration this create writes is not written. Refused with INVALID_REQUEST, before anything is written, beside maintenance_owner another-instance: that repository already exists under the passphrase the other instance made, so a passphrase generated now could never open it. Name the passphrase it already has in passphrase instead."
           },
           "location": {
             "type": "string",
@@ -2841,7 +2841,7 @@
               "this",
               "another-instance"
             ],
-            "description": "Which deployment maintains this repository, exactly as CreateRepositoryDomainRequest.maintenance_owner says it. Empty means this. this is refused with REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE when a maintenance record for this id already names an owner, which is what a clean machine pointed at a dead machine's backup root finds. another-instance declares the boundary without claiming it, with this domain's maintenance turned off, so a fresh install can recover from a repository somebody else's record names without a configuration to run POST /repositories against."
+            "description": "Which deployment maintains this repository, exactly as CreateRepositoryDomainRequest.maintenance_owner says it. Empty means this. this is refused with REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE when a maintenance record for this id already names an owner, which is what a clean machine pointed at a dead machine's backup root finds. another-instance declares the boundary without claiming it, with this domain's maintenance turned off, so a fresh install can recover from a repository somebody else's record names without a configuration to run POST /repositories against. It is refused with INVALID_REQUEST beside generate_passphrase, because a repository somebody else made is already encrypted under their passphrase: name that passphrase in passphrase."
           }
         },
         "required": [
@@ -6178,7 +6178,7 @@
           },
           "generate_passphrase": {
             "type": "boolean",
-            "description": "Have this deployment generate the passphrase instead of naming one (#1701): 32 bytes from crypto/rand, written once as a mode-0600 file in a 0700 repository_passphrases directory beside config.yaml (never under the backup root), and declared as this domain's passphrase file. The passphrase is never in a response. isolation is still required. Refused with INVALID_REQUEST beside a passphrase reference, with REPOSITORY_SECRETS_DIRECTORY_UNSAFE when that directory or one above it can be written by another account, and with REPOSITORY_PASSPHRASE_EXISTS when a passphrase file for this id is already there, which is never written over. The domain reads DEGRADED with passphrase_custody 'generated' until POST /repositories/{domain}/passphrase/export and /confirm-export have both been done."
+            "description": "Have this deployment generate the passphrase instead of naming one (#1701): 32 bytes from crypto/rand, written once as a mode-0600 file in a 0700 repository_passphrases directory beside config.yaml (never under the backup root), and declared as this domain's passphrase file. The passphrase is never in a response. isolation is still required. Refused with INVALID_REQUEST beside a passphrase reference, with REPOSITORY_SECRETS_DIRECTORY_UNSAFE when that directory or one above it can be written by another account, and with REPOSITORY_PASSPHRASE_EXISTS when a passphrase file for this id is already there, which is never written over. The domain reads DEGRADED with passphrase_custody 'generated' until POST /repositories/{domain}/passphrase/export and /confirm-export have both been done. Refused with INVALID_REQUEST, before anything is written, beside maintenance_owner another-instance: that repository already exists under the passphrase the other instance made, so a passphrase generated now could never open it. Name the passphrase it already has in passphrase instead."
           },
           "location": {
             "type": "string",
@@ -6190,7 +6190,7 @@
               "this",
               "another-instance"
             ],
-            "description": "Which deployment maintains this repository. Empty means `this`. Ownership itself is not written here: ADR 0017 makes it a durable record taken by whichever instance first maintains an unclaimed repository and moved afterwards only by transfer, so a declaration that could name an owner would be exactly the \"claim this for me\" operation that design exists to make impossible. `this` is refused with REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE when a maintenance record for this id already names an owner, which is what a re-declared id or a state directory shared with another instance looks like. `another-instance` says the operator knows that and declares the boundary anyway, and the declaration is written with this domain's maintenance turned off (repository_domains[].maintenance.enabled: false), so this deployment's daemon never claims or maintains a store somebody else looks after. Which deployment actually maintains it is decided by the durable record and by transfer."
+            "description": "Which deployment maintains this repository. Empty means `this`. Ownership itself is not written here: ADR 0017 makes it a durable record taken by whichever instance first maintains an unclaimed repository and moved afterwards only by transfer, so a declaration that could name an owner would be exactly the \"claim this for me\" operation that design exists to make impossible. `this` is refused with REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE when a maintenance record for this id already names an owner, which is what a re-declared id or a state directory shared with another instance looks like. `another-instance` says the operator knows that and declares the boundary anyway, and the declaration is written with this domain's maintenance turned off (repository_domains[].maintenance.enabled: false), so this deployment's daemon never claims or maintains a store somebody else looks after. Which deployment actually maintains it is decided by the durable record and by transfer. `another-instance` is refused with INVALID_REQUEST beside generate_passphrase, because a repository somebody else made is already encrypted under their passphrase: name that passphrase in passphrase."
           },
           "medium": {
             "type": "string",
@@ -20014,7 +20014,7 @@
             }
           },
           "400": {
-            "description": "Refused: INVALID_REQUEST. An id nothing can name a domain with, an isolation outside the two words, a passphrase reference naming none or more than one of its three sources, a reference and generate_passphrase together, a location that is not this deployment's own storage location, a location and a medium together, or a medium that is not a declared s3 storage medium.",
+            "description": "Refused: INVALID_REQUEST. An id nothing can name a domain with, an isolation outside the two words, a passphrase reference naming none or more than one of its three sources, a reference and generate_passphrase together, generate_passphrase beside maintenance_owner another-instance, a location that is not this deployment's own storage location, a location and a medium together, or a medium that is not a declared s3 storage medium.",
             "content": {
               "application/json": {
                 "schema": {
