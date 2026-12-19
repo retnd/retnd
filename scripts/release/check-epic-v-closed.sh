@@ -3,11 +3,6 @@ set -uo pipefail
 
 root="${EPIC_V_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}"
 base="${EPIC_V_BASE:-087f6cd1b0089b34bfdb4c3f5b2e9c4fb05b8897}"
-if [ -n "${EPIC_V_BASE:-}" ]; then
-  contract_base="${EPIC_V_CONTRACT_BASE:-$EPIC_V_BASE}"
-else
-  contract_base="${EPIC_V_CONTRACT_BASE:-07f58dd8dcf3c0a0aec28da6dac48bf6dd48f4ab}"
-fi
 tip="${EPIC_V_TIP:-WORKTREE}"
 here="$(cd "$(dirname "$0")" && pwd)"
 cd "$root" || exit 2
@@ -20,20 +15,16 @@ if ! git rev-parse --verify --quiet "$base^{commit}" >/dev/null; then
   echo "epic-v-closed: the base commit $base is not in this checkout, so nothing can be compared to it (fetch the full history)" >&2
   exit 2
 fi
-if ! git rev-parse --verify --quiet "$contract_base^{commit}" >/dev/null; then
-  echo "epic-v-closed: the commit $contract_base the canonical deployment is compared from is not in this checkout (fetch the full history)" >&2
-  exit 2
-fi
 if [ "$tip" != "WORKTREE" ] && ! git rev-parse --verify --quiet "$tip^{commit}" >/dev/null; then
   echo "epic-v-closed: the tip commit $tip is not in this checkout (fetch the full history)" >&2
   exit 2
 fi
 
-moved="$(bash "$here/contract-unchanged.sh" "$contract_base")"
+moved="$(bash "$here/contract-unchanged.sh" "$base")"
 if [ -n "$moved" ]; then
-  bad "the canonical container contract moved since $contract_base (a release version bump alone is not a move):$(printf '\n         %s' $moved)"
+  bad "the canonical container contract moved since $base (a release version bump alone is not a move):$(printf '\n         %s' $moved)"
 else
-  ok "the canonical container contract is an empty diff against $contract_base, apart from the release version"
+  ok "the canonical container contract is an empty diff against $base, apart from the release version"
 fi
 
 changes() {

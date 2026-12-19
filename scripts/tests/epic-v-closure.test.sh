@@ -109,11 +109,6 @@ expect_pass "control: an unticked box outside the two exit gates is not read as 
 msg='the canonical container contract moved'
 r="$(make_repo g1-compose)"; echo "ports: ['9100:8080']" >> "$r/container/compose.yaml"; (cd "$r" && git commit -qam x)
 expect_fail "the canonical deployment: a port added to container/compose.yaml is refused" "$r" "$msg"
-r="$(make_repo g1-contract-base)"; echo "ports: ['9100:8080']" >> "$r/container/compose.yaml"; (cd "$r" && git commit -qam x)
-sha="$(cd "$r" && git rev-parse HEAD)"
-out="$(EPIC_V_CONTRACT_BASE="$sha" run_check "$r")"; rc=$?
-if [ "$rc" -eq 0 ] && grep -q 'epic-v-closed: ok$' <<<"$out"; then pass "control: the canonical deployment is compared from EPIC_V_CONTRACT_BASE, not from where the migrations started"; else fail "the canonical deployment is compared from EPIC_V_CONTRACT_BASE" "$out"; fi
-expect_fail "the canonical deployment: with no EPIC_V_CONTRACT_BASE the same change is refused" "$r" "$msg"
 r="$(make_repo g1-app-compose)"; echo "c: 1" >> "$r/apps/b/compose/compose.yaml"; (cd "$r" && git commit -qam x)
 expect_fail "the canonical deployment: an edit under apps/*/compose is refused, and named" "$r" "apps/b/compose/compose.yaml"
 r="$(make_repo g1-new-compose)"; echo "n: 1" > "$r/apps/a/compose/compose.extra.yaml"
