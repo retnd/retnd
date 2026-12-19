@@ -305,15 +305,15 @@ describe("the health rows (#1318)", () => {
     expect(start).not.toHaveBeenCalled();
     const dialog = await screen.findByRole("dialog", { name: "Re-encrypt under current suite" });
     // Nothing is armed, and no medium is assumed, until the operator picks one.
-    const destination = await within(dialog).findByRole("radio", { name: "offsite_cold" });
+    const destination = await within(dialog).findByRole("radio", { name: "usb_shelf" });
     expect(within(dialog).getByRole("button", { name: "Choose a destination" })).toBeDisabled();
     expect(plan).toHaveBeenCalledTimes(1);
     await user.click(destination);
-    await waitFor(() => expect(plan).toHaveBeenLastCalledWith({ suite: "age/v1", to: "offsite_cold" }));
+    await waitFor(() => expect(plan).toHaveBeenLastCalledWith({ suite: "age/v1", to: "usb_shelf" }));
     // 12 copies, 2 already on the chosen medium's backup: the count is 10, not 12.
     const run = await within(dialog).findByRole("button", { name: "Re-encrypt 10 copies" });
     await user.click(run);
-    expect(start).toHaveBeenCalledWith({ suite: "age/v1", to: "offsite_cold" });
+    expect(start).toHaveBeenCalledWith({ suite: "age/v1", to: "usb_shelf" });
   });
 
   it("draws nothing when every recorded suite is supported", async () => {

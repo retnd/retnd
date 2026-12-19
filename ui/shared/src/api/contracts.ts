@@ -2598,7 +2598,7 @@ export interface ScrubStart {
  *  own end line is the fact. */
 export interface AssuranceOperationCancelled {
   operationId: string;
-  kind: "scrub" | "recovery_test";
+  kind: "scrub" | "recovery_test" | "reencrypt" | "encrypt_existing";
   backupSetId: string;
   status: "cancelling";
 }
@@ -2609,7 +2609,7 @@ export interface AssuranceOperationCancelled {
  *  an id with nothing on record is OPERATION_NOT_FOUND. */
 export interface AssuranceOperationRecord {
   operationId: string;
-  kind: "scrub" | "recovery_test" | "recovery";
+  kind: "scrub" | "recovery_test" | "recovery" | "reencrypt" | "encrypt_existing";
   backupSetId: string;
   /** `unfinished` is a run with no end line that the engine is not running:
    *  the process running it stopped before it could write one. */

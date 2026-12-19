@@ -5066,7 +5066,7 @@ export function createMockApi(
       } else await insecureTransportCheck();
     }
   });
-  const mockEncryption = createMockEncryption(scenario, () => SETS.map((x) => x.id));
+  const mockEncryption = createMockEncryption(scenario, () => SETS.map((x) => x.id), () => settings.mediums);
   if (scenario === "workflow-no-globals") {
     workflowSettings.beforeDir = "";
     workflowSettings.afterDir = "";
