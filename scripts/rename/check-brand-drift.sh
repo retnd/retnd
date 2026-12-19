@@ -545,6 +545,8 @@ Backup Manager ui/shared/src/api/client.ts
 Backup Manager docs/adr/0029-the-recovery-boundary.md
 Backup Manager docs/design/984-recovery-assurance.html
 Backup Manager docs/design/994-retained-copy-encryption.html
+Backup Manager docs/design/1516-external-rotation-and-backlog.html
+Backup Manager docs/design/1703-incremental-by-default-ui.html
 Backup Manager docs/design/EPIC-V-detailed-designs.md
 BACKUP_MANAGER_ scripts/ci-local.sh
 BACKUP_MANAGER_API_PASSWORD docs/design/activity-terminal.html

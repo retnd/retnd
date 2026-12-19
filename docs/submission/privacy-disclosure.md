@@ -65,7 +65,10 @@ On the NAS, in locations the administrator picks at install time:
   exports a recovery bundle (the key, in a file they choose) and keeps it elsewhere; it is
   the only moment the key leaves the NAS and nothing sends it anywhere. The encryption
   suite changes which kind of age key that is and collects nothing new: the suite's id is
-  recorded beside each key and copy, and nothing is sent anywhere.
+  recorded beside each key and copy, and nothing is sent anywhere. Retiring an external key
+  stores nothing beyond that either, except the references the administrator chooses to keep
+  for reading, which sit in the configuration beside the key reference they replaced and
+  describe where a key is, never what it is.
 - Credentials for the configured sources: an SSH private key and a pinned `known_hosts`
   file, both supplied by the administrator, both mounted read-only, and neither ever
   written into the package, the image or any log.

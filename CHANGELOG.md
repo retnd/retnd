@@ -51,6 +51,27 @@ Worth reading before you upgrade:
 
 ### Added
 
+- **EPIC W's closing check** (#1707). `scripts/release/check-epic-w-closed.sh` refuses while a row of `docs/conformance/epic-w-matrix.md` is `BLOCKED` or has a status it can't read, while the canonical deployment moved beyond the `RETND_INCREMENTAL_ENGINE` passthrough, when a migration was added, and while `scripts/docs/check-engine-default-wording.sh` finds a document that gets the engine's default wrong. Its self-test is a gate step now, and the check itself joins `release.yml` once no row is `BLOCKED`.
+
+- **EPIC V closes: the encrypted-copy key lifecycle is documented, end to end tested and gated**
+  (#1512, #1513, #1514, #1515, #1516, #1517). [`docs/encrypted-copies.md`](docs/encrypted-copies.md)
+  now has the two procedures, [Retiring an external key](docs/encrypted-copies.md#retiring-an-external-key)
+  and [After a key is compromised](docs/encrypted-copies.md#after-a-key-is-compromised), each step with the
+  refusal you hit if you skip the one before, and says what re-encryption does not do: it needs another
+  medium, it reads about twice the data, it cannot move an artifact that still has a local copy unless the
+  run says `--from-local`, and it does not recall copies a provider retains. A new suite in
+  retnd-tests runs the lifecycle against two real S3 servers, and `scripts/release/check-epic-v-closed.sh`
+  refuses a release while a row of the EPIC V matrix is BLOCKED, an exit-gate box is unticked, the
+  canonical deployment moved, a migration was added or a compat fixture beyond `15` and `70` names the new
+  field. A deployment that has never used an external key sees nothing change, apart from three things
+  the earlier EPIC V entries already say: the keys card says Superseded where it said Retired, the key
+  list stops running a `command` key source and may say `not_checked`, and a failing resolver's stderr no
+  longer reaches alerts, health or the feed. What an existing deployment stores did not change: there is
+  no migration. `previous_external_keys` is a one-way door, like the rest of `retained_copy_encryption`:
+  a build from before it refuses a configuration that carries the key, and only a deployment that uses
+  `--keep-previous` ever writes one, so the way back is deleting the key from `config.yaml` by hand
+  before you roll back.
+
 - **The keys card in Settings tells Active, Superseded and Retired apart and does the external key
   lifecycle** (#1516). A superseded key used to be drawn as "Retired" with a Retire button beside
   it, and now each of the three states has its own word, glyph and edge. The table is called Keys,
@@ -75,7 +96,7 @@ Worth reading before you upgrade:
   descriptions, the retire refusal for an active external key names `supersede`, the feed says
   `key_superseded`, and `keycustody.Store.RotateExternal`, which nothing called, is gone. The
   contract change is additive. See
-  [`docs/encrypted-copies.md`](docs/encrypted-copies.md#moving-an-external-key-on-and-retiring-the-old-one).
+  [`docs/encrypted-copies.md`](docs/encrypted-copies.md#retiring-an-external-key).
 - **A repository domain can live in an s3 bucket** (#1705). `repository_domains[].medium` names a
   declared s3 storage medium, and the domain's repository goes under `<prefix>/.retnd/repositories/
   <domain>/` in that medium's bucket, reached with the medium's own credential reference.
@@ -260,6 +281,16 @@ Worth reading before you upgrade:
   ones the e2e run beside it or any other session uses. A cleanup
   that fails says `CLEANUP FAILED on <host>` and prints the command. `ci-docker.sh` gets `--cache-snapshot`
   and `--cache-remove-new` for it. Gate tooling only.
+- **The documents say the incremental engine is on by default** (#1707). The README, the reference page and the
+  runbooks no longer tell anybody to set `enabled: true` to get the engine, and
+  `scripts/docs/check-engine-default-wording.sh` (with its self-test, a step in the gate) now fails the build when a
+  Markdown or HTML file says it again, outside ADR 0018 and the records that quote it. `docs/incremental-engine.md`
+  gains the generated passphrase and its export, and says what this build does not do yet: a first set on a deployment
+  with no `config.yaml` has to be an artifact set or wait for the file. The runbooks gain a runbook 6 for
+  upgrading from 0.8.1 and rolling back, and runbook 4 is now about an engine somebody turned off on purpose. The site's
+  reference page documents the twin screen, its honest section says what EPIC W did not prove, and each provider's
+  acceptance document says how its app exposes a source tree to the engine. Words and one check only: no behaviour,
+  contract or configuration key changes.
 
 ### Changed
 
@@ -270,7 +301,7 @@ Worth reading before you upgrade:
   `GET /encryption/keys`) runs no command any more: an external key reads what the last backup
   cycle, dry run or alert pass found when it resolved the key, with a new `checked_at`, or the new
   `resolvability` value `not_checked` (reason "not resolved yet: no backup cycle or alert pass has
-  used this key") until something has. It does not need alerting, which is off by default. The browser shows `not_checked` as unreachable until the keys card learns the word. A
+  used this key") until something has. It does not need alerting, which is off by default. The keys card says "not checked yet" with that sentence (#1516). A
   command's stderr no longer reaches alerts, health, the activity feed, logs or the engine's
   refusals; `retnd encryption provider test` still shows it, with any key printed there withheld.
   The contract change is additive. ADR 0036 records the encryption cut list's seven dispositions,
@@ -278,6 +309,17 @@ Worth reading before you upgrade:
   works a Vault and a KMS resolver through.
 
 ### Fixed
+
+- **A clean machine finds the restore points its repository already holds** (#1707). Declaring an
+  incremental set over a repository that holds snapshots for it, and each cycle's reconciliation
+  until the set has run on that machine, now adopts each snapshot tagged with the set's name and
+  domain into the catalog under the declared set's lineage, then verifies it. A point is a restore
+  point only once its own verification passes, and an older one never takes last known good off a
+  newer one. A snapshot tagged for the set but written for another domain, or one that turns up
+  after the set has run here, is quarantined, not adopted. Adoption reads the repository and writes
+  only the catalog. So `snapshot list` and `snapshot restore` without `--snapshot` work on a rebuilt machine with the backup root and the exported passphrase, declared
+  `--owner another-instance`. The maintenance claim doesn't move: see runbook 5 in
+  `docs/incremental-runbooks.md`.
 
 - **The Actions button on the Backups page keeps the same margin as the row checkbox** (#1652).
   In the retained backups table the button sat about 3.5px closer to the card's right edge than
@@ -303,6 +345,10 @@ Worth reading before you upgrade:
   `pre_migration_copy_problem` and `pre_migration_copy_path`. A backup set's verdict and the exit
   status don't change, and the fields are absent on any start that migrated nothing. The contract
   change is additive.
+- **`docs/deployment.md` states the right number of metric families** (#1615). The Metrics section
+  said 46 plus `retnd_scrape_rejected_total`; a scrape renders 51, because the repository
+  maintenance gauges (#1700) and `retnd_backup_set_retired` (#1528) were never counted. A test now
+  renders a fully loaded scrape and fails when the doc's figure and the scrape disagree.
 
 ### Removed
 

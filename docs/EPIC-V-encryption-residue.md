@@ -185,17 +185,17 @@ Each line names every `docs/epic-checklist.md` section the sub-issue must satisf
 
 ### Phase 1 exit gate
 
-- [ ] ADR 0036 records all seven dispositions with their reasons, and a guard per rejection exists and has been watched to fail against a planted violation.
-- [ ] A `command` key source runs in a test against a stub, fails closed on a timeout and on a non-zero exit as `ErrKeyUnresolvable`, runs at most once per distinct reference per operation (asserted with a counting stub), never surfaces its stdout, and surfaces its stderr only on `provider test`, with a key-shaped token withheld even there.
-- [ ] `GET /encryption/keys` runs no command; an external key nothing has resolved yet reads `not_checked`, and one a cycle resolved reads `resolves` with alerting off.
-- [ ] `TestRefFieldSetMatchesTheConfiguredOnes` and `TestTheKeyProviderHasExactlyTwoKinds_1513` still go red when a fourth source or a third provider kind is planted.
-- [ ] Supersede is refused while a writer yields the key; a copy under a superseded external key is refused before staging; the alert names it; and every pre-supersede copy still decrypt-verifies through a reference kept for reading.
-- [ ] The old external key can be retired once no ACTIVE copy records it, and is refused naming the copies before that; forgetting its kept reference is refused while it still opens ACTIVE copies.
-- [ ] The per-key backlog count is correct after a supersede or a rotation (including zero) on the CLI and the API, and the retire refusal names `retnd encryption reencrypt --key <id> --dry-run`.
+- [x] ADR 0036 records all seven dispositions with their reasons, and a guard per rejection exists and has been watched to fail against a planted violation.
+- [x] A `command` key source runs in a test against a stub, fails closed on a timeout and on a non-zero exit as `ErrKeyUnresolvable`, runs at most once per distinct reference per operation (asserted with a counting stub), never surfaces its stdout, and surfaces its stderr only on `provider test`, with a key-shaped token withheld even there.
+- [x] `GET /encryption/keys` runs no command; an external key nothing has resolved yet reads `not_checked`, and one a cycle resolved reads `resolves` with alerting off.
+- [x] `TestRefFieldSetMatchesTheConfiguredOnes` and `TestTheKeyProviderHasExactlyTwoKinds_1513` still go red when a fourth source or a third provider kind is planted.
+- [x] Supersede is refused while a writer yields the key; a copy under a superseded external key is refused before staging; the alert names it; and every pre-supersede copy still decrypt-verifies through a reference kept for reading.
+- [x] The old external key can be retired once no ACTIVE copy records it, and is refused naming the copies before that; forgetting its kept reference is refused while it still opens ACTIVE copies.
+- [x] The per-key backlog count is correct after a supersede or a rotation (including zero) on the CLI and the API, and the retire refusal names `retnd encryption reencrypt --key <id> --dry-run`.
 - [x] `reencrypt --dry-run` states bytes to read and write per medium, and counts the copies with no recorded size instead of guessing (landed with #1545, PR #1634).
-- [ ] Nothing in this epic starts a re-encryption on its own, asserted.
-- [ ] Parity holds both ways at the API and CLI for the new verb, route and fields: a `cliecho` entry, an agent-catalogue row, matching refusals and exit codes, the verb in `reference.html`.
-- [ ] `core/migrations/` still ends at the migration it ended at when V started (`0023_retired_artifacts.sql`, or `0024` if W1.4 takes it first), never a literal number; the only compat fixtures added are `15` and `70`; the compat capture of a config that never used `--keep-previous` is byte-identical.
+- [x] Nothing in this epic starts a re-encryption on its own, asserted.
+- [x] Parity holds both ways at the API and CLI for the new verb, route and fields: a `cliecho` entry, an agent-catalogue row, matching refusals and exit codes, the verb in `reference.html`.
+- [x] `core/migrations/` still ends at the migration it ended at when V started (`0023_retired_artifacts.sql`, or `0024` if W1.4 takes it first), never a literal number; the only compat fixtures added are `15` and `70`; the compat capture of a config that never used `--keep-previous` is byte-identical.
 
 ## Phase 2, design, web UI, end to end, documentation and the gate (`V:phase-2`)
 
@@ -211,14 +211,14 @@ Each line names every `docs/epic-checklist.md` section the sub-issue must satisf
 
 ### Phase 2 exit gate
 
-- [ ] The design note and its `.png` exist with the reasoning and the date, in light, dark and narrow; every new text and background pair meets WCAG AA in both themes, with the measured ratios for the key pairs recorded in the pull request that adds the surface.
+- [x] The design note and its `.png` exist with the reasoning and the date, in light, dark and narrow; every new text and background pair meets WCAG AA in both themes, with the measured ratios for the key pairs recorded in the pull request that adds the surface.
 - [ ] The keys card draws Superseded and Retired as different words, shows the holder, and carries supersede, keep, forget and re-encrypt by key; the frontend gate is green; every explained control has a registry tooltip and a three-part help entry, and the controls refused one are listed with their reasons; the captures are re-recorded in the same pull request.
 - [ ] A suite in `retnd/retnd-tests` runs the external lifecycle and the managed rotate, `reencrypt --key`, retire; each external case fails against `main` before the change, the managed case fails only on the retire hint and the dry-run bytes, and all pass after; CLI and web agree on at least one refusal and one success.
-- [ ] No key material appears on the new surfaces, with a planted canary turning its own row red and a permanent negative control.
+- [x] No key material appears on the new surfaces, with a planted canary turning its own row red and a permanent negative control.
 - [ ] ADR 0036, the CHANGELOG entry naming the issue, what an existing deployment sees and the one-way door sentence for `previous_external_keys`, README, the site pages the change touches, `index.html#honest`, the prose docs, the two procedures and the two sentences in `docs/encrypted-copies.md` have all landed, and the documentation states what re-encryption does not do.
-- [ ] The canonical deployment diff is empty across `container/compose.yaml`, the eleven files under `apps/*/compose/`, `apps/unraid/template/`, `apps/truenas/catalog/` and the four `distribution/packaging/*.json`.
+- [x] The canonical deployment diff is empty across `container/compose.yaml`, the eleven files under `apps/*/compose/`, `apps/unraid/template/`, `apps/truenas/catalog/` and the four `distribution/packaging/*.json`.
 - [ ] `scripts/ci-local.sh` is green with the new check as its own `gate_step` and a stub in `scripts/tests/ci-local-gate.test.sh`; every new guard has a mutation self-test with a negative control.
-- [ ] `docs/conformance/epic-v-matrix.md` has no `BLOCKED` row, every `PASS` row's falsification has been run and watched to fail, every `BY HAND` row says who checked what and when, and a closing check in the shape of `scripts/release/check-epic-u-closed.sh` holds the file to that.
+- [x] `docs/conformance/epic-v-matrix.md` has no `BLOCKED` row, every `PASS` row's falsification has been run and watched to fail, every `BY HAND` row says who checked what and when, and a closing check in the shape of `scripts/release/check-epic-u-closed.sh` holds the file to that.
 
 ---
 

@@ -241,7 +241,9 @@ The web interface shows each copy as Plaintext, or Encrypted beside a second chi
 whether it has been proved to open, and the Backups list gains an Encryption column only when a
 copy on it is encrypted. Copies already stored in plaintext are encrypted only when you run
 `retnd encryption encrypt-existing`, and older copies move to a new suite only when you run
-`retnd encryption reencrypt`. An external key provider writes copies, but its key is not in the bundle. `retnd encryption decrypt` opens a copy into a file from the bundle and
+`retnd encryption reencrypt`. An external key provider writes copies, but its key is not in the bundle; moving to a new external key, retiring the old one and what to do after a compromise are
+`retnd encryption key supersede`, `policy patch --keep-previous`, `--forget-previous`, `reencrypt --key` and `key retire`, in the order
+[`docs/encrypted-copies.md`](docs/encrypted-copies.md#retiring-an-external-key) gives. `retnd encryption decrypt` opens a copy into a file from the bundle and
 the sidecar (the stock `age` tool still works as the independent fallback), and
 `retnd encryption key import` registers a key from a bundle on a rebuilt host. The whole picture is in
 [`docs/encrypted-copies.md`](docs/encrypted-copies.md), the recovery steps are in
@@ -305,25 +307,27 @@ page to read.
 Everything above describes the `artifact` engine: a producer writes a finished
 file, this manager pulls the whole thing, verifies it, commits it durably,
 records that it did, and only then removes the remote copy. That is still what
-a backup set does unless it says otherwise, and it is still the answer for a
-source reached over SSH.
+a backup set does when its `engine:` key is absent, and it is still the answer
+for a source reached over SSH.
 
 A backup set can instead run the **incremental engine** (`engine: kopia`),
 which snapshots a source *tree* into an encrypted, content-addressed
 repository and stores only content that repository does not already hold. It
-is **off by default** and turned on deliberately:
+is **on by default** (#1702): a `config.yaml` with no `incremental_engine`
+block runs it, a new set on a source this deployment can walk starts on it, and
+one line turns it off:
 
 ```yaml
 incremental_engine:
-  enabled: true
+  enabled: false
 ```
 
-`RETND_INCREMENTAL_ENGINE=1` does the same from the environment and
-overrides the file in both directions. With the gate off, a configuration that
+`RETND_INCREMENTAL_ENGINE=0` does the same from the environment and overrides
+the file in both directions. With the engine turned off, a configuration that
 declares incremental sets still loads and still backs up every artifact set on
 schedule; the incremental ones refuse with one sentence naming both ways to
-enable it. **Nothing ever converts an `artifact` set into a `kopia` one** —
-not on upgrade, not on reload, not as a convenience — and moving a source onto
+turn it back on. An absent `engine:` key in a file still means `artifact`. **Nothing ever converts an `artifact` set into a `kopia` one**:
+not on upgrade, not on reload, not as a convenience. Moving a source onto
 the incremental engine is a new backup set you create beside the old one.
 
 ### Scanning is not incremental storage
