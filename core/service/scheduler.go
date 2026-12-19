@@ -162,6 +162,18 @@ func (b *BackupService) RunOnSchedule(ctx context.Context) error {
 		return fmt.Errorf("service: RunOnSchedule needs a positive poll_interval, got %s", interval)
 	}
 
+	resolveStopped := make(chan struct{})
+	go func() {
+		defer close(resolveStopped)
+		defer func() {
+			if r := recover(); r != nil {
+				b.logger.Error(context.Background(), "resolve-declared-panic", fmt.Errorf("recovered panic: %v", r))
+			}
+		}()
+		b.keys.resolveDeclared(ctx)
+	}()
+	defer func() { <-resolveStopped }()
+
 	// Work Package 3.5's alerting pass runs on its own timer beside this
 	// loop, not only at the end of a cycle (see internal/app's AlertTick).
 	// A cycle that wedges on one slow transfer never reaches the pass at

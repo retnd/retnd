@@ -1,7 +1,10 @@
 import type { EncryptionKey, EncryptionPolicy, KeptReference, KeyStatus, ReencryptPlan } from "@shared/types/encryption";
 import { bytes } from "@shared/utilities/format";
+import type { ChipState } from "./EncryptionChips";
 
 const STATE_WORDS: Record<KeyStatus, string> = { active: "Active", superseded: "Superseded", retired: "Retired" };
+
+const NOT_WRITTEN_COPY = "Nothing new is written under this key while an external key reference is in force. Copies already under it stay readable.";
 
 const STATE_COPY: Record<KeyStatus, string> = {
   active: "New copies are written under this key.",
@@ -11,7 +14,8 @@ const STATE_COPY: Record<KeyStatus, string> = {
 
 export const keyStateWord = (status: KeyStatus): string => STATE_WORDS[status] ?? status;
 
-export const keyStateCopy = (status: KeyStatus): string | null => STATE_COPY[status] ?? null;
+export const keyStateCopy = (status: KeyStatus, written = true): string | null =>
+  status === "active" && !written ? NOT_WRITTEN_COPY : STATE_COPY[status] ?? null;
 
 export const holderWord = (k: Pick<EncryptionKey, "provider">): string => (k.provider === "external" ? "External" : "Managed");
 
@@ -26,15 +30,65 @@ export function providerKeyOf(keys: readonly EncryptionKey[]): EncryptionKey | n
   return external.reduce((newest, k) => (k.createdAt > newest.createdAt ? k : newest));
 }
 
+export interface Holder {
+  id: string;
+  key: EncryptionKey | null;
+  resolved: boolean;
+}
+
+export function holderOf(p: Pick<EncryptionPolicy, "keyProvider">, keys: readonly EncryptionKey[]): Holder | null {
+  if (p.keyProvider.kind === "managed") {
+    const managed = keys.find((k) => k.status === "active" && k.provider !== "external");
+    return managed ? { id: managed.id, key: managed, resolved: true } : null;
+  }
+  if (p.keyProvider.kind !== "external") return null;
+  const last = p.keyProvider.lastKeyId ?? null;
+  if (last !== null) return { id: last, key: keys.find((k) => k.id === last) ?? null, resolved: true };
+  const newest = providerKeyOf(keys);
+  return newest ? { id: newest.id, key: newest, resolved: false } : null;
+}
+
+export const holderKey = (p: Pick<EncryptionPolicy, "keyProvider">, keys: readonly EncryptionKey[]): EncryptionKey | null => holderOf(p, keys)?.key ?? null;
+
+const REFERENCE_STATE: Record<string, ChipState> = {
+  file: "key-external-file",
+  env: "key-external-env",
+  command: "key-external-command"
+};
+
+export function holderChip(p: Pick<EncryptionPolicy, "keyProvider">, keys: readonly EncryptionKey[]): ChipState | null {
+  const holder = holderOf(p, keys);
+  if (p.keyProvider.kind === "managed") return holder ? "key-active" : null;
+  if (p.keyProvider.kind !== "external") return null;
+  if (!holder || !holder.resolved) return "key-external-unchecked";
+  if (holder.key?.resolvability === "not_checked") return "key-external-unchecked";
+  if (holder.key && !holder.key.resolvable) return "key-external-unreachable";
+  return REFERENCE_STATE[p.keyProvider.source?.match(/^(file|env|command)\b/)?.[1] ?? ""] ?? "key-external";
+}
+
+export const managedWriter = (p: Pick<EncryptionPolicy, "keyProvider" | "sets">): boolean =>
+  p.keyProvider.kind === "managed" || p.sets.some((s) => s.effectiveKeyProvider.kind === "managed");
+
 export const externalWriter = (p: Pick<EncryptionPolicy, "keyProvider" | "sets">): boolean =>
   p.keyProvider.kind === "external" || p.sets.some((s) => s.keyProvider.kind === "external" || s.effectiveKeyProvider.kind === "external");
 
-export function supersedable(keys: readonly EncryptionKey[], kept: readonly KeptReference[], writer = true): EncryptionKey[] {
-  const external = activeExternal(keys);
+export function supersedable(keys: readonly EncryptionKey[], kept: readonly KeptReference[], writer = true, written: readonly string[] = []): EncryptionKey[] {
+  const external = activeExternal(keys).filter((k) => !written.includes(k.id));
   if (!writer) return external;
   const newest = providerKeyOf(keys);
   const lastYielded = new Set(kept.map((r) => r.lastKeyId).filter((id): id is string => id !== null));
   return external.filter((k) => lastYielded.has(k.id) || (newest !== null && k.id !== newest.id && k.createdAt < newest.createdAt));
+}
+
+export const writtenKeys = (p: Pick<EncryptionPolicy, "keyProvider" | "sets">): string[] =>
+  [p.keyProvider, ...p.sets.flatMap((s) => [s.keyProvider, s.effectiveKeyProvider])]
+    .map((x) => x.lastKeyId ?? null)
+    .filter((id): id is string => id !== null);
+
+export function supersedeNote(key: EncryptionKey, kept: readonly KeptReference[], writer: boolean): string {
+  if (!writer) return "no longer written by any provider";
+  if (kept.some((r) => r.lastKeyId === key.id)) return "last yielded by a reference kept for reading";
+  return "a newer active external key exists";
 }
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);

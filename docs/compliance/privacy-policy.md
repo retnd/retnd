@@ -107,7 +107,12 @@ through creating them.
   feed. The **recovery bundle** is the one deliberate moment the key leaves the machine:
   the operator exports it to a file they choose and keeps it themselves. Nothing is sent to
   us or to anyone else, and there is no copy of the key anywhere the operator did not put
-  it, which is also why a lost key cannot be recovered by anybody.
+  it, which is also why a lost key cannot be recovered by anybody. Superseding, keeping,
+  re-encrypting under and retiring an external key changes what is stored in no way beyond
+  what is already said here: the one thing that is new on disk is the list of references an
+  operator chose to keep for reading, `retained_copy_encryption.previous_external_keys` in
+  `config.yaml`, which are descriptions of where a key is (a path, a variable name, an
+  executable), the same kind of reference the configuration already holds, and never a key.
 
 ## Personal data
 

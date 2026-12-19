@@ -101,14 +101,7 @@ type customValidatorRoute interface {
 	RemoveCustomValidator(ctx context.Context, name string) (service.CustomValidator, error)
 }
 
-// openValidatorReader returns where a validators read goes: the serving
-// engine when one serves this deployment and this command has a route to it,
-// this host's own configuration and journal otherwise. It never takes the
-// configuration-write claim; nothing here writes.
-//
-// asJSON sends the service's structured log to standard error, because
-// standard output is then a document (or, for `script`, a script).
-func openValidatorReader(ctx context.Context, cfgPath string, asJSON bool) (customValidatorReader, func(), error) {
+func openReadRoute(ctx context.Context, cfgPath string, asJSON bool) (configWriteRoute, func(), error) {
 	if engine, err := detectRunningEngine(cfgPath); err == nil && engine != nil {
 		route, address, err := attachToEngine(ctx, engine)
 		if err != nil {
@@ -141,7 +134,7 @@ func cmdAssuranceValidatorList(args []string) int {
 		return usageError("assurance validators list takes no operands; narrow it with --backup-set")
 	}
 	ctx := context.Background()
-	reader, cleanup, err := openValidatorReader(ctx, *cfgPath, *asJSON)
+	reader, cleanup, err := openReadRoute(ctx, *cfgPath, *asJSON)
 	defer cleanup()
 	if err != nil {
 		return fail(err)
@@ -337,7 +330,7 @@ func checkValidatorEnv(form, env string) (int, bool) {
 
 func previewValidator(cfgPath, pattern, set, replacing string, asJSON bool) int {
 	ctx := context.Background()
-	reader, cleanup, err := openValidatorReader(ctx, cfgPath, asJSON)
+	reader, cleanup, err := openReadRoute(ctx, cfgPath, asJSON)
 	defer cleanup()
 	if err != nil {
 		return fail(err)
@@ -547,7 +540,7 @@ func cmdAssuranceValidatorScript(args []string) int {
 		return usageError("assurance validators script: expected exactly one name")
 	}
 	ctx := context.Background()
-	reader, cleanup, err := openValidatorReader(ctx, *cfgPath, true)
+	reader, cleanup, err := openReadRoute(ctx, *cfgPath, true)
 	defer cleanup()
 	if err != nil {
 		return fail(err)
@@ -571,7 +564,7 @@ func cmdAssuranceValidatorPatterns(args []string) int {
 		return usageError("assurance validators patterns takes no operands; narrow it with --backup-set")
 	}
 	ctx := context.Background()
-	reader, cleanup, err := openValidatorReader(ctx, *cfgPath, *asJSON)
+	reader, cleanup, err := openReadRoute(ctx, *cfgPath, *asJSON)
 	defer cleanup()
 	if err != nil {
 		return fail(err)

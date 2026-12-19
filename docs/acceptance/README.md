@@ -111,6 +111,17 @@ Generic Docker has no procedure here on purpose: `apps/generic/tests/dockercli`
 drives the real `docker` CLI against the real image (§67), so there is no
 hardware step left to write down.
 
+Every procedure above (and the CasaOS, Dockge, Portainer and ZimaOS ones in this
+directory, which the table does not list yet) ends with a section on the source
+tree the incremental engine walks (EPIC W): a host directory bind-mounted into the
+engine container, read-only where the app allows it, declared as a backup set with
+`--remote-type local` and its in-container path. The canonical deployment's only
+change for EPIC W is the `RETND_INCREMENTAL_ENGINE` passthrough from W1.5 (#1702),
+which `container/compose.yaml` and the CasaOS, Portainer and ZimaOS stacks carry
+and the others do not, and each section says which it is. Generic Docker is the
+canonical stack, so the same line and the same bind mount apply to it. None of
+these sections has been run on its platform.
+
 ## Recording evidence
 
 Every procedure ends with the same evidence table, whose rows are section 68's own

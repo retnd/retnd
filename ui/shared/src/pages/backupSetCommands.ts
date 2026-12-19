@@ -1,3 +1,4 @@
+import type { RepositoryDomainDeclaration } from "@shared/api/contracts";
 import { shellQuote } from "@shared/pages/snapshotCommands";
 
 function goSeconds(value: number): string {
@@ -35,6 +36,7 @@ export function backupSetCreateCommand(args: {
   include?: string[];
   engine?: string;
   repositoryDomain?: string;
+  repositoryDomainDeclaration?: RepositoryDomainDeclaration;
   sourceConsistency?: string;
   verificationLevel?: string;
   verificationSamplePercent?: number;
@@ -59,6 +61,15 @@ export function backupSetCreateCommand(args: {
   if (args.include && args.include.length > 0) flag("include", args.include.join(","));
   flag("engine", args.engine);
   flag("repository-domain", args.repositoryDomain);
+  const declaration = args.repositoryDomainDeclaration;
+  if (declaration) {
+    flag("repository-isolation", declaration.isolation);
+    if (declaration.generatePassphrase) words.push("--generate-repository-passphrase");
+    flag("repository-passphrase-file", declaration.passphrase?.file);
+    flag("repository-passphrase-env", declaration.passphrase?.env);
+    flag("repository-location", declaration.location);
+    flag("repository-owner", declaration.maintenanceOwner);
+  }
   flag("source-consistency", args.sourceConsistency);
   flag("verification-level", args.verificationLevel);
   if (args.verificationSamplePercent !== undefined) words.push("--verification-sample-percent", String(args.verificationSamplePercent));

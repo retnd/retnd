@@ -183,7 +183,7 @@ func cmdEncryptionPolicy(args []string) int {
 		if len(passedEncryptionFlags(fs, "mode", "suite", "keep-previous", "forget-previous", "managed", "external-file", "external-env", "external-command")) > 0 {
 			return usageError("encryption policy: the flags change the policy; write `encryption policy patch` to change it")
 		}
-		svc, cleanup, err := openBackupServiceForRead(ctx, *cfgPath, *asJSON)
+		svc, cleanup, err := openReadRoute(ctx, *cfgPath, *asJSON)
 		if err != nil {
 			return fail(err)
 		}
@@ -207,7 +207,7 @@ func cmdEncryptionPolicy(args []string) int {
 			return usageError("encryption policy patch: --keep-previous keeps the reference a new provider replaces, so it needs one of --external-file, --external-env, --external-command")
 		}
 		if forgetting {
-			svc, cleanupRead, err := openBackupServiceForRead(ctx, *cfgPath, *asJSON)
+			svc, cleanupRead, err := openReadRoute(ctx, *cfgPath, *asJSON)
 			if err != nil {
 				return fail(err)
 			}
@@ -290,7 +290,7 @@ func cmdEncryptionBackupSet(args []string) int {
 	ctx := context.Background()
 
 	if !*reset && !writes {
-		svc, cleanup, err := openBackupServiceForRead(ctx, *cfgPath, *asJSON)
+		svc, cleanup, err := openReadRoute(ctx, *cfgPath, *asJSON)
 		if err != nil {
 			return fail(err)
 		}

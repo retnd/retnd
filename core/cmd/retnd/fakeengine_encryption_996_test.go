@@ -36,6 +36,10 @@ func (e *fakeEngine) serveEncryption(w http.ResponseWriter, r *http.Request, pat
 	}
 	const keys = "/encryption/keys"
 	switch {
+	case path == "/encryption/policy" && r.Method == http.MethodGet:
+		got, err := e.svc.EncryptionPolicy(r.Context())
+		answerEncryption(w, "getEncryptionPolicy", got, err)
+		return true
 	case path == "/encryption/policy" && r.Method == http.MethodPatch:
 		var body apicontract.EncryptionPolicyPatch
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {

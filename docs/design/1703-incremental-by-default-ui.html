@@ -294,6 +294,24 @@ table.t td{padding:8px;border-bottom:1px solid var(--border);vertical-align:top}
 </div>
 </section>
 
+<section class="sec" id="first-run-declaration">
+<h2>10. Addendum for #1707: the first-run wizard declares the domain its first set names</h2>
+<p class="sub">Added 2026-12-19, after #1776 made the first create carry the domain's answers (the panel decision on #1707, gap 1). Sections 1 to 9 are unchanged and still the record of W2.1. This one covers what they were silent on: a fresh install has no domain to pick and no backup root, and <code>POST /system/first-run</code> now refuses a kopia set whose domain nothing declares unless the request carries <code>repository_domain_declaration</code>.</p>
+<div class="grid" data-surface="wizdeclare"></div>
+<div class="grid" data-surface="wizdeclarereview"></div>
+<div class="reason">
+<p><strong>Step 4 opens on a new domain when there is nothing to join.</strong> Behind the first-run routes <code>GET /repositories</code> answers 503, so the step says this set declares the first one instead of reporting a failed read. An engine with no config.yaml that serves its configured routes on default settings answers an empty list, and the step opens on <em>Define a new domain</em> there too. Otherwise the list stays, and <em>Define a new domain</em> opens the same answers.</p>
+<p><strong>Isolation is asked, with Isolated ticked and the reason under it.</strong> The engine has no default and refuses a declaration without the answer, so the wizard always sends one. The panel allowed the wizard to preselect Isolated if it says why: sharing hands the key and the content to every set that joins, and that can't be taken back once a second set is in. The Define page (section 5) keeps both unticked, since it is the place somebody goes to decide that on purpose.</p>
+<p><strong>The passphrase opens on Generate one for me.</strong> A file or an environment variable are the other two answers, and they swap the generated note for one path or name field. A passphrase printed by a command is declared from a terminal with <code>--repository-passphrase-command</code>, the same as on the Define page: no page in this product has a field for naming a command.</p>
+<p><strong>Where the repository is stored is asked while the deployment has no backup root.</strong> That is behind the first-run routes, and on an engine with no config.yaml that serves its configured routes on default settings. The answer becomes <code>capacity.backup_root</code>, and the step isn't finished while it is empty. The wizard doesn't judge the path: a relative one goes to the engine and comes back as its own refusal. A deployment that has a backup root stores the domain there and refuses any other location, so the step names the root as text and sends none.</p>
+<p><strong>An incremental set sends none of the artifact engine's keys.</strong> config.Validate refuses <code>local_path</code>, <code>include</code> and a completion strategy on a kopia set, so the Retention step has no NAS destination for it (it says where the snapshots go instead), the request and the echo leave the three out, and <code>completion_strategy</code> stops being required in the contract, which is the one schema change here. I found this and the default-settings door walking the wizard against a real engine built from this branch, not by reading.</p>
+<p><strong>The review states what the save will do.</strong> It names the domain, its isolation and where it is stored, says the passphrase is generated on this machine and never shown, and that the domain reads DEGRADED until the passphrase is exported and the export confirmed. A reference says keeping it is yours and has no DEGRADED line. The old line about a domain being created when the set first runs is gone, since it stopped being true with #1776.</p>
+<p><strong>Every refusal is shown with the engine's sentence, in place.</strong> <code>INVALID_REQUEST</code>, <code>REPOSITORY_DOMAIN_EXISTS</code>, <code>REPOSITORY_SECRETS_DIRECTORY_UNSAFE</code> and <code>REPOSITORY_PASSPHRASE_EXISTS</code> draw a danger banner with a title per code and <em>Back to Repository</em>. <code>INCREMENTAL_ENGINE_DISABLED</code> is the gate notice of section 6. <code>REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE</code> is the clean-machine case, so its banner also offers <em>Declare it without claiming maintenance</em>, which sets <code>maintenance_owner: another-instance</code>, adds <code>--repository-owner another-instance</code> to the echo and a line to the review, and waits for Finish setup to be pressed again. That offer only stands with a passphrase reference: the repository already exists under the passphrase the other instance made it with, so a generated one can't open it, and kopia's connect would refuse it on the first run. With <em>Generate one for me</em> ticked the banner says so and offers <em>Name its existing passphrase</em> instead, which opens step 4 on <em>A file on this machine</em> with the owner answer already set, and the step isn't finished while the passphrase is still to be generated.</p>
+<p><strong>The Source step asks no filename patterns for an incremental set.</strong> The save drops <code>include</code> for a kopia set, and the field's own help says a file matching none of the patterns is never backed up, which an incremental snapshot of the whole directory doesn't do. So while the engine is incremental the field gives way to a line saying the set snapshots everything under the directory, and it comes back if the Engine step picks the artifact engine.</p>
+<p><strong>Parity.</strong> The echo is <code>backup-set create</code> with <code>--repository-domain home --repository-isolation isolated --generate-repository-passphrase --repository-location /data/backups</code>, in core/cliecho's order, and the lines are pinned in <code>core/cmd/retnd/testdata/ui_twins.json</code>. New tooltips: <code>wizard.incremental.isolation</code>, <code>wizard.incremental.passphrase</code>, <code>wizard.incremental.location</code>, <code>wizard.incremental.declare-elsewhere</code>, <code>wizard.incremental.existing-passphrase</code> and <code>wizard.incremental.back-to-domain</code>. No colour is new: the pairs are rows already in the table in section 9.</p>
+</div>
+</section>
+
 <section class="sec" id="contrast">
 <h2>9. Measured contrast</h2>
 <p class="sub">Computed in this page from the token values above (each colour painted to a canvas and read back as sRGB, then WCAG relative luminance), so the table and the pictures cannot disagree. Bold means under the bar. No colour is new: every pair is built from tokens the product already ships.</p>
@@ -403,6 +421,30 @@ maintstates(){
   '<dl class="kv"><dt>Owner</dt><dd class="mono">this deployment (6c1f09ab…)</dd><dt>Schedule</dt><dd>Off (repository_maintenance.enabled). Nothing reclaims storage until a window is run by hand.</dd></dl>'+
   '<div class="row">'+btn('Run quick now')+btn('Run full now…')+'</div>'+
   '<div class="notice refused" role="status"><b>'+G.fail+' Full maintenance failed</b><div class="muted">the repository\'s storage did not answer within the timeout. Nothing was deleted and no snapshot was affected.</div></div>')},
+wizdeclare(){return steps(4)+
+ frame('Repository domain, on a fresh install',
+  '<div class="muted">This deployment has no configuration yet, so there is no domain to join: this set declares the first one, with the answers below.</div>'+
+  radio(true,'Define a new domain','A store of its own, with its own key and its own maintenance.')+
+  '<label class="field"><span class="lab">New domain id</span><input class="input mono inp" value="home" readonly></label>'+
+  '<div class="field"><span class="lab">Isolation '+tip('wizard.incremental.isolation')+'</span></div>'+
+  radio(true,'Isolated','This set only: its own key, its own content and its own maintenance.')+
+  radio(false,'Shared','Other sets may join it later, and every set in it shares its content and its key.')+
+  '<div class="muted">Isolated is ticked to start with because a domain you share hands its key and its content to every set that joins it, and that can\'t be taken back once a second set is in.</div>'+
+  '<div class="field"><span class="lab">Passphrase '+tip('wizard.incremental.passphrase')+'</span></div>'+
+  radio(true,'Generate one for me','32 random bytes, written once beside config.yaml, never shown.')+
+  radio(false,'A file on this machine','A file you already keep, read each time the repository opens.')+
+  radio(false,'An environment variable','A variable the engine\'s process is started with.')+
+  '<label class="field"><span class="lab">Where the repository is stored '+tip('wizard.incremental.location')+'</span><input class="input mono inp" value="/data/backups" readonly></label>'+
+  '<div class="muted">An absolute directory on this machine. On a fresh install it becomes this deployment\'s backup root.</div>')},
+wizdeclarereview(){return steps(8)+
+ frame('Review',
+  '<dl class="kv"><dt>Repository domain</dt><dd>home · isolated · declared by this create</dd></dl>'+
+  '<div class="muted">This create declares the repository domain home, isolated, stored under /data/backups. Its passphrase is generated on this machine and is never shown, here or anywhere else, so home reads DEGRADED until the passphrase is exported and the export confirmed (repository passphrase export, then repository passphrase confirm-export).</div>'+
+  echo('retnd backup-set create api/photos --remote-path /srv/photos --engine kopia --repository-domain home --repository-isolation isolated --generate-repository-passphrase --repository-location /data/backups --remote-type local'))+
+ frame('Review, after REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE',
+  '<div class="notice refused" role="status"><b>'+G.fail+' Another instance maintains this repository</b><div class="muted">4f1c9e27 holds maintenance for home, and ownership moves by transfer, never by declaration (ADR 0017); add --repository-owner another-instance to declare the boundary without claiming it</div></div>'+
+  '<div class="muted">That repository already exists, encrypted with the passphrase it was made with, so a passphrase generated here can\'t open it: name that passphrase instead, such as the copy repository passphrase export wrote.</div>'+
+  '<div class="row">'+btn('Name its existing passphrase','primary')+btn('Back to Repository')+tip('wizard.incremental.existing-passphrase')+'</div>')},
 define(){return frame('Passphrase',
   '<div class="muted">Where the passphrase that encrypts this domain comes from. It is never typed here.</div>'+
   radio(true,'Generate one for me','32 random bytes, written once to a file only retnd can read, beside config.yaml and never under the backup root. Never shown.',tip('repositories.new.generate'))+
