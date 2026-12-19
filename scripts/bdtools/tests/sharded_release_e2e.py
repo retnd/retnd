@@ -23,7 +23,9 @@ MANIFEST = SCRIPTS / "release" / "e2e-shards.txt"
 TABLE = SCRIPTS / "release" / "e2e-hosts.txt"
 RUNNER = SCRIPTS / "release" / "run-e2e-shard.sh"
 GATE_SHARDS = SCRIPTS / "bdtools" / "release" / "gate_shards.py"
-SHARDS = ["rig-workflow", "rig-rest", "rig-fresh", "two-machine", "core-machines", "suite-a-full", "suite-c"]
+SHARDS = [
+    "rig-workflow", "rig-rest", "rig-fresh", "two-machine", "core-machines", "suite-a-full", "suite-c", "suite-w", "suite-d",
+]
 RIG_HOSTS = ["mars", "nas"]
 
 
@@ -97,6 +99,7 @@ print("==> e2e-shard-report: begin", packed, "==> e2e-shard-report: end", sep="\
 PY
     ;;
   two-machine|core-docker) echo "==> ci-local: ok (shard $shard)" ;;
+  --suite-w|--suite-d) echo "stand-in lane for $shard" ;;
 esac
 exit 0
 """
@@ -155,9 +158,9 @@ def scheduler_cases(suite: testkit.Suite, root: Path) -> None:
     text, status = scheduler_run(root, "drained", ["--drain", "nas", "--jobs", "4"], stub, out, runner, {"STUB_SLEEP": "0.3"})
     calls = (stub / "calls").read_text().splitlines()
     hosts = {c.split()[1] for c in calls}
-    suite.check(status == 0 and hosts == {"mars"} and len(records(out)) == 7,
-                "H with the NAS drained the scheduler runs all seven shards on mars and records each unsigned",
-                "H a drained NAS run did not put all seven shards on mars", text)
+    suite.check(status == 0 and hosts == {"mars"} and len(records(out)) == 9,
+                "H with the NAS drained the scheduler runs all nine shards on mars and records each unsigned",
+                "H a drained NAS run did not put all nine shards on mars", text)
     suite.check(overlap(calls, exclusive) == 1 and overlap(calls) >= 2,
                 "H on one host at most one exclusive shard runs at a time, and a light shard runs beside it",
                 "H exclusive shards overlapped on one host, or nothing ran beside them", str(calls))
@@ -187,15 +190,15 @@ def scheduler_cases(suite: testkit.Suite, root: Path) -> None:
     stub, out, runner = fresh("rerun")
     (stub / "mode-suite-c").write_text("fail\n")
     text, status = scheduler_run(root, "rerun", ["--drain", "nas"], stub, out, runner, {})
-    suite.check(status == 1 and "NOT RECORDED" in text and not (out / "suite-c.json").is_file() and len(records(out)) == 6,
-                "J a failed shard fails the run and the six others stay recorded",
+    suite.check(status == 1 and "NOT RECORDED" in text and not (out / "suite-c.json").is_file() and len(records(out)) == 8,
+                "J a failed shard fails the run and the eight others stay recorded",
                 "J a failed shard did not leave the others recorded", text)
     (stub / "mode-suite-c").write_text("ok\n")
     (stub / "calls").unlink()
     text, status = scheduler_run(root, "rerun", ["--drain", "nas"], stub, out, runner, {})
     again = {c.split()[0] for c in (stub / "calls").read_text().splitlines()}
     suite.check(status == 0 and again == {"suite-c"},
-                "J rerunning the same command runs the failed shard alone and reuses the six recorded ones",
+                "J rerunning the same command runs the failed shard alone and reuses the eight recorded ones",
                 "J the rerun did not reuse the recorded shards", text + str(again))
     log = out / "rig-rest.log"
     log.write_text(log.read_text() + "edited\n")
@@ -306,6 +309,14 @@ def runner_cases(suite: testkit.Suite, root: Path) -> None:
     text, status = shard("rig-fresh", mode="incomplete")
     suite.check(status == 3 and "INCOMPLETE (shard rig-fresh)" in text,
                 "E a shard that exits 3 ends INCOMPLETE", "E exit 3 was not INCOMPLETE", text)
+    text, status = shard("suite-w")
+    suite.check(status == 0 and "--suite-w" in (stub / "ci-calls").read_text() and "memory 4096m" in text,
+                "E suite-w and suite-d run the lane flags U3 added, as light shards",
+                "E suite-w did not run through its lane flag", text)
+    text, status = shard("suite-d", env={"RETND_E2E_STALL_S": "100"})
+    suite.check(status == 0 and "cap 3000 s" in text,
+                "E a lane shard's hard cap stays above the lane's own cap, so the lane's own cleanup runs first",
+                "E the suite-d cap is under its own lane's cap", text)
     text, status = shard("two-machine")
     suite.check(status == 0 and text.rstrip().endswith("==> ci-local: ok (shard two-machine)"),
                 "E two-machine runs the gate's own two-machine shard and ends ok on its verdict",
@@ -432,8 +443,8 @@ def main() -> int:
 
     names = MANIFEST.read_text(encoding="utf-8") if MANIFEST.is_file() else ""
     listed = [line.split()[0] for line in names.splitlines() if line.strip() and not line.lstrip().startswith("#")]
-    suite.check(listed == SHARDS, "B scripts/release/e2e-shards.txt lists the seven release e2e shards, in order",
-                "B scripts/release/e2e-shards.txt does not list the seven release e2e shards", str(listed))
+    suite.check(listed == SHARDS, "B scripts/release/e2e-shards.txt lists the nine release e2e shards, in order",
+                "B scripts/release/e2e-shards.txt does not list the nine release e2e shards", str(listed))
 
     try:
         gate = importlib.import_module("bdtools.release.gate_shards")
@@ -447,8 +458,8 @@ def main() -> int:
                     "C the rig shards, the two-machine proof and the core machine suites are exclusive and only on mars and the NAS",
                     "C a heavy shard is not exclusive on mars,nas only", str({n: (rows[n].klass, rows[n].hosts) for n in SHARDS[:5]}))
         suite.check(all(rows[n].klass == "light" and list(rows[n].hosts) == RIG_HOSTS for n in SHARDS[5:]),
-                    "C full Suite A and Suite C are light shards on mars and the NAS only, off the Mac like every release shard",
-                    "C Suite A or Suite C is not a light shard on mars,nas only")
+                    "C full Suite A, Suite C, Suite W and Suite D are light shards on mars and the NAS only, off the Mac like every release shard",
+                    "C a Suite lane is not a light shard on mars,nas only")
 
     proc = subprocess.run(
         [sys.executable, str(GATE_SHARDS), "place", "--manifest", str(MANIFEST), "--hosts-table", str(TABLE), "--drain", "mars"],

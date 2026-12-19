@@ -16,3 +16,5 @@ shard two-machine   exclusive  mars,nas  est_min=7
 shard core-machines exclusive  mars,nas  est_min=4
 shard suite-a-full  light      mars,nas  est_min=1
 shard suite-c       light      mars,nas  est_min=13
+shard suite-w       light      mars,nas  est_min=4
+shard suite-d       light      mars,nas  est_min=10

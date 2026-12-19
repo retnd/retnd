@@ -30,6 +30,8 @@ case "$shard" in
   two-machine) cmd="bash scripts/ci-local.sh --shard two-machine"; inner="two-machine"; class_report=0 ;;
   core-machines) cmd="bash scripts/ci-local.sh --shard core-docker"; inner="core-docker"; class_report=0 ;;
   rig-workflow|rig-rest) cmd="bash scripts/e2e/run-tests-repo-gate.sh --shard $shard"; inner=""; class_report=1 ;;
+  suite-w) cmd="bash scripts/e2e/run-tests-repo-gate.sh --suite-w"; inner=""; class_report=0 ;;
+  suite-d) cmd="bash scripts/e2e/run-tests-repo-gate.sh --suite-d"; inner=""; class_report=0 ;;
   *) cmd="bash scripts/e2e/run-tests-repo-gate.sh --shard $shard"; inner=""; class_report=0 ;;
 esac
 
@@ -94,7 +96,13 @@ else
 fi
 export CI_DOCKER_MEMORY="${CI_DOCKER_MEMORY:-${mem_mb}m}" CI_DOCKER_CPUS="${CI_DOCKER_CPUS:-$cpus}"
 stall_s="${RETND_E2E_STALL_S:-1200}"
-cap_s="${RETND_E2E_CAP_S:-$(( (est * 2 > 20 ? est * 2 : 20) * 60 ))}"
+case "$shard" in
+  suite-c) floor_s=3600 ;;
+  suite-w) floor_s=2400 ;;
+  suite-d) floor_s=3000 ;;
+  *) floor_s=1200 ;;
+esac
+cap_s="${RETND_E2E_CAP_S:-$(( est * 120 > floor_s ? est * 120 : floor_s ))}"
 poll_s="${RETND_E2E_POLL_S:-15}"
 grace_s="${RETND_E2E_GRACE_S:-60}"
 echo "==> run-e2e-shard: $shard on $host ($target), $klass, memory $CI_DOCKER_MEMORY, no swap, cpus $CI_DOCKER_CPUS, stall $stall_s s, cap $cap_s s"
@@ -129,7 +137,7 @@ exec 3> >(awk -v b="==> e2e-shard-report: begin" -v e="==> e2e-shard-report: end
   inblock { print > blk; fflush(blk); next }
   { print; print > prog; fflush(prog); fflush() }')
 awkpid=$!
-RCM_CI_PLATFORM=linux/amd64 bash "$ci_docker" --host "$target" --keep-on-failure .e2e-gate --deps bash -c "$cmd" >&3 2>&1 &
+RCM_CI_PLATFORM=linux/amd64 bash "$ci_docker" --host "$target" --keep-on-failure .e2e-gate --deps bash -c "echo \"==> toolchain: go \$(go env GOVERSION)\" && $cmd" >&3 2>&1 &
 child=$!
 watchdog &
 dog=$!
