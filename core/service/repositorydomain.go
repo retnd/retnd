@@ -112,6 +112,14 @@ type CreateRepositoryDomainRequest struct {
 	Medium string
 }
 
+type RepositoryDomainDeclaration struct {
+	Isolation          string
+	Passphrase         RepositoryPassphraseRef
+	GeneratePassphrase bool
+	Location           string
+	MaintenanceOwner   string
+}
+
 // The two maintenance-owner answers this request understands.
 const (
 	maintenanceOwnerThis    = "this"
@@ -235,7 +243,7 @@ func (b *BackupService) CreateRepositoryDomain(ctx context.Context, req CreateRe
 	}
 	discardGenerated := func() {}
 	if req.GeneratePassphrase {
-		path, cleanup, err := b.generateRepositoryPassphrase(ctx, id)
+		path, cleanup, err := generateRepositoryPassphraseIn(ctx, b.configPath, b.logger, id)
 		if err != nil {
 			return RepositoryHealth{}, err
 		}

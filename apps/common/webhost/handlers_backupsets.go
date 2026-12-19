@@ -114,16 +114,17 @@ type backupSetSpec struct {
 	// job is to be stable across every rename this set will ever have,
 	// and a value an operator types is a value an operator can retype
 	// differently.
-	Engine                               string `json:"engine,omitempty"`
-	UUID                                 string `json:"uuid,omitempty"`
-	RepositoryDomain                     string `json:"repository_domain,omitempty"`
-	SourceConsistency                    string `json:"source_consistency,omitempty"`
-	VerificationLevel                    string `json:"verification_level,omitempty"`
-	VerificationSamplePercent            *int   `json:"verification_sample_percent,omitempty"`
-	VerificationFullEverySeconds         *int64 `json:"verification_full_every_seconds,omitempty"`
-	VerificationRestoreDrillEverySeconds *int64 `json:"verification_restore_drill_every_seconds,omitempty"`
-	SourceMountPrefix                    string `json:"source_mount_prefix,omitempty"`
-	RemoteType                           string `json:"remote_type,omitempty"`
+	Engine                               string                       `json:"engine,omitempty"`
+	UUID                                 string                       `json:"uuid,omitempty"`
+	RepositoryDomain                     string                       `json:"repository_domain,omitempty"`
+	RepositoryDomainDeclaration          *repositoryDomainDeclaration `json:"repository_domain_declaration,omitempty"`
+	SourceConsistency                    string                       `json:"source_consistency,omitempty"`
+	VerificationLevel                    string                       `json:"verification_level,omitempty"`
+	VerificationSamplePercent            *int                         `json:"verification_sample_percent,omitempty"`
+	VerificationFullEverySeconds         *int64                       `json:"verification_full_every_seconds,omitempty"`
+	VerificationRestoreDrillEverySeconds *int64                       `json:"verification_restore_drill_every_seconds,omitempty"`
+	SourceMountPrefix                    string                       `json:"source_mount_prefix,omitempty"`
+	RemoteType                           string                       `json:"remote_type,omitempty"`
 }
 
 // backupSetRequest is POST /api/v1/backup-sets' request body: the spec
@@ -467,6 +468,7 @@ func (h *handlers) createBackupSet(w http.ResponseWriter, r *http.Request) {
 		Engine:                        body.Engine,
 		UUID:                          body.UUID,
 		RepositoryDomain:              body.RepositoryDomain,
+		RepositoryDomainDeclaration:   body.RepositoryDomainDeclaration.request(),
 		SourceConsistency:             body.SourceConsistency,
 		VerificationLevel:             body.VerificationLevel,
 		VerificationSamplePercent:     body.VerificationSamplePercent,
@@ -679,6 +681,14 @@ func (h *handlers) writeBackupSetError(w http.ResponseWriter, r *http.Request, e
 		// caller's own path values and a count, never from a state or
 		// rclone internal.
 		writeError(w, http.StatusConflict, "BACKUP_SET_REPOINT_NOT_ACKNOWLEDGED", err.Error())
+	case errors.Is(err, service.ErrRepositoryDomainExists):
+		writeError(w, http.StatusConflict, "REPOSITORY_DOMAIN_EXISTS", err.Error())
+	case errors.Is(err, service.ErrRepositoryDomainMaintainedElsewhere):
+		writeError(w, http.StatusConflict, "REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE", err.Error())
+	case errors.Is(err, service.ErrRepositorySecretsDirectoryUnsafe):
+		writeError(w, http.StatusConflict, "REPOSITORY_SECRETS_DIRECTORY_UNSAFE", err.Error())
+	case errors.Is(err, service.ErrRepositoryPassphraseExists):
+		writeError(w, http.StatusConflict, "REPOSITORY_PASSPHRASE_EXISTS", err.Error())
 	case errors.Is(err, service.ErrConfigNotFileBacked):
 		h.internalError(w, r, "INTERNAL", "this deployment has no configuration file to persist to", err)
 	default:

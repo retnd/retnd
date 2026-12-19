@@ -255,6 +255,7 @@ func createFirstConfigOnEngine(ctx context.Context, route *firstRunEngineRoute, 
 		fmt.Printf("engine: %s, chosen by the engine at %s\n", created.Engine, address)
 	}
 	printBackupSet(created)
+	printDeclaredRepositoryDomain(req)
 	if restartRequired {
 		fmt.Println("  the engine wrote the configuration and could not start serving it in place; restart it to finish the first run")
 	}

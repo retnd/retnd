@@ -87,13 +87,13 @@ func passphraseRecordFile(configPath, domain string) string {
 	return filepath.Join(repositoryPassphrasesDir(configPath), domain+".custody.json")
 }
 
-func (b *BackupService) generateRepositoryPassphrase(ctx context.Context, domain string) (string, func(), error) {
-	dir := repositoryPassphrasesDir(b.configPath)
+func generateRepositoryPassphraseIn(ctx context.Context, configPath string, logger *obs.Logger, domain string) (string, func(), error) {
+	dir := repositoryPassphrasesDir(configPath)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", nil, fmt.Errorf("service: creating the directory a generated repository passphrase is written to: %w", err)
 	}
 	if err := secretref.CheckDirectoryCustody(dir); err != nil {
-		b.logger.Event(ctx, obs.LevelWarn, "repository_passphrase_refused", "a repository passphrase was not generated because its directory is not in this account's sole custody",
+		logger.Event(ctx, obs.LevelWarn, "repository_passphrase_refused", "a repository passphrase was not generated because its directory is not in this account's sole custody",
 			slog.String("domain", domain), slog.String("reason", err.Error()))
 		return "", nil, ErrRepositorySecretsDirectoryUnsafe
 	}
@@ -101,7 +101,7 @@ func (b *BackupService) generateRepositoryPassphrase(ctx context.Context, domain
 		return "", nil, fmt.Errorf("service: setting permissions on the repository passphrase directory: %w", err)
 	}
 
-	final := generatedPassphraseFile(b.configPath, domain)
+	final := generatedPassphraseFile(configPath, domain)
 	if _, err := os.Lstat(final); err == nil {
 		return "", nil, ErrRepositoryPassphraseExists
 	} else if !errors.Is(err, os.ErrNotExist) {
@@ -141,9 +141,9 @@ func (b *BackupService) generateRepositoryPassphrase(ctx context.Context, domain
 
 	cleanup := func() {
 		_ = os.Remove(final)
-		_ = os.Remove(passphraseRecordFile(b.configPath, domain))
+		_ = os.Remove(passphraseRecordFile(configPath, domain))
 	}
-	if err := writePassphraseRecord(b.configPath, domain, repositoryPassphraseRecord{GeneratedAt: now()}); err != nil {
+	if err := writePassphraseRecord(configPath, domain, repositoryPassphraseRecord{GeneratedAt: now()}); err != nil {
 		cleanup()
 		return "", nil, err
 	}
