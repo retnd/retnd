@@ -64,6 +64,8 @@ def norm(text, name):
             if isinstance(image, dict):
                 for k in ("tag", "reference", "published", "note"):
                     image.pop(k, None)
+            for k in ("retainedBinaries", "_retainedBinaries_comment"):
+                doc.pop(k, None)
         text = json.dumps(drop_arm64(doc), sort_keys=True, indent=1)
     else:
         text = incremental_engine_line.sub("", comment_line.sub("", arm64_line.sub("", text)))
