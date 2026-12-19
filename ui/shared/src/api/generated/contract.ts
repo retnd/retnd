@@ -16,7 +16,7 @@ export const API_BASE_PATH = "/api/v1";
  *  A contract edited without regenerating changes this value, so the
  *  change is visible in review as well as to
  *  scripts/api/check-contract-drift.sh. */
-export const CONTRACT_SHA256 = "2f94989e56d464cdaa31300a60718e13e197f02adfebe3a58ea78f2d2db6f471";
+export const CONTRACT_SHA256 = "ac907ddcd50bd9c7f3c1e7a14eb037571d0351447c36716c9260745b3e195fb3";
 
 /** Codes a server may actually put on the wire. */
 export const WIRE_ERROR_CODES = [
@@ -4734,8 +4734,8 @@ export interface WireDestructiveOperationsStatus {
  *  would_encrypt or refused; refusal is the stable reason code of a
  *  refusal (not_required, already_encrypted, no_plaintext_copy,
  *  key_unavailable, destination_unverifiable, no_room,
- *  source_unreadable or not_eligible) and reason is the sentence the
- *  run would refuse with. */
+ *  source_unreadable, tier_still_selects or not_eligible) and reason
+ *  is the sentence the run would refuse with. */
 export interface WireEncryptExistingCandidate {
   artifact_id: string;
   reason?: string;
@@ -5960,11 +5960,12 @@ export interface WireRecoveryTestStarted {
  *  stable reason code of a refusal (already_current,
  *  source_key_unavailable, same_medium, no_destination, not_required,
  *  key_unavailable, destination_unverifiable, no_room,
- *  source_unreadable, local_copy_gone or not_eligible) and reason is
- *  the sentence the run would refuse with. path is how a run would
- *  write the new copy: move (read the old remote copy through its own
- *  key) or upload_from_local (read the artifact's ACTIVE local copy,
- *  only when from_local was asked for). */
+ *  source_unreadable, local_copy_gone, tier_still_selects or
+ *  not_eligible) and reason is the sentence the run would refuse
+ *  with. path is how a run would write the new copy: move (read the
+ *  old remote copy through its own key) or upload_from_local (read
+ *  the artifact's ACTIVE local copy, only when from_local was asked
+ *  for). */
 export interface WireReencryptCandidate {
   artifact_id: string;
   destination_medium?: string;

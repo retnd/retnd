@@ -571,6 +571,9 @@ commands:
                                                   decrypt-verifies; --dry-run says what would happen to each copy and why
                                                   not. Beside a serving engine it starts that engine's operation (stop it
                                                   with assurance cancel); otherwise it runs here and an interrupt stops it.
+                                                  A copy a retention tier still selects on its medium is refused, by the
+                                                  dry run and the run alike, before anything is written: point the tier
+                                                  at MEDIUM first with settings patch --tier-medium NAME=MEDIUM
                                                   POST and GET /api/v1/encryption/encrypt-existing
   encryption reencrypt --suite ID | --key ID | --deprecated [--to MEDIUM] [--dry-run] [--json]
                                                   rewrite the encrypted copies under a suite, a key, or a deprecated or
@@ -580,6 +583,9 @@ commands:
                                                   run it, never because a key rotated. An old copy is retired only after its
                                                   replacement decrypt-verifies; --dry-run lists the copies by suite and key
                                                   with each destination and refusal. A run needs --to.
+                                                  A copy a retention tier still selects on its medium is refused, by the
+                                                  dry run and the run alike, before anything is written: point the tier
+                                                  at MEDIUM first with settings patch --tier-medium NAME=MEDIUM
                                                   POST and GET /api/v1/encryption/reencrypt
   auth enroll --username U --token-stdin --password-stdin
                           [--recovery-email ADDR --smtp-host H [--smtp-port N] [--smtp-security starttls|tls|none]
