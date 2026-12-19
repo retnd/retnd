@@ -49,6 +49,8 @@ export type TransferStage = (typeof TRANSFER_STAGES)[number];
 /** The two stages only an encrypted copy reaches (#1290). */
 const ENCRYPTED_STAGES: readonly TransferStage[] = ["encrypting", "decrypt-verifying"];
 
+export const SNAPSHOT_ACTIONS = ["restore_snapshot", "verify_snapshot", "hold_snapshot", "release_snapshot_hold"];
+
 /**
  * The checklist to draw for an operation currently at `stage`: the stages in
  * TRANSFER_STAGES order, without the two encrypted-copy rows unless the
@@ -58,6 +60,11 @@ const ENCRYPTED_STAGES: readonly TransferStage[] = ["encrypting", "decrypt-verif
 export function checklistStages(stage: TransferStage): TransferStage[] {
   const encrypted = ENCRYPTED_STAGES.includes(stage);
   return TRANSFER_STAGES.filter((s) => encrypted || !ENCRYPTED_STAGES.includes(s));
+}
+
+export function checklistFor(stage: TransferStage, action?: string): TransferStage[] {
+  const stages = checklistStages(stage);
+  return action !== undefined && SNAPSHOT_ACTIONS.includes(action) ? stages.filter((s) => s !== "cleaning-remote") : stages;
 }
 
 /** A stage's name as a sentence fragment: hyphens become spaces, except in
@@ -157,6 +164,8 @@ export interface Operation {
   progress: TransferProgress | null;
   /** True for read-only passes; the UI says so explicitly. */
   nonDestructive: boolean;
+  /** The wire's action name (run_cycle, restore_snapshot, verify_snapshot and so on), when the record carries one. */
+  action?: string;
   startedAt: string;
   /**
    * What a FINISHED run cycle actually got done, or null.
