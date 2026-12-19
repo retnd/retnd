@@ -410,7 +410,7 @@ make_full_tree() {
   for t in first-run-report pin-on-main every-module-builds-on-its-own \
     release-refuses-an-ungated-publish local-gate-reference \
     release-moves-latest two-machine-ci-verdict record-published-release \
-    publish-image-guards published-provenance-guards epic-n-closure epic-t-closure epic-u-closure epic-o-closure; do
+    publish-image-guards published-provenance-guards epic-n-closure epic-t-closure epic-u-closure epic-o-closure epic-v-closure; do
     printf '#!/usr/bin/env bash\nexit 0\n' >"$tree/scripts/tests/$t.test.sh"
   done
   printf '#!/usr/bin/env bash\nexit 0\n' >"$tree/scripts/tests/closure-no-pipe-grep-q.test.sh"

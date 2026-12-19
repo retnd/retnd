@@ -241,7 +241,9 @@ The web interface shows each copy as Plaintext, or Encrypted beside a second chi
 whether it has been proved to open, and the Backups list gains an Encryption column only when a
 copy on it is encrypted. Copies already stored in plaintext are encrypted only when you run
 `retnd encryption encrypt-existing`, and older copies move to a new suite only when you run
-`retnd encryption reencrypt`. An external key provider writes copies, but its key is not in the bundle. `retnd encryption decrypt` opens a copy into a file from the bundle and
+`retnd encryption reencrypt`. An external key provider writes copies, but its key is not in the bundle; moving to a new external key, retiring the old one and what to do after a compromise are
+`retnd encryption key supersede`, `policy patch --keep-previous`, `--forget-previous`, `reencrypt --key` and `key retire`, in the order
+[`docs/encrypted-copies.md`](docs/encrypted-copies.md#retiring-an-external-key) gives. `retnd encryption decrypt` opens a copy into a file from the bundle and
 the sidecar (the stock `age` tool still works as the independent fallback), and
 `retnd encryption key import` registers a key from a bundle on a rebuilt host. The whole picture is in
 [`docs/encrypted-copies.md`](docs/encrypted-copies.md), the recovery steps are in

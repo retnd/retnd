@@ -1210,6 +1210,11 @@ decrypt, and `retnd encryption key import --bundle FILE` is what makes a rebuilt
 guide, [encrypted copies](encrypted-copies.md), covers keeping the bundle and what losing it
 means.
 
+A copy under a key you have superseded still opens: with the stock `age` tool and its own key, or
+here through a reference you kept for reading. If the key was exposed rather than just replaced,
+the order to work in is in
+[After a key is compromised](encrypted-copies.md#after-a-key-is-compromised).
+
 ## When a scrub or a recovery test fails
 
 | What you see | What it means | What to do |
