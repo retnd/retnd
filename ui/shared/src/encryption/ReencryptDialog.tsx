@@ -50,6 +50,8 @@ const COPY_ROWS = 20;
 
 const TIER_REFUSAL = "tier_still_selects";
 
+const WHOLE_VERDICTS_HEIGHT = "clamp(152px, calc(100vh - 650px), 380px)";
+
 const refusedByTier = (c: ReencryptPlanCopy) => c.refusal === TIER_REFUSAL;
 
 export function ReencryptDialog({ selector, onClose }: { selector: ReencryptSelector; onClose(): void }) {
@@ -129,7 +131,7 @@ export function ReencryptDialog({ selector, onClose }: { selector: ReencryptSele
                 ". The engine never picks the medium: choose one of the destinations it proposed, and the dry run is asked again for that medium."}
           </p>
           {byKeyId ? (
-            <div className="table-scroll" style={{ maxHeight: wholeVerdicts ? "min(46vh, 380px)" : 152, overflowY: "auto" }}>
+            <div className="table-scroll" style={{ maxHeight: wholeVerdicts ? WHOLE_VERDICTS_HEIGHT : 152, overflowY: "auto" }}>
               <table className={wholeVerdicts ? "ekeys ekeys--verdicts" : "ekeys"} aria-label="Copies under this key">
                 <thead>
                   <tr><th scope="col">Copy</th><th scope="col">From</th><th scope="col">Verdict</th></tr>
@@ -161,7 +163,7 @@ export function ReencryptDialog({ selector, onClose }: { selector: ReencryptSele
             </ul>
           ) : null}
           {byKeyId ? null : (
-          <div className="table-scroll">
+          <div className="table-scroll" style={wholeVerdicts ? { maxHeight: WHOLE_VERDICTS_HEIGHT, overflowY: "auto" } : undefined}>
             <table className="ekeys" aria-label="Dry run by key">
               <thead>
                 <tr><th scope="col">Key</th><th scope="col">Moves</th><th scope="col">Refused</th></tr>

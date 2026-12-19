@@ -496,7 +496,7 @@ Worth reading before you upgrade:
   refused because a tier still selects its medium, each verdict was cut at 80 characters ("a retention ti...")
   and the lead line said the engine proposed no destination, so the tier's name and the `--tier-medium`
   command were only in the terminal. The lead line now says the copies were refused by a retention tier, and
-  each `tier_still_selects` verdict wraps in full. Every other refusal keeps the 80-character clip. No colour
+  each `tier_still_selects` verdict wraps in full, in a scroll area sized to the window so Cancel and Re-encrypt stay on screen. Every other refusal keeps the 80-character clip. No colour
   changes and no contract change.
 
 ### Removed

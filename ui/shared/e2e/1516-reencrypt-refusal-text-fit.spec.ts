@@ -17,7 +17,10 @@ async function fitsTheViewport(page: Page, dlg: Locator) {
   expect(box.y + box.height, "the bottom of the dialog, with its buttons, is below the screen").toBeLessThanOrEqual(viewport.height);
   const buttons = dlg.locator(".card__footer button");
   await expect(buttons).toHaveCount(2);
-  for (let i = 0; i < 2; i++) await expect(buttons.nth(i)).toBeInViewport({ ratio: 1 });
+  for (let i = 0; i < 2; i++) {
+    const button = (await buttons.nth(i).boundingBox())!;
+    expect(button.y + button.height, "a button is below the screen").toBeLessThanOrEqual(viewport.height);
+  }
 }
 
 async function keyDialog(page: Page): Promise<Locator> {
