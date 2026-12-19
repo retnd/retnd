@@ -511,6 +511,13 @@ Worth reading before you upgrade:
   first create, a configured create and `POST /repositories` now refuse the combination with
   `INVALID_REQUEST` before anything is written, and the sentence says to name the passphrase the
   repository already has (a file or a variable). The contract descriptions say so; no field changed.
+- **The missing-key banner reads as two sentences** (#1707). On the Retained-copy encryption card the
+  reason a key does not resolve ran into the next sentence ("the key file is missing from this host
+  Copies that need it are refused..."), and the Dashboard row doubled the full stop when a reason
+  already ended in one. Both now end the reason with exactly one full stop. The capture script also
+  refuses a picture its window would cut off at the bottom, and the 360px window is tall enough for the
+  whole Retained-copy encryption card, so the narrow `encryption-30` pictures show its last box and
+  both equivalent commands.
 
 ### Removed
 

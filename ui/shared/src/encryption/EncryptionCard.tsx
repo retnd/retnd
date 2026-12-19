@@ -65,7 +65,7 @@ import type { ReferenceDraft } from "./ExternalReferenceFields";
 import {
   keyCreateCommand, keyRetireCommand, keyRotateCommand, policyPatchCommand, policyResetCommand, reencryptCommand
 } from "./encryptionCommands";
-import { suiteWithoutKey } from "./encryptionState";
+import { endSentence, suiteWithoutKey } from "./encryptionState";
 import { ForgetDialog, SupersedeDialog } from "./KeyLifecycleDialogs";
 import { KeptReferences } from "./KeptReferences";
 import { KeysTable } from "./KeysTable";
@@ -307,7 +307,7 @@ export function EncryptionCard({ readOnly }: { readOnly: boolean }) {
                 tip="encryption.health.keyMissing"
                 dismissible={false}
               >
-                {(k.reason ?? "The key does not resolve right now.") + " Copies that need it are refused rather than written in plaintext, and nothing was deleted."}
+                {endSentence(k.reason ?? "The key does not resolve right now.") + " Copies that need it are refused rather than written in plaintext, and nothing was deleted."}
               </WarningBanner>
             ))}
 
