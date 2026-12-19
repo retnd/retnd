@@ -40,6 +40,7 @@ test.describe("#1703 the location is fixed once a snapshot exists", () => {
   test("the warning is not dismissible: there is no close control on it", async ({ page }) => {
     await openForm(page);
     await medium(page).selectOption("offsite_s3");
+    await expect(page.getByTestId("medium-fixed")).toContainText("fixed once the domain holds a snapshot");
     await expect(page.getByTestId("medium-fixed").getByRole("button")).toHaveCount(0);
   });
 });
