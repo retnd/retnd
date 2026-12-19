@@ -1,17 +1,20 @@
 package service
 
 import (
+	"bytes"
 	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/retnd/retnd/core/internal/app"
 	"github.com/retnd/retnd/core/internal/config"
 )
 
-func openAdoptionDeployment(t *testing.T, backupRoot, passphrase, tree string) *BackupService {
+func openAdoptionDeployment(t *testing.T, backupRoot, passphrase, tree string, logTo io.Writer) *BackupService {
 	t.Helper()
 
 	configPath := writeTestConfigFileWithRetention(t,
@@ -51,9 +54,9 @@ func openAdoptionDeployment(t *testing.T, backupRoot, passphrase, tree string) *
 		}
 	}
 
-	svc, cleanup, err := Open(context.Background(), configPath)
+	svc, cleanup, err := OpenWith(context.Background(), configPath, OpenOptions{LogTo: logTo})
 	if err != nil {
-		t.Fatalf("Open: %v", err)
+		t.Fatalf("OpenWith: %v", err)
 	}
 
 	t.Cleanup(func() { _ = cleanup() })
@@ -72,7 +75,7 @@ func TestDeclaringASetOnACleanMachineFindsTheRepositorysRestorePoints_1707(t *te
 	}
 
 	tree := t.TempDir()
-	dying := openAdoptionDeployment(t, backupRoot, passphrase, tree)
+	dying := openAdoptionDeployment(t, backupRoot, passphrase, tree, nil)
 
 	for _, body := range []string{"the first point\n", "the newest point\n"} {
 		if err := os.WriteFile(filepath.Join(tree, "notes.txt"), []byte(body), 0o600); err != nil {
@@ -103,7 +106,7 @@ func TestDeclaringASetOnACleanMachineFindsTheRepositorysRestorePoints_1707(t *te
 		t.Fatalf("the machine that dies holds %d snapshots and last known good %q, want 2 and one of them", len(before), newest)
 	}
 
-	clean := openAdoptionDeployment(t, backupRoot, passphrase, "")
+	clean := openAdoptionDeployment(t, backupRoot, passphrase, "", nil)
 	if _, err := clean.CreateBackupSet(ctx, localBackupSetCreate("uploads-tree", t.TempDir())); err != nil {
 		t.Fatalf("declaring the set on the clean machine: %v", err)
 	}
@@ -154,5 +157,83 @@ func TestDeclaringASetOnACleanMachineFindsTheRepositorysRestorePoints_1707(t *te
 
 	if string(body) != "the newest point\n" {
 		t.Errorf("the restore wrote %q, want the newest point's content", body)
+	}
+}
+
+type configLockProbe struct {
+	mu   sync.Mutex
+	svc  *BackupService
+	seen int
+	held int
+}
+
+func (p *configLockProbe) Write(line []byte) (int, error) {
+	if !bytes.Contains(line, []byte("adopted:")) {
+		return len(line), nil
+	}
+
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	if p.svc == nil {
+		return len(line), nil
+	}
+
+	free := p.svc.configMu.TryLock()
+	if free {
+		p.svc.configMu.Unlock()
+	}
+
+	p.seen++
+
+	if !free {
+		p.held++
+	}
+
+	return len(line), nil
+}
+
+func TestDeclaringASetOnACleanMachineAdoptsWithoutHoldingTheConfigurationLock_1707(t *testing.T) {
+	t.Setenv(config.IncrementalEngineEnvVar, "")
+	ctx := context.Background()
+
+	backupRoot := t.TempDir()
+	passphrase := filepath.Join(t.TempDir(), "exported.passphrase")
+	if err := os.WriteFile(passphrase, []byte("a-passphrase-long-enough-to-be-a-passphrase"), 0o600); err != nil {
+		t.Fatalf("writing the exported passphrase: %v", err)
+	}
+
+	tree := t.TempDir()
+	if err := os.WriteFile(filepath.Join(tree, "notes.txt"), []byte("the only point\n"), 0o600); err != nil {
+		t.Fatalf("writing the source: %v", err)
+	}
+
+	dying := openAdoptionDeployment(t, backupRoot, passphrase, tree, nil)
+	for _, set := range dying.state.Load().inner.RunCycle(ctx).Sets {
+		if set.Set.String() == snapshotSetID && (set.Snapshot == nil || !set.Snapshot.Succeeded()) {
+			t.Fatalf("the machine that dies did not reach a restore point: %v %+v", set.Err, set.Snapshot)
+		}
+	}
+
+	probe := &configLockProbe{}
+	clean := openAdoptionDeployment(t, backupRoot, passphrase, "", probe)
+
+	probe.mu.Lock()
+	probe.svc = clean
+	probe.mu.Unlock()
+
+	if _, err := clean.CreateBackupSet(ctx, localBackupSetCreate("uploads-tree", t.TempDir())); err != nil {
+		t.Fatalf("declaring the set on the clean machine: %v", err)
+	}
+
+	probe.mu.Lock()
+	defer probe.mu.Unlock()
+
+	if probe.seen == 0 {
+		t.Fatal("the declare adopted nothing, so this test can't say what it held while adopting")
+	}
+
+	if probe.held != 0 {
+		t.Errorf("%d of the %d adoption log lines were written while the declare held the configuration lock: every other configuration write waits on verifying the repository's points", probe.held, probe.seen)
 	}
 }

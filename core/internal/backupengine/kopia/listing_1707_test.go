@@ -9,7 +9,7 @@ import (
 )
 
 type repositoryListing interface {
-	ListRepositorySnapshots(ctx context.Context) ([]backupengine.SnapshotInfo, error)
+	ListRepositorySnapshots(ctx context.Context, tags map[string]string) ([]backupengine.SnapshotInfo, error)
 }
 
 func TestTheRepositoryListsEverySnapshotItHoldsWhateverItsSource_1707(t *testing.T) {
@@ -50,7 +50,7 @@ func TestTheRepositoryListsEverySnapshotItHoldsWhateverItsSource_1707(t *testing
 		t.Fatalf("%T cannot list what the repository holds across its sources, so a machine whose source path changed finds none of its own snapshots", rep)
 	}
 
-	all, err := lister.ListRepositorySnapshots(ctx)
+	all, err := lister.ListRepositorySnapshots(ctx, nil)
 	if err != nil {
 		t.Fatalf("ListRepositorySnapshots: %v", err)
 	}
@@ -73,5 +73,55 @@ func TestTheRepositoryListsEverySnapshotItHoldsWhateverItsSource_1707(t *testing
 			backupengine.TagKeyBackupSet: "nas/docs",
 			backupengine.TagKeyDomain:    "production",
 		})
+	}
+}
+
+func TestTheRepositoryListsOnlyTheSnapshotsTaggedWithOneSet_1707(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	rep := newTreeRepository(t)
+
+	var docs []backupengine.SnapshotID
+
+	for i, set := range []string{"nas/docs", "nas/photos", "nas/docs"} {
+		info, err := rep.SnapshotTree(ctx, backupengine.TreeSnapshotRequest{
+			Source: treeSource("/sets/" + set),
+			RunID:  fmt.Sprintf("run-1707-filter-%d", i),
+			Root: &memDir{entries: []backupengine.SourceEntry{
+				fileEntry("notes.txt", newMemStream([]byte(fmt.Sprintf("point %d\n", i)))),
+			}},
+			Tags: map[string]string{
+				backupengine.TagKeyBackupSet: set,
+				backupengine.TagKeyDomain:    "production",
+			},
+		})
+		if err != nil {
+			t.Fatalf("SnapshotTree %d: %v", i, err)
+		}
+
+		if set == "nas/docs" {
+			docs = append(docs, info.ID)
+		}
+	}
+
+	lister, ok := rep.(repositoryListing)
+	if !ok {
+		t.Fatalf("%T cannot list the snapshots one set's tag names", rep)
+	}
+
+	got, err := lister.ListRepositorySnapshots(ctx, map[string]string{backupengine.TagKeyBackupSet: "nas/docs"})
+	if err != nil {
+		t.Fatalf("ListRepositorySnapshots: %v", err)
+	}
+
+	if len(got) != len(docs) {
+		t.Fatalf("the listing for nas/docs holds %d snapshots, want its %d and none of nas/photos'", len(got), len(docs))
+	}
+
+	for i, info := range got {
+		if info.ID != docs[i] {
+			t.Errorf("snapshot %d is %s, want %s", i, info.ID, docs[i])
+		}
 	}
 }
