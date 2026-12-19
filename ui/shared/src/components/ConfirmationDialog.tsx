@@ -62,6 +62,8 @@ interface ConfirmationDialogProps {
   children: ReactNode;
 }
 
+const openDialogs: string[] = [];
+
 function OpenDialog({
   eyebrow,
   title,
@@ -87,12 +89,19 @@ function OpenDialog({
   }, []);
 
   useEffect(() => {
+    openDialogs.push(titleId);
+    return () => {
+      openDialogs.splice(openDialogs.lastIndexOf(titleId), 1);
+    };
+  }, [titleId]);
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onCancel();
+      if (e.key === "Escape" && openDialogs[openDialogs.length - 1] === titleId) onCancel();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onCancel]);
+  }, [onCancel, titleId]);
 
   return (
     <div className="dialog-scrim" onClick={(e) => e.target === e.currentTarget && onCancel()}>

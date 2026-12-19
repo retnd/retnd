@@ -503,6 +503,8 @@ Worth reading before you upgrade:
   it refused with "Nothing was sent" and only worked after another act in the same page had been
   answered. It asks now, like a restore does: a yes holds for the page, a no sends nothing and
   says so, and the dialog stays on step 1.
+  Escape on the question is a no as well, and it now closes only the question: every confirmation
+  dialog used to cancel on Escape, so the export dialog under it closed too.
 
 ### Removed
 
