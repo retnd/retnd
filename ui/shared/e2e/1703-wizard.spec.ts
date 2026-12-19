@@ -83,7 +83,6 @@ test.describe("#1703 the Engine step opens on the engine's answer", () => {
     await rail(page, "Repository").click();
     await page.getByRole("radio", { name: /primary-nas/ }).check();
     await rail(page, "Retention").click();
-    await page.getByRole("checkbox", { name: /remote backup will be removed only after/i }).check();
     await rail(page, "Review").click();
     await expect(page.getByRole("button", { name: /^Save & enable$/ })).toBeEnabled();
   });
@@ -116,7 +115,6 @@ test.describe("#1703 the Engine step opens on the engine's answer", () => {
     await page.getByRole("radio", { name: /Define a new domain/ }).check();
     await page.getByLabel("New domain id").fill("vault");
     await rail(page, "Retention").click();
-    await page.getByRole("checkbox", { name: /remote backup will be removed only after/i }).check();
     await rail(page, "Review").click();
     await page.getByRole("button", { name: /^Save & enable$/ }).click();
     const banner = page.getByTestId("engine-off-notice");
@@ -133,7 +131,6 @@ test.describe("#1703 the review step and the save", () => {
     await rail(page, "Repository").click();
     await page.getByRole("radio", { name: /primary-nas/ }).check();
     await rail(page, "Retention").click();
-    await page.getByRole("checkbox", { name: /remote backup will be removed only after/i }).check();
     await rail(page, "Review").click();
     const line = page.getByTestId("review-engine");
     await expect(line).toContainText("Incremental");
@@ -147,7 +144,6 @@ test.describe("#1703 the review step and the save", () => {
     await rail(page, "Repository").click();
     await page.getByRole("radio", { name: /primary-nas/ }).check();
     await rail(page, "Retention").click();
-    await page.getByRole("checkbox", { name: /remote backup will be removed only after/i }).check();
     await rail(page, "Review").click();
     await expect(page.getByText(/retnd backup-set create api\/photos .*--remote-type local/)).toBeVisible();
     await expect(page.getByText(/retnd backup-set create api\/photos .*--engine kopia/)).toBeVisible();

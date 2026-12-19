@@ -31,7 +31,6 @@ export async function declareHome(page: Page, where = "/data/backups") {
 
 export async function toReview(page: Page) {
   await rail(page, "Retention").click();
-  await page.getByRole("checkbox", { name: /remote backup will be removed only after/i }).check();
   await rail(page, "Review").click();
   await expect(page.getByTestId("review-domain")).toBeVisible();
 }

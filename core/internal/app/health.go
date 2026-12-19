@@ -184,7 +184,8 @@ func (s *Service) BuildHealthReport(ctx context.Context, versionInfo VersionInfo
 				// An artifact set gets nil, which is what keeps "this
 				// set runs no snapshots" and "its snapshots measured
 				// zero" apart on every surface that renders them.
-				Snapshot: s.snapshotHealth(ctx, bs, unfinishedSnapshots),
+				Snapshot:    s.snapshotHealth(ctx, bs, unfinishedSnapshots),
+				Incremental: bs.Engine == model.EngineKopia,
 			}
 			// Issue #1541: complete source files the last pass could not
 			// open, in memory like LastSuccessfulPollAt above. A disabled

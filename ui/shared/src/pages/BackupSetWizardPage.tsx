@@ -514,7 +514,7 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
 
   const saveDisabled =
     !canSave ||
-    (!acknowledged && !readOnlyEffective) ||
+    (!incremental && !acknowledged && !readOnlyEffective) ||
     (!local && (keySource === "generate" || !importedKeyId || !trustedKnownHostsLine)) ||
     (!local && !connectionProven);
 
@@ -591,7 +591,7 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
     // the floor and silently inherit instead (see its own doc).
     !incremental ||
       (isBudgetField(samplePercent) && isBudgetField(fullEveryDays) && isBudgetField(drillEveryDays)),
-    (incremental || localDestination.trim() !== "") && (acknowledged || readOnlyEffective),
+    incremental || (localDestination.trim() !== "" && (acknowledged || readOnlyEffective)),
     // 8 Review. Nothing is typed here; what makes it finished is that
     // the flow can actually be committed, which is the same question the
     // Save buttons answer.
@@ -912,7 +912,7 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
           : "Import an SSH key on the Connection test step before saving.";
   } else if (!local && !trustedKnownHostsLine) {
     saveHint = "Trust the host's fingerprint on the Connection test step before saving.";
-  } else if (!acknowledged && !readOnlyEffective && !readOnly) {
+  } else if (!incremental && !acknowledged && !readOnlyEffective && !readOnly) {
     // The acknowledgement comes before the connection test, and the
     // condition is now that precondition rather than the catch-all
     // saveDisabled it used to be. Both matter.
@@ -974,7 +974,7 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
               lede={
                 local
                   ? "A directory on this machine. retnd reads it in place, over no connection."
-                  : "The remote server that produces the backup artifacts. retnd pulls — it is never given write access to your data."
+                  : "The remote server that holds the files to back up. retnd pulls — it is never given write access to your data."
               }
             >
               <div style={{ marginBottom: 16 }}>
@@ -2014,179 +2014,191 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
               </HelpField>
               )}
 
-              <div className="eyebrow" style={{ fontSize: "var(--text-xs)", margin: "22px 0 10px" }}>
-                Retention
-              </div>
-              {/* Read, not restated. The chain a new set is retained
-                  under is the deployment's own (#111 decided retention is
-                  one global policy, configured on the Settings page), and
-                  this step shows what that chain currently says rather
-                  than offering a second place to set it — which is the
-                  decorative per-set chain #299 removed from this wizard. */}
-              {retention.data ? (
-                <Rows>
-                  <Row
-                    label="Inherited chain"
-                    value={retention.data.tiers
-                      .map((tier) => tier.name + " " + tier.keep)
-                      .join(" \u00b7 ")}
-                  />
-                  {inheritedNote ? <Row label="Counting" value={inheritedNote.label} /> : null}
-                  {inheritedNote?.summary ? <Row label="Restore points" value={inheritedNote.summary} /> : null}
-                  <Row
-                    label="Newest known-good"
-                    value={
-                      retention.data.protectLastKnownGood
-                        ? "protected: never expired by any tier"
-                        : "not protected by the deployment's policy"
-                    }
-                  />
-                  <Row label="Set from" value={"Settings \u2192 Retention, for every set that does not override it"} />
-                </Rows>
-              ) : (
-                <p style={{ margin: 0, fontSize: 13, color: "var(--text-2)" }}>
-                  {retention.error
-                    ? "The deployment's retention chain could not be read. This set will still be retained under whatever it says."
-                    : "Reading the deployment's retention chain\u2026"}
-                </p>
-              )}
-              <p style={{ margin: "12px 0 0", fontSize: "var(--text-sm)", color: "var(--text-2)", maxWidth: "78ch" }}>
-                A hold placed on a backup later overrides all of this: a held snapshot is never
-                expired, by any tier, until the hold is released.
-              </p>
-
-              <div className="eyebrow" style={{ fontSize: "var(--text-xs)", margin: "22px 0 10px" }}>
-                Remote source handling
-              </div>
-              <div style={{ border: "1.5px solid var(--warn)", borderRadius: 9, overflow: "hidden", marginTop: 18 }}>
-                <div
-                  style={{
-                    padding: "12px 16px", background: "var(--warn-quiet)",
-                    borderBottom: "1px solid var(--warn)", display: "flex", alignItems: "center", gap: 9
-                  }}
+              {incremental ? (
+                <p
+                  data-testid="retention-source-untouched"
+                  style={{ margin: "22px 0 0", fontSize: "var(--text-sm)", color: "var(--text-2)", maxWidth: "78ch" }}
                 >
-                  <span aria-hidden="true" style={{ color: "var(--warn)" }}>▲</span>
-                  <InfoTooltip id="wizard.set.remote-handling">
-                    <span className="eyebrow" style={{ fontSize: "var(--text-xs)", color: "var(--text)", fontWeight: 600 }}>
-                      Remote source handling
-                    </span>
-                  </InfoTooltip>
-                </div>
-                <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 14 }}>
-                  {/* Issue #316: declared here, at the point this page
-                      already explains what deleting the remote source
-                      means, rather than as an unexplained toggle earlier
-                      in the flow. Checking it changes what the rest of
-                      this box says, because there is no deletion left to
-                      walk through or acknowledge once it is checked. */}
-                  <label
-                    style={{
-                      display: "flex", gap: 10, padding: "13px 14px",
-                      border: "1px solid var(--border-strong)", borderRadius: "var(--radius-lg)",
-                      background: "var(--surface-2)", fontSize: 13,
-                      cursor: sourceNotWritable ? "not-allowed" : "pointer"
-                    }}
-                  >
-                    {/* Issue #852: forced on and DISABLED when the write
-                        probe proved this source non-writable. Disabled
-                        rather than hidden, and checked rather than
-                        cleared, because the state it is in is the answer:
-                        this set will not delete from the source, and an
-                        operator has to be able to see that is the case
-                        and read why. The tooltip beside it is the why. */}
-                    <input
-                      type="checkbox"
-                      checked={readOnlyEffective}
-                      disabled={sourceNotWritable}
-                      aria-describedby={sourceNotWritable ? readOnlyForcedNoteId : undefined}
-                      onChange={(e) => setReadOnlySource(e.target.checked)}
-                      style={{ marginTop: 2, accentColor: "var(--accent)" }}
-                    />
-                    <span>
-                      This source is read-only — pull backups from here, but never delete
-                      the remote original.
-                    </span>
-                  </label>
-
-                  {sourceNotWritable ? (
-                    <p
-                      id={readOnlyForcedNoteId}
-                      style={{ margin: 0, fontSize: 13.5, maxWidth: "78ch", display: "flex", gap: 8, alignItems: "baseline" }}
-                    >
-                      <InfoTooltip id="source.read-only-credentials">
-                        <span style={{ fontWeight: 600 }}>These SSH credentials are read-only on the source.</span>
-                      </InfoTooltip>
-                      <span>
-                        The connection test could not create a file under this remote path, so
-                        retnd cannot delete there. Deleting the original after backup is
-                        unavailable until the account is granted write permission on the source.
-                      </span>
-                    </p>
-                  ) : null}
-
-                  {readOnlyEffective ? (
-                    <p style={{ margin: 0, fontSize: 13.5, maxWidth: "78ch" }}>
-                      retnd will keep every backup from this source's remote
-                      copy for good, however completely it passes transfer, verification
-                      and commit. Releasing that storage, if it is ever wanted, is a
-                      decision made outside this manager.
-                    </p>
+                  An incremental set never deletes from its source. It reads the tree and keeps its restore points in its repository,
+                  so there is no remote copy to acknowledge here.
+                </p>
+              ) : (
+                <>
+                  <div className="eyebrow" style={{ fontSize: "var(--text-xs)", margin: "22px 0 10px" }}>
+                    Retention
+                  </div>
+                  {/* Read, not restated. The chain a new set is retained
+                      under is the deployment's own (#111 decided retention is
+                      one global policy, configured on the Settings page), and
+                      this step shows what that chain currently says rather
+                      than offering a second place to set it — which is the
+                      decorative per-set chain #299 removed from this wizard. */}
+                  {retention.data ? (
+                    <Rows>
+                      <Row
+                        label="Inherited chain"
+                        value={retention.data.tiers
+                          .map((tier) => tier.name + " " + tier.keep)
+                          .join(" \u00b7 ")}
+                      />
+                      {inheritedNote ? <Row label="Counting" value={inheritedNote.label} /> : null}
+                      {inheritedNote?.summary ? <Row label="Restore points" value={inheritedNote.summary} /> : null}
+                      <Row
+                        label="Newest known-good"
+                        value={
+                          retention.data.protectLastKnownGood
+                            ? "protected: never expired by any tier"
+                            : "not protected by the deployment's policy"
+                        }
+                      />
+                      <Row label="Set from" value={"Settings \u2192 Retention, for every set that does not override it"} />
+                    </Rows>
                   ) : (
-                    <>
-                      <p style={{ margin: 0, fontSize: 13.5, maxWidth: "78ch" }}>
-                        After a backup has been successfully transferred, verified, durably
-                        committed to this NAS, and recorded as safe, retnd will
-                        delete the original backup artifact from the remote server.
-                      </p>
-                      <ol
-                        className="mono"
+                    <p style={{ margin: 0, fontSize: 13, color: "var(--text-2)" }}>
+                      {retention.error
+                        ? "The deployment's retention chain could not be read. This set will still be retained under whatever it says."
+                        : "Reading the deployment's retention chain\u2026"}
+                    </p>
+                  )}
+                  <p style={{ margin: "12px 0 0", fontSize: "var(--text-sm)", color: "var(--text-2)", maxWidth: "78ch" }}>
+                    A hold placed on a backup later overrides all of this: a held snapshot is never
+                    expired, by any tier, until the hold is released.
+                  </p>
+
+                  <div className="eyebrow" style={{ fontSize: "var(--text-xs)", margin: "22px 0 10px" }}>
+                    Remote source handling
+                  </div>
+                  <div style={{ border: "1.5px solid var(--warn)", borderRadius: 9, overflow: "hidden", marginTop: 18 }}>
+                    <div
+                      style={{
+                        padding: "12px 16px", background: "var(--warn-quiet)",
+                        borderBottom: "1px solid var(--warn)", display: "flex", alignItems: "center", gap: 9
+                      }}
+                    >
+                      <span aria-hidden="true" style={{ color: "var(--warn)" }}>▲</span>
+                      <InfoTooltip id="wizard.set.remote-handling">
+                        <span className="eyebrow" style={{ fontSize: "var(--text-xs)", color: "var(--text)", fontWeight: 600 }}>
+                          Remote source handling
+                        </span>
+                      </InfoTooltip>
+                    </div>
+                    <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 14 }}>
+                      {/* Issue #316: declared here, at the point this page
+                          already explains what deleting the remote source
+                          means, rather than as an unexplained toggle earlier
+                          in the flow. Checking it changes what the rest of
+                          this box says, because there is no deletion left to
+                          walk through or acknowledge once it is checked. */}
+                      <label
                         style={{
-                          margin: 0, padding: 0, listStyle: "none", display: "flex",
-                          flexWrap: "wrap", alignItems: "center", gap: 8,
-                          fontSize: "var(--text-xs)", color: "var(--text-2)"
+                          display: "flex", gap: 10, padding: "13px 14px",
+                          border: "1px solid var(--border-strong)", borderRadius: "var(--radius-lg)",
+                          background: "var(--surface-2)", fontSize: 13,
+                          cursor: sourceNotWritable ? "not-allowed" : "pointer"
                         }}
                       >
-                        {["Discovered", "Transferred", "Verified", "Committed", "Safe state persisted"].map((p) => (
-                          <li key={p} style={{ display: "flex", gap: 8 }}>
-                            <span>{p}</span>
-                            <span aria-hidden="true">→</span>
-                          </li>
-                        ))}
-                        <li style={{ color: "var(--warn)", fontWeight: 600 }}>Remote artifact deleted</li>
-                      </ol>
-                      <FieldHelp label="Acknowledgement" help={FIELD_HELP.wizardAcknowledge}>
-                        {(helpId) => (
-                          <label
+                        {/* Issue #852: forced on and DISABLED when the write
+                            probe proved this source non-writable. Disabled
+                            rather than hidden, and checked rather than
+                            cleared, because the state it is in is the answer:
+                            this set will not delete from the source, and an
+                            operator has to be able to see that is the case
+                            and read why. The tooltip beside it is the why. */}
+                        <input
+                          type="checkbox"
+                          checked={readOnlyEffective}
+                          disabled={sourceNotWritable}
+                          aria-describedby={sourceNotWritable ? readOnlyForcedNoteId : undefined}
+                          onChange={(e) => setReadOnlySource(e.target.checked)}
+                          style={{ marginTop: 2, accentColor: "var(--accent)" }}
+                        />
+                        <span>
+                          This source is read-only — pull backups from here, but never delete
+                          the remote original.
+                        </span>
+                      </label>
+
+                      {sourceNotWritable ? (
+                        <p
+                          id={readOnlyForcedNoteId}
+                          style={{ margin: 0, fontSize: 13.5, maxWidth: "78ch", display: "flex", gap: 8, alignItems: "baseline" }}
+                        >
+                          <InfoTooltip id="source.read-only-credentials">
+                            <span style={{ fontWeight: 600 }}>These SSH credentials are read-only on the source.</span>
+                          </InfoTooltip>
+                          <span>
+                            The connection test could not create a file under this remote path, so
+                            retnd cannot delete there. Deleting the original after backup is
+                            unavailable until the account is granted write permission on the source.
+                          </span>
+                        </p>
+                      ) : null}
+
+                      {readOnlyEffective ? (
+                        <p style={{ margin: 0, fontSize: 13.5, maxWidth: "78ch" }}>
+                          retnd will keep every backup from this source's remote
+                          copy for good, however completely it passes transfer, verification
+                          and commit. Releasing that storage, if it is ever wanted, is a
+                          decision made outside this manager.
+                        </p>
+                      ) : (
+                        <>
+                          <p style={{ margin: 0, fontSize: 13.5, maxWidth: "78ch" }}>
+                            After a backup has been successfully transferred, verified, durably
+                            committed to this NAS, and recorded as safe, retnd will
+                            delete the original backup artifact from the remote server.
+                          </p>
+                          <ol
+                            className="mono"
                             style={{
-                              display: "flex", gap: 10, padding: "13px 14px",
-                              border: "1px solid var(--border-strong)", borderRadius: "var(--radius-lg)",
-                              background: "var(--surface-2)", fontSize: 13, cursor: "pointer"
+                              margin: 0, padding: 0, listStyle: "none", display: "flex",
+                              flexWrap: "wrap", alignItems: "center", gap: 8,
+                              fontSize: "var(--text-xs)", color: "var(--text-2)"
                             }}
                           >
-                            <input
-                              type="checkbox"
-                              aria-describedby={helpId}
-                              checked={acknowledged}
-                              onChange={(e) => setAcknowledged(e.target.checked)}
-                              style={{ marginTop: 2, accentColor: "var(--accent)" }}
-                            />
-                            <span>
-                              I understand the remote backup will be removed only after the NAS
-                              copy has been safely committed.
-                            </span>
-                          </label>
-                        )}
-                      </FieldHelp>
-                    </>
-                  )}
-                </div>
-              </div>
+                            {["Discovered", "Transferred", "Verified", "Committed", "Safe state persisted"].map((p) => (
+                              <li key={p} style={{ display: "flex", gap: 8 }}>
+                                <span>{p}</span>
+                                <span aria-hidden="true">→</span>
+                              </li>
+                            ))}
+                            <li style={{ color: "var(--warn)", fontWeight: 600 }}>Remote artifact deleted</li>
+                          </ol>
+                          <FieldHelp label="Acknowledgement" help={FIELD_HELP.wizardAcknowledge}>
+                            {(helpId) => (
+                              <label
+                                style={{
+                                  display: "flex", gap: 10, padding: "13px 14px",
+                                  border: "1px solid var(--border-strong)", borderRadius: "var(--radius-lg)",
+                                  background: "var(--surface-2)", fontSize: 13, cursor: "pointer"
+                                }}
+                              >
+                                <input
+                                  type="checkbox"
+                                  aria-describedby={helpId}
+                                  checked={acknowledged}
+                                  onChange={(e) => setAcknowledged(e.target.checked)}
+                                  style={{ marginTop: 2, accentColor: "var(--accent)" }}
+                                />
+                                <span>
+                                  I understand the remote backup will be removed only after the NAS
+                                  copy has been safely committed.
+                                </span>
+                              </label>
+                            )}
+                          </FieldHelp>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </>
+              )}
 
             </StepBody>
           ) : null}
 
           {step === 8 ? (
-            <StepBody title="Review" lede="Confirm the configuration and the remote-source handling policy.">
+            <StepBody title="Review" lede={incremental ? "Confirm the configuration." : "Confirm the configuration and the remote-source handling policy."}>
               <div
                 style={{
                   display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(224px, 1fr))",
@@ -2282,13 +2294,16 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
                     not broken. */}
                 <Summary
                   label="Delete from source"
-                  tip={sourceNotWritable ? "sets.source-delete.read-only" : "sets.source-delete"}
+                  testId="review-source-delete"
+                  tip={incremental ? "sets.source-delete.incremental" : sourceNotWritable ? "sets.source-delete.read-only" : "sets.source-delete"}
                   lines={[
-                    sourceNotWritable
-                      ? "unavailable — read-only source"
-                      : readOnlySource
-                        ? "no — this source is read-only by choice"
-                        : "yes, after a verified backup"
+                    incremental
+                      ? "never, an incremental set only reads its source"
+                      : sourceNotWritable
+                        ? "unavailable — read-only source"
+                        : readOnlySource
+                          ? "no — this source is read-only by choice"
+                          : "yes, after a verified backup"
                   ]}
                 />
               </div>
@@ -2603,9 +2618,9 @@ function SuggestedChip() {
   );
 }
 
-function Summary({ label, tip, lines }: { label: string; tip: TooltipId; lines: string[] }) {
+function Summary({ label, tip, lines, testId }: { label: string; tip: TooltipId; lines: string[]; testId?: string }) {
   return (
-    <div style={{ background: "var(--surface)", padding: "14px 16px" }}>
+    <div data-testid={testId} style={{ background: "var(--surface)", padding: "14px 16px" }}>
       {/* The tile's own label is wrapped rather than given an icon
           beside it: a host inside this div would become part of the
           label's text, and the label is what a reader looks the tile up

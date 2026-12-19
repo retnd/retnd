@@ -250,6 +250,8 @@ type BackupSetInputs struct {
 	// it, exactly as it computes none of the four facts above.
 	Snapshot *SnapshotHealth
 
+	Incremental bool
+
 	// PendingUnreadable is every source file this process's discovery has
 	// proven complete and could not open (issue #1541), with when it first
 	// saw each one. The caller keeps it in memory (internal/app), so it is
@@ -537,13 +539,6 @@ type BackupSetHealth struct {
 	// zeroes beside an artifact set would read as an incremental engine
 	// that ran and stored nothing, which is a claim about a pipeline that
 	// set never runs.
-	//
-	// Nothing in here reaches decideState. What an incremental set's
-	// verdict is made of is a question with its own answer (#784's
-	// verification policy and #785's retention decide when an unverified
-	// or unprotected snapshot is a degraded set), and inventing that
-	// answer here -- from four byte counts -- would be a verdict built
-	// out of throughput.
 	Snapshot *SnapshotHealth
 
 	// PendingUnreadableCount is how many source files are complete but
@@ -627,6 +622,9 @@ type SnapshotHealth struct {
 	// completed, nil when it has none: no successful run yet, or every
 	// successful run's snapshot has since gone from the repository.
 	LastKnownGoodAt *time.Time
+
+	StartedAt   time.Time
+	CompletedAt *time.Time
 
 	// Files is how many files the newest run's snapshot holds, and
 	// Duration is how long that run took. Both are zero when the run has

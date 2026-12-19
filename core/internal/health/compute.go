@@ -92,6 +92,8 @@ type evidence struct {
 	// recoveryUnmet describes why a REQUIRED recovery test is not met, or is
 	// empty when it is met or not required.
 	recoveryUnmet string
+
+	incremental bool
 }
 
 // decideState assigns one of the four FR-24 states from evidence alone.
@@ -123,6 +125,9 @@ type evidence struct {
 // into anything else, and the counts themselves are reported on
 // BackupSetHealth.Placement whatever the verdict turns out to be.
 func decideState(e evidence) (State, string) {
+	if e.incremental {
+		return decideIncrementalState(e)
+	}
 	if e.hasQuarantinedLost {
 		return Failing, "an irrecoverable QUARANTINED_LOST artifact exists in this backup set"
 	}
@@ -160,6 +165,35 @@ func decideState(e evidence) (State, string) {
 			e.scrubFailing, pluralY(e.scrubFailing), ScrubFailureThreshold)
 	}
 	return Healthy, "a known-good backup exists within the stale threshold and nothing needs attention"
+}
+
+func decideIncrementalState(e evidence) (State, string) {
+	switch {
+	case e.newestGoodAt != nil && e.now.Sub(*e.newestGoodAt) <= e.staleThreshold:
+		return Healthy, "a known-good restore point exists within the stale threshold and nothing needs attention"
+	case !e.hasHistory:
+		return Degraded, "no restore point has been taken for this backup set yet"
+	case e.now.Sub(e.newestActivityAt) <= e.staleThreshold:
+		return Degraded, "no known-good restore point yet, but a recent run is still within the stale threshold"
+	default:
+		return Stale, "no known-good restore point within the stale threshold, and no recent run either"
+	}
+}
+
+func incrementalEvidence(e evidence, snapshot *SnapshotHealth) evidence {
+	e.incremental = true
+	e.hasHistory = snapshot != nil
+	e.newestGoodAt = nil
+	e.newestActivityAt = time.Time{}
+	if snapshot == nil {
+		return e
+	}
+	e.newestGoodAt = snapshot.LastKnownGoodAt
+	e.newestActivityAt = snapshot.StartedAt
+	if snapshot.CompletedAt != nil && snapshot.CompletedAt.After(e.newestActivityAt) {
+		e.newestActivityAt = *snapshot.CompletedAt
+	}
+	return e
 }
 
 // aggregate is everything ComputeBackupSetHealth derives from records
@@ -379,6 +413,13 @@ func ageOf(at *time.Time, now time.Time) *time.Duration {
 func ComputeBackupSetHealth(set model.BackupSetID, records []state.Record, reinstated []model.ArtifactID, placements PlacementEvidence, staleThreshold time.Duration, in BackupSetInputs, now time.Time) BackupSetHealth {
 	agg := buildAggregate(records, staleThreshold, now)
 	agg.placement = buildPlacementHealth(placements, records, now)
+	if in.Incremental {
+		agg.evidence = incrementalEvidence(agg.evidence, in.Snapshot)
+		agg.lastCompletedBackupAt = nil
+		if in.Snapshot != nil {
+			agg.lastCompletedBackupAt = in.Snapshot.CompletedAt
+		}
+	}
 	recoveryKind := ""
 	if in.RecoveryTestRequired {
 		agg.recoveryUnmet, recoveryKind = recoveryUnmet(records, now)
@@ -433,11 +474,6 @@ func ComputeBackupSetHealth(set model.BackupSetID, records []state.Record, reins
 		// degraded.
 		RetentionHoldReason: in.RetentionHoldReason,
 
-		// The sixth, and the only one that is absent rather than empty
-		// for most deployments: an artifact set has no snapshot run to
-		// report, and a zeroed block would read as one that stored
-		// nothing. Like the five above it, nothing in it reaches
-		// decideState; see BackupSetHealth.Snapshot.
 		Snapshot: in.Snapshot,
 
 		// The seventh (issue #1541). A count and a warning beside the
