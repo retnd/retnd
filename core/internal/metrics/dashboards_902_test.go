@@ -85,46 +85,7 @@ var dashPromLabels = map[string]bool{"instance": true, "job": true}
 func dashGoldenExposition(t *testing.T) dashExposition {
 	t.Helper()
 
-	report := labelledReport(t)
-
-	set, err := model.NewBackupSetID("staging", "archive")
-	if err != nil {
-		t.Fatalf("NewBackupSetID: %v", err)
-	}
-	now := report.GeneratedAt
-	age := 90 * time.Minute
-	free := uint64(1 << 40)
-	report.BackupSets = append(report.BackupSets, health.BackupSetHealth{
-		Set:                   set,
-		State:                 health.Healthy,
-		LastSuccessfulPollAt:  &now,
-		LastCompletedBackupAt: &now,
-		NewestGoodBackupAt:    &now,
-		NewestGoodBackupAge:   &age,
-		StaleThreshold:        26 * time.Hour,
-		FreeBytes:             &free,
-		LastRetentionRunAt:    &now,
-		Placement: health.PlacementHealth{
-			AwayFromHome:          1,
-			OldestAwayFromHomeAge: &age,
-			OpenMoves:             1,
-			OldestOpenMoveAge:     &age,
-			FailedMoves:           1,
-			OldestFailedMoveAge:   &age,
-		},
-	})
-	report.KeyCustody = health.KeyCustodyHealth{
-		Enabled:           true,
-		ActiveKeyID:       "golden-key",
-		UnconfirmedKeyIDs: []string{"golden-key"},
-		// An id no suite has, so the "unknown" sample renders too.
-		EncryptedCopiesBySuite: map[string]int{"golden-unregistered-suite": 1},
-	}
-
-	// The third renderer the endpoint concatenates (#899): the refusal counter,
-	// whose three samples render whether or not anything was refused.
-	var scrape metrics.Scrape
-	text := metrics.Render(report) + labelledWorkflow(t).RenderWorkflow() + scrape.RenderRejected()
+	text := goldenExpositionText(t)
 
 	out := dashExposition{}
 	for _, m := range typePattern.FindAllStringSubmatch(text, -1) {
@@ -160,6 +121,52 @@ func dashGoldenExposition(t *testing.T) dashExposition {
 		t.Fatalf("the golden rendering produced %d series names, which is too few to be both renderers", len(out))
 	}
 	return out
+}
+
+func goldenExpositionText(t *testing.T) string {
+	t.Helper()
+
+	report := labelledReport(t)
+
+	set, err := model.NewBackupSetID("staging", "archive")
+	if err != nil {
+		t.Fatalf("NewBackupSetID: %v", err)
+	}
+	now := report.GeneratedAt
+	age := 90 * time.Minute
+	free := uint64(1 << 40)
+	report.BackupSets = append(report.BackupSets, health.BackupSetHealth{
+		Set:                   set,
+		State:                 health.Healthy,
+		LastSuccessfulPollAt:  &now,
+		LastCompletedBackupAt: &now,
+		NewestGoodBackupAt:    &now,
+		NewestGoodBackupAge:   &age,
+		StaleThreshold:        26 * time.Hour,
+		FreeBytes:             &free,
+		LastRetentionRunAt:    &now,
+		Placement: health.PlacementHealth{
+			AwayFromHome:          1,
+			OldestAwayFromHomeAge: &age,
+			OpenMoves:             1,
+			OldestOpenMoveAge:     &age,
+			FailedMoves:           1,
+			OldestFailedMoveAge:   &age,
+		},
+	})
+	report.KeyCustody = health.KeyCustodyHealth{
+		Enabled:                true,
+		ActiveKeyID:            "golden-key",
+		UnconfirmedKeyIDs:      []string{"golden-key"},
+		EncryptedCopiesBySuite: map[string]int{"golden-unregistered-suite": 1},
+	}
+	report.RepositoryMaintenance = []health.RepositoryMaintenanceHealth{
+		{Domain: "golden-vault", Scheduled: true, LastFull: now, ReclaimedBytes: 4096},
+		{Domain: "golden-offsite", Overdue: true},
+	}
+
+	var scrape metrics.Scrape
+	return metrics.Render(report) + labelledWorkflow(t).RenderWorkflow() + scrape.RenderRejected()
 }
 
 var dashLabelPairRe = regexp.MustCompile(`([a-zA-Z_][a-zA-Z0-9_]*)="((?:[^"\\]|\\.)*)"`)
