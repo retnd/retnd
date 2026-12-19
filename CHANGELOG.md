@@ -341,6 +341,23 @@ Worth reading before you upgrade:
   In the retained backups table the button sat about 3.5px closer to the card's right edge than
   the checkbox does to its left edge. The Actions column now has the same gutter on the right
   that the select column has on the left. Nothing else on the page moves, and no colour changes.
+- **`reencrypt` refuses a copy a retention tier still selects, before writing anything** (#1517).
+  A run on a copy whose medium a tier still selects used to write and verify the new copy, then
+  get its delete of the old one refused (`SOURCE_DELETE_PENDING`, exit 1), after a dry run that
+  said 0 refused. `key list` then counted the old key at 0 ACTIVE copies, so `key retire` and
+  `--forget-previous` went through and the copy the tier still read no longer decrypted. Now the
+  dry run and the run both refuse that copy up front (`tier_still_selects`, naming the tier and
+  `retnd settings patch --tier-medium`), so the key keeps counting it. Point the tier at the
+  destination first, then run it. `encrypt-existing` does the same for a plaintext copy a tier
+  still selects: it used to write the encrypted copy and leave the plaintext on its medium with the
+  move stuck at `SOURCE_DELETE_PENDING`, after a dry run that said it would encrypt it. The contract
+  change is one more refusal code in two descriptions.
+- **The Keys table no longer says "no longer written by any provider" about a key a provider may still
+  write** (#1768). The note beside Supersede is now chosen by what the card knows about that key:
+  "no longer written by any provider" only when no deployment or backup set provider is external,
+  "last yielded by a reference kept for reading" when a kept reference last yielded it, and "a newer
+  active external key exists" otherwise. The server still refuses a Supersede while a provider yields
+  the key. No colour changes and no contract change.
 
 - **The Encryption card header names the key holder that is actually in force** (#1516). With an
   external key reference the header still said "Managed key active" and showed the managed key's id

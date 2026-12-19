@@ -59,6 +59,12 @@ export function supersedable(keys: readonly EncryptionKey[], kept: readonly Kept
   return external.filter((k) => lastYielded.has(k.id) || (newest !== null && k.id !== newest.id && k.createdAt < newest.createdAt));
 }
 
+export function supersedeNote(key: EncryptionKey, kept: readonly KeptReference[], writer: boolean): string {
+  if (!writer) return "no longer written by any provider";
+  if (kept.some((r) => r.lastKeyId === key.id)) return "last yielded by a reference kept for reading";
+  return "a newer active external key exists";
+}
+
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
 export function byteLines(plan: ReencryptPlan): string[] {
