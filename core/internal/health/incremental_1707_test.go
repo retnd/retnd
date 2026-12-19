@@ -98,3 +98,42 @@ func TestAnArtifactSetKeepsItsArtifactWordsAndIgnoresSnapshotInputs_1707(t *test
 		t.Errorf("an artifact set with no history reads %s (%s), want the artifact sentence unchanged", got.State, got.Reason)
 	}
 }
+
+func TestAnIncrementalSetWhoseNewestRunFailedIsNotHealthyBesideAnOlderKnownGoodPoint_1707(t *testing.T) {
+	now := time.Now().UTC()
+	good := now.Add(-2 * time.Hour)
+	failedAt := now.Add(-time.Hour)
+	for name, newest := range map[string]*SnapshotHealth{
+		"the newest run failed": {
+			RunID:           "run-2",
+			Phase:           "FAILED",
+			LastKnownGoodAt: &good,
+			StartedAt:       failedAt.Add(-time.Minute),
+			CompletedAt:     &failedAt,
+		},
+		"the newest point failed its verification": {
+			RunID:              "run-2",
+			SnapshotID:         "snap-2",
+			Phase:              "FAILED",
+			VerificationStatus: "failed",
+			VerificationFailed: true,
+			LastKnownGoodAt:    &good,
+			StartedAt:          failedAt.Add(-time.Minute),
+			CompletedAt:        &failedAt,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := ComputeBackupSetHealth(testSet, nil, nil, PlacementEvidence{}, day, incrementalInputs(newest), now)
+
+			if got.State != Degraded {
+				t.Errorf("State = %s (%s), want DEGRADED: an older restore point is fine, but the newest run did not become one", got.State, got.Reason)
+			}
+			if strings.Contains(got.Reason, "nothing needs attention") || !strings.Contains(got.Reason, "restore point") {
+				t.Errorf("Reason = %q, want it to say the newest run failed, in restore points", got.Reason)
+			}
+			if got.NewestGoodBackupAt == nil || !got.NewestGoodBackupAt.Equal(good) {
+				t.Errorf("NewestGoodBackupAt = %v, want the older known-good point %v", got.NewestGoodBackupAt, good)
+			}
+		})
+	}
+}
