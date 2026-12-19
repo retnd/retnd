@@ -639,6 +639,28 @@ else
   fail "R17c a local gate container is named for this machine ($r17_want)" "$(gate_line)"
 fi
 
+# --- R22 the gate container tells the tests its own name (#1615) -------------
+run_script bash "$script" --host "$host" --fast
+r22_name="$(gate_line | grep -oE -- '--name [^ ]+' | head -1 | cut -d' ' -f2)"
+if [ -n "$r22_name" ] && gate_line | grep -F -- " RETND_CI_CONTAINER=$r22_name " >/dev/null; then
+  pass "R22a a remote gate container hands the tests its --name as RETND_CI_CONTAINER"
+else
+  fail "R22a a remote gate container hands the tests its --name as RETND_CI_CONTAINER" "$(gate_line)"
+fi
+run_script bash "$script" --fast
+r22_name="$(gate_line | grep -oE -- '--name [^ ]+' | head -1 | cut -d' ' -f2)"
+if [ -n "$r22_name" ] && gate_line | grep -F -- " RETND_CI_CONTAINER=$r22_name " >/dev/null; then
+  pass "R22b a local gate container is named, and hands the tests that name"
+else
+  fail "R22b a local gate container is named, and hands the tests that name" "$(gate_line)"
+fi
+run_script bash "$script" --host "$host" --exec true
+if grep -F 'docker run' "$log/docker" | grep -F -- ' RETND_CI_CONTAINER=' | grep -F ' true' >/dev/null; then
+  pass "R22c --exec hands the tests the name too"
+else
+  fail "R22c --exec hands the tests the name too" "$(grep 'docker run' "$log/docker" | tail -1)"
+fi
+
 # --- R18 scratch goes to disk, not to the host's tmpfs /tmp (#1580) ---------
 # On a Linux daemon the container shares the host's /tmp (R11b), and MARS's
 # /tmp is tmpfs: every byte a self-test writes there is memory charged to the
