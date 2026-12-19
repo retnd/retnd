@@ -18,7 +18,7 @@
  * be wondering about it.
  */
 import type { Operation, TransferProgress } from "@shared/types/operation";
-import { checklistStages, progressPercent } from "@shared/types/operation";
+import { SNAPSHOT_ACTIONS, checklistFor, progressPercent } from "@shared/types/operation";
 import { Icon } from "@shared/design-system/icons";
 import { InfoTooltip } from "@shared/tooltips/InfoTooltip";
 import { bytes, rate } from "@shared/utilities/format";
@@ -46,6 +46,15 @@ const NO_PROGRESS_REASON: Record<Operation["status"], string> = {
   failed: "Stopped. Progress is reported only while an operation is running."
 };
 
+function deletionSentence(operation: Operation): string {
+  if (operation.action === "restore_snapshot")
+    return "A restore reads the restore point and writes only to the destination you chose. Nothing is deleted from the source or the repository.";
+  if (operation.action && SNAPSHOT_ACTIONS.includes(operation.action))
+    return "Nothing is deleted from the source or the repository during this operation.";
+  if (operation.nonDestructive) return "Read-only pass \u2014 nothing is deleted from the source during this operation.";
+  return "An artifact set's remote artifact is removed only after the NAS copy is verified and durably committed. An incremental set never deletes from its source.";
+}
+
 export function OperationProgress({ operation }: { operation: Operation }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 11 }}>
@@ -65,7 +74,7 @@ export function OperationProgress({ operation }: { operation: Operation }) {
       </div>
 
       {operation.progress ? (
-        <Live progress={operation.progress} nonDestructive={operation.nonDestructive} label={operation.label} />
+        <Live progress={operation.progress} nonDestructive={operation.nonDestructive} label={operation.label} action={operation.action} />
       ) : (
         <InfoTooltip id="dashboard.operation.no-progress" block>
           <p style={{ margin: 0, fontSize: "var(--text-sm)", color: "var(--text-3)" }}>
@@ -75,10 +84,8 @@ export function OperationProgress({ operation }: { operation: Operation }) {
       )}
 
       <InfoTooltip id="dashboard.operation.deletion" block>
-        <p style={{ margin: 0, fontSize: "var(--text-sm)", color: "var(--text-3)" }}>
-          {operation.nonDestructive
-            ? "Read-only pass \u2014 no artifacts are deleted during this operation."
-            : "The remote artifact is removed only after the NAS copy is verified and durably committed."}
+        <p data-testid="operation-deletion-rule" style={{ margin: 0, fontSize: "var(--text-sm)", color: "var(--text-3)" }}>
+          {deletionSentence(operation)}
         </p>
       </InfoTooltip>
     </div>
@@ -130,13 +137,15 @@ function Readings({ progress }: { progress: TransferProgress }) {
 function Live({
   progress,
   nonDestructive,
-  label
+  label,
+  action
 }: {
   progress: TransferProgress;
   nonDestructive: boolean;
   label: string;
+  action?: string;
 }) {
-  const stages = checklistStages(progress.stage);
+  const stages = checklistFor(progress.stage, action);
   const stageIndex = stages.indexOf(progress.stage);
   const percent = progressPercent(progress);
   const subject = progress.artifact ?? progress.backupSetId ?? "the current backup set";

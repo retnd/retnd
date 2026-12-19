@@ -21,12 +21,12 @@ func repositoryAdoptionRunID(domain model.RepositoryDomainID, snapshotID string)
 	return repositoryAdoptionPrefix + domain.String() + ":" + snapshotID
 }
 
-func isRepositoryAdoption(run state.SnapshotRun) bool {
+func IsRepositoryAdoption(run state.SnapshotRun) bool {
 	return strings.HasPrefix(run.RunID, repositoryAdoptionPrefix)
 }
 
 func CompletenessNotOnRecord(run state.SnapshotRun) bool {
-	return isRepositoryAdoption(run) && run.SourceComplete == nil
+	return IsRepositoryAdoption(run) && run.SourceComplete == nil
 }
 
 func (r *Reconciler) Adopt(ctx context.Context, req ReconcileRequest) (ReconcileReport, error) {
@@ -185,7 +185,7 @@ func (r *Reconciler) lineageRanHere(ctx context.Context, req ReconcileRequest) (
 	}
 
 	for _, run := range runs {
-		if !isRepositoryAdoption(run) && run.RunID != quarantineRunID(model.RepositoryDomainID(run.Domain), run.SnapshotID) {
+		if !IsRepositoryAdoption(run) && run.RunID != quarantineRunID(model.RepositoryDomainID(run.Domain), run.SnapshotID) {
 			return true, nil
 		}
 	}
@@ -200,7 +200,7 @@ func (r *Reconciler) keepTheNewestRestorePoint(ctx context.Context, req Reconcil
 		return nil
 	case err != nil:
 		return fmt.Errorf("snapshotlifecycle: reading %s's last-known-good snapshot: %w", req.Set, err)
-	case !isRepositoryAdoption(lkg):
+	case !IsRepositoryAdoption(lkg):
 		return nil
 	}
 

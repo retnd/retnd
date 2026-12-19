@@ -488,7 +488,7 @@ func (r *Reconciler) resolveUnfinished(
 	present map[string]backupengine.SnapshotInfo,
 	owned map[string]string,
 ) ([]Verdict, error) {
-	if isRepositoryAdoption(run) && (run.Phase == state.PhasePending || run.Phase == state.PhaseSourceScan || run.Phase == state.PhaseSnapshotWrite) {
+	if IsRepositoryAdoption(run) && (run.Phase == state.PhasePending || run.Phase == state.PhaseSourceScan || run.Phase == state.PhaseSnapshotWrite) {
 		return r.resumeRepositoryAdoption(ctx, req, run, present, owned)
 	}
 
@@ -1119,7 +1119,7 @@ func sourceIncompleteReason(run state.SnapshotRun) (string, bool) {
 	switch {
 	case CompletenessNotOnRecord(run):
 		return "", false
-	case isRepositoryAdoption(run) && !*run.SourceComplete:
+	case IsRepositoryAdoption(run) && !*run.SourceComplete:
 		return "this point was adopted from the repository and its manifest says the source pass behind it did not cover every entry it was asked to, " +
 			"so it is kept and listed but never a restore point by itself; restore it by naming it with --snapshot", true
 	case run.SourceComplete == nil:

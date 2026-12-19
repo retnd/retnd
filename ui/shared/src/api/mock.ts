@@ -2417,8 +2417,11 @@ function mockBackupSetFromCreateRequest(req: CreateBackupSetRequest): BackupSet 
     pollIntervalSeconds: null,
     effectivePollIntervalSeconds: 15 * 60,
     validations: ["transfer"],
-    state: "healthy",
-    stateNote: "Created just now; no runs yet.",
+    state: req.engine === "kopia" ? "degraded" : "healthy",
+    stateNote:
+      req.engine === "kopia"
+        ? "no restore point has been taken for this backup set yet"
+        : "Created just now; no runs yet.",
     enabled: !req.disabled,
     readOnly: !!req.readOnly,
     readOnlyRetainedCount: 0,
@@ -5762,8 +5765,8 @@ export function createMockApi(
         },
         includePatterns: [],
         validations: [],
-        state: "healthy",
-        stateNote: "Created just now; no runs yet.",
+        state: "degraded",
+        stateNote: "no restore point has been taken for this backup set yet",
         newestKnownGoodAt: null,
         lastRunAt: null,
         retainedCount: 0,
@@ -5991,6 +5994,7 @@ export function createMockApi(
         setName: req.backupSetId,
         kind: "transfer",
         label: "restore snapshot",
+        action: "restore_snapshot",
         status: "running",
         progress: {
           observedAt: new Date().toISOString(),
@@ -6021,6 +6025,7 @@ export function createMockApi(
         setName: req.backupSetId,
         kind: "validation",
         label: "verify snapshot",
+        action: "verify_snapshot",
         status: "running",
         progress: {
           observedAt: new Date().toISOString(),
