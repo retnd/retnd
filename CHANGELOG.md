@@ -51,6 +51,7 @@ Worth reading before you upgrade:
 
 ### Added
 
+- **A release is refused while EPIC V is open** (#1517). `require-epic-v-closed` in `release.yml` runs `scripts/release/check-epic-v-closed.sh` next to the EPIC N, T and U checks, and `publish` needs it. Nothing about a running deployment changes.
 - **The first create can declare the repository domain it names** (#1707). A fresh install
   couldn't take the default engine: a local source defaults to kopia, kopia needs a domain, and
   a deployment with no config.yaml had no way to declare one. Now `backup-set create` (and

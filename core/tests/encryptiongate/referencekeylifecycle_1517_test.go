@@ -30,3 +30,21 @@ func TestTheSiteReferenceEncryptionRowNamesTheExternalKeyLifecycle_1517(t *testi
 		}
 	}
 }
+
+func TestNoPageCallsAPerSetKeepPreviousTerminalOnly_1517(t *testing.T) {
+	root := repoRoot(t)
+	for _, rel := range []string{"docs/encrypted-copies.md", "docs/site/web-ui.html"} {
+		raw, err := os.ReadFile(filepath.Join(root, rel))
+		if err != nil {
+			t.Fatalf("reading %s: %v", rel, err)
+		}
+		for _, stale := range []string{
+			"keeping a reference on one set",
+			"`--keep-previous` on a backup set's own provider",
+		} {
+			if strings.Contains(string(raw), stale) {
+				t.Errorf("%s still says %q, which the set's own card made false when it gained the keep box (#1775)", rel, stale)
+			}
+		}
+	}
+}
