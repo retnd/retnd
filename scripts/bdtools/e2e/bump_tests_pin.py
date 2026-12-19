@@ -99,11 +99,11 @@ def rewrite(pin_file: Path, sha: str) -> None:
     os.replace(str(tmp), str(pin_file))
 
 
-KNOWN_RED_RELATIVE = "scripts/e2e/known-red.txt"
+KNOWN_RED_RELATIVES = ("scripts/e2e/known-red.txt", "scripts/e2e/known-red-suite-c.txt")
 
 
 def rewrite_known_red_pin(list_file: Path, sha: str) -> None:
-    """Move the `pin=` header of scripts/e2e/known-red.txt with the pin
+    """Move the `pin=` header of a known-red list (Suite B's, and Suite C's) with the pin
     (#1260). The web-ui ratchet refuses a list judged at another pin, so a
     bump that left the header behind failed its own first gate run until a
     hand edit; the two move together now, and the gate run that gates the
@@ -114,7 +114,7 @@ def rewrite_known_red_pin(list_file: Path, sha: str) -> None:
     text = list_file.read_text(encoding="utf-8")
     new_text, count = re.subn(r"^pin=[0-9a-f]+\s*$", f"pin={sha}", text, flags=re.MULTILINE)
     if count != 1:
-        harness.die(f"{KNOWN_RED_RELATIVE} has {count} `pin=` header line(s); exactly one is expected.")
+        harness.die(f"{list_file} has {count} `pin=` header line(s); exactly one is expected.")
     list_file.write_text(new_text, encoding="utf-8")
 
 
@@ -134,8 +134,9 @@ def body(root: Path, target: str) -> int:
         return harness.EXIT_OK
 
     rewrite(pin_file, sha)
-    rewrite_known_red_pin(root / KNOWN_RED_RELATIVE, sha)
-    harness.note(KNOWN_RED_RELATIVE + " pin= moved with it")
+    for relative in KNOWN_RED_RELATIVES:
+        rewrite_known_red_pin(root / relative, sha)
+        harness.note(relative + " pin= moved with it")
 
     print(f"==> {current}", flush=True)
     print(f"==> {sha}", flush=True)
