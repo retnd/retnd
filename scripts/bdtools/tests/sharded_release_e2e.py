@@ -217,6 +217,12 @@ def scheduler_cases(suite: testkit.Suite, root: Path) -> None:
     suite.check(status == 0 and again == {"rig-rest"},
                 "J a shard whose log was edited after it was recorded runs again",
                 "J an edited log was reused", text + str(again))
+    (stub / "calls").unlink()
+    text, status = scheduler_run(root, "rerun", ["--drain", "nas", "--gate-tree", "tree2"], stub, out, runner, {})
+    again = {c.split()[0] for c in (stub / "calls").read_text().splitlines()} if (stub / "calls").is_file() else set()
+    suite.check(status == 0 and again == set(SHARDS),
+                "J a record made for another tree is never reused: every shard runs again for the new one",
+                "J a shard recorded for one tree was reused for another", text + str(again))
 
 
 def merge_cases(suite: testkit.Suite, root: Path) -> None:
@@ -474,6 +480,17 @@ def sandbox_cases(suite: testkit.Suite, root: Path) -> None:
     suite.check(bool(swept) and bool(warm_at) and swept[0] < warm_at[0] and not any("rom@192.168.0.10" in line for line in seq),
                 "G a sharded run sweeps each host in use for labelled leftovers before it warms it, and leaves a drained host alone",
                 "G the sharded run did not sweep the host first, or touched the drained NAS", "\n".join(seq[:8]))
+    held = next((work / ".git" / "release-e2e" / "shards").glob("*/rig-rest.shard.json"), None)
+    if held is not None:
+        held.write_text(held.read_text() + " ")
+    for stale in stamps():
+        stale.unlink()
+    (stub / "ci-calls").write_text("")
+    text, status = run("--drain", "nas", "--jobs", "4")
+    rerun = [line for line in (stub / "ci-calls").read_text().splitlines() if "--deps bash -c" in line]
+    suite.check(held is not None and status == 0 and len(rerun) == 1 and "--shard rig-rest" in rerun[0],
+                "G a rig shard whose kept report was edited after it was recorded runs again, and only that one",
+                "G an edited rig report was reused for the merge", text[-600:] + "\n".join(rerun))
     for stale in stamps():
         stale.unlink()
     shutil.rmtree(work / ".git" / "release-e2e" / "shards")
@@ -510,10 +527,10 @@ def sandbox_cases(suite: testkit.Suite, root: Path) -> None:
     if (stub / "seq").is_file():
         (stub / "seq").unlink()
     text, status = run("--drain=nas", "--jobs=4")
-    seq = (stub / "seq").read_text() if (stub / "seq").is_file() else ""
-    suite.check(status == 0 and stamps() and "rom@192.168.0.10" not in seq,
+    seq_text = (stub / "seq").read_text() if (stub / "seq").is_file() else ""
+    suite.check(status == 0 and bool(stamps()) and "rom@192.168.0.10" not in seq_text,
                 "G --drain=nas in the one-word form drains the NAS for the sweep and the warm-up too",
-                "G --drain=nas still swept or warmed the NAS", text[-600:] + seq[-600:])
+                "G --drain=nas still swept or warmed the NAS", text[-600:] + seq_text[-600:])
     for stale in stamps():
         stale.unlink()
     shutil.rmtree(work / ".git" / "release-e2e" / "shards")

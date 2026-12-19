@@ -103,8 +103,6 @@ def main(argv: list[str]) -> int:
         name = str(c.get("Name", c.get("Id", "?"))).lstrip("/")
         if state in STOPPED:
             reason = f"{state}, {hours:.1f}h old, run {run or '-'}"
-        elif labels.get(GATE_KEY) == "1":
-            continue
         elif not run:
             unplaced += 1
             continue
