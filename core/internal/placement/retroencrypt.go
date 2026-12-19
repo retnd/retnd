@@ -147,6 +147,8 @@ var (
 	// ErrReencryptLocalCopyGone: a --from-local run resumed a move that had
 	// uploaded nothing, and the artifact's local copy is gone (#1545).
 	ErrReencryptLocalCopyGone = errors.New("placement: the local copy this re-encryption was to be written from is gone")
+
+	ErrReencryptTierStillSelects = errors.New("placement: a retention tier still selects the copy on its medium")
 )
 
 // consentJournal is the slice of the journal the opt-in lives in. *state.Journal
@@ -239,6 +241,26 @@ func (e *Engine) CheckEncryptExisting(ctx context.Context, p Plan) error {
 	// SHA-256, a destination that is not the source's medium, somewhere to stage.
 	if _, err := e.eligibleSource(rec, p.DestinationMedium, fromLocal); err != nil {
 		return err
+	}
+
+	remedy := fmt.Sprintf("point that tier at %q first (retnd settings patch --tier-medium NAME=%s, or retnd backup-set retention for a set with its own chain), then run this again",
+		p.DestinationMedium, p.DestinationMedium)
+	if e.Tiers == nil {
+		return fmt.Errorf("%w: no retention-tier guard is configured, so nothing can show that no tier still wants the copy of %s on %q, and its delete would be refused after the new copy was written; %s",
+			ErrReencryptTierStillSelects, p.Artifact, src.Medium, remedy)
+	}
+	selected, why, err := e.Tiers.SourceStillSelected(ctx, rec, src.Medium)
+	if err != nil {
+		return fmt.Errorf("%w: asking whether a retention tier still selects the copy of %s on %q failed (%v), and its delete would be refused after the new copy was written; %s",
+			ErrReencryptTierStillSelects, p.Artifact, src.Medium, err, remedy)
+	}
+	if selected && encrypted {
+		return fmt.Errorf("%w: a retention tier still selects the copy of %s on %q (%s), so a run would write and verify the new copy and then be refused the old copy's delete, and key %s would count no ACTIVE copy while that tier still reads under it; %s",
+			ErrReencryptTierStillSelects, p.Artifact, src.Medium, why, enc.KeyID, remedy)
+	}
+	if selected {
+		return fmt.Errorf("%w: a retention tier still selects the plaintext copy of %s on %q (%s), so a run would write and verify the encrypted copy and then be refused the plaintext copy's delete, leaving it on %q in the clear; %s",
+			ErrReencryptTierStillSelects, p.Artifact, src.Medium, why, src.Medium, remedy)
 	}
 
 	// What is read: the old remote copy, or (#1545) the local copy.

@@ -37,7 +37,7 @@ const (
 // hashes api/v1/openapi.json and compares. The full byte-for-byte
 // comparison still lives in scripts/api/check-contract-drift.sh, which is
 // the only thing that can also catch a hand edit to the body of this file.
-const ContractSHA256 = "9e949abbca8d83e9f8a75b8092a9a01a32ecfa102b32cc6d2e5826be9c543409"
+const ContractSHA256 = "a3513e3054e4134b97781597c5d48b10d4d6e78fd31875a2a7d928c965d9afae"
 
 // ErrorCode is a stable, machine-readable failure token. The human-readable
 // message beside it on the wire MAY change without notice; this may not.
@@ -3423,8 +3423,8 @@ type DestructiveOperationsStatus struct {
 // would_encrypt or refused; refusal is the stable reason code of a
 // refusal (not_required, already_encrypted, no_plaintext_copy,
 // key_unavailable, destination_unverifiable, no_room,
-// source_unreadable or not_eligible) and reason is the sentence the
-// run would refuse with.
+// source_unreadable, tier_still_selects or not_eligible) and reason
+// is the sentence the run would refuse with.
 type EncryptExistingCandidate struct {
 	ArtifactID   string `json:"artifact_id"`
 	Reason       string `json:"reason,omitempty"`
@@ -4645,11 +4645,12 @@ type RecoveryTestStarted struct {
 // ReencryptCandidate is one encrypted copy and what a run would do with it.
 // destination_medium is the medium a run would write the new copy to
 // (the one asked for, or, when none was, the first other configured
-// medium); verdict is would_reencrypt or refused; refusal is the
-// stable reason code of a refusal (already_current,
-// source_key_unavailable, same_medium, no_destination, not_required,
-// key_unavailable, destination_unverifiable, no_room,
-// source_unreadable, local_copy_gone or not_eligible) and reason is
+// medium the engine accepts for that copy, never local disk);
+// verdict is would_reencrypt or refused; refusal is the stable
+// reason code of a refusal (already_current, source_key_unavailable,
+// same_medium, no_destination, not_required, key_unavailable,
+// destination_unverifiable, no_room, source_unreadable,
+// local_copy_gone, tier_still_selects or not_eligible) and reason is
 // the sentence the run would refuse with. path is how a run would
 // write the new copy: move (read the old remote copy through its own
 // key) or upload_from_local (read the artifact's ACTIVE local copy,
