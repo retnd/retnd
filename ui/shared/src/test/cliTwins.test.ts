@@ -272,6 +272,7 @@ cases("encryption/encryptionCommands", [
   ["policyResetCommand", "the policy"],
   ["setEncryptionCommand", "a set, required, the managed key", SET, "required", { managed: true }],
   ["setEncryptionCommand", "a set, off", SET, "off"],
+  ["setEncryptionCommand", "a set's own external file, keeping the replaced reference", SET, "required", { external: { file: "/etc/retnd/keys/age-2027.txt" } }, true],
   ["setEncryptionCommand", "a hostile set id", HOSTILE_SET, "required"],
   ["setEncryptionResetCommand", "a set", SET],
   ["keyListCommand", "the keys"],
