@@ -23,6 +23,7 @@ case "$SANDBOX" in
   *) echo "refusing to use sandbox path [$SANDBOX]" >&2; exit 1 ;;
 esac
 trap 'rm -rf "$SANDBOX"' EXIT
+. "$REPO_ROOT/scripts/tests/lib/closure-to-file.sh"
 
 FIXTURES=core/tests/compat/testdata/configs
 V_PAIR_15="$FIXTURES/15-previous-external-keys.yaml"
@@ -185,6 +186,9 @@ r="$(make_repo g5-nested)"; printf '%s\n' '# spec' '' '### Phase 1 exit gate' ''
 expect_fail "the spec: an unticked box indented under an exit-gate line is refused, and quoted" "$r" "A nested step left open."
 r="$(make_repo g5-no-boxes)"; printf '%s\n' '### Phase 1 exit gate' '' '1. **A claim.**' '' '### Phase 2 exit gate' '' '- [x] **Two.**' > "$r/docs/EPIC-V-encryption-residue.md"; (cd "$r" && git commit -qam x)
 expect_fail "the spec: an exit gate with no checkbox line is refused" "$r" "no checkbox line"
+
+r="$(make_repo to-file)"; 
+closure_to_file_case "the Go run: a check whose output goes to a file keeps its earlier lines and gains no NUL byte" "$CHECK" "$r" TestADR0036RecordsTheSevenDispositionsAndWhatHoldsThem_1513 EPIC_V_TIP=WORKTREE
 
 r="$(make_repo nobase)"
 out="$(BASE_OVERRIDE=0000000000000000000000000000000000000000 run_check "$r")"; rc=$?
