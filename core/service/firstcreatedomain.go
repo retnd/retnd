@@ -59,6 +59,10 @@ func declareNamedRepositoryDomain(ctx context.Context, cfg *config.Config, confi
 	if err != nil {
 		return nil, err
 	}
+	if err := refuseGeneratedPassphraseForAnotherInstancesRepository(id, owner, declaration.GeneratePassphrase,
+		"--repository-passphrase-file or --repository-passphrase-env, and leave out --generate-repository-passphrase (passphrase, not generate_passphrase, in repository_domain_declaration on the API)"); err != nil {
+		return nil, err
+	}
 	if err := placeDeclaredRepository(cfg, id, declaration.Location); err != nil {
 		return nil, err
 	}
