@@ -320,6 +320,11 @@ Worth reading before you upgrade:
 
 ### Changed
 
+- **Gate shards no longer depend on gh or on the scratch path's name** (#1672). The compat and conformance
+  self-tests run their go tests with a stub `gh` first on the PATH (`scripts/bdtools/selftest_gh/gh`), the
+  gate self-test's U cases really run their fixture's core test, a deploy test no longer trips on a scratch
+  directory called `ci-docker-...`, and the CLOSE control for the site reference now removes every span that
+  names `reencrypt`. Gate tooling only.
 - **Define a repository domain no longer preselects Shared** (#1703). The route has no default for
   isolation and the terminal refuses without `--isolation`, so the page opens with neither
   choice ticked and Create disabled, with the reason as text. An engine that is switched off is
