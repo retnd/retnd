@@ -37,7 +37,7 @@ const (
 // hashes api/v1/openapi.json and compares. The full byte-for-byte
 // comparison still lives in scripts/api/check-contract-drift.sh, which is
 // the only thing that can also catch a hand edit to the body of this file.
-const ContractSHA256 = "49fb8f565e6afea7fab008efa7599893565e786dadbde82c3ea056a7baa0735d"
+const ContractSHA256 = "1b145678a5033acb5719e13d7a4c1ae2a424c6982ce5cf6340749da8f6656aca"
 
 // ErrorCode is a stable, machine-readable failure token. The human-readable
 // message beside it on the wire MAY change without notice; this may not.
@@ -3489,8 +3489,9 @@ type EncryptionKeyProvider struct {
 // name, or an executable without arguments) and is absent for
 // managed and none. It cannot be parsed back into a reference.
 type EncryptionKeyProviderState struct {
-	Kind   string `json:"kind"`
-	Source string `json:"source,omitempty"`
+	Kind      string `json:"kind"`
+	LastKeyID string `json:"last_key_id,omitempty"`
+	Source    string `json:"source,omitempty"`
 }
 
 // EncryptionKeyReference is where an external key is read from: exactly one of file, env or

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -90,6 +91,31 @@ func (c *KeyCustody) externalRefs() []secretref.Ref {
 		}
 	}
 	return append(refs, cfg.RetainedCopyEncryption.PreviousExternalKeys...)
+}
+
+func (c *KeyCustody) resolveDeclared(ctx context.Context) {
+	refs := c.externalRefs()
+	if len(refs) == 0 {
+		return
+	}
+	s, err := c.Store(ctx)
+	if err != nil {
+		return
+	}
+	for i, ref := range refs {
+		if ctx.Err() != nil {
+			return
+		}
+		seen := slices.ContainsFunc(refs[:i], func(o secretref.Ref) bool {
+			return o.File == ref.File && o.Env == ref.Env && slices.Equal(o.Command, ref.Command)
+		})
+		if seen || ref.IsZero() {
+			continue
+		}
+		if _, ok := s.LastExternalKeyID(ref); !ok {
+			_, _ = s.ExternalKeyID(ctx, ref)
+		}
+	}
 }
 
 func (c *KeyCustody) lastExternalKeyID(ref secretref.Ref) string {

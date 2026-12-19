@@ -393,11 +393,12 @@ to run twice.
    `retnd encryption backup-set`). The replaced reference moves into
    `retained_copy_encryption.previous_external_keys` in the same configuration write. Nothing is
    ever written under a kept reference; it is only there so the old copies keep opening, and
-   `retnd encryption policy` lists it with its index and the key it last yielded. The patch
-   resolves the reference it keeps in the same call, so its answer already names that key and the
-   Settings card offers Supersede for it at once. If the old reference doesn't resolve, the save
-   still goes through and the kept reference reads "not resolved yet" until a cycle or an alert
-   pass resolves it. A backup made
+   `retnd encryption policy` lists it with its index and the key it last yielded, asking the
+   serving engine when one serves (run on its own, with no engine, it has resolved nothing and says
+   "not resolved yet"). The patch resolves the reference it keeps in the same call, so its answer
+   already names that key and the Settings card offers Supersede for it at once. If the old
+   reference doesn't resolve, the save still goes through and the kept reference reads "not
+   resolved yet" until a cycle, an alert pass or the next engine start resolves it. A backup made
    after this lands under the new key. If you skip this step, step 2 refuses with "a key provider
    still yields this key, so new copies would be written under it", names the provider, and tells
    you to point it at the new key first.
@@ -510,7 +511,10 @@ export AWS_SHARED_CREDENTIALS_FILE
 Both use `set -eu` and never `set -x`, which would echo the key onto stderr. The command runs
 with `PATH=/usr/local/bin:/usr/bin:/bin` and no other environment, so credentials come from files
 the script reads, never from the daemon's environment. Stdout is the key and nothing else; stderr
-is for diagnostics.
+is for diagnostics. Besides the cycles, the alert passes and the policy writes that need it, the
+serving engine runs each declared command once when it starts, so the Settings card and
+`retnd encryption policy` can name the key it yields after a restart. A resolver that waits on a
+person times out there after 15 seconds, and nothing is recorded against its key.
 
 The config that names it, for the whole deployment or one set:
 

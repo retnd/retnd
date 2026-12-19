@@ -21,7 +21,7 @@ func TestARequiredPolicyOnASetCreatedOnTheDefaultsIsSatisfiedByTheRepository_170
 	}
 	stored.Engine = model.EngineKopia
 	stored.RetainedCopyEncryption = requiredPolicy()
-	if got := setPolicyOf("production", stored); got.SatisfiedBy != SatisfiedByRepository {
+	if got := setPolicyOf("production", stored, nil); got.SatisfiedBy != SatisfiedByRepository {
 		t.Errorf("a set the defaults made incremental reads SatisfiedBy = %q under a required policy, want %q", got.SatisfiedBy, SatisfiedByRepository)
 	}
 }
