@@ -54,6 +54,19 @@ test.describe("#1707 exporting the passphrase over a connection that is not encr
     await expect(d.getByTestId("export-step")).toHaveText("Step 2 of 2");
   });
 
+  test("Escape on the question is a no too: the export dialog stays on step 1 and says nothing was sent", async ({ page }) => {
+    await declareVault(page, "insecure-transport");
+    const d = await fillExport(page);
+    await d.getByRole("button", { name: "Export", exact: true }).click();
+    await expect(ask(page)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(ask(page)).toHaveCount(0);
+    await expect(d).toBeVisible();
+    await expect(d.getByRole("alert")).toContainText("Nothing was sent");
+    await expect(d.getByTestId("export-step")).toHaveCount(0);
+    await expect(row(page, "vault").getByTestId("custody")).toHaveAttribute("data-state", "generated");
+  });
+
   test("a yes given once holds: a second export in the same page is not asked again", async ({ page }) => {
     await declareVault(page, "insecure-transport");
     const d = await fillExport(page);
