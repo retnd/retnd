@@ -408,6 +408,7 @@ type backupSetFlags struct {
 	repositoryPassphraseEnv      *string
 	repositoryPassphraseCommand  stringList
 	repositoryLocation           *string
+	repositoryOwner              *string
 
 	// Shared by create and patch, and not a field of the backup set: it
 	// says what this invocation is allowed to skip (issue #624). Spelled
@@ -450,7 +451,7 @@ var (
 	// sense while a set is being brought into existence: its initial
 	// posture, whether to run it straight away, and the journal path a
 	// FIRST configuration names.
-	backupSetCreateOnlyFlags = []string{"disabled", "engine", "generate-repository-passphrase", "read-only", "remote-type", "repository-domain", "repository-isolation", "repository-location", "repository-passphrase-command", "repository-passphrase-env", "repository-passphrase-file", "run", "source-mount-prefix", "state-database", "uuid"}
+	backupSetCreateOnlyFlags = []string{"disabled", "engine", "generate-repository-passphrase", "read-only", "remote-type", "repository-domain", "repository-isolation", "repository-location", "repository-owner", "repository-passphrase-command", "repository-passphrase-env", "repository-passphrase-file", "run", "source-mount-prefix", "state-database", "uuid"}
 
 	// Not empty since issue #572. The guard was kept through #411 with
 	// nothing in it precisely so that the next patch-only flag would
@@ -514,6 +515,7 @@ func declareBackupSetFlags() *backupSetFlags {
 	f.repositoryPassphraseEnv = fs.String("repository-passphrase-env", "", "create: the declared domain's passphrase is in this environment variable")
 	fs.Var(&f.repositoryPassphraseCommand, "repository-passphrase-command", "create: the declared domain's passphrase is this command's stdout; repeat the flag once per argv word")
 	f.repositoryLocation = fs.String("repository-location", "", "create: where the declared domain's repository is stored, an absolute directory. Required while this deployment has no storage location yet, and it becomes the deployment's backup root; otherwise empty or the backup root it already has")
+	f.repositoryOwner = fs.String("repository-owner", "", "create: this or another-instance, which deployment maintains the declared domain's repository (ADR 0017). Empty is this one. another-instance declares it with its maintenance off and claims nothing, which is how a clean machine declares a repository whose maintenance record still names the machine that died")
 
 	f.sourceConsistency = fs.String("source-consistency", "", `create, patch: what the operator has arranged around this source while a run reads it, one of "live_best_effort" (the default and the weakest claim), "externally_quiesced" or "external_snapshot"`)
 	f.verificationLevel = fs.String("verification-level", "", `create, patch: how far this set's restore points are proven, one of "structural" (the default), "content_sample", "content_full" or "restore_drill"`)
@@ -668,7 +670,7 @@ func backupSetCreateRequest(f *backupSetFlags, given map[string]bool, sourceName
 		VerificationLevel: *f.verificationLevel,
 		RemoteType:        *f.remoteType,
 	}
-	for _, flag := range []string{"repository-isolation", "generate-repository-passphrase", "repository-passphrase-file", "repository-passphrase-env", "repository-passphrase-command", "repository-location"} {
+	for _, flag := range []string{"repository-isolation", "generate-repository-passphrase", "repository-passphrase-file", "repository-passphrase-env", "repository-passphrase-command", "repository-location", "repository-owner"} {
 		if given[flag] {
 			req.RepositoryDomainDeclaration = &service.RepositoryDomainDeclaration{
 				Isolation:          *f.repositoryIsolation,
@@ -678,7 +680,8 @@ func backupSetCreateRequest(f *backupSetFlags, given map[string]bool, sourceName
 					Env:     *f.repositoryPassphraseEnv,
 					Command: f.repositoryPassphraseCommand,
 				},
-				Location: *f.repositoryLocation,
+				Location:         *f.repositoryLocation,
+				MaintenanceOwner: *f.repositoryOwner,
 			}
 			break
 		}
@@ -1122,6 +1125,9 @@ func printDeclaredRepositoryDomain(req service.CreateBackupSetRequest) {
 		return
 	}
 	fmt.Printf("repository domain %s: declared by this create, %s\n", req.RepositoryDomain, declared.Isolation)
+	if strings.TrimSpace(declared.MaintenanceOwner) == "another-instance" {
+		fmt.Println("  maintenance: another instance maintains this repository, so this deployment never claims or maintains it")
+	}
 	if !declared.GeneratePassphrase {
 		fmt.Println("  passphrase: the reference this create named")
 		return

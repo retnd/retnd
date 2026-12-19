@@ -165,6 +165,7 @@ commands:
                     [--stale-after D] [--validator-id V] [--disabled] [--read-only] [--run]
                     [--engine artifact|kopia] [--repository-domain D] [--source-consistency S]
                     [--repository-isolation shared|isolated] [--repository-location DIR]
+                    [--repository-owner this|another-instance]
                     [--generate-repository-passphrase|--repository-passphrase-file F|
                      --repository-passphrase-env E|--repository-passphrase-command C]
                     [--verification-level L] [--verification-sample-percent N]

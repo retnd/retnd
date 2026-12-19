@@ -278,6 +278,7 @@ func backupSetSpecToWire(req service.CreateBackupSetRequest) (apicontract.Backup
 			Isolation:          d.Isolation,
 			GeneratePassphrase: d.GeneratePassphrase,
 			Location:           d.Location,
+			MaintenanceOwner:   d.MaintenanceOwner,
 			Passphrase: apicontract.RepositoryPassphraseReference{
 				File:    d.Passphrase.File,
 				Env:     d.Passphrase.Env,

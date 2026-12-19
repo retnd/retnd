@@ -105,6 +105,8 @@ type FirstRunDefaults struct {
 	// PollInterval is the new configuration's top-level poll_interval.
 	// Zero means DefaultFirstRunPollInterval.
 	PollInterval time.Duration
+
+	LogTo io.Writer
 }
 
 // FirstRun serves the setup flow of an instance that has no configuration
@@ -416,7 +418,11 @@ func (f *FirstRun) CreateInitialConfig(ctx context.Context, req CreateBackupSetR
 		return BackupSet{}, err
 	}
 
-	finishDeclared, err := declareNamedRepositoryDomain(ctx, cfg, f.defaults.ConfigPath, obs.New(io.Discard, obs.LevelInfo), req)
+	logTo := f.defaults.LogTo
+	if logTo == nil {
+		logTo = os.Stdout
+	}
+	finishDeclared, err := declareNamedRepositoryDomain(ctx, cfg, f.defaults.ConfigPath, obs.New(logTo, obs.LevelFromEnv()), req)
 	if err != nil {
 		return BackupSet{}, err
 	}

@@ -16,7 +16,7 @@ export const API_BASE_PATH = "/api/v1";
  *  A contract edited without regenerating changes this value, so the
  *  change is visible in review as well as to
  *  scripts/api/check-contract-drift.sh. */
-export const CONTRACT_SHA256 = "4a29e4330e5d477e7f288ac896246f53421dc6dadf995d93d03813f5c9c71065";
+export const CONTRACT_SHA256 = "2f94989e56d464cdaa31300a60718e13e197f02adfebe3a58ea78f2d2db6f471";
 
 /** Codes a server may actually put on the wire. */
 export const WIRE_ERROR_CODES = [
@@ -6020,6 +6020,7 @@ export interface WireRepositoryDomainDeclaration {
   generate_passphrase?: boolean;
   isolation: "shared" | "isolated";
   location?: string;
+  maintenance_owner?: "this" | "another-instance";
   passphrase?: WireRepositoryPassphraseReference;
 }
 

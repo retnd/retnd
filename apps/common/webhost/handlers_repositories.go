@@ -189,6 +189,7 @@ type repositoryDomainDeclaration struct {
 	Passphrase         repositoryPassphraseReference `json:"passphrase"`
 	GeneratePassphrase bool                          `json:"generate_passphrase"`
 	Location           string                        `json:"location"`
+	MaintenanceOwner   string                        `json:"maintenance_owner"`
 }
 
 func (d *repositoryDomainDeclaration) request() *service.RepositoryDomainDeclaration {
@@ -199,6 +200,7 @@ func (d *repositoryDomainDeclaration) request() *service.RepositoryDomainDeclara
 		Isolation:          d.Isolation,
 		GeneratePassphrase: d.GeneratePassphrase,
 		Location:           d.Location,
+		MaintenanceOwner:   d.MaintenanceOwner,
 		Passphrase: service.RepositoryPassphraseRef{
 			File:    d.Passphrase.File,
 			Env:     d.Passphrase.Env,

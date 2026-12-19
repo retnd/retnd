@@ -2810,6 +2810,7 @@ func backupSetCreateCommand(spec apicontract.BackupSetSpec, runNow, acknowledgeR
 			c.placeholderFlag("repository-passphrase-command", "the command that prints the repository passphrase")
 		}
 		c.flagIfSet("repository-location", d.Location)
+		c.flagIfSet("repository-owner", d.MaintenanceOwner)
 	}
 	c.flagIfSet("source-consistency", spec.SourceConsistency)
 	c.flagIfSet("verification-level", spec.VerificationLevel)

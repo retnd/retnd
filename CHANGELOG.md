@@ -61,6 +61,9 @@ Worth reading before you upgrade:
   backup root. Leave one out and the refusal says what to type. The generated passphrase works
   exactly as it does on `repository create`: never printed, never written over, removed again if
   the config isn't written, and the domain reads DEGRADED until the export is confirmed.
+  `--repository-owner another-instance` (`maintenance_owner` on the declaration) declares it with
+  its maintenance off and claims nothing, so a clean machine pointed at a dead machine's backup
+  root can make its first create without the `repository create` it has no config.yaml for yet.
 
 - **The keys card in Settings tells Active, Superseded and Retired apart and does the external key
   lifecycle** (#1516). A superseded key used to be drawn as "Retired" with a Retire button beside

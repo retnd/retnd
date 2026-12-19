@@ -506,7 +506,12 @@ declared. `retnd repository create <domain> --isolation shared|isolated
 once per argv word), `POST /repositories`, and the *Define a repository
 domain* screen all write the same `repository_domains:` entry atomically
 and hot-reload the deployment, so the domain is nameable by a backup set
-at once. What they write is the DECLARATION: no store is created, no
+at once. A `backup-set create` that names a domain nothing declares yet
+can declare it in the same write when it carries the domain's answers
+(`--repository-isolation`, `--generate-repository-passphrase` or a
+passphrase reference, `--repository-owner`, and `--repository-location`
+while the deployment has no storage location yet), which is the only way a
+deployment with no config.yaml can declare one. What they write is the DECLARATION: no store is created, no
 storage is opened and no passphrase is resolved — the repository is
 realized by the first backup run that stores a snapshot in the domain,
 which is what already happened for a domain named on the add-backup-set
@@ -940,7 +945,11 @@ setting, because storage freed by deleted snapshots is never reclaimed. A
 window run by hand still runs. `repository create --owner another-instance`
 (and `maintenance_owner: another-instance` on the route) declares the domain
 with its maintenance turned off, so this deployment never claims a store
-somebody else looks after. While the record names that other instance, its
+somebody else looks after. On a fresh install with no config.yaml yet, the
+first `backup-set create` takes the same answer as `--repository-owner
+another-instance` beside the rest of the domain's declaration, which is how
+a clean machine declares a repository whose record still names the machine
+that died. While the record names that other instance, its
 health follows the owner's progress instead, so the domain isn't overdue
 unless the owner goes 14 days without a full window. There is no setting
 for the cadence and none for the safety margins: an unknown key under

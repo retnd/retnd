@@ -117,6 +117,7 @@ type RepositoryDomainDeclaration struct {
 	Passphrase         RepositoryPassphraseRef
 	GeneratePassphrase bool
 	Location           string
+	MaintenanceOwner   string
 }
 
 // The two maintenance-owner answers this request understands.

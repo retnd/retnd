@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/retnd/retnd/core/cliecho"
 	"github.com/retnd/retnd/core/internal/app"
 	"github.com/retnd/retnd/core/internal/config"
 	"github.com/retnd/retnd/core/internal/model"
@@ -56,12 +55,16 @@ func declareNamedRepositoryDomain(ctx context.Context, cfg *config.Config, confi
 		return nil, fmt.Errorf("%w: declaring %s needs its passphrase answer, because a repository this product creates is always encrypted: add --generate-repository-passphrase, or a reference with --repository-passphrase-file, --repository-passphrase-env or --repository-passphrase-command",
 			ErrInvalidRequest, id)
 	}
+	owner, err := maintenanceOwnerOf(declaration.MaintenanceOwner)
+	if err != nil {
+		return nil, err
+	}
 	if err := placeDeclaredRepository(cfg, id, declaration.Location); err != nil {
 		return nil, err
 	}
-	if held := (&app.Service{Config: cfg}).MaintenanceOwnerOf(ctx, id); held != "" {
-		return nil, fmt.Errorf("%w: %s holds maintenance for %s, and ownership moves by transfer, never by declaration (ADR 0017); declare the domain with %s repository create %s --owner %s instead, then create the set without the declaration",
-			ErrRepositoryDomainMaintainedElsewhere, held, id, cliecho.Binary, id, maintenanceOwnerAnother)
+	if held := (&app.Service{Config: cfg}).MaintenanceOwnerOf(ctx, id); held != "" && owner == maintenanceOwnerThis {
+		return nil, fmt.Errorf("%w: %s holds maintenance for %s, and ownership moves by transfer, never by declaration (ADR 0017); add --repository-owner %s (maintenance_owner %s in repository_domain_declaration on the API) to declare the boundary without claiming it",
+			ErrRepositoryDomainMaintainedElsewhere, held, id, maintenanceOwnerAnother, maintenanceOwnerAnother)
 	}
 
 	passphrase := config.Passphrase{
@@ -85,11 +88,16 @@ func declareNamedRepositoryDomain(ctx context.Context, cfg *config.Config, confi
 				slog.String("domain", id))
 		}
 	}
-	cfg.RepositoryDomains = append(cfg.RepositoryDomains, config.RepositoryDomainConfig{
+	declared := config.RepositoryDomainConfig{
 		ID:         id,
 		Isolation:  isolation,
 		Passphrase: passphrase,
-	})
+	}
+	if owner == maintenanceOwnerAnother {
+		maintainedElsewhere := false
+		declared.Maintenance.Enabled = &maintainedElsewhere
+	}
+	cfg.RepositoryDomains = append(cfg.RepositoryDomains, declared)
 	return finish, nil
 }
 
