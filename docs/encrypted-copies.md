@@ -259,6 +259,13 @@ line, which shows the dry run before anything moves.
   retirement and deleted. A crash at any point resumes from the journal.
 - Same-medium rewrite is not offered, for the reason `encrypt-existing` gives: one copy per
   backup per medium, and an object key fixed by the backup.
+- **Point the retention tier at the destination first.** A copy that a tier still selects on its
+  medium is refused (`tier_still_selects`), by the dry run and the run alike, before anything is
+  written: its old copy could never be retired, and the old key would stop counting a copy that
+  tier still reads. The refusal names the tier. Move it with
+  `retnd settings patch --tier-medium daily=offsite` (the first time a tier leaves the local drive
+  it needs `--acknowledge-medium-disclosure`), or with `retnd backup-set retention` for a set
+  with its own chain, and run the dry run again.
 - `--dry-run` lists the selected copies grouped by suite and by key, each with the medium a run
   would use (`--to`, or the first other configured medium when you leave it out) or the refusal
   and its reason. It plans, reads and writes nothing. A run needs `--to`, so a medium is never
@@ -384,8 +391,12 @@ order and each safe to run twice:
    deployment's provider or any set's still yields the key, whatever the mode, and for a managed
    key, which `key rotate` supersedes. There is no un-supersede: a key you superseded by mistake
    stays superseded, and you point the reference at a new key instead.
-3. Move the old copies with `retnd encryption reencrypt --key <id> --dry-run`, then without
-   `--dry-run`.
+3. Point the retention tier that selects the old copies at the medium you are moving them to
+   (`retnd settings patch --tier-medium daily=offsite`), then move them with
+   `retnd encryption reencrypt --key <id> --dry-run` and the same with `--to offsite` instead of
+   `--dry-run`. The order is enforced: while a tier still selects a copy on its medium, the dry
+   run and the run both refuse it (`tier_still_selects`) before anything is written, and name the
+   tier.
 4. Retire the key: `retnd encryption key retire <id>`, refused naming the copies while any ACTIVE
    copy still records it.
 5. Forget the kept reference: `retnd encryption policy patch --forget-previous <index>`, refused

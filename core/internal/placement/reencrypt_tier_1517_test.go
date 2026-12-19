@@ -4,7 +4,6 @@ import (
 	"errors"
 	"strings"
 	"testing"
-
 )
 
 func tierHeldWorld(t *testing.T) *reencWorld {

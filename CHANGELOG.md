@@ -283,6 +283,14 @@ Worth reading before you upgrade:
   In the retained backups table the button sat about 3.5px closer to the card's right edge than
   the checkbox does to its left edge. The Actions column now has the same gutter on the right
   that the select column has on the left. Nothing else on the page moves, and no colour changes.
+- **`reencrypt` refuses a copy a retention tier still selects, before writing anything** (#1517).
+  A run on a copy whose medium a tier still selects used to write and verify the new copy, then
+  get its delete of the old one refused (`SOURCE_DELETE_PENDING`, exit 1), after a dry run that
+  said 0 refused. `key list` then counted the old key at 0 ACTIVE copies, so `key retire` and
+  `--forget-previous` went through and the copy the tier still read no longer decrypted. Now the
+  dry run and the run both refuse that copy up front (`tier_still_selects`, naming the tier and
+  `retnd settings patch --tier-medium`), so the key keeps counting it. Point the tier at the
+  destination first, then run it. The contract change is one more refusal code in a description.
 
 ### Fixed
 

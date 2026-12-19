@@ -37,7 +37,7 @@ const (
 // hashes api/v1/openapi.json and compares. The full byte-for-byte
 // comparison still lives in scripts/api/check-contract-drift.sh, which is
 // the only thing that can also catch a hand edit to the body of this file.
-const ContractSHA256 = "43a9ed2d9e0dea1b6b3f9f3999b4eb6abff95c104c4fb1c60ba9c8c1e3c71a9c"
+const ContractSHA256 = "626a58a500a071b57e62b79cf6a79c54ff2577205bd64975ac184ec2bd2b8b1b"
 
 // ErrorCode is a stable, machine-readable failure token. The human-readable
 // message beside it on the wire MAY change without notice; this may not.
@@ -4649,11 +4649,12 @@ type RecoveryTestStarted struct {
 // stable reason code of a refusal (already_current,
 // source_key_unavailable, same_medium, no_destination, not_required,
 // key_unavailable, destination_unverifiable, no_room,
-// source_unreadable, local_copy_gone or not_eligible) and reason is
-// the sentence the run would refuse with. path is how a run would
-// write the new copy: move (read the old remote copy through its own
-// key) or upload_from_local (read the artifact's ACTIVE local copy,
-// only when from_local was asked for).
+// source_unreadable, local_copy_gone, tier_still_selects or
+// not_eligible) and reason is the sentence the run would refuse
+// with. path is how a run would write the new copy: move (read the
+// old remote copy through its own key) or upload_from_local (read
+// the artifact's ACTIVE local copy, only when from_local was asked
+// for).
 type ReencryptCandidate struct {
 	ArtifactID        string `json:"artifact_id"`
 	DestinationMedium string `json:"destination_medium,omitempty"`
