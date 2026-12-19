@@ -322,6 +322,10 @@ Worth reading before you upgrade:
   `pre_migration_copy_problem` and `pre_migration_copy_path`. A backup set's verdict and the exit
   status don't change, and the fields are absent on any start that migrated nothing. The contract
   change is additive.
+- **`docs/deployment.md` states the right number of metric families** (#1615). The Metrics section
+  said 46 plus `retnd_scrape_rejected_total`; a scrape renders 51, because the repository
+  maintenance gauges (#1700) and `retnd_backup_set_retired` (#1528) were never counted. A test now
+  renders a fully loaded scrape and fails when the doc's figure and the scrape disagree.
 
 ### Removed
 

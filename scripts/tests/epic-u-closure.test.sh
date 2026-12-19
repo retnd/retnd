@@ -149,6 +149,19 @@ r="$(make_cut_repo cut-latest)"; printf 'services:\n  retnd:\n    image: ghcr.io
 expect_fail "an image tag moved off a release version to latest is refused" "$r" "apps/a/compose/compose.yaml"
 r="$(make_cut_repo cut-field)"; sed -i.bak 's/"listenPort": 8080/"listenPort": 8081/' "$r/distribution/packaging/canonical.json" && rm -f "$r/distribution/packaging/canonical.json.bak"; (cd "$r" && git commit -qam x)
 expect_fail "canonical.json: a cut that also changes a field outside the release record is refused" "$r" "distribution/packaging/canonical.json"
+make_retained_repo() { # name -> a base whose canonical.json still carries retainedBinaries and its comment (#1714), removed in the working tree
+  local r
+  r="$(make_repo "$1")"
+  printf '{\n  "_retainedBinaries_comment": ["kept for one release"],\n  "listenPort": 8080,\n  "retainedBinaries": {"/old": "/new"}\n}\n' > "$r/distribution/packaging/canonical.json"
+  (cd "$r" && git add distribution/packaging/canonical.json && git commit -q -m "retained" && git rev-parse HEAD > "$SANDBOX/$1.base")
+  printf '%s' "$r"
+}
+r="$(make_retained_repo retained-removed)"; add_0022 "$r"; printf '{\n  "listenPort": 8080\n}\n' > "$r/distribution/packaging/canonical.json"; (cd "$r" && git commit -qam x)
+expect_pass "canonical.json: dropping retainedBinaries and its comment (#1714) is not a move" "$r"
+r="$(make_retained_repo retained-other)"; add_0022 "$r"; printf '{\n  "retainedBinaries": {"/old": "/new"}\n}\n' > "$r/distribution/packaging/canonical.json"; (cd "$r" && git commit -qam x)
+expect_fail "canonical.json: dropping retainedBinaries together with another key is still refused, and the file named" "$r" "distribution/packaging/canonical.json"
+r="$(make_retained_repo retained-changed)"; add_0022 "$r"; printf '{\n  "_retainedBinaries_comment": ["kept for one release"],\n  "listenPort": 9090,\n  "retainedBinaries": {"/old": "/new"}\n}\n' > "$r/distribution/packaging/canonical.json"; (cd "$r" && git commit -qam x)
+expect_fail "canonical.json: changing a key other than the retained pair is still refused, and the file named" "$r" "distribution/packaging/canonical.json"
 r="$(make_cut_repo cut-removed)"; (cd "$r" && git rm -qf apps/unraid/template/retnd.xml && git commit -qam x)
 expect_fail "a cut that removes a guarded file is refused" "$r" "apps/unraid/template/retnd.xml"
 
