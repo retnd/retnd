@@ -924,6 +924,19 @@ Five error codes arrive with them: `ENCRYPTION_KEY_NOT_FOUND`,
 `ENCRYPTION_KEY_IN_USE` (the message names the copies), `ENCRYPTION_KEY_STATE`,
 `ENCRYPTION_KEY_UNRESOLVABLE` and `ENCRYPTION_UNAVAILABLE`.
 
+### The external key lifecycle adds one route and a few fields (EPIC V, #1512)
+
+All of it is additive. `POST /encryption/keys/{id}/supersede` (`supersedeEncryptionKey`) takes an
+external key out of service: nothing new is written under it and its copies keep opening, and it is
+refused while the deployment's or any set's key provider still yields the key and for a managed key.
+`PATCH /encryption/policy` and `PUT /backup-sets/{source}/{set}/encryption` gain `keep_previous`, and the
+policy patch gains `forget_previous {index, source}`, refused while the reference still opens ACTIVE
+copies. The policy read lists `previous_external_keys` as descriptions of where a key is, never as a
+reference that could be parsed back. `EncryptionKeyStatus` gains `provider`, `checked_at`, and the
+`resolvability` value `not_checked`, which a key list answers for an external key that no operation has
+resolved yet, because the list runs no command. The re-encryption dry run states the bytes per
+medium and the copies with no recorded size.
+
 ### A kopia set says it is satisfied by the repository
 
 `EncryptionSetPolicy.satisfied_by` is `"repository"` for a set on the `kopia` engine and absent

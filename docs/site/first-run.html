@@ -493,11 +493,11 @@ retnd-web: no administrator account exists yet. Open http://10.0.0.10:8080/enrol
   <section>
     <span class="step-eyebrow">Screen 5 &middot; wizard step 3 of 8</span>
     <h2 id="step3">Step 3: Engine</h2>
-    <p>The one answer that cannot be changed later, asked once there is enough context to answer it. It has a default, so the step is &ldquo;answered&rdquo; from the moment it exists; what the step is for is making sure the default was read.</p>
+    <p>The one answer that cannot be changed later, asked once there is enough context to answer it. It opens on the engine the source can use (#1702): Incremental for a directory on this machine, Artifact for a source on another machine over SFTP, so the step is &ldquo;answered&rdquo; from the moment it exists; what the step is for is making sure the suggestion was read.</p>
 
     <figure>
       <img src="screens/12-wizard-step-3-engine.png" alt="Step 3 Engine with two choices, Artifact selected, and a banner headed Why it is permanent" loading="lazy">
-      <figcaption>Step 3, with the default in place. The wire value is printed under each choice, because it is what ends up in a configuration file and in an API call.</figcaption>
+      <figcaption>Step 3, with the suggestion for an SFTP source in place. The wire value is printed under each choice, because it is what ends up in a configuration file and in an API call.</figcaption>
     </figure>
 
     <table class="fields">
@@ -506,12 +506,12 @@ retnd-web: no administrator account exists yet. Open http://10.0.0.10:8080/enrol
         <tr>
           <td><strong>Artifact</strong></td>
           <td><code>engine=artifact</code></td>
-          <td>The default, and what this tutorial configures. <span class="does">Pulls finished files a producer leaves for you and keeps each one whole, verified on arrival.</span> One file in, one backup kept. Steps 4 and 5 do not apply to it and step 6 asks the artifact form of its question.</td>
+          <td>What the step opens on for a source on another machine over SFTP, and what this tutorial configures. A file with no <code>engine:</code> key still means this one. <span class="does">Pulls finished files a producer leaves for you and keeps each one whole, verified on arrival.</span> One file in, one backup kept. Steps 4 and 5 do not apply to it and step 6 asks the artifact form of its question.</td>
         </tr>
         <tr>
           <td><strong>Incremental</strong></td>
           <td><code>engine=kopia</code></td>
-          <td><span class="does">Snapshots a whole directory tree every run and stores only content the repository does not already hold.</span> Every run keeps a full restore point and only what changed is stored. This is the engine that makes steps 4, 5 and 6 into real questions, and it is out of scope for this page.</td>
+          <td>What the step opens on for a directory on this machine. <span class="does">Snapshots a whole directory tree every run and stores only content the repository does not already hold.</span> Every run keeps a full restore point and only what changed is stored. This is the engine that makes steps 4, 5 and 6 into real questions, and it is out of scope for this page.</td>
         </tr>
       </tbody>
     </table>

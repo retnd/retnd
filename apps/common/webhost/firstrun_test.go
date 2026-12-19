@@ -107,6 +107,10 @@ func (f *fakeFirstRun) CreateInitialConfig(_ context.Context, req service.Create
 	return service.BackupSet{ID: "api/" + req.Name, SourceName: "api", Name: req.Name, Host: req.Host}, nil
 }
 
+func (f *fakeFirstRun) AdoptRepositorySnapshots(context.Context, service.BackupSet) error {
+	return nil
+}
+
 func (f *fakeFirstRun) activate(context.Context) error {
 	f.activated++
 	return f.activateErr
@@ -750,6 +754,7 @@ const wholeSpecCreateBody = `{
 	"engine": "kopia",
 	"uuid": "6d1a7e3c-0f0d-4d5e-9a2b-3c4d5e6f7a8b",
 	"repository_domain": "production-vault",
+	"repository_domain_declaration": {"isolation": "isolated", "generate_passphrase": true, "location": "/data/backups", "maintenance_owner": "another-instance"},
 	"source_consistency": "externally_quiesced",
 	"verification_level": "content_sample",
 	"verification_sample_percent": 17,
@@ -799,6 +804,9 @@ var firstRunSpecCarriage = []struct {
 	{"Engine", func(r service.CreateBackupSetRequest) any { return r.Engine }, func(s backupSetSpec) any { return s.Engine }},
 	{"UUID", func(r service.CreateBackupSetRequest) any { return r.UUID }, func(s backupSetSpec) any { return s.UUID }},
 	{"RepositoryDomain", func(r service.CreateBackupSetRequest) any { return r.RepositoryDomain }, func(s backupSetSpec) any { return s.RepositoryDomain }},
+	{"RepositoryDomainDeclaration", func(r service.CreateBackupSetRequest) any { return fmt.Sprintf("%+v", r.RepositoryDomainDeclaration) }, func(s backupSetSpec) any {
+		return fmt.Sprintf("%+v", s.RepositoryDomainDeclaration.request())
+	}},
 	{"SourceConsistency", func(r service.CreateBackupSetRequest) any { return r.SourceConsistency }, func(s backupSetSpec) any { return s.SourceConsistency }},
 	{"VerificationLevel", func(r service.CreateBackupSetRequest) any { return r.VerificationLevel }, func(s backupSetSpec) any { return s.VerificationLevel }},
 	{"VerificationSamplePercent", func(r service.CreateBackupSetRequest) any { return *r.VerificationSamplePercent }, func(s backupSetSpec) any { return *s.VerificationSamplePercent }},

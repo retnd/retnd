@@ -24,10 +24,11 @@ function checkLine(k: EncryptionKey): string | null {
 }
 
 export function KeysTable({
-  keys, supersedableIds, readOnly, busy, onSupersede, onReencrypt, onRetire
+  keys, supersedeNotes, managedWritten, readOnly, busy, onSupersede, onReencrypt, onRetire
 }: {
   keys: EncryptionKey[];
-  supersedableIds: ReadonlySet<string>;
+  supersedeNotes: ReadonlyMap<string, string>;
+  managedWritten: boolean;
   readOnly: boolean;
   busy: boolean;
   onSupersede(k: EncryptionKey): void;
@@ -49,7 +50,8 @@ export function KeysTable({
         </thead>
         <tbody role="rowgroup">
           {keys.map((k) => {
-            const prompt = supersedableIds.has(k.id);
+            const promptNote = supersedeNotes.get(k.id);
+            const prompt = promptNote !== undefined;
             const check = checkLine(k);
             const unresolved = !k.resolvable && k.resolvability !== "not_checked";
             const canReencrypt = k.status !== "active" && k.copiesRecording > 0;
@@ -70,9 +72,9 @@ export function KeysTable({
                     {k.resolvability === "not_checked" ? <span className="ekey-flag" data-key-flag="">not checked yet</span> : null}
                     {k.retiredAt ? <span className="ekey-note">{k.retiredAt.slice(0, 10)}</span> : null}
                     {prompt ? (
-                      <span className="ekey-note" data-supersede-prompt="">no longer written by any provider</span>
+                      <span className="ekey-note" data-supersede-prompt="">{promptNote}</span>
                     ) : (
-                      <span className="ekey-note" data-key-state-copy="">{keyStateCopy(k.status)}</span>
+                      <span className="ekey-note" data-key-state-copy="">{keyStateCopy(k.status, k.provider === "external" || managedWritten)}</span>
                     )}
                     {check ? <span className="ekey-note" data-key-check="">{check}</span> : null}
                   </div>

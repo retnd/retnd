@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { useMounted } from "@shared/hooks/useMounted";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useApi } from "@shared/api/ApiContext";
 import { RetndError } from "@shared/api/contracts";
+import type { StorageMedium } from "@shared/api/contracts";
+import { useAsync } from "@shared/hooks/useAsync";
 import { PageHeader } from "@shared/components/PageHeader";
 import { WarningBanner } from "@shared/components/WarningBanner";
 import { Choice } from "@shared/components/Choice";
@@ -28,6 +30,9 @@ export function RepositoryDomainNewPage() {
   const [domain, setDomain] = useState("");
   const [description, setDescription] = useState("");
   const [location, setLocation] = useState("");
+  const [medium, setMedium] = useState("");
+  const mediums = useAsync<StorageMedium[]>(() => api.listStorageMediums(), [api]);
+  const s3Mediums = (mediums.data ?? []).filter((m) => m.type === "s3");
   const [passphraseSource, setPassphraseSource] = useState<PassphraseSource>("file");
   const [passphraseRef, setPassphraseRef] = useState("");
   const [refusal, setRefusal] = useState<Refusal | null>(null);
@@ -49,7 +54,8 @@ export function RepositoryDomainNewPage() {
         ...(passphraseSource === "generate"
           ? { generatePassphrase: true }
           : { passphrase: passphraseSource === "file" ? { file: passphraseRef.trim() } : { env: passphraseRef.trim() } }),
-        location: location.trim(),
+        location: medium === "" ? location.trim() : "",
+        ...(medium === "" ? {} : { medium }),
         maintenanceOwner: ownership === "this" ? undefined : ownership
       });
       if (mountedRef.current) navigate("/repositories");
@@ -135,6 +141,7 @@ export function RepositoryDomainNewPage() {
               mono
               value={location}
               onChange={setLocation}
+              disabled={medium !== ""}
             />
             <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
               {passphraseSource === "generate" ? null : (
@@ -208,9 +215,79 @@ export function RepositoryDomainNewPage() {
           </Note>
           <Note>
             Leave the storage location empty and the domain is stored under this deployment&rsquo;s
-            own storage location, which is the only place this build can put one. A location naming
-            anywhere else is refused rather than quietly ignored.
+            own storage location, which is the only place it can go without a storage medium. A
+            location naming anywhere else is refused rather than quietly ignored; to put the
+            repository in a bucket, choose a storage medium below instead.
           </Note>
+          <div
+            data-testid="medium-field"
+            style={{ marginTop: 15, display: "flex", flexDirection: "column", gap: 8 }}
+          >
+            <div style={{ display: "flex", flexDirection: "column", gap: 5, maxWidth: 420 }}>
+              <div className="field">
+                <label className="field__label" htmlFor="repository-medium">
+                  Stored in
+                </label>
+                <InfoTooltip id="repositories.new.medium" style={{ display: "grid", alignItems: "stretch" }}>
+                  <select
+                    id="repository-medium"
+                    className="input"
+                    style={{ borderColor: "var(--text-3)" }}
+                    value={medium}
+                    disabled={s3Mediums.length === 0}
+                    onChange={(e) => {
+                      setMedium(e.target.value);
+                      if (e.target.value !== "") setLocation("");
+                    }}
+                  >
+                    <option value="">This machine</option>
+                    {s3Mediums.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.id + " (s3, bucket " + m.bucket + (m.prefix ? "/" + m.prefix : "") + ")"}
+                      </option>
+                    ))}
+                  </select>
+                </InfoTooltip>
+              </div>
+              <WireField name="medium" />
+            </div>
+            {mediums.error !== null ? (
+              <Note>
+                <span data-testid="medium-none">
+                  The declared storage mediums could not be read, so only This machine is offered.
+                  Reload the page to try again.
+                </span>
+              </Note>
+            ) : !mediums.loading && s3Mediums.length === 0 ? (
+              <Note>
+                <span data-testid="medium-none">
+                  No s3 storage medium is declared, so a domain can only be stored on this machine.
+                  Declare one under <Link to="/settings#storage-destinations">storage destinations</Link>{" "}
+                  in Settings first.
+                </span>
+              </Note>
+            ) : null}
+            {medium === "" ? (
+              <p data-testid="medium-note" style={{ margin: 0, fontSize: "var(--text-sm)", color: "var(--text-2)" }}>
+                This machine means no medium: the repository goes under this deployment&apos;s backup
+                root. Nothing is chosen for you, and a domain is only stored in a bucket when you pick one.
+              </p>
+            ) : (
+              <div data-testid="medium-fixed">
+                <WarningBanner
+                  tone="warn"
+                  eyebrow="Fixed once written"
+                  title="This domain's location is fixed once the domain holds a snapshot"
+                  dismissible={false}
+                >
+                  The repository will be stored in the bucket of storage medium {medium}. There is no
+                  way to move it afterwards: once a snapshot exists, a configuration that points the
+                  domain anywhere else is refused, and the medium cannot be removed while the domain
+                  names it. Choose the bucket you mean to keep.
+                </WarningBanner>
+              </div>
+            )}
+          </div>
         </div>
       </section>
 
@@ -355,6 +432,7 @@ export function RepositoryDomainNewPage() {
               isolation: isolation ?? undefined,
               description: description.trim(),
               location: location.trim(),
+              medium: medium === "" ? undefined : medium,
               owner: ownership === "this" ? undefined : ownership,
               passphrase:
                 passphraseSource === "generate"
@@ -402,7 +480,8 @@ function Field({
   placeholder,
   mono,
   value,
-  onChange
+  onChange,
+  disabled
 }: {
   label: string;
   wire: string;
@@ -411,6 +490,7 @@ function Field({
   mono?: boolean;
   value: string;
   onChange(next: string): void;
+  disabled?: boolean;
 }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
@@ -422,6 +502,7 @@ function Field({
             type="text"
             value={value}
             placeholder={placeholder}
+            disabled={disabled}
             onChange={(e) => onChange(e.target.value)}
           />
         </InfoTooltip>

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path"
 	"strings"
@@ -173,7 +174,8 @@ func (r *repository) snapshotStreamOnce(
 		}
 
 		m.Description = req.Description
-		m.Tags = req.Tags
+		m.Tags = maps.Clone(req.Tags)
+		delete(m.Tags, backupengine.TagKeySourceComplete)
 
 		// See enginepolicy.go: a manifest this adapter saves is pinned,
 		// so the engine's own retention cannot expire it.

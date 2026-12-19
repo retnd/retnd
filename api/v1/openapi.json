@@ -2810,6 +2810,44 @@
           "correlationId"
         ]
       },
+      "RepositoryDomainDeclaration": {
+        "type": "object",
+        "description": "One repository domain as a create declares it beside the backup set that names it (#1707). The id is the set's repository_domain, so it is not repeated here. The answers are the ones POST /repositories asks for, held to the same rules.",
+        "additionalProperties": false,
+        "properties": {
+          "isolation": {
+            "type": "string",
+            "enum": [
+              "shared",
+              "isolated"
+            ],
+            "description": "Whether more than one backup set may store snapshots in this domain. REQUIRED, with no default in either direction, for the reason CreateRepositoryDomainRequest.isolation gives."
+          },
+          "passphrase": {
+            "$ref": "#/components/schemas/RepositoryPassphraseReference",
+            "description": "Where the passphrase that encrypts this repository comes from: a file, an environment variable or a command, never the passphrase itself. Exactly one of this and generate_passphrase is required."
+          },
+          "generate_passphrase": {
+            "type": "boolean",
+            "description": "Have this deployment generate the passphrase, exactly as POST /repositories does with the same field: written once, mode 0600, beside config.yaml, never over a file already there for this id (REPOSITORY_PASSPHRASE_EXISTS), and removed again if the configuration this create writes is not written. Refused with INVALID_REQUEST, before anything is written, beside maintenance_owner another-instance: that repository already exists under the passphrase the other instance made, so a passphrase generated now could never open it. Name the passphrase it already has in passphrase instead."
+          },
+          "location": {
+            "type": "string",
+            "description": "Where the repository is stored, as an absolute path. On a deployment that has no storage location yet (no backup root and no set with a local_path) it is required, and it becomes the deployment's backup root (capacity.backup_root). Anywhere else it may be empty or this deployment's own backup root, and a value naming anywhere else is refused with INVALID_REQUEST, as on POST /repositories."
+          },
+          "maintenance_owner": {
+            "type": "string",
+            "enum": [
+              "this",
+              "another-instance"
+            ],
+            "description": "Which deployment maintains this repository, exactly as CreateRepositoryDomainRequest.maintenance_owner says it. Empty means this. this is refused with REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE when a maintenance record for this id already names an owner, which is what a clean machine pointed at a dead machine's backup root finds. another-instance declares the boundary without claiming it, with this domain's maintenance turned off, so a fresh install can recover from a repository somebody else's record names without a configuration to run POST /repositories against. It is refused with INVALID_REQUEST beside generate_passphrase, because a repository somebody else made is already encrypted under their passphrase: name that passphrase in passphrase."
+          }
+        },
+        "required": [
+          "isolation"
+        ]
+      },
       "BackupSetSpec": {
         "type": "object",
         "description": "Everything it takes to DESCRIBE one backup set: where it reads from, where it writes to, how it decides a file is complete, and whether it starts enabled. ssh_key_id and known_hosts_line carry REFERENCES produced by /ssh-keys and /ssh/host-key-probe, never key material. Nothing here asks for anything to be RUN, which is what makes it the body of two different operations: POST /backup-sets folds a set into a configuration that already exists, and POST /system/first-run writes the first configuration there has ever been. Those two share this base rather than restating it, so the wizard that collects these answers can never be right about one operation and wrong about the other.",
@@ -2899,6 +2937,12 @@
             "description": "The repository security boundary this set's snapshots are stored in: one of the repository domains the configuration declares. Required for an incremental set and it has no default, because a default is exactly the decision that must be intentional: a set that silently landed in some \"default\" repository would be deduplicating against, sharing an encryption key with, sharing a credential with and sharing a corruption fate with whatever else happened to be there.",
             "x-go-omitempty": true
           },
+          "repository_domain_declaration": {
+            "$ref": "#/components/schemas/RepositoryDomainDeclaration",
+            "description": "Declare the repository domain repository_domain names in the same write that creates this set (#1707). It is how a fresh install takes the default engine: a local source defaults to the incremental engine, that engine needs a domain, and a deployment with no configuration has none to name. Nothing is declared silently: the declaration carries the domain's own answers, and a create naming a domain the configuration does not declare without them is refused with INVALID_REQUEST and a sentence saying what to send. Refused for an artifact set, for a domain the configuration already declares (REPOSITORY_DOMAIN_EXISTS), and with the incremental engine turned off. A generated passphrase is never in a response, and the domain reads DEGRADED with passphrase_custody 'generated' until its export is confirmed, exactly as POST /repositories leaves it.",
+            "x-go-omitempty": true,
+            "x-go-pointer": true
+          },
           "source_consistency": {
             "type": "string",
             "description": "What the operator has arranged around this source while a run reads it. Omitted resolves to live_best_effort, the weakest claim, because inferring quiescence or a frozen image from silence would let a run report a point-in-time snapshot that never existed.",
@@ -2963,8 +3007,7 @@
           "ssh_key_id",
           "known_hosts_line",
           "remote_path",
-          "local_path",
-          "completion_strategy"
+          "local_path"
         ]
       },
       "FirstRunStatusResponse": {
@@ -6135,7 +6178,7 @@
           },
           "generate_passphrase": {
             "type": "boolean",
-            "description": "Have this deployment generate the passphrase instead of naming one (#1701): 32 bytes from crypto/rand, written once as a mode-0600 file in a 0700 repository_passphrases directory beside config.yaml (never under the backup root), and declared as this domain's passphrase file. The passphrase is never in a response. isolation is still required. Refused with INVALID_REQUEST beside a passphrase reference, with REPOSITORY_SECRETS_DIRECTORY_UNSAFE when that directory or one above it can be written by another account, and with REPOSITORY_PASSPHRASE_EXISTS when a passphrase file for this id is already there, which is never written over. The domain reads DEGRADED with passphrase_custody 'generated' until POST /repositories/{domain}/passphrase/export and /confirm-export have both been done."
+            "description": "Have this deployment generate the passphrase instead of naming one (#1701): 32 bytes from crypto/rand, written once as a mode-0600 file in a 0700 repository_passphrases directory beside config.yaml (never under the backup root), and declared as this domain's passphrase file. The passphrase is never in a response. isolation is still required. Refused with INVALID_REQUEST beside a passphrase reference, with REPOSITORY_SECRETS_DIRECTORY_UNSAFE when that directory or one above it can be written by another account, and with REPOSITORY_PASSPHRASE_EXISTS when a passphrase file for this id is already there, which is never written over. The domain reads DEGRADED with passphrase_custody 'generated' until POST /repositories/{domain}/passphrase/export and /confirm-export have both been done. Refused with INVALID_REQUEST, before anything is written, beside maintenance_owner another-instance: that repository already exists under the passphrase the other instance made, so a passphrase generated now could never open it. Name the passphrase it already has in passphrase instead."
           },
           "location": {
             "type": "string",
@@ -6147,7 +6190,7 @@
               "this",
               "another-instance"
             ],
-            "description": "Which deployment maintains this repository. Empty means `this`. Ownership itself is not written here: ADR 0017 makes it a durable record taken by whichever instance first maintains an unclaimed repository and moved afterwards only by transfer, so a declaration that could name an owner would be exactly the \"claim this for me\" operation that design exists to make impossible. `this` is refused with REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE when a maintenance record for this id already names an owner, which is what a re-declared id or a state directory shared with another instance looks like. `another-instance` says the operator knows that and declares the boundary anyway, and the declaration is written with this domain's maintenance turned off (repository_domains[].maintenance.enabled: false), so this deployment's daemon never claims or maintains a store somebody else looks after. Which deployment actually maintains it is decided by the durable record and by transfer."
+            "description": "Which deployment maintains this repository. Empty means `this`. Ownership itself is not written here: ADR 0017 makes it a durable record taken by whichever instance first maintains an unclaimed repository and moved afterwards only by transfer, so a declaration that could name an owner would be exactly the \"claim this for me\" operation that design exists to make impossible. `this` is refused with REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE when a maintenance record for this id already names an owner, which is what a re-declared id or a state directory shared with another instance looks like. `another-instance` says the operator knows that and declares the boundary anyway, and the declaration is written with this domain's maintenance turned off (repository_domains[].maintenance.enabled: false), so this deployment's daemon never claims or maintains a store somebody else looks after. Which deployment actually maintains it is decided by the durable record and by transfer. `another-instance` is refused with INVALID_REQUEST beside generate_passphrase, because a repository somebody else made is already encrypted under their passphrase: name that passphrase in passphrase."
           },
           "medium": {
             "type": "string",
@@ -8560,7 +8603,7 @@
       },
       "AssuranceOperationCancelled": {
         "type": "object",
-        "description": "A running scrub or recovery test has been told to stop.",
+        "description": "A running scrub, recovery test, re-encryption or encryption of existing copies has been told to stop.",
         "additionalProperties": false,
         "properties": {
           "operation_id": {
@@ -8570,13 +8613,15 @@
             "type": "string",
             "enum": [
               "scrub",
-              "recovery_test"
+              "recovery_test",
+              "reencrypt",
+              "encrypt_existing"
             ],
             "description": "What was running."
           },
           "backup_set_id": {
             "type": "string",
-            "description": "source/set."
+            "description": "source/set, empty for a re-encryption, which belongs to the deployment rather than to one set."
           },
           "status": {
             "type": "string",
@@ -8683,9 +8728,11 @@
             "enum": [
               "scrub",
               "recovery_test",
-              "recovery"
+              "recovery",
+              "reencrypt",
+              "encrypt_existing"
             ],
-            "description": "scrub, recovery_test or recovery, read off the run's own lines (or, for a run that has written none yet, off the registry of running operations)."
+            "description": "scrub, recovery_test, recovery, reencrypt or encrypt_existing, read off the run's own lines (or, for a run that has written none yet, off the registry of running operations)."
           },
           "backup_set_id": {
             "type": "string",
@@ -9727,6 +9774,11 @@
           "source": {
             "type": "string",
             "x-go-omitempty": true
+          },
+          "last_key_id": {
+            "type": "string",
+            "x-go-omitempty": true,
+            "description": "For an external provider: the key its reference yielded the last time this engine resolved it (a patch or set PUT that named it, the resolve when the engine starts, a backup cycle, an alert pass). Absent for managed and none, and for a reference nothing has resolved since the engine started; a read never resolves it."
           }
         },
         "required": [
@@ -9798,7 +9850,7 @@
           "last_key_id": {
             "type": "string",
             "x-go-omitempty": true,
-            "description": "The key this reference yielded the last time something in this process resolved it. Absent when nothing has; a read never resolves it."
+            "description": "The key this reference yielded the last time something in this process resolved it: the patch or set PUT that kept it, a backup cycle, an alert pass. Absent when nothing has, or when the reference did not resolve; a read never resolves it."
           }
         },
         "required": [
@@ -10312,7 +10364,7 @@
       },
       "EncryptExistingCandidate": {
         "type": "object",
-        "description": "One plaintext copy and what a run would do with it. verdict is would_encrypt or refused; refusal is the stable reason code of a refusal (not_required, already_encrypted, no_plaintext_copy, key_unavailable, destination_unverifiable, no_room, source_unreadable or not_eligible) and reason is the sentence the run would refuse with.",
+        "description": "One plaintext copy and what a run would do with it. verdict is would_encrypt or refused; refusal is the stable reason code of a refusal (not_required, already_encrypted, no_plaintext_copy, key_unavailable, destination_unverifiable, no_room, source_unreadable, tier_still_selects or not_eligible) and reason is the sentence the run would refuse with.",
         "additionalProperties": false,
         "properties": {
           "artifact_id": {
@@ -10396,7 +10448,7 @@
       },
       "ReencryptCandidate": {
         "type": "object",
-        "description": "One encrypted copy and what a run would do with it. destination_medium is the medium a run would write the new copy to (the one asked for, or, when none was, the first other configured medium); verdict is would_reencrypt or refused; refusal is the stable reason code of a refusal (already_current, source_key_unavailable, same_medium, no_destination, not_required, key_unavailable, destination_unverifiable, no_room, source_unreadable, local_copy_gone or not_eligible) and reason is the sentence the run would refuse with. path is how a run would write the new copy: move (read the old remote copy through its own key) or upload_from_local (read the artifact's ACTIVE local copy, only when from_local was asked for).",
+        "description": "One encrypted copy and what a run would do with it. destination_medium is the medium a run would write the new copy to (the one asked for, or, when none was, the first other configured medium the engine accepts for that copy, never local disk); verdict is would_reencrypt or refused; refusal is the stable reason code of a refusal (already_current, source_key_unavailable, same_medium, no_destination, not_required, key_unavailable, destination_unverifiable, no_room, source_unreadable, local_copy_gone, tier_still_selects or not_eligible) and reason is the sentence the run would refuse with. path is how a run would write the new copy: move (read the old remote copy through its own key) or upload_from_local (read the artifact's ACTIVE local copy, only when from_local was asked for).",
         "additionalProperties": false,
         "properties": {
           "artifact_id": {
@@ -12723,7 +12775,7 @@
             ]
           },
           "409": {
-            "description": "Refused: BACKUP_SET_HISTORY_REPOINT_NOT_ACKNOWLEDGED, BACKUP_SET_CONNECTION_NOT_PROVEN, BACKUP_SET_SOURCE_NOT_WRITABLE. This id already has artifacts on record and the set would be created somewhere other than where they came from, re-sent with acknowledge_repoint once the message has been read; or the connection this set declares could not be proven, re-sent with skip_connection_check once the operator has decided to write it unproven; or the source answered and these credentials cannot write to it, so this set cannot delete from it, re-sent with read_only true (or after granting the account write permission on the source). Refused: INCREMENTAL_ENGINE_DISABLED. EPIC K's production feature gate (#789): this DEPLOYMENT is configured not to run the incremental engine, so nothing here may open a repository. It is distinct from BACKUP_SET_NOT_INCREMENTAL, which is about the SET being the wrong kind: this one is answered by enabling incremental_engine.enabled in the deployment's configuration (or RETND_INCREMENTAL_ENGINE=1 in the engine process's environment), never by changing the request. Artifact backup sets are unaffected by it.",
+            "description": "Refused: BACKUP_SET_HISTORY_REPOINT_NOT_ACKNOWLEDGED, BACKUP_SET_CONNECTION_NOT_PROVEN, BACKUP_SET_SOURCE_NOT_WRITABLE. This id already has artifacts on record and the set would be created somewhere other than where they came from, re-sent with acknowledge_repoint once the message has been read; or the connection this set declares could not be proven, re-sent with skip_connection_check once the operator has decided to write it unproven; or the source answered and these credentials cannot write to it, so this set cannot delete from it, re-sent with read_only true (or after granting the account write permission on the source). Refused: INCREMENTAL_ENGINE_DISABLED. EPIC K's production feature gate (#789): this DEPLOYMENT is configured not to run the incremental engine, so nothing here may open a repository. It is distinct from BACKUP_SET_NOT_INCREMENTAL, which is about the SET being the wrong kind: this one is answered by enabling incremental_engine.enabled in the deployment's configuration (or RETND_INCREMENTAL_ENGINE=1 in the engine process's environment), never by changing the request. Artifact backup sets are unaffected by it. Refused: REPOSITORY_DOMAIN_EXISTS, REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE, REPOSITORY_SECRETS_DIRECTORY_UNSAFE, REPOSITORY_PASSPHRASE_EXISTS. Only for a create carrying repository_domain_declaration (#1707), on the same terms POST /repositories gives them: the domain is already declared, so leave the declaration out to join it; a maintenance record already names an owner for it, so re-send with repository_domain_declaration.maintenance_owner=another-instance to declare the boundary without claiming it; the directory a generated passphrase would be written to can be written by another account; or a passphrase file for this id is already beside config.yaml and is never written over. Nothing was written in any of the four.",
             "content": {
               "application/json": {
                 "schema": {
@@ -12735,7 +12787,11 @@
               "BACKUP_SET_HISTORY_REPOINT_NOT_ACKNOWLEDGED",
               "BACKUP_SET_CONNECTION_NOT_PROVEN",
               "BACKUP_SET_SOURCE_NOT_WRITABLE",
-              "INCREMENTAL_ENGINE_DISABLED"
+              "INCREMENTAL_ENGINE_DISABLED",
+              "REPOSITORY_DOMAIN_EXISTS",
+              "REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE",
+              "REPOSITORY_SECRETS_DIRECTORY_UNSAFE",
+              "REPOSITORY_PASSPHRASE_EXISTS"
             ]
           },
           "500": {
@@ -14727,7 +14783,7 @@
             ]
           },
           "409": {
-            "description": "Refused: ALREADY_CONFIGURED, BACKUP_SET_CONNECTION_NOT_PROVEN, BACKUP_SET_SOURCE_NOT_WRITABLE. A configuration already exists, so this operation is no longer available: change a configured deployment through the ordinary settings and backup-set operations. Or the connection this first set declares could not be proven, and nothing was written; re-send with skip_connection_check once the operator has decided to write it unproven. Or the source answered and these credentials cannot write to it, so this first set cannot delete from it; re-send with read_only true.",
+            "description": "Refused: ALREADY_CONFIGURED, BACKUP_SET_CONNECTION_NOT_PROVEN, BACKUP_SET_SOURCE_NOT_WRITABLE. A configuration already exists, so this operation is no longer available: change a configured deployment through the ordinary settings and backup-set operations. Or the connection this first set declares could not be proven, and nothing was written; re-send with skip_connection_check once the operator has decided to write it unproven. Or the source answered and these credentials cannot write to it, so this first set cannot delete from it; re-send with read_only true. Refused: REPOSITORY_DOMAIN_EXISTS, REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE, REPOSITORY_SECRETS_DIRECTORY_UNSAFE, REPOSITORY_PASSPHRASE_EXISTS. Only for a create carrying repository_domain_declaration (#1707), on the same terms POST /repositories gives them: the domain is already declared, so leave the declaration out to join it; a maintenance record already names an owner for it, so re-send with repository_domain_declaration.maintenance_owner=another-instance to declare the boundary without claiming it; the directory a generated passphrase would be written to can be written by another account; or a passphrase file for this id is already beside config.yaml and is never written over. Nothing was written in any of the four. Refused: INCREMENTAL_ENGINE_DISABLED. The create carried repository_domain_declaration and this deployment is configured not to run the incremental engine, so the domain would be one nothing could ever open; nothing was written.",
             "content": {
               "application/json": {
                 "schema": {
@@ -14738,7 +14794,12 @@
             "x-error-codes": [
               "ALREADY_CONFIGURED",
               "BACKUP_SET_CONNECTION_NOT_PROVEN",
-              "BACKUP_SET_SOURCE_NOT_WRITABLE"
+              "BACKUP_SET_SOURCE_NOT_WRITABLE",
+              "REPOSITORY_DOMAIN_EXISTS",
+              "REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE",
+              "REPOSITORY_SECRETS_DIRECTORY_UNSAFE",
+              "REPOSITORY_PASSPHRASE_EXISTS",
+              "INCREMENTAL_ENGINE_DISABLED"
             ]
           },
           "500": {
@@ -19958,7 +20019,7 @@
             }
           },
           "400": {
-            "description": "Refused: INVALID_REQUEST. An id nothing can name a domain with, an isolation outside the two words, a passphrase reference naming none or more than one of its three sources, a reference and generate_passphrase together, a location that is not this deployment's own storage location, a location and a medium together, or a medium that is not a declared s3 storage medium.",
+            "description": "Refused: INVALID_REQUEST. An id nothing can name a domain with, an isolation outside the two words, a passphrase reference naming none or more than one of its three sources, a reference and generate_passphrase together, generate_passphrase beside maintenance_owner another-instance, a location that is not this deployment's own storage location, a location and a medium together, or a medium that is not a declared s3 storage medium.",
             "content": {
               "application/json": {
                 "schema": {
