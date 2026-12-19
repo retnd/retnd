@@ -430,6 +430,8 @@ type CreateBackupSetRequest struct {
 	// intentional.
 	RepositoryDomain string
 
+	RepositoryDomainDeclaration *RepositoryDomainDeclaration
+
 	// SourceConsistency, VerificationLevel, VerificationSamplePercent
 	// and the two cadences are this set's verification budget, all
 	// optional and all resolved by config.Validate to the same defaults
@@ -828,6 +830,12 @@ func (b *BackupService) createBackupSet(ctx context.Context, req CreateBackupSet
 	if !found {
 		cfg.Sources = append(cfg.Sources, config.Source{Name: sourceName, BackupSets: []config.BackupSet{newSet}})
 	}
+	finishDeclared, err := declareNamedRepositoryDomain(ctx, cfg, b.configPath, b.logger, req)
+	if err != nil {
+		return CreateBackupSetResult{}, err
+	}
+	persisted := false
+	defer func() { finishDeclared(persisted) }()
 	if seedLocal {
 		localMedium, err := seedLocalStorageMedium(ctx, cfg, req.SkipConnectionCheck)
 		if err != nil {
@@ -896,6 +904,7 @@ func (b *BackupService) createBackupSet(ctx context.Context, req CreateBackupSet
 	if err := writeConfigBytesAtomically(b.configPath, encoded); err != nil {
 		return CreateBackupSetResult{}, fmt.Errorf("service: persisting configuration: %w", err)
 	}
+	persisted = true
 
 	// b.state.Store below is the one atomic swap that makes this new
 	// config take effect: every concurrent reader (ListBackupSets,

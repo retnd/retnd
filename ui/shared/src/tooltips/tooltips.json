@@ -2207,6 +2207,10 @@
     "label": "Keep the current reference",
     "html": "Moves the reference you are replacing into the references kept for reading in the same configuration write, so copies already written under its key keep opening. Nothing is ever written under a kept reference. Without it, those copies stop opening the moment the reference is replaced."
   },
+  "encryption.set.keep": {
+    "label": "Keep the current reference",
+    "html": "Moves this set's own reference, the one you are replacing, into the references kept for reading in the same configuration write, so copies already written under its key keep opening. The list of kept references belongs to the deployment, so it shows on the Encryption card in Settings. Nothing is ever written under a kept reference. Without it, those copies stop opening the moment the reference is replaced."
+  },
   "encryption.previous.forget": {
     "label": "Forget",
     "html": "Removes this reference from the ones kept for reading. Refused while it still opens active copies, because they would stop opening, and refused when the engine cannot count them. Off here until the reference has resolved, because until then nothing says what it opens; <code>retnd encryption policy patch --forget-previous</code> still forgets one that resolves to nothing."

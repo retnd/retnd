@@ -51,6 +51,20 @@ Worth reading before you upgrade:
 
 ### Added
 
+- **The first create can declare the repository domain it names** (#1707). A fresh install
+  couldn't take the default engine: a local source defaults to kopia, kopia needs a domain, and
+  a deployment with no config.yaml had no way to declare one. Now `backup-set create` (and
+  `repository_domain_declaration` on POST /system/first-run and POST /backup-sets) declares the
+  domain in the same write, but only when it carries that domain's answers:
+  `--repository-isolation`, `--generate-repository-passphrase` or a passphrase reference, and
+  `--repository-location` while the deployment has no storage location yet, which becomes its
+  backup root. Leave one out and the refusal says what to type. The generated passphrase works
+  exactly as it does on `repository create`: never printed, never written over, removed again if
+  the config isn't written, and the domain reads DEGRADED until the export is confirmed.
+  `--repository-owner another-instance` (`maintenance_owner` on the declaration) declares it with
+  its maintenance off and claims nothing, so a clean machine pointed at a dead machine's backup
+  root can make its first create without the `repository create` it has no config.yaml for yet.
+
 - **EPIC W's closing check** (#1707). `scripts/release/check-epic-w-closed.sh` refuses while a row of `docs/conformance/epic-w-matrix.md` is `BLOCKED` or has a status it can't read, while the canonical deployment moved beyond the `RETND_INCREMENTAL_ENGINE` passthrough, when a migration was added, and while `scripts/docs/check-engine-default-wording.sh` finds a document that gets the engine's default wrong. Its self-test is a gate step now, and the check itself joins `release.yml` once no row is `BLOCKED`.
 
 - **EPIC V closes: the encrypted-copy key lifecycle is documented, end to end tested and gated**
@@ -389,6 +403,12 @@ Worth reading before you upgrade:
   `pre_migration_copy_problem` and `pre_migration_copy_path`. A backup set's verdict and the exit
   status don't change, and the fields are absent on any start that migrated nothing. The contract
   change is additive.
+- **A set's own key reference can keep the one it replaces from the browser** (#1516). The Retained-copy
+  encryption card on a set saved a new external reference with no way to keep the old one, so copies
+  written under the old key stopped opening, even though `retnd encryption backup-set ... --keep-previous`
+  and `keep_previous` on the API already did it. Replacing a set's own external reference now shows the
+  same "Keep the current reference" box the deployment dialog has, ticked when a key has copies, and
+  the command beside it carries `--keep-previous` when it is. Nothing changed on the wire.
 - **`docs/deployment.md` states the right number of metric families** (#1615). The Metrics section
   said 46 plus `retnd_scrape_rejected_total`; a scrape renders 51, because the repository
   maintenance gauges (#1700) and `retnd_backup_set_retired` (#1528) were never counted. A test now

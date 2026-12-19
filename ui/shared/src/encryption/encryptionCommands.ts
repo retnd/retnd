@@ -78,8 +78,8 @@ export const suitesCommand = () => "retnd encryption suites";
 
 export const policyResetCommand = () => "retnd encryption policy reset";
 
-export function setEncryptionCommand(setId: string, mode: SetEncryptionMode, keyProvider?: KeyProviderInput): string {
-  return ["retnd encryption backup-set " + shellQuote(setId), "--mode " + mode, ...providerFlags(keyProvider)].join(" ");
+export function setEncryptionCommand(setId: string, mode: SetEncryptionMode, keyProvider?: KeyProviderInput, keepPrevious?: boolean): string {
+  return ["retnd encryption backup-set " + shellQuote(setId), "--mode " + mode, ...providerFlags(keyProvider), ...(keepPrevious ? ["--keep-previous"] : [])].join(" ");
 }
 
 export const setEncryptionResetCommand = (setId: string) => "retnd encryption backup-set " + shellQuote(setId) + " --reset";
