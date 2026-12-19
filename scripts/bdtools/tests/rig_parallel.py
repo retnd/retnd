@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import io
+import os
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 from contextlib import ExitStack, redirect_stdout
 from pathlib import Path
 from typing import Any, cast
@@ -71,11 +74,60 @@ def run_body(mode: str, room: bool, browser_raises: bool = False, child_status: 
         patches.enter_context(mock.patch.object(gate, "room_for_two_rigs", create=True, return_value=room))
         patches.enter_context(mock.patch.object(gate, "start_fresh_rig", start, create=True))
         patches.enter_context(mock.patch.object(gate, "finish_fresh_rig", finish, create=True))
+        patches.enter_context(mock.patch.object(gate, "stop_fresh_rig", lambda child: setattr(child, "terminated", True), create=True))
         try:
             gate.body(root)
         except harness.Failure as failure:
             error = failure
     return order, children, error
+
+
+def stop_a_real_rig() -> str:
+    work = Path(tempfile.mkdtemp(prefix="rig-parallel-stop."))
+    ready = work / "ready"
+    mark = work / "mark"
+    rig = work / "rig.sh"
+    rig.write_text(
+        "trap 'echo torn-down > \"$MARK\"; exit 143' TERM\n"
+        "echo $$ > \"$READY\"\n"
+        "sleep 60 &\n"
+        "wait\n",
+        encoding="utf-8",
+    )
+    wrapper = work / "wrapper.py"
+    wrapper.write_text(
+        "import sys\n"
+        f"sys.path.insert(0, {str(SCRIPTS)!r})\n"
+        "from bdtools import harness\n"
+        f"sys.exit(harness.finish(lambda: harness.sh(['bash', {str(rig)!r}], capture=False).returncode))\n",
+        encoding="utf-8",
+    )
+    real_popen = subprocess.Popen
+
+    def popen(_argv: Any, **kwargs: Any) -> Any:
+        env = {**kwargs.pop("env", os.environ), "MARK": str(mark), "READY": str(ready)}
+        return real_popen([sys.executable, str(wrapper)], env=env, **kwargs)
+
+    root = work / "root"
+    with mock.patch.object(subprocess, "Popen", popen):
+        child, _log = gate.start_fresh_rig(root)
+    deadline = time.monotonic() + 20
+    while not (ready.is_file() and ready.read_text(encoding="utf-8").strip()) and time.monotonic() < deadline:
+        time.sleep(0.1)
+    if not ready.is_file():
+        child.kill()
+        return "the stand-in rig never started"
+    rig_pid = int(ready.read_text(encoding="utf-8").strip())
+    gate.stop_fresh_rig(child)
+    deadline = time.monotonic() + 20
+    while not mark.is_file() and time.monotonic() < deadline:
+        time.sleep(0.1)
+    result = mark.read_text(encoding="utf-8").strip() if mark.is_file() else "the rig was never told to stop"
+    try:
+        os.kill(rig_pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    return result
 
 
 def main() -> int:
@@ -87,6 +139,8 @@ def main() -> int:
         suite.check(gate.room_for_two_rigs(meminfo(20), 8), "A 20 GiB available and 8 cpus have room", "A a roomy host is refused")
         suite.check(not gate.room_for_two_rigs(meminfo(6), 8), "A 6 GiB available has no room", "A a host short of memory has room")
         suite.check(not gate.room_for_two_rigs(meminfo(20), 4), "A 4 cpus have no room", "A a host short of cpus has room")
+        suite.check(not gate.room_for_two_rigs(meminfo(20), 6), "A 6 cpus, the NAS, have no room, so it keeps to one rig as #1446's host table says",
+                    "A a 6 cpu host such as the NAS was given room for two rigs")
         suite.check(not gate.room_for_two_rigs("", 16) and not gate.room_for_two_rigs("MemTotal: nonsense\n", 16),
                     "A a host that cannot say (no /proc/meminfo) has no room, so it stays serial",
                     "A a host that cannot say how much memory it has was given room")
@@ -158,6 +212,14 @@ def main() -> int:
             suite.bad("C a fresh rig that exits 3 (cannot run) was read as a pass")
     else:
         suite.bad("C run_tests_repo_gate has no finish_fresh_rig")
+
+    if hasattr(gate, "start_fresh_rig") and hasattr(gate, "stop_fresh_rig"):
+        stopped = stop_a_real_rig()
+        suite.check(stopped == "torn-down",
+                    "E stopping the fresh rig reaches the rig itself, which tears down, rather than leaving it running without the gate",
+                    "E stopping the fresh rig stops only its wrapper, and the rig under it runs on unsupervised", stopped)
+    else:
+        suite.bad("E run_tests_repo_gate has no start_fresh_rig and stop_fresh_rig")
 
     source = (SCRIPTS / "bdtools" / "e2e" / "run_tests_repo_gate.py").read_text(encoding="utf-8")
     suite.check('"--fresh-only"' in source, "D the script takes --fresh-only for the child", "D the script does not take --fresh-only")
