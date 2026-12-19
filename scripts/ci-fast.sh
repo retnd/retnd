@@ -421,6 +421,9 @@ if command -v golangci-lint >/dev/null 2>&1; then
   fi
 fi
 
+deployment_files_re='^container/compose\.yaml$|^apps/[^/]+/compose/retnd\.ya?ml$|^apps/unraid/template/retnd(-ui)?\.xml$|^apps/truenas/catalog/|^distribution/packaging/[^/]+\.json$'
+distribution_inputs_re='^(LICENSE|NOTICE)$|^container/|^apps/[^/]+/(compose|catalog|template)/|^apps/[^/]+/(icon|logo)\.svg$|^apps/portainer/templates\.json$|^provenance/(checksums\.txt|release-provenance\.json|sbom\.spdx\.json|third-party-licenses\.json)$|^ui/shared/package-lock\.json$'
+
 for module in core apps/common distribution apps/generic apps/synology apps/ugos/backend; do
   [ -f "$module/go.mod" ] || continue
 
@@ -435,6 +438,15 @@ for module in core apps/common distribution apps/generic apps/synology apps/ugos
   if [ "$module" = "core" ] && has '^(docs/conformance/|docs/EPIC-[A-Z]-)'; then
     mod_files="$mod_files
 core/tests/compat/matrix_test.go"
+  fi
+  if [ "$module" = "core" ] && has "$deployment_files_re"; then
+    mod_files="$mod_files
+core/tests/deploymentdiff/deploymentdiff_test.go"
+  fi
+  if [ "$module" = "distribution" ] && has "$distribution_inputs_re"; then
+    mod_files="$mod_files
+distribution/packaging/provenance_test.go
+distribution/compose/release_test.go"
   fi
 
   whole=0
