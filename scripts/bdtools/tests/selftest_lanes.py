@@ -241,7 +241,7 @@ def main() -> int:
     close_label = "CLOSE reencrypt dropped from the site reference's encryption row"
     encryption_selftest = __import__("bdtools.encryption.selftest", fromlist=["CONTROLS"])
     close = [c for c in encryption_selftest.CONTROLS if c.label == close_label]
-    s.assert_eq("K the control exists once", 1, len(close))
+    s.assert_eq("K the control exists once", "1", str(len(close)))
     if close:
         reference = (SCRIPTS.parent / "docs" / "site" / "reference.html").read_text()
         region = reference.split("<!-- BEGIN CLI-COMMANDS -->", 1)[1].split("<!-- END CLI-COMMANDS -->", 1)[0]
@@ -256,7 +256,7 @@ def main() -> int:
                 "K the unplanted row does not name reencrypt, so the control has nothing to remove")
         planted = region
         for path, old, new in close[0].plants:
-            s.assert_eq(f"K the plant's anchor appears once in {path}", 1, planted.count(old))
+            s.assert_eq(f"K the plant's anchor appears once in {path}", "1", str(planted.count(old)))
             planted = planted.replace(old, new)
         s.check(not named.search(row_of(planted)), "K the planted row no longer names the reencrypt verb anywhere",
                 "K the planted row still names reencrypt in a span the verb check accepts, so the narrowed test "
