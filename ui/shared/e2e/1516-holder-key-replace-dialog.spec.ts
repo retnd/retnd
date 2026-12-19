@@ -35,6 +35,7 @@ test.describe("#1516 holder-key replace dialog: the copies it counts are the one
     await first.getByRole("textbox", { name: "Path to the key file" }).fill("/etc/retnd/keys/age-2027.txt");
     await first.getByRole("button", { name: "Save reference" }).click();
     await expect(first).toBeHidden();
+    await expect(c.locator("dl").first().getByText("no copy written under it yet")).toBeVisible();
     const again = await openReplace(page, c);
     await expect(again.locator(".ekeep__why")).toContainText("Copies already written under the old key");
     await expect(again.locator(".ekeep__why")).not.toContainText("12 copies");

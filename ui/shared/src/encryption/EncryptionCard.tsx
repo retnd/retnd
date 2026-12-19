@@ -69,7 +69,7 @@ import { suiteWithoutKey } from "./encryptionState";
 import { ForgetDialog, SupersedeDialog } from "./KeyLifecycleDialogs";
 import { KeptReferences } from "./KeptReferences";
 import { KeysTable } from "./KeysTable";
-import { externalWriter, holderChip, holderOf, managedWriter, providerKeyOf, supersedable, supersedeNote, keyUnresolvable, writtenKeys } from "./keyStates";
+import { externalWriter, holderChip, holderOf, managedWriter, supersedable, supersedeNote, keyUnresolvable, writtenKeys } from "./keyStates";
 import { ReencryptDialog } from "./ReencryptDialog";
 import { readKeys, readPolicy, readSuites } from "./offered";
 import { SuiteChangeFlow, SuiteChoice } from "./SuiteControls";
@@ -176,7 +176,6 @@ export function EncryptionCard({ readOnly }: { readOnly: boolean }) {
   const kept = p.previousExternalKeys ?? [];
   const writer = externalWriter(p);
   const supersedeNotes = new Map(supersedable(keyList, kept, writer, writtenKeys(p)).map((k) => [k.id, supersedeNote(k, kept, writer)] as const));
-  const providerKey = p.keyProvider.kind === "external" ? providerKeyOf(keyList) : null;
   const owedSuite = suiteWithoutKey(p, keyList);
   const holder = holderOf(p, keyList);
   const holderState = holderChip(p, keyList);
@@ -393,7 +392,7 @@ export function EncryptionCard({ readOnly }: { readOnly: boolean }) {
         <ExternalDialog
           busy={busy}
           failure={failure}
-          current={p.keyProvider.kind === "external" ? { source: p.keyProvider.source ?? "the current reference", copies: providerKey?.copiesRecording ?? 0 } : null}
+          current={p.keyProvider.kind === "external" ? { source: p.keyProvider.source ?? "the current reference", copies: holder?.key?.copiesRecording ?? 0 } : null}
           onCancel={close}
           onSave={(external, keep) =>
             void act(() => api.patchEncryptionPolicy({ keyProvider: { external }, ...(keep ? { keepPrevious: true } : {}) }), "the reference was not saved").then(async (ok) => {

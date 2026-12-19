@@ -123,7 +123,8 @@ Worth reading before you upgrade:
   registered one later. They follow `key_provider.last_key_id` now; a key nothing has written a copy
   under yet reads "no copy written under it yet", and when the engine hasn't resolved the
   reference the header falls back to the old guess and says "not resolved yet" beside it. A key a
-  provider in force yields is never offered Supersede.
+  provider in force yields is never offered Supersede, and the "Use an external key reference"
+  dialog counts the copies under that same key when it decides whether keep starts ticked.
 - **An external key can be superseded, kept for reading and retired** (#1514). `retnd encryption
   key supersede <id>` and `POST /encryption/keys/{id}/supersede` take an external key out of
   service: nothing new is written under it, a set whose reference still yields it has its copies
