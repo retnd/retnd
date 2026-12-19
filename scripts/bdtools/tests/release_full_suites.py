@@ -58,6 +58,7 @@ def run_order(full: bool) -> list[str]:
         return value
 
     with ExitStack() as patches:
+        patches.enter_context(mock.patch.dict("os.environ", {"RETND_E2E_RIGS": "serial"}))
         for name in ("require_on_main", "require_the_tools", "pinned_checkout"):
             patches.enter_context(mock.patch.object(gate, name, return_value=None))
         patches.enter_context(mock.patch.object(gate, "read_the_pin", return_value={"sha": PIN, "url": "u"}))
@@ -160,7 +161,8 @@ def main() -> int:
         def with_main_copy(argv: Any, **kwargs: Any) -> subprocess.CompletedProcess[str]:
             if list(argv[:2]) == ["git", "show"] and str(argv[2]).endswith(LIST_C):
                 return subprocess.CompletedProcess(argv, 0, main_copy, "")
-            return listed_run(argv, **kwargs)
+            result: subprocess.CompletedProcess[str] = listed_run(argv, **kwargs)
+            return result
 
         grown: list[str] = []
         with mock.patch.object(harness, "sh", with_main_copy):
