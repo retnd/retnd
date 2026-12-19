@@ -23,8 +23,10 @@ for (const theme of ["light", "dark"] as const) {
     await rail(page, "Repository").click();
     await page.getByRole("radio", { name: /primary-nas/ }).check();
     await rail(page, "Retention").click();
-    await expect(page.getByTestId("retention-source-untouched")).toBeVisible();
-    await beat(page, 3000);
+    await expect(page.getByText("Inherited chain")).toBeVisible();
+    await beat(page, 2000);
+    await page.getByTestId("retention-source-untouched").evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await beat(page, 2600);
     await rail(page, "Review").click();
     await expect(page.getByTestId("review-source-delete")).toContainText("never");
     await page.getByTestId("review-source-delete").evaluate((el) => el.scrollIntoView({ block: "center" }));

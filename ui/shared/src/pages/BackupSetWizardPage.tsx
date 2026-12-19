@@ -1971,7 +1971,11 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
           {step === 7 ? (
             <StepBody
               title="Storage, retention and holds"
-              lede="Where the copy on this NAS lives, how long backups are kept, and whether retnd may free space on the server."
+              lede={
+                incremental
+                  ? "Where its restore points live, how long they are kept, and what holds them."
+                  : "Where the copy on this NAS lives, how long backups are kept, and whether retnd may free space on the server."
+              }
             >
               <div className="eyebrow" style={{ fontSize: "var(--text-xs)", marginBottom: 10 }}>
                 Storage
