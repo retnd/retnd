@@ -28,7 +28,9 @@ esac
 
 case "$shard" in
   two-machine) cmd="bash scripts/ci-local.sh --shard two-machine"; inner="two-machine"; class_report=0 ;;
-  core-machines) cmd="bash scripts/ci-local.sh --shard core-docker"; inner="core-docker"; class_report=0 ;;
+  core-machines)
+    cmd="(cd core && GOWORK=off go test -race -count=1 -run '^\$' ./tests/crashmatrix/... ./tests/sftpintegration/... ./tests/sshexecintegration/... ./tests/miniointegration/... ./tests/conformance/... ./tests/machinegate/... ./tests/containerhooks/... ./tests/logpipeline/...) && bash scripts/ci-local.sh --shard core-docker"
+    inner="core-docker"; class_report=0 ;;
   rig-workflow|rig-rest) cmd="bash scripts/e2e/run-tests-repo-gate.sh --shard $shard"; inner=""; class_report=1 ;;
   suite-w) cmd="bash scripts/e2e/run-tests-repo-gate.sh --suite-w"; inner=""; class_report=0 ;;
   suite-d) cmd="bash scripts/e2e/run-tests-repo-gate.sh --suite-d"; inner=""; class_report=0 ;;
