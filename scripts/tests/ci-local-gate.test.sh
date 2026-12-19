@@ -414,10 +414,14 @@ make_full_tree() {
     printf '#!/usr/bin/env bash\nexit 0\n' >"$tree/scripts/tests/$t.test.sh"
   done
   printf '#!/usr/bin/env bash\nexit 0\n' >"$tree/scripts/tests/closure-no-pipe-grep-q.test.sh"
+  printf '#!/usr/bin/env bash\nexit 0\n' >"$tree/scripts/tests/epic-w-closure.test.sh"
+  printf '#!/usr/bin/env bash\nexit 0\n' >"$tree/scripts/tests/engine-default-wording.test.sh"
   # EPIC O's dashboards and rules name guard (#902): a go test over the real
   # renderers and container/observability, neither of which a synthetic tree has.
   mkdir -p "$tree/scripts/observability"
   printf '#!/usr/bin/env bash\nexit 0\n' >"$tree/scripts/observability/check-dashboard-metrics.sh"
+  mkdir -p "$tree/scripts/docs"
+  printf '#!/usr/bin/env bash\nexit 0\n' >"$tree/scripts/docs/check-engine-default-wording.sh"
   printf '#!/usr/bin/env bash\nexit 0\n' >"$tree/scripts/tests/every-guard-is-a-gate-step.test.sh"
   # It imports the real agents and encryption self-tests (#1543).
   printf '#!/usr/bin/env bash\nexit 0\n' >"$tree/scripts/tests/selftest-linux-skips.test.sh"

@@ -213,6 +213,29 @@ func (r *repository) ListSnapshots(ctx context.Context, src backupengine.Source)
 	return out, nil
 }
 
+func (r *repository) ListRepositorySnapshots(ctx context.Context, tags map[string]string) ([]backupengine.SnapshotInfo, error) {
+	ids, err := snapshot.ListSnapshotManifests(ctx, r.rep, nil, tags)
+	if err != nil {
+		return nil, fmt.Errorf("listing repository snapshots: %w", err)
+	}
+
+	mans, err := snapshot.LoadSnapshots(ctx, r.rep, ids)
+	if err != nil {
+		return nil, fmt.Errorf("loading repository snapshots: %w", err)
+	}
+
+	sort.SliceStable(mans, func(i, j int) bool {
+		return mans[i].StartTime.Before(mans[j].StartTime)
+	})
+
+	out := make([]backupengine.SnapshotInfo, 0, len(mans))
+	for _, m := range mans {
+		out = append(out, snapshotInfo(m))
+	}
+
+	return out, nil
+}
+
 // The restore path lives in localrestore.go: a snapshot's entry names are
 // untrusted input, and the extraction that treats them as such is enough
 // code to own a file.
