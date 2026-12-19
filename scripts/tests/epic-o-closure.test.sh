@@ -89,7 +89,7 @@ make_repo() {
   printf '%s' "$dir"
 }
 
-run_check() { (cd "$1" && EPIC_O_ROOT="$1" EPIC_O_BASE="${BASE_OVERRIDE:-$(cat "$SANDBOX/$(basename "$1").base")}" EPIC_O_SKIP_GO=1 bash "$CHECK" 2>&1); }
+run_check() { (cd "$1" && EPIC_O_ROOT="$1" EPIC_O_BASE="${BASE_OVERRIDE:-$(cat "$SANDBOX/$(basename "$1").base")}" EPIC_O_TIP="${TIP_SHA:-WORKTREE}" EPIC_O_SKIP_GO=1 bash "$CHECK" 2>&1); }
 
 expect_pass() { # name repo
   local out rc
@@ -163,6 +163,27 @@ r="$(make_repo g2-untracked)"; echo "-- 23" > "$r/core/migrations/0023_scrape_to
 expect_fail "migrations: a new, untracked migration is refused" "$r" "$msg"
 r="$(make_repo g2-edit)"; echo "-- changed" >> "$r/core/migrations/0022_agent_access.sql"; (cd "$r" && git commit -qam x)
 expect_fail "migrations: an edit to an earlier migration is refused, and named" "$r" "0022_agent_access.sql"
+r="$(make_repo tip-later)"; tip="$(cd "$r" && git rev-parse HEAD)"
+echo "-- 23" > "$r/core/migrations/0023_retired_artifacts.sql"; (cd "$r" && git add -A && git commit -qm "a later epic")
+out="$(TIP_SHA="$tip" run_check "$r")"; rc=$?
+if [ "$rc" -eq 0 ] && grep -q 'epic-o-closed: ok$' <<<"$out"; then pass "tip: a later epic's 0023 after EPIC O's tip passes"; else fail "tip: a later epic's 0023 after EPIC O's tip passes" "exit $rc: $out"; fi
+r="$(make_repo tip-inside)"; echo "-- 23" > "$r/core/migrations/0023_scrape_tokens.sql"; (cd "$r" && git add -A && git commit -qm x); tip="$(cd "$r" && git rev-parse HEAD)"
+out="$(TIP_SHA="$tip" run_check "$r")"; rc=$?
+if [ "$rc" -ne 0 ] && grep -qF "0023_scrape_tokens.sql" <<<"$out"; then pass "tip: a migration inside EPIC O's range is refused, and named"; else fail "tip: a migration inside EPIC O's range is refused" "exit $rc: $out"; fi
+r="$(make_repo tip-edit)"; tip="$(cd "$r" && git rev-parse HEAD)"
+echo "-- changed" >> "$r/core/migrations/0022_agent_access.sql"; (cd "$r" && git commit -qam x)
+out="$(TIP_SHA="$tip" run_check "$r")"; rc=$?
+if [ "$rc" -ne 0 ] && grep -qF "0022_agent_access.sql" <<<"$out"; then pass "tip: an edit to an existing migration after the tip is still refused"; else fail "tip: an edit after the tip is refused" "exit $rc: $out"; fi
+r="$(make_repo tip-removed)"; tip="$(cd "$r" && git rev-parse HEAD)"
+(cd "$r" && git rm -qf core/migrations/0022_agent_access.sql && git commit -qm x)
+out="$(TIP_SHA="$tip" run_check "$r")"; rc=$?
+if [ "$rc" -ne 0 ] && grep -qF "0022_agent_access.sql" <<<"$out"; then pass "tip: removing an existing migration after the tip is still refused"; else fail "tip: a removal after the tip is refused" "exit $rc: $out"; fi
+r="$(make_repo tip-missing)"
+out="$(TIP_SHA=0000000000000000000000000000000000000000 run_check "$r")"; rc=$?
+if [ "$rc" -eq 2 ] && grep -q 'tip commit .* is not in this checkout' <<<"$out"; then pass "a tip commit that is not in the checkout is refused, not skipped"; else fail "a missing tip is refused" "exit $rc: $out"; fi
+r="$(make_repo tip-default)"
+out="$(cd "$r" && env -u EPIC_O_TIP EPIC_O_ROOT="$r" EPIC_O_BASE="$(cat "$SANDBOX/tip-default.base")" EPIC_O_SKIP_GO=1 bash "$CHECK" 2>&1)"; rc=$?
+if [ "$rc" -eq 2 ] && grep -qF "the tip commit b800181ca96723026dc13befa655ca0887bcfecb is not in this checkout" <<<"$out"; then pass "tip: with no EPIC_O_TIP the check reads the migrations at its default tip"; else fail "tip: the default tip is b800181ca96723026dc13befa655ca0887bcfecb" "exit $rc: $out"; fi
 
 # Guard 3, the matrix: a BLOCKED row in any of the three tables is named, an
 # absent matrix is refused.
