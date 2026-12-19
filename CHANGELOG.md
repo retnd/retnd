@@ -51,6 +51,15 @@ Worth reading before you upgrade:
 
 ### Added
 
+- **The release e2e runs suite-w and suite-d** (#1707, #1517). `run-tests-repo-gate.sh --full`
+  runs retnd-tests' `make suite-w` (EPIC W's incremental story and the 0.8.1 upgrade and
+  rollback) and `make suite-d` (the encrypted-copy key lifecycle against two S3 servers) after
+  Suite C, each in a sibling container on the host's docker daemon with its own hard cap and stall
+  watchdog (`RETND_SUITE_W_*` and `RETND_SUITE_D_*`, documented in `docs/reference/local-gate.md`).
+  No docker daemon is INCOMPLETE and never a skip, a red case is a red step, there is no known-red
+  list for either and nothing switches them off. `--suite-w` and `--suite-d` run just those steps.
+  The arm64 half is one run by hand on the Mac at the release tree, recorded in the release PR.
+
 - **The first create can declare the repository domain it names** (#1707). A fresh install
   couldn't take the default engine: a local source defaults to kopia, kopia needs a domain, and
   a deployment with no config.yaml had no way to declare one. Now `backup-set create` (and

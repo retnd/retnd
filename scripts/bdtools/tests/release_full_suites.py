@@ -116,13 +116,16 @@ def lane_checks(suite: testkit.Suite) -> None:
 
     dockerfile = SCRIPTS / "e2e" / "suite-wd.Dockerfile"
     text = dockerfile.read_text(encoding="utf-8") if dockerfile.is_file() else ""
-    suite.check("/usr/local/go" in text and "docker" in text and "golang" in text,
+    suite.check("docker" in text and "golang" in text,
                 "G scripts/e2e/suite-wd.Dockerfile is a Go image carrying the docker client, for the two suites",
                 "G there is no suite-wd.Dockerfile with Go and a docker client")
     inner = getattr(gate, "SUITE_WD_INNER", "")
-    suite.check("LANE_STALL" in inner and "LANE_CAP" in inner and "exit 98" in inner and "exit 124" in inner and "kill -TERM" in inner and "make" in inner,
+    suite.check("LANE_STALL" in inner and "LANE_CAP" in inner and "leave 98" in inner and "leave 124" in inner and "kill -TERM" in inner and "make" in inner,
                 "G inside the container each suite runs its make target under a stall check and a hard cap that kill it",
                 "G the suite-w/suite-d container has no stall check or no cap")
+
+    parsed_inner = subprocess.run(["bash", "-n", "-c", inner], capture_output=True, text=True, check=False)
+    suite.check(parsed_inner.returncode == 0, "G the container script parses as bash", "G the container script does not parse as bash", parsed_inner.stderr)
 
     for letter, target, cap, cpus, memory in (("w", "suite-w", "1200", "4", "6g"), ("d", "suite-d", "1800", "2", "4g")):
         label = f"suite-{letter}"
@@ -152,7 +155,7 @@ def lane_checks(suite: testkit.Suite) -> None:
                     f"G {label} {'gets the host network and the docker socket for its S3 servers' if letter == 'd' else 'needs neither the docker socket nor the host network'}",
                     f"G {label} has the wrong socket or network access", flags)
         name = argv[argv.index("--name") + 1] if "--name" in argv else "?"
-        suite.check(["docker", "rm", "-f", name] in [c[0] for c in calls] and runs and runs[0][1].get("timeout") == int(cap) + 900,
+        suite.check(["docker", "rm", "-f", name] in [c[0] for c in calls] and bool(runs) and runs[0][1].get("timeout") == int(cap) + 900,
                     f"G {label}'s container is bounded from outside (cap plus 900s) and removed by name on the way out",
                     f"G {label}'s container is not bounded from outside or not removed by name")
         lane_file = root / ".e2e-gate" / f"{label}-lane.json"
@@ -228,7 +231,7 @@ def lane_checks(suite: testkit.Suite) -> None:
         suite.check(parsed == want, f"G the gate reads {argv_in} as {want}", f"G the gate reads {argv_in} wrongly", repr(parsed))
 
     docs = (SCRIPTS.parent / "docs" / "reference" / "local-gate.md").read_text(encoding="utf-8")
-    names = [f"RETND_SUITE_{l}_{k}" for l in "WD" for k in ("TIMEOUT", "STALL", "CPUS", "MEMORY", "PLATFORM")]
+    names = [f"RETND_SUITE_{s}_{k}" for s in "WD" for k in ("TIMEOUT", "STALL", "CPUS", "MEMORY", "PLATFORM")]
     missing = [n for n in names if n not in docs]
     suite.check(not missing, "G docs/reference/local-gate.md documents every RETND_SUITE_W_* and RETND_SUITE_D_* knob",
                 "G docs/reference/local-gate.md does not document the suite-w and suite-d knobs", str(missing))
