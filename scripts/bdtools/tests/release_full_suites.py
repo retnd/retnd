@@ -153,6 +153,25 @@ def main() -> int:
                     "C a listed failure is accepted and counted in .e2e-gate/suite-c-lane.json",
                     "C the Suite C lane result is not written, or does not count a listed failure")
 
+        root, checkout = tree(listing(["a.spec.ts :: t"]))
+        main_copy = listing([], cap=0)
+        listed_run = recorder(ok, status=1)
+
+        def with_main_copy(argv: Any, **kwargs: Any) -> subprocess.CompletedProcess[str]:
+            if list(argv[:2]) == ["git", "show"] and str(argv[2]).endswith(LIST_C):
+                return subprocess.CompletedProcess(argv, 0, main_copy, "")
+            return listed_run(argv, **kwargs)
+
+        grown: list[str] = []
+        with mock.patch.object(harness, "sh", with_main_copy):
+            try:
+                gate.suite_c(root, checkout, build, pin)
+            except harness.Failure as refused_growth:
+                grown = [refused_growth.message, *refused_growth.details]
+        suite.check(any("entry added since main" in line for line in grown) and any("cap grew" in line for line in grown),
+                    "C Suite C's list is ratcheted against main's copy, so an entry or a cap cannot be added without the gate refusing it",
+                    "C Suite C's list can grow past main's copy and the gate accepts it", str(grown))
+
         root, checkout = tree(listing([]))
         calls.clear()
         unlisted_refused = False
