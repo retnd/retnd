@@ -288,8 +288,7 @@ def table_cases(s: testkit.Suite, root: Path) -> None:
     mars_line = next((ln.split("#", 1)[0].split() for ln in TABLE.read_text().splitlines()
                       if ln.split("#", 1)[0].split()[:2] == ["host", "mars"]), [])
     s.check("slots=2" in mars_line,
-            "T7 the committed table gives mars two slots: two 10g fences and the queue's reserve fit in 30 GB, "
-            "three do not",
+            "T7 the committed table gives mars two slots: two 10g fences and the reserve fit in 30 GB, three do not",
             "T7 mars slots", " ".join(mars_line))
     browser = [ln.split() for ln in lines if ln.split()[0].startswith("ui-browser")]
     s.check(len(browser) == 5 and all(b[2] == "mars" for b in browser),

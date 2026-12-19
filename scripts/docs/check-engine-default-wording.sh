@@ -24,6 +24,10 @@ claims = [
     re.compile(r"\boff until (?:you|an operator|the operator|somebody|someone) turns? it on\b"),
     re.compile(r"\bnot (?:turned|switched) on (?:by default|for this deployment)\b"),
 ]
+stale_claims = [
+    re.compile(r"\bthe first set (?:has|have|needs?) to be an artifact set\b"),
+    re.compile(r"\bfirst set must be an artifact set\b"),
+]
 subject = re.compile(r"\b(?:incremental|kopia|snapshot engine)\b")
 tag = re.compile(r"<[^>]+>")
 emphasis = re.compile(r"[*_`]+")
@@ -53,6 +57,7 @@ def unreleased(text):
     return "\n" * head + (rest[: end.start()] if end else rest)
 
 found = []
+stale = []
 for name in sys.argv[1].split("\n"):
     if not name or any(pattern.search(name) for pattern, _ in records):
         continue
@@ -72,11 +77,23 @@ for name in sys.argv[1].split("\n"):
             if hit:
                 found.append("%s:%d: %s" % (name, line, plain[max(0, hit.start() - 60): hit.end() + 60].strip()))
                 break
+    for line, paragraph in paragraphs(text):
+        plain = space.sub(" ", emphasis.sub("", tag.sub(" ", paragraph))).lower()
+        for claim in stale_claims:
+            hit = claim.search(plain)
+            if hit:
+                stale.append("%s:%d: %s" % (name, line, plain[max(0, hit.start() - 60): hit.end() + 60].strip()))
+                break
 
+if stale:
+    print("engine-default-wording: FAIL these documents still say the first set has to be an artifact set, and since #1776 the first create declares the repository domain it names:", file=sys.stderr)
+    for f in stale:
+        print("    " + f, file=sys.stderr)
 if found:
     print("engine-default-wording: FAIL these documents still say the incremental engine is off by default, and since #1702 it is on unless the file or RETND_INCREMENTAL_ENGINE turns it off:", file=sys.stderr)
     for f in found:
         print("    " + f, file=sys.stderr)
+if found or stale:
     sys.exit(1)
 print("engine-default-wording: ok   no document says the incremental engine is off by default, outside ADR 0018 and the records that quote it")
 PY

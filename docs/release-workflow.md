@@ -454,15 +454,16 @@ as the normal release path or as an automatic retry.
   once the publish run and `cosign verify` are green, and keep a closing keyword
   out of the PR that merges the cut into `main`, or the release issue closes
   before anything is published.
-- **Known-red expiry.** The two entries in `scripts/e2e/known-red.txt` are good
-  through 2027-01-30 and the ratchet fails the gate the day after. If the release
-  slips past that, re-judge them first: re-run the two specs at the pin, and if
-  they pass, remove the lines (and lower `cap=`). If they still fail, the fix is a
-  spec change in retnd-tests and a pin bump here. 2027-01-30 is already the latest
-  date the ratchet's own test allows (`scripts/bdtools/tests/web_ui_ratchet.py`),
-  and the baseline check refuses an expiry that moves later than `main`'s copy,
-  so a renewal past it is a change to the gate and the owner's call, not a date
-  edit.
+- **Known-red expiry.** `scripts/e2e/known-red.txt` is empty and its `cap=` is 0
+  since 2026-12-19, when its last two flaky entries came off after 20 of 20 runs
+  on the Mac and 18 of 18 on MARS. A line added later is good through its own
+  expiry and the ratchet fails the gate the day after. If a release slips past
+  an expiry, re-judge the spec first: re-run it at the pin, and if it passes,
+  remove the line (and lower `cap=`). If it still fails, the fix is a spec change
+  in retnd-tests and a pin bump here. 2027-01-30 is the latest date the
+  ratchet's own test allows (`scripts/bdtools/tests/web_ui_ratchet.py`), and the
+  baseline check refuses an expiry that moves later than `main`'s copy, so a
+  renewal past it is a change to the gate and the owner's call, not a date edit.
 - **Never export `GOLANGCI_LINT_DIR` for a record.** `scripts/ci-local.sh`
   prepends it to PATH itself, and the gate's self-tests plant a fake
   golangci-lint on PATH to prove the gate notices. With the variable exported the

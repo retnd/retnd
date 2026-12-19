@@ -51,6 +51,17 @@ Worth reading before you upgrade:
 
 ### Added
 
+- **The release e2e runs suite-w and suite-d** (#1707, #1517). `run-tests-repo-gate.sh --full`
+  runs retnd-tests' `make suite-w` (EPIC W's incremental story and the 0.8.1 upgrade and
+  rollback) and `make suite-d` (the encrypted-copy key lifecycle against two S3 servers) after
+  Suite C, each in a sibling container on the host's docker daemon with its own hard cap and stall
+  watchdog (`RETND_SUITE_W_*` and `RETND_SUITE_D_*`, documented in `docs/reference/local-gate.md`).
+  No docker daemon is INCOMPLETE and never a skip, a red case is a red step, there is no known-red
+  list for either and nothing switches them off. `--suite-w` and `--suite-d` run just those steps.
+  A Suite D run that is killed (stall, cap, a signal or the outer bound) removes the S3 servers it
+  started, and one that ends on its own leaves another run's servers alone.
+  The arm64 half is one run by hand on the Mac at the release tree, recorded in the release PR.
+
 - **The first create can declare the repository domain it names** (#1707). A fresh install
   couldn't take the default engine: a local source defaults to kopia, kopia needs a domain, and
   a deployment with no config.yaml had no way to declare one. Now `backup-set create` (and
@@ -309,6 +320,11 @@ Worth reading before you upgrade:
 
 ### Changed
 
+- **Gate shards no longer depend on gh or on the scratch path's name** (#1672). The compat and conformance
+  self-tests run their go tests with a stub `gh` first on the PATH (`scripts/bdtools/selftest_gh/gh`), the
+  gate self-test's U cases really run their fixture's core test, a deploy test no longer trips on a scratch
+  directory called `ci-docker-...`, and the CLOSE control for the site reference now removes every span that
+  names `reencrypt`. Gate tooling only.
 - **Define a repository domain no longer preselects Shared** (#1703). The route has no default for
   isolation and the terminal refuses without `--isolation`, so the page opens with neither
   choice ticked and Create disabled, with the reason as text. An engine that is switched off is
