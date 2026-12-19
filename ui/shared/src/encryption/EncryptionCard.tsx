@@ -69,7 +69,7 @@ import { suiteWithoutKey } from "./encryptionState";
 import { ForgetDialog, SupersedeDialog } from "./KeyLifecycleDialogs";
 import { KeptReferences } from "./KeptReferences";
 import { KeysTable } from "./KeysTable";
-import { externalWriter, providerKeyOf, supersedable, keyUnresolvable } from "./keyStates";
+import { externalWriter, providerKeyOf, supersedable, supersedeNote, keyUnresolvable } from "./keyStates";
 import { ReencryptDialog } from "./ReencryptDialog";
 import { readKeys, readPolicy, readSuites } from "./offered";
 import { SuiteChangeFlow, SuiteChoice } from "./SuiteControls";
@@ -174,7 +174,8 @@ export function EncryptionCard({ readOnly }: { readOnly: boolean }) {
   const unconfirmed = keyList.filter((k) => k.status !== "retired" && k.provider !== "external" && !k.bundleConfirmed);
   const unresolvable = keyList.filter(keyUnresolvable);
   const kept = p.previousExternalKeys ?? [];
-  const supersedableIds = new Set(supersedable(keyList, kept, externalWriter(p)).map((k) => k.id));
+  const writer = externalWriter(p);
+  const supersedeNotes = new Map(supersedable(keyList, kept, writer).map((k) => [k.id, supersedeNote(k, kept, writer)] as const));
   const providerKey = p.keyProvider.kind === "external" ? providerKeyOf(keyList) : null;
   const owedSuite = suiteWithoutKey(p, keyList);
 
@@ -339,7 +340,7 @@ export function EncryptionCard({ readOnly }: { readOnly: boolean }) {
             {keyList.length > 0 ? (
               <KeysTable
                 keys={keyList}
-                supersedableIds={supersedableIds}
+                supersedeNotes={supersedeNotes}
                 readOnly={readOnly}
                 busy={busy}
                 onSupersede={(key) => { setFailure(null); setDialog({ kind: "supersede", key }); }}
@@ -398,7 +399,7 @@ export function EncryptionCard({ readOnly }: { readOnly: boolean }) {
                 close();
                 return;
               }
-              const offered = new Set(supersedableIds);
+              const offered = new Set(supersedeNotes.keys());
               const [nextPolicy, nextKeys] = await Promise.all([readPolicy(api), readKeys(api)]).catch(() => [null, null] as const);
               if (!mountedRef.current) return;
               const left = nextPolicy && nextKeys ? supersedable(nextKeys, nextPolicy.previousExternalKeys ?? [], externalWriter(nextPolicy)).find((k) => !offered.has(k.id)) : undefined;

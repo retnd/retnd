@@ -612,27 +612,40 @@ func (r *Reconciler) resolveUnverified(
 		return append(verdicts, v...), err
 	}
 
-	if err := r.move(ctx, &run, state.PhaseCatalogCommit, state.SnapshotRunUpdate{
-		VerificationStatus:        new(verificationPassed),
-		VerificationLevelAchieved: new(string(achieved)),
-	}); err != nil {
-		return verdicts, err
-	}
-
-	if err := r.move(ctx, &run, state.PhaseSuccess, state.SnapshotRunUpdate{}); err != nil {
-		return verdicts, err
-	}
-
-	_ = plan.discardDrillOutput() //nolint:errcheck // a leftover scratch directory is housekeeping, not a reason to un-prove a snapshot; see discardDrillOutput.
-
-	return append(verdicts, Verdict{
+	verified := Verdict{
 		Kind:       VerdictVerified,
 		RunID:      run.RunID,
 		SnapshotID: run.SnapshotID,
 		From:       state.PhaseManifestCommitted,
 		To:         state.PhaseSuccess,
 		Reason:     "this run's snapshot was verified after an interrupted pass and is now a restore point",
-	}), nil
+	}
+
+	proven := state.SnapshotRunUpdate{
+		VerificationStatus:        new(verificationPassed),
+		VerificationLevelAchieved: new(string(achieved)),
+	}
+
+	if CompletenessNotOnRecord(run) {
+		verified.Kind, verified.To, verified.Reason = VerdictSourceIncomplete, state.PhaseFailed, completenessNotOnRecordReason
+		proven.Reason = &verified.Reason
+
+		if err := r.move(ctx, &run, state.PhaseFailed, proven); err != nil {
+			return verdicts, err
+		}
+	} else {
+		if err := r.move(ctx, &run, state.PhaseCatalogCommit, proven); err != nil {
+			return verdicts, err
+		}
+
+		if err := r.move(ctx, &run, state.PhaseSuccess, state.SnapshotRunUpdate{}); err != nil {
+			return verdicts, err
+		}
+	}
+
+	_ = plan.discardDrillOutput() //nolint:errcheck // a leftover scratch directory is housekeeping, not a reason to un-prove a snapshot; see discardDrillOutput.
+
+	return append(verdicts, verified), nil
 }
 
 // recoveryVerification is what a reconciliation pass proves about one
@@ -699,6 +712,10 @@ func (r *Reconciler) completeCommit(
 		// promotion, and the rule is that nothing gets promoted without
 		// the verdict, not that most things do.
 		return r.finish(ctx, run, state.PhaseFailed, VerdictSourceIncomplete, reason)
+	}
+
+	if CompletenessNotOnRecord(run) {
+		return r.finish(ctx, run, state.PhaseFailed, VerdictSourceIncomplete, completenessNotOnRecordReason)
 	}
 
 	if err := r.move(ctx, &run, state.PhaseSuccess, state.SnapshotRunUpdate{}); err != nil {
@@ -1098,22 +1115,13 @@ func (r *Reconciler) adopt(
 	}}, nil
 }
 
-// sourceIncompleteReason is the one place reconciliation asks whether a
-// row may become a restore point, and the operator sentence for when it
-// may not.
-//
-// Three states, two answers. A recorded true is the only one that permits
-// promotion. A recorded false is a pass that said outright it did not
-// cover the source. NULL is a row nobody ever wrote a verdict on, which
-// is what a crash before the manifest was recorded and an adopted
-// manifest both leave behind, and it is not the same claim -- but it is
-// the same answer, because the question a restore point has to survive is
-// "does this manager know the snapshot covers the source", and "no idea"
-// fails it.
 func sourceIncompleteReason(run state.SnapshotRun) (string, bool) {
 	switch {
-	case isRepositoryAdoption(run):
+	case CompletenessNotOnRecord(run):
 		return "", false
+	case isRepositoryAdoption(run) && !*run.SourceComplete:
+		return "this point was adopted from the repository and its manifest says the source pass behind it did not cover every entry it was asked to, " +
+			"so it is kept and listed but never a restore point by itself; restore it by naming it with --snapshot", true
 	case run.SourceComplete == nil:
 		return "nothing durably recorded whether the source pass behind this snapshot covered the source, " +
 			"so it is kept and attributed but never advertised as a restore point: a verification proves a snapshot is intact, never that it is complete", true
@@ -1124,6 +1132,10 @@ func sourceIncompleteReason(run state.SnapshotRun) (string, bool) {
 		return "", false
 	}
 }
+
+const completenessNotOnRecordReason = "completeness not on record: this point was adopted from the repository and passed its own verification, " +
+	"but its manifest was written before manifests said whether their source pass covered the whole source, " +
+	"so it is never a restore point by itself; restore it by naming it with --snapshot"
 
 // finish records a terminal phase and returns the verdict for it.
 func (r *Reconciler) finish(

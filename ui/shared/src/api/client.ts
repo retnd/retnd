@@ -4307,6 +4307,7 @@ export const httpApi: RetndApi = {
             }),
         ...(req.description ? { description: req.description } : {}),
         ...(req.location ? { location: req.location } : {}),
+        ...(req.medium ? { medium: req.medium } : {}),
         ...(req.maintenanceOwner ? { maintenance_owner: req.maintenanceOwner } : {})
       })
     }).then(fromWireRepositoryHealth),

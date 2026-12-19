@@ -2589,6 +2589,23 @@ describe("the incremental wire boundary", () => {
     });
   });
 
+  it("1703: declares a domain on a storage medium as the contract spells it", async () => {
+    const body = await createdDomainBody({
+      domain: "offsite-s3",
+      isolation: "shared",
+      generatePassphrase: true,
+      medium: "offsite_s3"
+    });
+
+    expect(body).toEqual({ id: "offsite-s3", isolation: "shared", generate_passphrase: true, medium: "offsite_s3" });
+  });
+
+  it("1703: a domain with no medium sends none, and an empty medium is dropped", async () => {
+    const body = await createdDomainBody({ domain: "local-one", isolation: "shared", generatePassphrase: true, medium: "" });
+
+    expect(body).not.toHaveProperty("medium");
+  });
+
   it("declares an env-referenced domain with the variable NAME and nothing else", async () => {
     const body = await createdDomainBody({
       domain: "offsite-c3",
