@@ -345,6 +345,26 @@ def build_web(root: Path, build: dict[str, str]) -> str:
     return str(out)
 
 
+def against_main(
+    verdict: web_ui_ratchet.Verdict, known: web_ui_ratchet.KnownRed, list_path: Path
+) -> web_ui_ratchet.Verdict:
+    base_text = harness.sh_out(["git", "show", f"origin/main:{list_path}"], check=False)
+    baseline_problems: list[str] = []
+    if base_text.strip():
+        try:
+            baseline_problems = web_ui_ratchet.against_baseline(known, web_ui_ratchet.parse_known_red(base_text))
+        except ValueError as bad:
+            harness.note(f"main's copy of {list_path} does not parse ({bad}); nothing to ratchet against")
+    else:
+        harness.note(f"no origin/main copy of {list_path} to ratchet against in this checkout")
+    if not baseline_problems:
+        return verdict
+    return web_ui_ratchet.Verdict(
+        (*verdict.problems, *baseline_problems),
+        verdict.passed, verdict.failed, verdict.skipped, verdict.listed_failures,
+    )
+
+
 def suite_c(root: Path, checkout: Path, build: dict[str, str], pin: dict[str, str]) -> None:
     equivalence = checkout / "suites" / "equivalence"
     ui = root / "ui" / "shared"
@@ -402,6 +422,7 @@ def suite_c(root: Path, checkout: Path, build: dict[str, str], pin: dict[str, st
     verdict = web_ui_ratchet.judge(
         parsed, known, pin["sha"], today, blocking=(), list_path=web_ui_ratchet.KNOWN_RED_SUITE_C
     )
+    verdict = against_main(verdict, known, web_ui_ratchet.KNOWN_RED_SUITE_C)
     lane_path.write_text(
         json.dumps(
             {
@@ -553,28 +574,7 @@ def browser_half(root: Path, checkout: Path, pin: dict[str, str]) -> None:
         harness.note(f"the report at {report_path} is not JSON: {bad}")
     today = datetime.datetime.now(datetime.timezone.utc).date()
     verdict = web_ui_ratchet.judge(parsed, known, pin["sha"], today)
-    # The ratchet against main's copy of the list: the cap and the skip
-    # budget cannot grow, an entry cannot be added, an expiry cannot move
-    # later, without the diff saying so, because the one commit that edits
-    # the list is also the one that would pass it. origin/main is the
-    # anchor; a checkout with no origin/main (a fresh clone of a fork, a
-    # fixture) has nothing to ratchet against and says so.
-    base_text = harness.sh_out(["git", "show", f"origin/main:{web_ui_ratchet.KNOWN_RED}"], check=False)
-    baseline_problems: list[str] = []
-    if base_text.strip():
-        try:
-            baseline_problems = web_ui_ratchet.against_baseline(known, web_ui_ratchet.parse_known_red(base_text))
-        except ValueError as bad:
-            harness.note(
-                f"main's copy of {web_ui_ratchet.KNOWN_RED} does not parse ({bad}); nothing to ratchet against"
-            )
-    else:
-        harness.note(f"no origin/main copy of {web_ui_ratchet.KNOWN_RED} to ratchet against in this checkout")
-    if baseline_problems:
-        verdict = web_ui_ratchet.Verdict(
-            (*verdict.problems, *baseline_problems),
-            verdict.passed, verdict.failed, verdict.skipped, verdict.listed_failures,
-        )
+    verdict = against_main(verdict, known, web_ui_ratchet.KNOWN_RED)
     lane_path.write_text(
         json.dumps(
             {
@@ -668,11 +668,6 @@ def main() -> int:
     harness.set_program(PROGRAM, step_clock=True)
     harness.install_signal_handlers()
     root = harness.repo_root(Path(__file__))
-    # The bash cd'd to the repository root and then used relative paths
-    # (core, ui/shared, scripts/e2e/tests-repo.pin) throughout. Kept, so
-    # that `go build ./cmd/retnd` and every path in a diagnostic
-    # read the same as they did. Arguments are ignored, as they were: this
-    # gate takes none and the shim passes "$@" through.
     os.chdir(root)
     extra = sys.argv[1:]
     if extra not in ([], ["--full"]):
