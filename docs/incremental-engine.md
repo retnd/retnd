@@ -1,9 +1,9 @@
 # The incremental engine: snapshots, repositories, and what "incremental" does and does not mean
 
 This is the operator account of EPIC K, the embedded incremental backup
-engine (#780-#789). It is the document to read before turning it on, and
-the one to quote when a report does not say what somebody expected it to
-say.
+engine (#780-#789), which has been on by default since EPIC W (#1697, ADR
+0037). It is the document to read before relying on it, and the one to quote
+when a report does not say what somebody expected it to say.
 
 Two engines ship in one binary and a backup set names exactly one of
 them:
@@ -160,8 +160,12 @@ volume, a mounted export, an object-store prefix. A tree over SFTP is
 refused at run time rather than walked, for the reason
 [below](#what-this-build-does-not-do).
 
-The engine is chosen once, at creation, with `--engine`. It is **not**
-editable afterwards: `backup-set patch` has no `--engine` flag, and the
+The engine is chosen once, at creation. A create that names `--engine` gets
+it. One that does not gets the engine its source can use (#1702):
+`kopia` for a directory this deployment can walk, `artifact` for a source
+reached over SFTP, and `retnd backup-set create` prints which and why. A
+set in a file that has no `engine:` key still means `artifact`, and always
+will. The engine is **not** editable afterwards: `backup-set patch` has no `--engine` flag, and the
 two engines identify what they store in incompatible ways, so a set that
 changed engine in place would abandon everything it had already stored
 under an identity nothing would look for again. Moving a source onto the
@@ -486,7 +490,9 @@ repository_domains:
 | `id` | yes | how a backup set names it, and the directory its bytes live in. No slashes, not `.` or `..`, no control characters |
 | `description` | no | never interpreted. It exists because a list of five domain ids with no prose is a list nobody reviews, and reviewing it is how an isolation mistake gets caught before an audit does |
 | `isolation` | **yes** | `shared` or `isolated`. There is no default in either direction: defaulting to shared would make an isolation boundary a belief, and defaulting to isolated would silently forgo the deduplication that is the reason to run the engine |
-| `passphrase` | yes, for a domain a set references | `file`, `env` or `command` — a reference, never material |
+| `passphrase` | yes, for a domain a set references | `file`, `env` or `command`, a reference and never material. `--generate-passphrase` writes a `file` reference for you ([below](#a-domain-with-a-generated-passphrase)) |
+| `medium` | no | a declared s3 storage medium to hold the repository instead of the backup root ([below](#a-domain-on-an-s3-medium)) |
+| `maintenance.enabled` | no | `false` stops this deployment's daemon maintaining this domain ([Maintenance](#maintenance)) |
 
 There is **no field to paste a passphrase into**, and there will not be.
 The three sources are the same three this file already offers for the SSH
@@ -519,6 +525,36 @@ wizard's repository step. There is still no verb that EDITS or REMOVES a
 domain: changing or retiring one is an edit to `config.yaml` — see [the
 migration
 runbook](incremental-runbooks.md#runbook-1-moving-a-source-onto-the-incremental-engine).
+
+### A domain with a generated passphrase
+
+A fresh install has no passphrase file to point at, so `repository create`
+can make one: `retnd repository create <domain> --isolation shared|isolated
+--generate-passphrase`, or `generate_passphrase: true` on `POST /repositories`
+(#1701). The isolation answer is still required. I draw 32 bytes from
+`crypto/rand` and write them once to
+`repository_passphrases/<domain>.passphrase` beside `config.yaml`, a 0600 file
+in a 0700 directory that is never under the backup root, and the domain
+declares it as its `passphrase.file`. `key_encryption` is not used for it
+(ADR 0037 gives the reason), and the passphrase is on no surface: not a
+response, a log line, a metric, an event or an error.
+
+A passphrase that only lives on the machine it protects dies with that
+machine, so the domain reads `DEGRADED` until two things have happened.
+`retnd repository passphrase export <domain> --to <file>` writes the
+passphrase to a file you name (never over one that exists, never printed),
+and after you have put that file somewhere that is not this machine,
+`retnd repository passphrase confirm-export <domain>` says so. Both have a
+route (`POST /repositories/{domain}/passphrase/export` and
+`.../confirm-export`), and `repository health` and `GET /repositories` show
+where it stands in `passphrase_custody`. A domain whose passphrase you
+pointed at yourself reads `reference` there and is never held back for it.
+
+If the file is deleted or unreadable, the domain reads as invalid
+credentials and `FAILING`. No run creates a repository or a replacement
+passphrase while it is missing, because an empty repository opened with a new
+key would look like a healthy one. [Runbook
+3](incremental-runbooks.md#the-repository-passphrase) has the way back.
 
 ## Where a repository's bytes live
 
@@ -640,7 +676,7 @@ a restore point:
 
 | Level | What it proves | What it costs |
 | --- | --- | --- |
-| `structural` | the manifest and the directory structure resolve; every referenced object is addressable | the repository's own metadata; effectively nothing. **The default** |
+| `structural` | the manifest and the directory structure resolve; every referenced object is addressable | the repository's own metadata; effectively nothing. What a key left out of a hand-written file means |
 | `content_sample` | a percentage of the snapshot's **files** is read back and hashed | `verification_sample_percent` of the content |
 | `content_full` | every file in the snapshot is read back | a full read of the snapshot |
 | `restore_drill` | the snapshot is actually restored and compared | a full read plus a full write |
@@ -657,9 +693,14 @@ Two cadences raise what a run proves without raising the level:
 - `verification_restore_drill_every` — how often a real restore is
   performed and compared.
 
-Both default to **never**, which is the only safe default: nobody should
-acquire a nightly full read of their entire source, or a nightly restore
-of it, by leaving a key out. A cadence only ever raises what a run
+Both mean **never** when a hand-written file leaves the key out, which is the
+only safe reading: nobody should acquire a nightly full read of their entire
+source, or a nightly restore of it, by leaving a key out. A set the CLI, the
+API or the wizard creates is different, because every create writes the
+answers it used into `config.yaml` (#1702): `content_sample` at 5 percent,
+a full read every 7 days and a restore drill every 30, which
+`GET /backup-sets/defaults` serves and a create can override, and `0` still
+means never. A cadence only ever raises what a run
 proves; it cannot lower the configured level. A restore drill writes a
 whole restored tree, and it writes it inside the reserved namespace, for
 the reason the namespace exists.
@@ -1071,7 +1112,10 @@ Deployment level:
 
 ```yaml
 incremental_engine:
-  enabled: false                   # default true. RETND_INCREMENTAL_ENGINE overrides, both ways
+  enabled: false                   # absent means true. RETND_INCREMENTAL_ENGINE overrides, both ways
+
+repository_maintenance:
+  enabled: false                   # absent means true: the daemon maintains the domains it owns
 
 repository_domains:
   - id: production
@@ -1079,20 +1123,23 @@ repository_domains:
     isolation: shared              # shared | isolated, required, no default
     passphrase:
       file: /etc/retnd/secrets/production.passphrase
+    medium: offsite_s3             # optional: an s3 storage medium, fixed once a snapshot exists
+    maintenance:
+      enabled: false               # optional: this domain only, wins over the deployment's
 ```
 
 Backup-set level:
 
 | Key | CLI flag | Default | Read by |
 | --- | --- | --- | --- |
-| `engine` | `--engine` (create only) | `artifact` | both |
+| `engine` | `--engine` (create only) | an absent key means `artifact`; a create that names none gets the source's engine (`kopia` for a local directory, `artifact` for sftp) and writes it | both |
 | `uuid` | — (minted on create) | minted | `kopia` only; refused for `artifact` |
 | `repository_domain` | `--repository-domain` (create only) | **none; required** | `kopia` only; refused for `artifact` |
 | `source_consistency` | `--source-consistency` | `live_best_effort` | `kopia` |
-| `verification_level` | `--verification-level` | `structural` | `kopia` |
-| `verification_sample_percent` | `--verification-sample-percent` | the engine's own default | `kopia` |
-| `verification_full_every` | `--verification-full-every` | never | `kopia` |
-| `verification_restore_drill_every` | `--verification-restore-drill-every` | never | `kopia` |
+| `verification_level` | `--verification-level` | `structural` for a key left out of a file; a create writes `content_sample` | `kopia` |
+| `verification_sample_percent` | `--verification-sample-percent` | the engine's own default; a create writes 5 | `kopia` |
+| `verification_full_every` | `--verification-full-every` | never for a key left out; a create writes 7 days | `kopia` |
+| `verification_restore_drill_every` | `--verification-restore-drill-every` | never for a key left out; a create writes 30 days | `kopia` |
 | `source_mount_prefix` | — | none | `kopia` |
 | `local_path`, `include`, `completion`, `validation`, `revalidation` | the artifact flags | — | `artifact` only; **refused** for `kopia` |
 
@@ -1145,9 +1192,38 @@ Stated as limitations rather than left to be discovered:
 - **A bucket-backed domain is proven against MinIO only.** No real
   provider's bucket has been run from here, so what one bills for a full
   maintenance pass, and how it behaves under a cut network, is what the
-  provider documents rather than something this project has observed.
-- **No route creates a repository domain.** `config.yaml` is where a
-  domain is declared.
+  provider documents rather than something this project has observed. The
+  matrix row for it, W2.4, stays `PARTIAL` until the owner runs one.
+- **No verb edits or removes a repository domain, and none moves a
+  maintenance claim.** `repository create` and `POST /repositories` declare
+  one, and changing or retiring it is an edit to `config.yaml`. A domain whose
+  maintenance claim names a machine that is gone stays claimed by it, and
+  declaring that domain on another machine needs `--owner another-instance`
+  until a verb exists to hand the claim over.
+- **A first set on a deployment with no `config.yaml` yet is an artifact
+  set, or it waits for the file.** With no configuration at all, a create for
+  a local source defaults to `kopia` (that is the default now), `kopia` needs
+  a repository domain, and `repository create` refuses until a `config.yaml`
+  exists. Today the first set on such a deployment has to be an artifact set
+  (`--engine artifact`), or `config.yaml` has to be written first. I found
+  this black-box against `main` on 2026-12-18, with the EPIC W suite in
+  `retnd-tests` (retnd/retnd-tests#112), and I read the wizard's first-run
+  route as reaching the same refusal without driving it. This build does not
+  yet get a fresh install from nothing to an incremental set in one go.
+- **No recorded cost baseline.** FR-115 asks for the first run, a steady
+  state run, memory, maintenance, retention apply and restore to be measured
+  on a reference host and quoted where the engine is chosen. That run is the
+  owner's (#1706), on the benchmark host, and nothing in this document quotes
+  a number from it. The enumeration figures in ADR 0008 were taken on a
+  laptop and are not a NAS-class answer.
+- **No provider fleet.** Of the eleven apps, only the CasaOS, Portainer and
+  ZimaOS stacks carry the one change EPIC W makes to the canonical deployment
+  (the `RETND_INCREMENTAL_ENGINE` passthrough), Dockge and Generic Docker run
+  the canonical stack itself, and on the others the `config.yaml` line is the
+  switch ([`docs/deployment.md`](deployment.md)). Each acceptance procedure
+  says how its app exposes a source tree to walk, but none of those procedures has been run on its platform's hardware, so
+  every provider is still build-supported and uncertified for the incremental
+  engine, as it is for everything else.
 - **No engine change in place, and no automatic migration.** An
   `artifact` set is never converted, and a configuration write that would
   change the engine of a set that exists is refused. `retnd backup-set twin`
@@ -1157,6 +1233,16 @@ Stated as limitations rather than left to be discovered:
 - **Restore is local.** `snapshot restore` writes onto a directory the
   deployment can reach. There is no direct restore back to a remote
   source, deliberately.
+- **A rebuilt machine restores and backs up, but its repository isn't
+  maintained until the claim moves.** Declaring the set on a clean machine
+  adopts and verifies the snapshots its repository holds for it, so
+  `snapshot list` and `snapshot restore` work from the backup root and the
+  exported passphrase alone. The maintenance claim still names the dead
+  machine, and there's no verb in this release that moves it. Verification
+  proves an adopted point intact, not complete: a point the dead machine
+  kept but refused because its pass missed part of the source can come
+  back as a restore point. See
+  [runbook 5](incremental-runbooks.md#runbook-5-a-rebuilt-machine-with-only-the-backup-root-and-the-passphrase).
 - **The `retnd snapshot retention` preview opens the repository** before
   it decides anything, so against a domain whose repository has never
   been created it fails rather than reporting an empty plan. `repository
