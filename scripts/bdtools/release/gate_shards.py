@@ -561,7 +561,6 @@ def valid_shard(d: Path, shard: str, args: argparse.Namespace, signers: Path) ->
 
 
 def valid_unsigned(d: Path, shard: str, args: argparse.Namespace, signers: Path) -> str | None:
-    """None when `shard` has an unsigned release e2e record that may be reused, else why not."""
     rec_path, log_path = d / f"{shard}.json", d / f"{shard}.log"
     if not rec_path.is_file() or not log_path.is_file():
         return "no record"

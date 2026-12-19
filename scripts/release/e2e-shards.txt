@@ -1,9 +1,3 @@
-# The release e2e's shards (#1446 Phase 3), in the order their logs are joined.
-#
-# The same format as gate-shards.txt: one shard name per line, only the first
-# column counts, blank lines and lines starting with # are skipped. Where each
-# shard runs is e2e-hosts.txt's business, and what it runs is
-# scripts/release/run-e2e-shard.sh's.
 rig-workflow
 rig-rest
 rig-fresh

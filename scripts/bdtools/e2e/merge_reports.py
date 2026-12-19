@@ -1,26 +1,4 @@
 #!/usr/bin/env python3
-"""One Playwright report out of the release e2e's Suite B shards (#1446 Phase 3).
-
-    merge_reports.py --out merged.json [--tree T] [--pin P] <shard>=<result.json> ...
-
-Each result is what scripts/release/run-e2e-shard.sh keeps for a report-bearing
-shard: {"shard", "tree", "pin", "report"}. The merge adds the shards' counts and
-keeps every file suite, so web_ui_ratchet.judge reads one report and judges the
-floor, the skip budget, the cap, the blocking files and the known-red list once,
-against the whole suite.
-
-It refuses shards that ran another tree or another pin, and a file that two
-shards both ran (its cases would count twice). A shard with no report, or no
-result at all, makes the merge INCOMPLETE and never a partial pass.
-
-    merge_reports.py unpack <block> <result.json> [--host H] [--tree T]
-
-The unpack form is what run-e2e-shard.sh calls on the block a rig shard prints
-between its two report markers (gzip, then base64).
-
-Exit status: 0 merged, 2 refused, 3 incomplete.
-"""
-
 from __future__ import annotations
 
 import argparse
