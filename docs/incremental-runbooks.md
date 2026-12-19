@@ -1,8 +1,9 @@
 # Incremental-engine runbooks
 
-Four procedures for the incremental engine: putting a source on it,
+Five procedures for the incremental engine: putting a source on it,
 recovering a repository that will not open or has lost content,
-recovering a credential, and dealing with the production gate refusing.
+recovering a credential, dealing with the production gate refusing, and
+bringing a rebuilt machine back onto a repository it didn't write.
 
 The engine itself — what it does, what it measures, what it promises — is
 [`docs/incremental-engine.md`](incremental-engine.md). The artifact
@@ -13,6 +14,7 @@ is [`docs/recovery.md`](recovery.md) and is unaffected by anything here.
 - [Runbook 2: a repository that will not open, or has lost content](#runbook-2-a-repository-that-will-not-open-or-has-lost-content)
 - [Runbook 3: credential recovery](#runbook-3-credential-recovery)
 - [Runbook 4: the engine is refusing because the gate is off](#runbook-4-the-engine-is-refusing-because-the-gate-is-off)
+- [Runbook 5: a rebuilt machine with only the backup root and the passphrase](#runbook-5-a-rebuilt-machine-with-only-the-backup-root-and-the-passphrase)
 
 ---
 
@@ -812,3 +814,79 @@ in the feed on every cycle:
 ```bash
 retnd backup-set enabled <source>/<set> off
 ```
+
+## Runbook 5: a rebuilt machine with only the backup root and the passphrase
+
+The machine that ran the deployment is gone. You have its backup root (a
+copy, or the same disk mounted on new hardware) and the passphrase you
+exported with `retnd repository passphrase export`. You don't need the old
+state database, the old `config.yaml` or any snapshot id.
+
+### Step 1: put the backup root where the new configuration expects it
+
+Mount or copy it to the path the new deployment uses as its backup root.
+Don't run anything against it with the vendor's own tooling first.
+
+### Step 2: declare the domain, owned by somebody else
+
+```bash
+retnd repository create <domain> --isolation <isolated|shared> \
+  --passphrase-file <exported passphrase> --owner another-instance
+```
+
+Use the same domain id and isolation the old machine used. The ownership
+record lives under the backup root, so it came across with the dead
+machine's name on it, and `--owner another-instance` is how this machine
+declares the domain without claiming it.
+
+### Step 3: declare the set, and let it find its own restore points
+
+```bash
+retnd backup-set create <source>/<set> --remote-type local --remote-path <path> \
+  --repository-domain <domain>
+```
+
+Use the same `<source>/<set>` name as before. `--uuid` is optional: the
+manifests carry the set's name and its domain as tags, not its uuid, so
+that's what the create matches on. Every snapshot in the repository tagged
+with this set and this domain is written into the new catalog under the
+set you just declared, and then verified at the set's verification level.
+A point is a restore point only once its own verification passes, and
+until then it's never last known good and never part of a retention plan.
+A snapshot tagged for this set but written for a different domain is
+quarantined and named, not adopted. Nothing in the repository is written,
+claimed, maintained or deleted by any of this. If the repository couldn't
+be read at create time, the next cycle's reconciliation does the same
+adoption, before that cycle's own backup.
+
+Adoption stops once the set has run on this machine. A point tagged for
+the set that turns up after that, which this catalog didn't write, is
+somebody else's (another instance on the same domain, or the old machine
+coming back), so it's quarantined and named rather than adopted.
+
+Verification proves an adopted point is intact, not that the old
+machine's pass read the whole source. That record was in the old state
+database. So a point the old machine kept but never offered, because its
+pass hit files it couldn't read, can come back here as a restore point.
+If the old machine's last runs failed on source errors, name the point you
+want with `--snapshot`...
+
+### Step 4: check what came back, then restore
+
+```bash
+retnd snapshot list <source>/<set>
+retnd snapshot restore <source>/<set> --to <empty directory>
+```
+
+`*` marks last known good, which is the newest point that verified, and
+`snapshot restore` without `--snapshot` reads it. From here the set backs
+up as usual.
+
+### What doesn't come back: maintenance
+
+A rebuilt machine restores and backs up, but its repository isn't
+maintained until the claim moves, and there's no verb in this release that
+moves it. The record still names the dead machine, so storage freed by
+deleted snapshots stays occupied, and `repository health` reads overdue once
+that owner has gone 14 days without a full window. Restores and new
+backups aren't affected by any of that...
