@@ -10312,7 +10312,7 @@
       },
       "EncryptExistingCandidate": {
         "type": "object",
-        "description": "One plaintext copy and what a run would do with it. verdict is would_encrypt or refused; refusal is the stable reason code of a refusal (not_required, already_encrypted, no_plaintext_copy, key_unavailable, destination_unverifiable, no_room, source_unreadable or not_eligible) and reason is the sentence the run would refuse with.",
+        "description": "One plaintext copy and what a run would do with it. verdict is would_encrypt or refused; refusal is the stable reason code of a refusal (not_required, already_encrypted, no_plaintext_copy, key_unavailable, destination_unverifiable, no_room, source_unreadable, tier_still_selects or not_eligible) and reason is the sentence the run would refuse with.",
         "additionalProperties": false,
         "properties": {
           "artifact_id": {

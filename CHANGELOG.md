@@ -302,7 +302,10 @@ Worth reading before you upgrade:
   `--forget-previous` went through and the copy the tier still read no longer decrypted. Now the
   dry run and the run both refuse that copy up front (`tier_still_selects`, naming the tier and
   `retnd settings patch --tier-medium`), so the key keeps counting it. Point the tier at the
-  destination first, then run it. The contract change is one more refusal code in a description.
+  destination first, then run it. `encrypt-existing` does the same for a plaintext copy a tier
+  still selects: it used to write the encrypted copy and leave the plaintext on its medium with the
+  move stuck at `SOURCE_DELETE_PENDING`, after a dry run that said it would encrypt it. The contract
+  change is one more refusal code in two descriptions.
 
 ### Fixed
 

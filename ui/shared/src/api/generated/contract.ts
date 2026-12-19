@@ -16,7 +16,7 @@ export const API_BASE_PATH = "/api/v1";
  *  A contract edited without regenerating changes this value, so the
  *  change is visible in review as well as to
  *  scripts/api/check-contract-drift.sh. */
-export const CONTRACT_SHA256 = "626a58a500a071b57e62b79cf6a79c54ff2577205bd64975ac184ec2bd2b8b1b";
+export const CONTRACT_SHA256 = "a26f511b5a6b843cd573b922b307e2e8d4e08262ddb73b7fc84f4c33c268fac8";
 
 /** Codes a server may actually put on the wire. */
 export const WIRE_ERROR_CODES = [
@@ -4733,8 +4733,8 @@ export interface WireDestructiveOperationsStatus {
  *  would_encrypt or refused; refusal is the stable reason code of a
  *  refusal (not_required, already_encrypted, no_plaintext_copy,
  *  key_unavailable, destination_unverifiable, no_room,
- *  source_unreadable or not_eligible) and reason is the sentence the
- *  run would refuse with. */
+ *  source_unreadable, tier_still_selects or not_eligible) and reason
+ *  is the sentence the run would refuse with. */
 export interface WireEncryptExistingCandidate {
   artifact_id: string;
   reason?: string;

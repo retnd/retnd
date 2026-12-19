@@ -553,9 +553,13 @@ What it does, per backup that has an ACTIVE copy on a medium:
 
 Every step is a phase of the same journaled move the engine uses for any copy, so a crash at any
 point resumes from the journal when you run the command again, and a half-written ciphertext is
-discarded and rewritten, never trusted. If the retirement is refused (a retention tier still
-selects the plaintext medium, say), the encrypted copy is kept and the plaintext copy stays, and
-the command says so.
+discarded and rewritten, never trusted. A copy whose medium a retention tier still selects is
+refused up front (`tier_still_selects`), by the dry run and the run alike, before anything is
+written, because its plaintext could never be retired. The refusal names the tier: point it at
+`--to` first (`retnd settings patch --tier-medium daily=offsite`, or `retnd backup-set retention`
+for a set with its own chain), then run it again. If the retirement is still refused later (the
+tier was moved back in the meantime, say), the encrypted copy is kept and the plaintext copy
+stays, and the command says so.
 
 Things worth knowing before you run it:
 
@@ -568,7 +572,8 @@ Things worth knowing before you run it:
   a run would encrypt it or refuse, with a code and a reason: `not_required`, `already_encrypted`,
   `no_plaintext_copy`, `key_unavailable`, `destination_unverifiable` (the destination can only
   verify at a class weaker than a full decrypt), `no_room` (the staging disk cannot hold the
-  ciphertext), `source_unreadable` (an archive class with no restore in effect) or
+  ciphertext), `source_unreadable` (an archive class with no restore in effect),
+  `tier_still_selects` (a retention tier still selects the plaintext copy's medium) or
   `not_eligible` (the move engine's own reasons). A refusal changes nothing.
 - **It reads each plaintext copy once and each new copy twice** (the verify, and the re-read before
   the plaintext is deleted). If your medium bills for reads, that is the cost.
