@@ -26,6 +26,10 @@ var assuranceNameCases = map[string][2]string{
 	"EventReencryptRefused":              {EventReencryptRefused, "reencrypt_refused"},
 	"EventReencryptEnd":                  {EventReencryptEnd, "reencrypt_end"},
 	"ActionReencrypt":                    {ActionReencrypt, "reencrypt"},
+	"EventEncryptExistingStart":          {EventEncryptExistingStart, "encrypt_existing_start"},
+	"EventEncryptExistingRefused":        {EventEncryptExistingRefused, "encrypt_existing_refused"},
+	"EventEncryptExistingEnd":            {EventEncryptExistingEnd, "encrypt_existing_end"},
+	"ActionEncryptExisting":              {ActionEncryptExisting, "encrypt_existing"},
 }
 
 func TestAssuranceEventNamesAreStable(t *testing.T) {
