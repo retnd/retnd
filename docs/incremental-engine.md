@@ -1201,16 +1201,6 @@ Stated as limitations rather than left to be discovered:
   declaring that domain on another machine needs `--owner another-instance`
   (`--repository-owner another-instance` on a first `backup-set create`)
   until a verb exists to hand the claim over.
-- **The first-run wizard doesn't open on Incremental.** Before the first
-  `config.yaml` the engine doesn't serve `GET /backup-sets/defaults` (it
-  answers 503 NOT_CONFIGURED), so on a fresh install the wizard's Engine step
-  can't read the default and the person picks Incremental themselves. From
-  there the wizard declares the domain the first set names with the same
-  answers the CLI's first `backup-set create` takes (isolation, a generated
-  passphrase or a file or environment reference, and where the repository is
-  stored, which becomes the backup root), and shows each refusal with the
-  engine's sentence. The browser specs (`ui/shared/e2e/1707-wizard-*.spec.ts`)
-  drive it against the mock.
 - **No recorded cost baseline.** FR-115 asks for the first run, a steady
   state run, memory, maintenance, retention apply and restore to be measured
   on a reference host and quoted where the engine is chosen. That run is the

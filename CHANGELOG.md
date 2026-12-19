@@ -74,7 +74,10 @@ Worth reading before you upgrade:
   line. Every refusal shows the engine's sentence in place, and after
   `REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE` the wizard offers to declare the domain without
   claiming its maintenance. A configured deployment's wizard declares a new domain the same way,
-  under the backup root it already has.
+  under the backup root it already has. An incremental set from the wizard no longer carries
+  `local_path`, `include` or a completion strategy, which config.Validate refuses on a kopia
+  set, so `completion_strategy` isn't required on `BackupSetSpec` any more. I walked a fresh
+  install through the wizard against a real engine to its first verified snapshot.
 
 - **EPIC W's closing check** (#1707). `scripts/release/check-epic-w-closed.sh` refuses while a row of `docs/conformance/epic-w-matrix.md` is `BLOCKED` or has a status it can't read, while the canonical deployment moved beyond the `RETND_INCREMENTAL_ENGINE` passthrough, when a migration was added, and while `scripts/docs/check-engine-default-wording.sh` finds a document that gets the engine's default wrong. Its self-test is a gate step now, and the check itself joins `release.yml` once no row is `BLOCKED`.
 
