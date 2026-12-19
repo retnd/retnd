@@ -41,6 +41,9 @@ func ReceiverURL(t *testing.T, port int) (url, network string) {
 			self = id
 		}
 	}
+	if mode, _, err := dockerRun(dockerNetworkTimeout, "inspect", "--format", "{{.HostConfig.NetworkMode}}", self); err == nil && strings.TrimSpace(mode) == "host" {
+		return fmt.Sprintf("http://host.docker.internal:%d", port), ""
+	}
 	network = "o12-pipeline-" + shortID(t)
 	createNetwork(t, network)
 	t.Cleanup(func() {
