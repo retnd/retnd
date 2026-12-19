@@ -2723,6 +2723,11 @@ import (
 )
 
 func TestGitHubCitations(t *testing.T) {
+	if marker := os.Getenv("FIXTURE_RAN"); marker != "" {
+		if err := os.WriteFile(marker, []byte("ran\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	ledger := os.Getenv("CI_LOCAL_GITHUB_LEDGER")
 	if ledger == "" || os.Getenv("FIXTURE_BLOCKED") != "1" {
 		return
@@ -2741,7 +2746,8 @@ GOSTUB
 tree="$(make_full_tree)"
 add_github_stub "$tree"
 set_golangci "$tree" "${pinned_lint:-0.0.0}" "1.27.0"
-run_gate "$tree" GH_CONFIG_DIR="$tree/.gh-config-empty" GH_TOKEN= GITHUB_TOKEN= FIXTURE_BLOCKED=1
+run_gate "$tree" GH_CONFIG_DIR="$tree/.gh-config-empty" GH_TOKEN= GITHUB_TOKEN= FIXTURE_BLOCKED=1 FIXTURE_RAN="$tree/.fixture-ran"
+if [ -f "$tree/.fixture-ran" ]; then pass "U0 the fixture's own core test really ran under the gate"; else fail "U0 the fixture's own core test really ran under the gate" "$out"; fi
 assert_eq "U1 a BLOCKED row nobody could check ends the run INCOMPLETE" "$INCOMPLETE" "$status"
 assert_contains "U1 the ledger names the row" 'FIXTURE row P9.9' "$out"
 assert_contains "U1 and says how to check it" 'gh auth status' "$out"
@@ -2755,6 +2761,18 @@ set_golangci "$tree" "${pinned_lint:-0.0.0}" "1.27.0"
 run_gate "$tree" GH_CONFIG_DIR="$tree/.gh-config-empty" GH_TOKEN= GITHUB_TOKEN= FIXTURE_BLOCKED=0
 assert_eq "U2 with no BLOCKED row a host without gh still ends ok" 0 "$status"
 assert_contains "U2 and says so" 'ci-local: ok' "$out"
+
+# U3: the other half of the determinism. A gh that answers (a stub that
+# says it is logged in) opens no ledger, so a BLOCKED row costs the run
+# nothing, and the same fixture test really ran.
+tree="$(make_full_tree)"
+add_github_stub "$tree"
+printf '#!/bin/sh\nexit 0\n' >"$tree/bin/gh"
+set_golangci "$tree" "${pinned_lint:-0.0.0}" "1.27.0"
+run_gate "$tree" GH_CONFIG_DIR="$tree/.gh-config-empty" GH_TOKEN= GITHUB_TOKEN= FIXTURE_BLOCKED=1 FIXTURE_RAN="$tree/.fixture-ran"
+if [ -f "$tree/.fixture-ran" ]; then pass "U3 with a usable gh the fixture's core test really ran"; else fail "U3 with a usable gh the fixture's core test really ran" "$out"; fi
+assert_eq "U3 a usable gh leaves a BLOCKED row to the test and the run ends ok" 0 "$status"
+assert_not_contains "U3 and nothing is ledgered" 'FIXTURE row P9.9' "$out"
 
 # ------------- Group V: every step heading carries a clock (#1456)
 
