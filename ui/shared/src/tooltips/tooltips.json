@@ -147,6 +147,10 @@
     "label": "Storage location",
     "html": "Where the repository is stored, and in this build a <strong>confirmation rather than a choice</strong>: every domain this deployment declares lives under the deployment's own storage location, and the configuration has no per-domain location key. Leave it empty for that location, or name exactly it. Anywhere else is refused with <code>INVALID_REQUEST</code> rather than accepted and dropped, because a field that quietly did nothing is how an operator comes to believe a second copy is off site."
   },
+  "repositories.new.medium": {
+    "label": "Stored in",
+    "html": "Where this domain's repository is stored. <strong>This machine</strong> means no medium: the repository goes under this deployment's own backup root. Any other choice is an s3 storage medium declared under Storage destinations, and the repository then goes in that medium's bucket, reached with the medium's own credential reference. Nothing is chosen for you. <strong>The location is fixed once the domain holds a snapshot</strong>, and a medium a domain names cannot be removed. The terminal twin is <code>retnd repository create --medium</code>."
+  },
   "repositories.new.passphrase-ref": {
     "label": "Passphrase reference",
     "html": "Where the key that opens this store is read from — a <strong>reference</strong>, and never the passphrase itself. What is saved is the path or the variable name; the secret is resolved by the service when a run opens the store, and nothing here reads it or displays it. Losing it loses every snapshot in the domain, because nothing else can decrypt the store."
