@@ -1110,12 +1110,16 @@ func createFirstConfig(ctx context.Context, configFile, stateDatabase, keyFile, 
 	}
 
 	created, err := firstRun.CreateInitialConfig(ctx, req)
+	_ = guard.Release()
 	if err != nil {
 		return fail(err)
 	}
 	fmt.Printf("wrote the first configuration to %s\n", configFile)
 	printBackupSet(created)
 	printDeclaredRepositoryDomain(req)
+	if err := firstRun.AdoptRepositorySnapshots(ctx, created); err != nil {
+		fmt.Printf("  restore points: %v\n", err)
+	}
 	return 0
 }
 

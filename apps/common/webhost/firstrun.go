@@ -77,6 +77,8 @@ type FirstRunClient interface {
 	// re-implementing any part of.
 	CreateInitialConfig(ctx context.Context, req service.CreateBackupSetRequest) (service.BackupSet, error)
 
+	AdoptRepositorySnapshots(ctx context.Context, set service.BackupSet) error
+
 	// DeploymentID names the deployment this instance is being set up as,
 	// or "" when it cannot. GET /system/version reports it while there is
 	// no backend to ask (#1254): a terminal handing this instance its first
@@ -172,6 +174,8 @@ func (h *handlers) configured() bool {
 // to cause. It is a backstop against an open that never returns, so the
 // setup request cannot hang a connection for the life of the process.
 const activationTimeout = 10 * time.Minute
+
+const firstRunAdoptionTimeout = 2 * time.Second
 
 // firstRunStatusResponse is GET /api/v1/system/first-run's body: the one
 // question the shared UI asks before deciding whether to render the setup
@@ -490,6 +494,10 @@ func (h *handlers) completeFirstRun(w http.ResponseWriter, r *http.Request) {
 		h.writeBackupSetError(w, r, err)
 		return
 	}
+
+	adoptionCtx, cancelAdoption := context.WithTimeout(context.WithoutCancel(r.Context()), firstRunAdoptionTimeout)
+	_ = h.firstRun.AdoptRepositorySnapshots(adoptionCtx, set)
+	cancelAdoption()
 
 	// The configuration exists now. Ask the host to bring a real service
 	// up against it, in this process, so the operator never has to
