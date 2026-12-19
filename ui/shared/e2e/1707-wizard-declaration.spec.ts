@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { rail } from "./1703-wizard-steps";
+import { engineChoice, rail } from "./1703-wizard-steps";
 import { declareHome, domainId, echo, finish, isolation, location, passphrase, toDomainStep, toReview } from "./1707-wizard-steps";
 
 const DROPPED = "A domain nothing declares yet is created when this set first runs";
@@ -149,6 +149,18 @@ test.describe("#1707 a fresh install served on its default settings declares the
 });
 
 test.describe("#1707 an incremental set sends none of the artifact engine's keys", () => {
+  test("the Source step asks no filename patterns once the set is incremental, and the artifact engine brings the field back", async ({ page }) => {
+    await toDomainStep(page);
+    await rail(page, "Source").click();
+    await expect(page.getByLabel("Filename patterns to back up")).toHaveCount(0);
+    await expect(page.getByTestId("source-include-incremental")).toContainText("snapshots everything under this directory");
+    await rail(page, "Engine").click();
+    await engineChoice(page, "artifact").check();
+    await rail(page, "Source").click();
+    await expect(page.getByLabel("Filename patterns to back up")).toBeVisible();
+    await expect(page.getByTestId("source-include-incremental")).toHaveCount(0);
+  });
+
   test("the Retention step asks no NAS destination for it, and the echo carries no --local-path, --include or --completion-strategy", async ({ page }) => {
     await toDomainStep(page);
     await declareHome(page);

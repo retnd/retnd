@@ -39,7 +39,11 @@ const flows: { name: string; run: (page: Page) => Promise<void> }[] = [
       await finish(page).click();
       await refusal(page).scrollIntoViewIfNeeded();
       await beat(page, 2600);
-      await refusal(page).getByRole("button", { name: "Declare it without claiming maintenance" }).click();
+      await refusal(page).getByRole("button", { name: "Name its existing passphrase" }).click();
+      await page.getByTestId("domain-declaration").scrollIntoViewIfNeeded();
+      await page.getByLabel("Passphrase file on this machine").fill("/srv/exported/home.passphrase");
+      await beat(page, 2200);
+      await toReview(page);
       await page.getByTestId("review-domain").scrollIntoViewIfNeeded();
       await beat(page, 2200);
       await finish(page).click();

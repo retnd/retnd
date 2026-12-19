@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { rail } from "./1703-wizard-steps";
 import { declareHome, domainId, echo, finish, location, passphrase, refusal, toDomainStep, toReview } from "./1707-wizard-steps";
 
 test.describe("#1707 every refusal of the first create is shown with the engine's sentence", () => {
@@ -17,9 +18,11 @@ test.describe("#1707 every refusal of the first create is shown with the engine'
     await expect(page).toHaveURL(/\/sets$/);
   });
 
-  test("REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE offers to declare the domain without claiming maintenance, and the echo and review follow", async ({ page }) => {
+  test("REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE with a passphrase reference offers to declare the domain without claiming maintenance, and the echo and review follow", async ({ page }) => {
     await toDomainStep(page, "first-run-maintained-elsewhere");
     await declareHome(page);
+    await passphrase(page, "file").check();
+    await page.getByLabel("Passphrase file on this machine").fill("/srv/exported/home.passphrase");
     await toReview(page);
     await finish(page).click();
     await expect(refusal(page)).toHaveAttribute("data-code", "REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE");
@@ -27,8 +30,38 @@ test.describe("#1707 every refusal of the first create is shown with the engine'
     await expect(echo(page)).not.toContainText("--repository-owner");
     await refusal(page).getByRole("button", { name: "Declare it without claiming maintenance" }).click();
     await expect(refusal(page)).toHaveCount(0);
-    await expect(echo(page)).toContainText("--repository-location /data/backups --repository-owner another-instance");
+    await expect(echo(page)).toContainText(
+      "--repository-passphrase-file /srv/exported/home.passphrase --repository-location /data/backups --repository-owner another-instance"
+    );
     await expect(page.getByTestId("review-domain")).toContainText("another instance keeps its maintenance");
+    await finish(page).click();
+    await expect(page).toHaveURL(/\/sets$/);
+  });
+
+  test("REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE with a generated passphrase asks for the passphrase that repository already has, since a generated one can't open it", async ({ page }) => {
+    await toDomainStep(page, "first-run-maintained-elsewhere");
+    await declareHome(page);
+    await toReview(page);
+    await finish(page).click();
+    await expect(refusal(page)).toHaveAttribute("data-code", "REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE");
+    await expect(refusal(page)).toContainText("a passphrase generated here can't open it");
+    await expect(refusal(page).getByRole("button", { name: "Declare it without claiming maintenance" })).toHaveCount(0);
+    await refusal(page).getByRole("button", { name: "Name its existing passphrase" }).click();
+    await expect(passphrase(page, "file")).toBeChecked();
+    await expect(page.getByTestId("declaration-elsewhere")).toContainText("another instance keeps its maintenance");
+    await expect(rail(page, "Consistency")).toBeDisabled();
+    await passphrase(page, "generate").check();
+    await expect(page.getByTestId("declaration-missing")).toContainText("the passphrase that repository already has");
+    await expect(rail(page, "Consistency")).toBeDisabled();
+    await passphrase(page, "file").check();
+    await page.getByLabel("Passphrase file on this machine").fill("/srv/exported/home.passphrase");
+    await expect(rail(page, "Consistency")).toBeEnabled();
+    await toReview(page);
+    await expect(echo(page)).toContainText(
+      "--repository-passphrase-file /srv/exported/home.passphrase --repository-location /data/backups --repository-owner another-instance"
+    );
+    await expect(echo(page)).not.toContainText("--generate-repository-passphrase");
+    await expect(page.getByTestId("review-domain")).not.toContainText("DEGRADED");
     await finish(page).click();
     await expect(page).toHaveURL(/\/sets$/);
   });
