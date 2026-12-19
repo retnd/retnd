@@ -51,7 +51,7 @@
     },
     {
       "path": "ui/shared/src/test/cliTwins.test.ts",
-      "sha256": "d6d3a64cc1ca69d2e1bb99e2529272ab7824865505d087a934258753f4d6afdb"
+      "sha256": "8f2d1e3978b547dfc84bfca3fcffe1b0146d4ace9a22ca16259648276abf91ff"
     }
   ],
   "twins": [
@@ -929,7 +929,7 @@
       "module": "pages/backupSetCommands",
       "fn": "backupSetTwinCommand",
       "case": "the plan with a name",
-      "line": "retnd backup-set twin api-server/var-backups --repository-domain primary-nas --name var-backups-kopia"
+      "line": "retnd backup-set twin api-server/var-backups --repository-domain primary-nas --name var-backups-incremental"
     },
     {
       "module": "pages/backupSetCommands",
@@ -941,7 +941,7 @@
       "module": "pages/backupSetCommands",
       "fn": "backupSetTwinCommand",
       "case": "the create with a name",
-      "line": "retnd backup-set twin api-server/var-backups --repository-domain primary-nas --name var-backups-kopia --apply"
+      "line": "retnd backup-set twin api-server/var-backups --repository-domain primary-nas --name var-backups-incremental --apply"
     },
     {
       "module": "pages/backupSetCommands",
