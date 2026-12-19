@@ -535,7 +535,7 @@ const steps = {
     async prep(page) {
       await card(page).locator('tr[data-key-id="mk-2026-09-03-a"]').getByRole("button", { name: "Re-encrypt…" }).click();
       const dlg = dialog(page, "Re-encrypt the copies under mk-2026-09-03-a");
-      await dlg.getByRole("radio", { name: "offsite_cold" }).click();
+      await dlg.getByRole("radio", { name: "usb_shelf" }).click();
       await dlg.locator("[data-reencrypt-bytes]").waitFor();
       return [DIALOG];
     }
