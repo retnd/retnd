@@ -26,6 +26,7 @@ import { InfoTooltip } from "@shared/tooltips/InfoTooltip";
 import type { ReencryptPlanCopy } from "@shared/types/encryption";
 import { ClippedText, clipText } from "./ClippedText";
 import { reencryptCommand } from "./encryptionCommands";
+import { byteLines } from "./keyStates";
 
 interface KeyGroup {
   keyId: string;
@@ -43,13 +44,17 @@ function byKey(copies: ReencryptPlanCopy[]): KeyGroup[] {
   return [...groups.values()];
 }
 
-export function ReencryptDialog({ suite, onClose }: { suite: string; onClose(): void }) {
+export type ReencryptSelector = { suite: string } | { key: string };
+
+const COPY_ROWS = 20;
+
+export function ReencryptDialog({ selector, onClose }: { selector: ReencryptSelector; onClose(): void }) {
   const api = useApi();
   const [to, setTo] = useState<string | null>(null);
-  // The proposal: the dry run with no destination named.
-  const proposal = useAsync(() => api.planReencrypt({ suite }), [api, suite]);
-  // The dry run scoped to the chosen destination; nothing until one is chosen.
-  const scoped = useAsync(() => (to === null ? Promise.resolve(null) : api.planReencrypt({ suite, to })), [api, suite, to]);
+  const subject = "suite" in selector ? selector.suite : selector.key;
+  const byKeyId = "key" in selector;
+  const proposal = useAsync(() => api.planReencrypt(selector), [api, subject, byKeyId]);
+  const scoped = useAsync(() => (to === null ? Promise.resolve(null) : api.planReencrypt({ ...selector, to })), [api, subject, byKeyId, to]);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [started, setStarted] = useState<string | null>(null);
@@ -68,7 +73,7 @@ export function ReencryptDialog({ suite, onClose }: { suite: string; onClose(): 
     setBusy(true);
     setFailure(null);
     try {
-      const r = await api.startReencrypt({ suite, to });
+      const r = await api.startReencrypt({ ...selector, to });
       if (mountedRef.current) setStarted(r.operationId);
     } catch (e) {
       if (mountedRef.current) setFailure(describeFailure(e, "the re-encryption was not started").message);
@@ -81,13 +86,13 @@ export function ReencryptDialog({ suite, onClose }: { suite: string; onClose(): 
     <ConfirmationDialog
       open
       eyebrow="Encryption"
-      title="Re-encrypt under current suite"
+      title={byKeyId ? "Re-encrypt the copies under " + clipText(subject) : "Re-encrypt under current suite"}
       confirmLabel={started ? "Close" : current ? "Re-encrypt " + moving + (moving === 1 ? " copy" : " copies") : "Choose a destination"}
       disabled={busy || (!started && (current === null || moving === 0))}
       onCancel={onClose}
       onConfirm={() => (started ? onClose() : void run())}
     >
-      <CommandEcho label="Dry run" commands={[reencryptCommand({ suite, to: to ?? undefined, dryRun: true })]} />
+      <CommandEcho label="Dry run" commands={[reencryptCommand({ ...selector, to: to ?? undefined, dryRun: true })]} />
       {error ? (
         <p role="alert" style={{ margin: 0, color: "var(--danger)", fontWeight: 600 }}>{clipText(error.message)}</p>
       ) : proposal.data === null ? (
@@ -95,7 +100,7 @@ export function ReencryptDialog({ suite, onClose }: { suite: string; onClose(): 
       ) : (
         <div data-reencrypt-plan="" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {destinations.length === 0 ? (
-            <p style={{ margin: 0 }}>{"No copy under " + clipText(suite) + " can move: the engine proposed no destination."}</p>
+            <p style={{ margin: 0 }}>{"No copy under " + clipText(subject) + " can move: the engine proposed no destination."}</p>
           ) : (
             <InfoTooltip id="encryption.reencrypt" block>
               <div role="radiogroup" aria-label="Destination" className="echoice" data-reencrypt-destinations="">
@@ -110,11 +115,44 @@ export function ReencryptDialog({ suite, onClose }: { suite: string; onClose(): 
           )}
           <p style={{ margin: 0 }}>
             {current
-              ? "Dry run onto " + clipText(to ?? "") + ": " + current.copies.length + (current.copies.length === 1 ? " copy" : " copies") + " under " + clipText(suite) + ", " +
+              ? "Dry run onto " + clipText(to ?? "") + ": " + current.copies.length + (current.copies.length === 1 ? " copy" : " copies") + " under " + clipText(subject) + ", " +
                 moving + " would move, " + (current.copies.length - moving) + " refused."
-              : "Dry run: " + copies.length + (copies.length === 1 ? " copy" : " copies") + " under " + clipText(suite) +
+              : "Dry run: " + copies.length + (copies.length === 1 ? " copy" : " copies") + " under " + clipText(subject) +
                 ". The engine never picks the medium: choose one of the destinations it proposed, and the dry run is asked again for that medium."}
           </p>
+          {byKeyId ? (
+            <div className="table-scroll" style={{ maxHeight: 152, overflowY: "auto" }}>
+              <table className="ekeys" aria-label="Copies under this key">
+                <thead>
+                  <tr><th scope="col">Copy</th><th scope="col">From</th><th scope="col">Verdict</th></tr>
+                </thead>
+                <tbody>
+                  {copies.slice(0, COPY_ROWS).map((c) => (
+                    <tr key={c.artifactId + c.medium}>
+                      <td><ClippedText value={c.artifactId} mono /></td>
+                      <td>{clipText(c.medium)}</td>
+                      <td>
+                        {c.refusal === null
+                          ? "would re-encrypt" + (c.to ? " to " + clipText(c.to) : "")
+                          : "refused: " + clipText(c.reason ?? c.refusal)}
+                      </td>
+                    </tr>
+                  ))}
+                  {copies.length > COPY_ROWS ? (
+                    <tr><td colSpan={3}>{"and " + (copies.length - COPY_ROWS) + " more"}</td></tr>
+                  ) : null}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+          {current && byteLines(current).length > 0 ? (
+            <ul data-reencrypt-bytes="" style={{ margin: 0, paddingLeft: 18, display: "flex", flexDirection: "column", gap: 2 }}>
+              {byteLines(current).map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          ) : null}
+          {byKeyId ? null : (
           <div className="table-scroll">
             <table className="ekeys" aria-label="Dry run by key">
               <thead>
@@ -142,10 +180,11 @@ export function ReencryptDialog({ suite, onClose }: { suite: string; onClose(): 
               </tbody>
             </table>
           </div>
+          )}
           <p style={{ margin: 0, color: "var(--text-2)", fontSize: "var(--text-sm)" }}>
             Each copy moves to the chosen medium under the active suite and key. The old copy is retired only after the new one decrypt-verifies, and no plaintext is written to local disk.
           </p>
-          {to !== null ? <CommandEcho label="Equivalent command" commands={[reencryptCommand({ suite, to })]} /> : null}
+          {to !== null ? <CommandEcho label="Equivalent command" commands={[reencryptCommand({ ...selector, to })]} /> : null}
         </div>
       )}
       {started ? <p role="status" style={{ margin: 0, fontWeight: 600 }}>{"Started: operation " + clipText(started) + ". Its progress is in Activity."}</p> : null}

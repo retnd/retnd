@@ -23,6 +23,7 @@ type encryptionRoute interface {
 	CreateEncryptionKey(ctx context.Context, suite string) (apicontract.EncryptionKeyStatus, error)
 	RotateEncryptionKey(ctx context.Context, suite string) (apicontract.EncryptionKeyStatus, error)
 	RetireEncryptionKey(ctx context.Context, id string) (apicontract.EncryptionKeyStatus, error)
+	SupersedeEncryptionKey(ctx context.Context, id string) (apicontract.EncryptionKeyStatus, error)
 	ExportRecoveryBundleBytes(ctx context.Context, id string) ([]byte, error)
 	ConfirmRecoveryBundle(ctx context.Context, id, digest string) (apicontract.EncryptionKeyStatus, error)
 	TestEncryptionProvider(ctx context.Context, req apicontract.EncryptionProviderTestRequest) (apicontract.EncryptionProviderProbe, error)
@@ -61,6 +62,10 @@ func (r *engineRoute) CreateEncryptionKey(ctx context.Context, suite string) (ap
 
 func (r *engineRoute) RotateEncryptionKey(ctx context.Context, suite string) (apicontract.EncryptionKeyStatus, error) {
 	return r.client.RotateEncryptionKey(ctx, suite)
+}
+
+func (r *engineRoute) SupersedeEncryptionKey(ctx context.Context, id string) (apicontract.EncryptionKeyStatus, error) {
+	return r.client.SupersedeEncryptionKey(ctx, id)
 }
 
 func (r *engineRoute) RetireEncryptionKey(ctx context.Context, id string) (apicontract.EncryptionKeyStatus, error) {

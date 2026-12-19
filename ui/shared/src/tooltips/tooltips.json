@@ -183,10 +183,6 @@
     "label": "Declaring is not creating",
     "html": "What Create writes, and what it leaves for later. The declaration goes into this deployment's configuration; no storage is opened, no passphrase reference is resolved and no repository exists yet. So the domain arrives on the fleet list answering but <strong>not yet readable</strong>, holding no repository until a backup set stores its first snapshot in it — the same lifecycle a domain named on the Add backup set wizard already has."
   },
-  "repositories.new.engine-gate": {
-    "label": "The incremental engine is disabled",
-    "html": "This deployment refused the declaration with <code>INCREMENTAL_ENGINE_DISABLED</code>. Repository domains exist only for the incremental engine, so a deployment that does not run it has nowhere to put one; the sentence in the notice is the deployment's own and names the configuration key and the environment variable that turn the engine on. Nothing was written, and the artifact backup sets this deployment already runs are unaffected."
-  },
   "repositories.new.refused": {
     "label": "Not declared",
     "html": "The deployment read the request and would not write it — an id already taken, a storage location it cannot honour, a shape its configuration validator rejects, or a maintenance record naming another instance. The message is the refusal's own, so it names the field or the holder rather than restating the form. Nothing was written and nothing here was cleared: edit what it names and send it again."
@@ -358,6 +354,10 @@
   "backups.detail.retire": {
     "label": "Retire",
     "html": "Opens the Retire dialog, which first asks the host whether this backup's source file is still there. Retiring marks a failed backup <strong>Retired</strong>: the record stays, and the backup set stops counting it as a failure. A newer good backup in the set is named as its replacement; when there is none, the dialog asks you to acknowledge that before it will retire it. It is refused while the source is still there, because retrying can still fetch it. When the backup's own copy is already at its final name and the source is gone, a copy that still verifies is never retired (retry keeps it), and one that cannot be verified is retired only after you tick the acknowledgement that it could not be verified; the file stays where it is."
+  },
+  "backups.detail.move-copy-aside": {
+    "label": "Move the copy aside and retry",
+    "html": "Offered when retry refused because this backup's own copy at its final name does not match the source that is still on the host. It opens a dialog that says where the copy goes: it and its sidecar move into <code>.aside/</code> in the backup set's own directory, under their names with the time of the move added, and then the retry is taken, so the next cycle fetches the backup again, checked against the size recorded when it was discovered: an object on the source that changed size since then is refused again. Retention and the capacity guard do not track the moved files and nothing removes them on its own. The dialog waits for you to tick that you understand."
   },
   "backups.detail.retirement-card": {
     "label": "Retired",
@@ -1741,7 +1741,7 @@
   },
   "wizard.incremental.engine": {
     "label": "Backup engine",
-    "html": "<strong>Artifact</strong> pulls finished files a producer leaves for you and keeps each one whole. <strong>Incremental</strong> snapshots an entire directory tree and stores only content the repository does not already hold. It cannot be changed later: a set that switched would start a second, unrelated history."
+    "html": "<strong>Artifact</strong> pulls finished files a producer leaves for you and keeps each one whole. <strong>Incremental</strong> snapshots an entire directory tree and stores only content the repository does not already hold. It cannot be changed later: a set that switched would start a second, unrelated history. The suggestion on this step is the engine's own answer for the source you chose, read from <code>GET /backup-sets/defaults</code>. It moves when the source does, until you pick an engine yourself."
   },
   "wizard.incremental.domain": {
     "label": "Repository domain",
@@ -2109,7 +2109,7 @@
   },
   "encryption.key.retire": {
     "label": "Retire",
-    "html": "Takes a key out of service. Refused, naming the copies, while any active copy still records the key, because retiring it would make them unreadable. The active key cannot be retired: rotate first."
+    "html": "Takes a key out of service. Refused, naming the copies, while any active copy still records the key, because retiring it would make them unreadable. The active key cannot be retired: rotate first. An external key is superseded first."
   },
   "encryption.set.mode": {
     "label": "Encryption for this set",
@@ -2190,6 +2190,22 @@
   "encryption.reencrypt": {
     "label": "Re-encrypt under current suite",
     "html": "Asks for a dry run first: each copy under the suite, the medium it would move to, and every copy the engine will not move with its reason (same medium only, key unavailable, already current). Running it moves each copy to another medium under the active suite and key, and retires the old copy only after the new one decrypt-verifies. No plaintext is written to local disk. It is never automatic."
+  },
+  "encryption.key.supersede": {
+    "label": "Supersede",
+    "html": "Marks an external key as no longer written: nothing new goes under it, and copies already under it stay readable while a reference that yields it is kept for reading. Refused while any key provider, the deployment's or a backup set's, still yields it, and a managed key is superseded by a rotation instead. It cannot be undone, and it re-encrypts nothing."
+  },
+  "encryption.key.reencrypt": {
+    "label": "Re-encrypt these copies",
+    "html": "Asks for a dry run scoped to this key first: each copy under it, the medium it would move to, why a copy will not move, and the bytes a run would read and write per medium. Nothing starts until you press Re-encrypt. A run moves each copy to another medium under the active key and retires the old copy only after the new one decrypt-verifies."
+  },
+  "encryption.previous.keep": {
+    "label": "Keep the current reference",
+    "html": "Moves the reference you are replacing into the references kept for reading in the same configuration write, so copies already written under its key keep opening. Nothing is ever written under a kept reference. Without it, those copies stop opening the moment the reference is replaced."
+  },
+  "encryption.previous.forget": {
+    "label": "Forget",
+    "html": "Removes this reference from the ones kept for reading. Refused while it still opens active copies, because they would stop opening, and refused when the engine cannot count them. A reference that resolves to nothing can always be forgotten."
   },
   "agents.card": {
     "label": "Agents",
@@ -2370,5 +2386,37 @@
   "observability.metrics.stored": {
     "label": "I have stored it",
     "html": "Hides the token. It cannot be shown again after this: the engine keeps only a digest. If it is lost, mint another."
+  },
+  "wizard.source.kind": {
+    "label": "Where the data is",
+    "html": "Where this set reads from. <strong>A directory on this machine</strong> is read in place, with no SSH. <strong>Another machine over SSH</strong> is pulled over a connection you prove on the next step. Sent as <code>remote_type</code>."
+  },
+  "defaults.per-source": {
+    "label": "Starts as",
+    "html": "What a new backup set on this kind of source starts with, as the engine answers it now: the engine the source can use and the verification budget the set is written with. Read from <code>GET /backup-sets/defaults</code>, the same route the Add backup set wizard reads, so the two cannot disagree."
+  },
+  "retention.snapshot.apply": {
+    "label": "Apply plan",
+    "html": "Applies the plan on this page by its id and deletes the snapshots its <strong>Delete</strong> verdicts name, and no others. The engine decides again just before it deletes and refuses with nothing deleted if the snapshots, a hold, the selection, the configuration or the clock moved. Storage is reclaimed later, by maintenance."
+  },
+  "repositories.maintenance-run-quick": {
+    "label": "Run quick now",
+    "html": "Runs one quick maintenance window against this domain now, at the engine's own safety margins. It is the window the owning deployment's daemon already runs hourly. Sent as <code>POST /repositories/{domain}/maintenance/run</code>."
+  },
+  "repositories.maintenance-run-full": {
+    "label": "Run full now",
+    "html": "Runs one full maintenance window against this domain now, at the engine's own safety margins. A full window lists the whole repository and is the one that reclaims space, content no snapshot references once the margins have passed. Sent as <code>full</code> on <code>POST /repositories/{domain}/maintenance/run</code>."
+  },
+  "repositories.new.generate": {
+    "label": "Generate one for me",
+    "html": "The engine generates the passphrase: 32 random bytes, written once to a file only its account can read, beside <code>config.yaml</code>. It is never shown and never returned. Sends <code>generate_passphrase</code> and no reference. The domain reads Degraded until the passphrase has been exported and the export confirmed."
+  },
+  "repositories.passphrase.export": {
+    "label": "Export the passphrase",
+    "html": "Writes the generated passphrase once to a file you name on the engine's own machine, mode 0600, never over a file or link already there. It is never in the response, so retnd cannot hand the file to a browser. Sent as <code>POST /repositories/{domain}/passphrase/export</code>."
+  },
+  "repositories.passphrase.confirm": {
+    "label": "Confirm it is kept",
+    "html": "Records that you keep a copy of the exported passphrase somewhere other than this machine. It is a statement and not an upload, and it is refused until an export exists. Sent as <code>POST /repositories/{domain}/passphrase/confirm-export</code>."
   }
 }

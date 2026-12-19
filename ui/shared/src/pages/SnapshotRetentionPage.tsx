@@ -1,50 +1,50 @@
-/**
- * What the next snapshot-retention pass would do, and the holds that
- * override it (EPIC K, issue #788).
- *
- * # This is a PREVIEW, and it has no apply button
- *
- * Nothing on this page removes anything. Snapshot retention is applied by
- * the deployment's own pass, and the api/v1 contract has no apply route
- * for it at all — `.../snapshot-retention` is a plain GET, deliberately
- * distinct from FR-18's artifact retention plan under `.../retention`,
- * which does have one. A button here would either be a lie or a second
- * meaning for one word.
- *
- * # REFUSE is not a third shade of DELETE
- *
- * KEEP is a tier selecting a snapshot, DELETE is a candidate with nothing
- * protecting it, and REFUSE means the pass DECIDED to delete and
- * something stopped it. That last one is the only one of the three that
- * needs somebody to look at it, and it is drawn neutral rather than in a
- * deleting colour: the pass removed nothing, so nothing is pending.
- *
- * # The badges are the product's own
- *
- * `RetentionTierBadges` draws the verdict's `{tier, selected_by}` pairs,
- * which is what keeps this page's vocabulary the same as the artifact
- * retention dialog's. Last-known-good protection carries no placement and
- * is badged bare as **Protected**, because a parenthesised word after it
- * would read as a placement.
- */
-import { useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { useApi } from "@shared/api/ApiContext";
+import { apiErrorOf, describeFailure, isEngineOff } from "@shared/api/failure";
+import { Banner } from "@shared/components/Banner";
 import { ConfirmationDialog } from "@shared/components/ConfirmationDialog";
 import { Note } from "@shared/components/Definitions";
 import { EmptyState, ErrorState } from "@shared/components/EmptyState";
+import { EngineOffNotice } from "@shared/components/EngineOffNotice";
 import { Acknowledgement } from "@shared/components/Acknowledgement";
+import { GateNotice } from "@shared/components/GateNotice";
 import { PageHeader } from "@shared/components/PageHeader";
 import { RetentionTierBadges } from "@shared/components/RetentionBadge";
 import { DisplacedBy, RetentionSlots } from "@shared/components/RetentionSlots";
 import { StatusBadge } from "@shared/components/StatusBadge";
 import { useAsync } from "@shared/hooks/useAsync";
+import { useDestructiveGate } from "@shared/hooks/useDestructiveGate";
+import { useMounted } from "@shared/hooks/useMounted";
 import { useSnapshotOperation } from "@shared/hooks/useSnapshotOperation";
+import { CommandEcho } from "@shared/pages/CommandEcho";
+import { snapshotRetentionApplyCommand } from "@shared/pages/snapshotCommands";
 import type { SnapshotHold, SnapshotRetentionVerdict } from "@shared/types/snapshot";
+import { InfoTooltip } from "@shared/tooltips/InfoTooltip";
 import { relativeAge, stamp } from "@shared/utilities/format";
 import { backupSetPath, snapshotsPath } from "@shared/utilities/routes";
 import { snapshotTierSelections, unplacedSelections } from "@shared/pages/snapshotPresentation";
+
+type ApplyOutcome =
+  | { kind: "stale" }
+  | { kind: "busy" }
+  | { kind: "failed"; message: string }
+  | null;
+
+function plural(count: number, word: string): string {
+  return count + " " + word + (count === 1 ? "" : "s");
+}
+
+function StorageSentence() {
+  return (
+    <span>
+      {"Storage comes back later: "}
+      <Link to="/repositories/maintenance">maintenance</Link>
+      {" reclaims it over several daily windows, so the space does not free at once."}
+    </span>
+  );
+}
 
 export function SnapshotRetentionPage({ readOnly }: { readOnly: boolean }) {
   const api = useApi();
@@ -53,27 +53,61 @@ export function SnapshotRetentionPage({ readOnly }: { readOnly: boolean }) {
   const source = params.source ?? "";
   const set = params.set ?? "";
   const setId = source + "/" + set;
+  const gate = useDestructiveGate();
+  const mountedRef = useMounted();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(id);
+  }, []);
 
   const preview = useAsync(() => api.getSnapshotRetention(source, set), [api, source, set]);
   const holds = useAsync(() => api.listSnapshotHolds(source, set), [api, source, set]);
   const hold = useSnapshotOperation("Could not place the hold.");
   const release = useSnapshotOperation("Could not release the hold.");
 
-  // The run a hold is being placed on, and the hold being released. Both
-  // hold the row rather than a boolean, so each dialog can name what it
-  // is about: a confirmation opened from one row of many has to prove
-  // which row it will act on.
   const [holding, setHolding] = useState<SnapshotRetentionVerdict | null>(null);
   const [holdReason, setHoldReason] = useState("");
   const [releasing, setReleasing] = useState<SnapshotHold | null>(null);
-  // Issue #1164: releasing lifts a protection, so the dialog waits for an
-  // explicit tick and the request carries it.
   const [releaseAcknowledged, setReleaseAcknowledged] = useState(false);
+  const [applying, setApplying] = useState(false);
+  const [applyAcknowledged, setApplyAcknowledged] = useState(false);
+  const [applyBusy, setApplyBusy] = useState(false);
+  const [applyOutcome, setApplyOutcome] = useState<ApplyOutcome>(null);
+  const [applied, setApplied] = useState<{ planId: string; deleted: number; operationId: string } | null>(null);
+  const [spent, setSpent] = useState<{ planId: string; why: "applied" | "refused" } | null>(null);
 
   const reloadBoth = () => {
     preview.reload();
     holds.reload();
   };
+
+  const closeApply = () => {
+    setApplying(false);
+    setApplyAcknowledged(false);
+    setApplyOutcome(null);
+  };
+
+  const verdicts = preview.data?.verdicts ?? [];
+  const slots = preview.data?.slots ?? [];
+  const activeHolds = (holds.data ?? []).filter((h) => h.active);
+  const doomed = verdicts.filter((v) => v.action === "DELETE");
+  const keeping = verdicts.filter((v) => v.action === "KEEP");
+  const refused = verdicts.filter((v) => v.action === "REFUSE");
+  const planId = preview.data?.planId;
+  const expiresAt = preview.data?.expiresAt;
+  const expired = expiresAt !== undefined && new Date(expiresAt).getTime() <= now;
+  const disabledReason =
+    planId === undefined
+      ? null
+      : spent !== null && spent.planId === planId
+        ? "This plan was " + spent.why + ", preview again"
+        : doomed.length === 0
+          ? "This plan deletes nothing"
+          : expired
+            ? "This plan has expired, preview again"
+            : null;
+  const applyDisabled = readOnly || applyBusy || gate.state === "shut" || planId === undefined || disabledReason !== null;
 
   const header = (
     <PageHeader
@@ -85,7 +119,7 @@ export function SnapshotRetentionPage({ readOnly }: { readOnly: boolean }) {
           : setId +
             " \u00b7 what the next pass would do, generated " +
             relativeAge(preview.data.generatedAt) +
-            " \u00b7 nothing here has run"
+            (applied === null ? " \u00b7 nothing here has run" : "")
       }
       actions={
         <>
@@ -93,6 +127,21 @@ export function SnapshotRetentionPage({ readOnly }: { readOnly: boolean }) {
             Snapshots
           </button>
           <button className="btn" onClick={reloadBoth}>Preview again</button>
+          {planId === undefined ? null : (
+            <InfoTooltip id="retention.snapshot.apply" alignEnd>
+              <button
+                className="btn btn--destructive"
+                disabled={applyDisabled}
+                onClick={() => {
+                  setApplyAcknowledged(false);
+                  setApplyOutcome(null);
+                  setApplying(true);
+                }}
+              >
+                {"Apply plan\u2026"}
+              </button>
+            </InfoTooltip>
+          )}
         </>
       }
     />
@@ -109,6 +158,14 @@ export function SnapshotRetentionPage({ readOnly }: { readOnly: boolean }) {
       </>
     );
 
+  if (isEngineOff(preview.error))
+    return (
+      <>
+        {header}
+        <EngineOffNotice reason={preview.error?.message ?? ""} />
+      </>
+    );
+
   if (preview.error)
     return (
       <>
@@ -121,13 +178,65 @@ export function SnapshotRetentionPage({ readOnly }: { readOnly: boolean }) {
       </>
     );
 
-  const verdicts = preview.data?.verdicts ?? [];
-  const slots = preview.data?.slots ?? [];
-  const activeHolds = (holds.data ?? []).filter((h) => h.active);
+  const runApply = () => {
+    if (planId === undefined) return;
+    setApplyBusy(true);
+    api.applySnapshotRetention(source, set, planId).then(
+      (result) => {
+        if (!mountedRef.current) return;
+        setApplyBusy(false);
+        closeApply();
+        setSpent({ planId, why: "applied" });
+        setApplied({
+          planId: result.planId ?? planId,
+          deleted: result.deleteCount ?? doomed.length,
+          operationId: result.operationId ?? ""
+        });
+        reloadBoth();
+      },
+      (e: unknown) => {
+        if (!mountedRef.current) return;
+        setApplyBusy(false);
+        const code = apiErrorOf(e)?.code;
+        if (code === "RETENTION_PLAN_STALE" || code === "RETENTION_APPLY_BUSY") setSpent({ planId, why: "refused" });
+        setApplyOutcome(
+          code === "RETENTION_PLAN_STALE"
+            ? { kind: "stale" }
+            : code === "RETENTION_APPLY_BUSY"
+              ? { kind: "busy" }
+              : { kind: "failed", message: describeFailure(e, "Could not apply the plan.").message }
+        );
+      }
+    );
+  };
 
   return (
     <>
       {header}
+
+      <GateNotice
+        gate={gate}
+        headline="Applying a retention plan is refused over HTTP on this deployment"
+        command={snapshotRetentionApplyCommand(setId)}
+      />
+
+      {applied === null ? null : (
+        <div data-testid="apply-result" style={{ marginBottom: 14 }}>
+          <Banner tone="ok" role="status" dismissible={false} style={{ flexDirection: "column", alignItems: "stretch", gap: 6 }}>
+            <div style={{ fontWeight: 600, fontSize: 13.5 }}>
+              {"Plan " + applied.planId + " applied: " + plural(applied.deleted, "snapshot") + " deleted"}
+            </div>
+            <div style={{ fontSize: "var(--text-sm)" }}>
+              {"Recorded as operation "}
+              <Link to="/activity" className="mono">{applied.operationId}</Link>
+              {"."}
+            </div>
+            <div style={{ fontSize: "var(--text-sm)" }}>
+              <StorageSentence />
+            </div>
+          </Banner>
+        </div>
+      )}
 
       {[hold.failure, release.failure].map((failure, index) =>
         failure ? (
@@ -140,6 +249,33 @@ export function SnapshotRetentionPage({ readOnly }: { readOnly: boolean }) {
             />
           </div>
         ) : null
+      )}
+
+      {planId === undefined ? null : (
+        <section className="card" data-testid="retention-plan">
+          <div className="card__header">
+            <h2 className="eyebrow">The plan</h2>
+          </div>
+          <div className="card__body">
+            <div style={{ display: "flex", gap: "6px 22px", flexWrap: "wrap", fontSize: "var(--text-sm)", alignItems: "baseline" }}>
+              <span>
+                <span style={{ color: "var(--text-2)" }}>{"Plan "}</span>
+                <span className="mono" data-testid="plan-id">{planId}</span>
+              </span>
+              <span data-testid="plan-expires" style={{ color: "var(--text-2)" }}>
+                {(expired ? "Expired " : "Expires ") + (expiresAt ? stamp(expiresAt) : "")}
+              </span>
+              <span data-testid="plan-deletes" style={{ fontWeight: 600 }}>{doomed.length + " to delete"}</span>
+              <span data-testid="plan-keeps">{keeping.length + " to keep"}</span>
+              <span data-testid="plan-refuses">{refused.length + " refused"}</span>
+            </div>
+            {disabledReason === null ? null : (
+              <p data-testid="apply-disabled-reason" style={{ margin: "10px 0 0", fontSize: "var(--text-sm)", color: "var(--text-2)" }}>
+                {disabledReason}
+              </p>
+            )}
+          </div>
+        </section>
       )}
 
       {slots.length > 0 ? (
@@ -190,13 +326,6 @@ export function SnapshotRetentionPage({ readOnly }: { readOnly: boolean }) {
                       <td><ActionBadge verdict={verdict} /></td>
                       <td>
                         <div style={{ display: "flex", flexDirection: "column", gap: 5, alignItems: "flex-start" }}>
-                          {/* "unclassified" is RetentionTierBadges'
-                              wording for "no tier claims this", which is
-                              the DELETE case. A held snapshot with no
-                              tier is not unclassified in any useful
-                              sense: the hold below is what keeps it, and
-                              printing both would name two answers to one
-                              question. */}
                           {verdict.tiers.length > 0 || verdict.holdReason === null ? (
                             <RetentionTierBadges tiers={snapshotTierSelections(verdict.tiers)} />
                           ) : null}
@@ -247,7 +376,7 @@ export function SnapshotRetentionPage({ readOnly }: { readOnly: boolean }) {
             <div style={{ padding: "0 18px 16px" }}>
               <Note>
                 {"A verdict names what selected the snapshot, or what protects it. \u201cDelete\u201d " +
-                  "here is a projection: nothing is removed until the deployment's own pass runs, " +
+                  "here is a projection: nothing is removed until somebody applies a plan, " +
                   "and a hold placed before then changes the answer."}
               </Note>
             </div>
@@ -326,6 +455,61 @@ export function SnapshotRetentionPage({ readOnly }: { readOnly: boolean }) {
       </section>
 
       <ConfirmationDialog
+        open={applying && !applyBusy}
+        destructive={applyOutcome?.kind !== "stale" && applyOutcome?.kind !== "busy"}
+        eyebrow="A deleted snapshot is not recoverable from here"
+        title={"Delete " + plural(doomed.length, "snapshot") + " of " + setId}
+        confirmLabel={applyOutcome?.kind === "stale" || applyOutcome?.kind === "busy" ? "Preview again" : "Apply plan"}
+        disabled={
+          applyOutcome?.kind === "stale" || applyOutcome?.kind === "busy" ? false : applyBusy || !applyAcknowledged
+        }
+        onCancel={closeApply}
+        onConfirm={() => {
+          if (applyOutcome?.kind === "stale" || applyOutcome?.kind === "busy") {
+            closeApply();
+            reloadBoth();
+            return;
+          }
+          runApply();
+        }}
+      >
+        <ul data-testid="apply-delete-list" style={{ margin: 0, paddingLeft: 18, display: "flex", flexDirection: "column", gap: 3 }}>
+          {doomed.map((verdict) => (
+            <li key={verdict.runId} className="mono" style={{ fontSize: "var(--text-sm)" }}>
+              {stamp(verdict.startedAt) + " \u00b7 " + (verdict.snapshotId ?? verdict.runId)}
+            </li>
+          ))}
+        </ul>
+        <p style={{ margin: 0 }}>
+          {plural(keeping.length + refused.length, "snapshot") + " stay. A refused snapshot is not touched."}
+        </p>
+        <p style={{ margin: 0 }}>
+          <StorageSentence />
+        </p>
+        {applyOutcome?.kind === "stale" ? (
+          <p data-testid="apply-stale" style={{ margin: 0, color: "var(--text)" }}>
+            {"Nothing was deleted. This plan is stale: the snapshots, a hold, the selection, the configuration or the clock moved since you previewed it. Preview again to see the plan as it is now."}
+          </p>
+        ) : null}
+        {applyOutcome?.kind === "busy" ? (
+          <p data-testid="apply-busy" style={{ margin: 0, color: "var(--text)" }}>
+            {"Another apply is running for this set. Nothing was deleted. Wait for it to finish, then preview again."}
+          </p>
+        ) : null}
+        {applyOutcome?.kind === "failed" ? (
+          <p data-testid="apply-failed" style={{ margin: 0, color: "var(--text)" }}>
+            {applyOutcome.message + " Nothing was deleted."}
+          </p>
+        ) : null}
+        {applyOutcome?.kind === "stale" || applyOutcome?.kind === "busy" ? null : (
+          <Acknowledgement checked={applyAcknowledged} onChange={setApplyAcknowledged}>
+            {"I understand that these snapshots are deleted and cannot be recovered from here."}
+          </Acknowledgement>
+        )}
+        <CommandEcho label="The same act from a terminal" commands={[snapshotRetentionApplyCommand(setId)]} />
+      </ConfirmationDialog>
+
+      <ConfirmationDialog
         open={holding !== null}
         eyebrow="Retention will not delete a held snapshot"
         title="Place a hold"
@@ -335,9 +519,6 @@ export function SnapshotRetentionPage({ readOnly }: { readOnly: boolean }) {
         onConfirm={() => {
           const target = holding;
           if (target === null) return;
-          // The run is the target the pending idempotency key is filed
-          // under: one hook instance serves every row here, so a hold
-          // that failed on one run must not lend its key to the next.
           hold.submit(
             target.runId,
             ({ configRevision, idempotencyKey }) =>
@@ -418,9 +599,6 @@ export function SnapshotRetentionPage({ readOnly }: { readOnly: boolean }) {
   );
 }
 
-/** KEEP, DELETE and REFUSE, badged. Three tones for three different
- *  facts, and REFUSE deliberately neutral: it is not a severity of
- *  delete, it is the pass declining to. */
 function ActionBadge({ verdict }: { verdict: SnapshotRetentionVerdict }) {
   if (verdict.action === "KEEP")
     return <StatusBadge tone="ok" icon="success">Keep</StatusBadge>;

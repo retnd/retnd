@@ -644,6 +644,10 @@ func newBackupSetFor(configPath, sourceName, keyFile string, req CreateBackupSet
 // the new backup set is immediately live — see this file's package doc
 // for the full sequence and why it is safe to do in-process.
 func (b *BackupService) CreateBackupSet(ctx context.Context, req CreateBackupSetRequest) (CreateBackupSetResult, error) {
+	return b.createBackupSet(ctx, req, "")
+}
+
+func (b *BackupService) createBackupSet(ctx context.Context, req CreateBackupSetRequest, twinOf string) (CreateBackupSetResult, error) {
 	if b.configPath == "" {
 		return CreateBackupSetResult{}, ErrConfigNotFileBacked
 	}
@@ -761,7 +765,21 @@ func (b *BackupService) CreateBackupSet(ctx context.Context, req CreateBackupSet
 			return CreateBackupSetResult{}, err
 		}
 	}
-	if err := refuseLocalSourceOverlap(cfg, b.configPath, sourceName, req); err != nil {
+	var original *config.BackupSet
+	if twinOf != "" {
+		originalSource, originalSet, _ := splitBackupSetID(twinOf)
+		original = findBackupSetPointer(cfg, originalSource, originalSet)
+		if original == nil {
+			return CreateBackupSetResult{}, fmt.Errorf("%w: %s", ErrBackupSetNotFound, twinOf)
+		}
+		if engine, _ := model.ResolveBackupEngine(original.EngineConfig); engine != model.EngineArtifact {
+			return CreateBackupSetResult{}, fmt.Errorf("%w: %s is not an artifact set, so it has no twin to make", ErrInvalidRequest, twinOf)
+		}
+		if original.RemotePath != req.RemotePath {
+			return CreateBackupSetResult{}, fmt.Errorf("%w: %s changed its source while the twin was being made; plan it again", ErrInvalidRequest, twinOf)
+		}
+	}
+	if err := refuseLocalSourceOverlap(cfg, b.configPath, sourceName, req, twinOf); err != nil {
 		return CreateBackupSetResult{}, err
 	}
 
@@ -781,6 +799,9 @@ func (b *BackupService) CreateBackupSet(ctx context.Context, req CreateBackupSet
 	newSet, err := newBackupSetFor(b.configPath, sourceName, keyFile, req)
 	if err != nil {
 		return CreateBackupSetResult{}, err
+	}
+	if original != nil {
+		carryIntoTwin(&newSet, *original)
 	}
 
 	// The first set of a deployment that was started on its default
@@ -860,6 +881,9 @@ func (b *BackupService) CreateBackupSet(ctx context.Context, req CreateBackupSet
 	// exactly the guessed-location write validator.go exists to stop.
 	applyValidators, err := planValidatorCatalog(cfg)
 	if err != nil {
+		return CreateBackupSetResult{}, err
+	}
+	if err := b.refuseMovedRepositoryLocations(ctx, cfg); err != nil {
 		return CreateBackupSetResult{}, err
 	}
 
@@ -1258,6 +1282,9 @@ func writeConfigAtomically(path string, cfg *config.Config) error {
 // keeps its own omissions instead of gaining a frozen copy of today's
 // defaults, while the running process still uses the validated struct.
 func writeConfigBytesAtomically(path string, b []byte) error {
+	if err := refuseEngineChange(path, b); err != nil {
+		return err
+	}
 	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp-*")
 	if err != nil {
 		return fmt.Errorf("creating temporary file: %w", err)

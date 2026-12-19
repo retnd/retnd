@@ -63,10 +63,12 @@ function referenceFlags(r: ExternalKeyReference): string[] {
 
 export const policyShowCommand = () => "retnd encryption policy";
 
-export function policyPatchCommand(patch: { mode?: EncryptionMode; keyProvider?: KeyProviderInput; suite?: string }): string {
+export function policyPatchCommand(patch: { mode?: EncryptionMode; keyProvider?: KeyProviderInput; suite?: string; keepPrevious?: boolean; forgetPrevious?: number }): string {
   const parts = ["retnd encryption policy patch"];
   if (patch.mode) parts.push("--mode " + patch.mode);
   parts.push(...providerFlags(patch.keyProvider));
+  if (patch.keepPrevious) parts.push("--keep-previous");
+  if (patch.forgetPrevious !== undefined) parts.push("--forget-previous " + patch.forgetPrevious);
   if (patch.suite) parts.push("--suite " + shellQuote(patch.suite));
   return parts.join(" ");
 }
@@ -87,6 +89,7 @@ export const keyListCommand = () => "retnd encryption key list";
 export const keyCreateCommand = (suite?: string) => "retnd encryption key create" + (suite ? " --suite " + shellQuote(suite) : "");
 export const keyRotateCommand = (suite?: string) => "retnd encryption key rotate" + (suite ? " --suite " + shellQuote(suite) : "");
 export const keyRetireCommand = (id: string) => "retnd encryption key retire " + shellQuote(id);
+export const keySupersedeCommand = (id: string) => "retnd encryption key supersede " + shellQuote(id);
 export const keyExportCommand = (id: string) => "retnd encryption key export " + shellQuote(id) + " --out " + shellQuote(EXPORT_STAND_IN);
 
 export function keyConfirmCommand(id: string, digest?: string): string {

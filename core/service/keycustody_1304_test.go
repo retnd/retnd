@@ -74,7 +74,10 @@ func externalCopy(t *testing.T, withCopy bool) (f *recoveryFixture, a keycustody
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.RotateExternal(ctx, a.ID, refB, time.Now()); err != nil {
+	if _, err := store.RegisterExternal(ctx, refB, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := store.SupersedeExternal(ctx, a.ID, nil); err != nil {
 		t.Fatal(err)
 	}
 	if withCopy {

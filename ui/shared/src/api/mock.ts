@@ -67,12 +67,15 @@ import {
   additionalSnapshotSlots,
   selectionRefusal
 } from "./mockRetentionAdditional";
-import type { BackupArtifact, BackupSet, RetentionPlan } from "@shared/types/backup";
+import type { BackupArtifact, BackupSet, BackupSetTwin, RetentionPlan, TwinItem } from "@shared/types/backup";
 import type {
+  PassphraseCustodyState,
   RepositoryHealth,
   RepositoryMaintenance,
   Snapshot,
   SnapshotHold,
+  SnapshotRetentionPreview,
+  SnapshotRetentionVerdict,
   SnapshotTransition
 } from "@shared/types/snapshot";
 import type {
@@ -104,6 +107,9 @@ import type { DeploymentActivity, SetActivity, SetActivityEvent } from "@shared/
  *  URL allow-list are both read off this list, so they cannot disagree. */
 export const SCENARIOS = [
   "default",
+  "twin-local",
+  "twin-local-read-only",
+  "twin-local-read-only-unstated",
   // Issue #1189: a deployment with a workflow root and NO deployment-wide
   // stages, so a set with no block of its own runs nothing at all and its
   // Workflow card is the one-sentence quiet state.
@@ -162,6 +168,7 @@ export const SCENARIOS = [
   "own-copy-reask-fails",
   "own-copy-reask-slow",
   "own-copy-mismatch",
+  "own-copy-mismatch-move-fails",
   // The forge set where the retirement itself takes a few seconds, so the
   // in-flight dialog (both buttons off) can be driven by keyboard.
   "retire-slow",
@@ -352,6 +359,17 @@ export const SCENARIOS = [
   // quiet count). Both sets stay healthy.
   "pending-unreadable",
   "retention-additional",
+  "engine-off",
+  "retention-apply-stale",
+  "retention-apply-busy",
+  "retention-apply-nothing",
+  "retention-apply-expired",
+  "maintenance-unclaimed",
+  "maintenance-schedule-off",
+  "maintenance-grew",
+  "maintenance-fails",
+  "maintenance-no-deployment-id",
+  "custody-states",
 ] as const;
 
 export type Scenario = (typeof SCENARIOS)[number];
@@ -1373,10 +1391,112 @@ const STORAGE_EMPTY: ManagerStorage = {
   level: ""
 };
 
+const THIS_DEPLOYMENT = "9c0f4a7e51d24b88a3e6f1027bd95c34";
+
 const VERSION: VersionInfo = {
   api: "v1", service: "1.3.0", buildCommit: "9f4c1ab", goVersion: "go1.27.0",
-  engine: "1.68.2", configRevision: "cfg_9f4c1ab", ready: true, compatible: true
+  engine: "1.68.2", configRevision: "cfg_9f4c1ab", ready: true, compatible: true,
+  deploymentId: THIS_DEPLOYMENT
 };
+
+const OTHER_DEPLOYMENT = "7c2e9d01a4f3485b9d6e12f0a8b35c47";
+
+const ENGINE_OFF_SENTENCE =
+  "incremental backup is turned off: incremental_engine.enabled is false in config.yaml. Set it to true, or remove RETND_INCREMENTAL_ENGINE=0 from the environment, then restart the engine";
+
+function engineOffRefusal(): Promise<never> {
+  return Promise.reject(
+    new RetndError({ code: "INCREMENTAL_ENGINE_DISABLED", message: ENGINE_OFF_SENTENCE, correlationId: "cid_mockengineoff" })
+  );
+}
+
+const TWIN_SFTP_SENTENCE =
+  'service: a twin needs a source the incremental engine can walk: backend: this backend cannot list a directory in bounded memory: "sftp". Back this source up from an explicit path list instead. Mount the tree on this machine (NFS, SMB or a bind mount into the container) and point a new set at the mount, or keep the artifact engine, which is the right engine for a source reached over SSH';
+
+function goDuration(seconds: number): string {
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const s = seconds % 60;
+  return (h > 0 ? h + "h" : "") + (h > 0 || m > 0 ? m + "m" : "") + s + "s";
+}
+
+function mockTwinPlan(original: BackupSet, domain: string, name: string, artifactsStaying: number): BackupSetTwin {
+  const sourceSet = original.source;
+  const staying =
+    artifactsStaying === 1
+      ? "The 1 artifact the old set holds stays where it is"
+      : "The " + artifactsStaying + " artifacts the old set holds stay where they are";
+  const carries: TwinItem[] = [
+    { key: "source", detail: original.remoteFolder + " on this machine, walked as a tree rather than watched for finished files" },
+    {
+      key: "schedule",
+      detail:
+        original.pollIntervalSeconds !== null
+          ? "every " + goDuration(original.pollIntervalSeconds) + ", this set's own poll_interval"
+          : "every " + goDuration(original.effectivePollIntervalSeconds) + ", inherited from the deployment, so the twin inherits it too"
+    },
+    {
+      key: "retention",
+      detail: original.retentionIsOverride ? "this set's own override, as written" : "inherited from the deployment, so the twin inherits it too"
+    },
+    {
+      key: "workflow",
+      detail:
+        "the hook directories, the script timeout and the environment, as written. The hooks run around each set's own pass, so while both sets are enabled they run twice a cycle"
+    }
+  ];
+  if (original.readOnly) carries.push({ key: "read_only", detail: "declared read-only" });
+  const cannotCarry: TwinItem[] = [
+    {
+      key: "include",
+      detail:
+        original.includePatterns.length > 0
+          ? "the patterns " + original.includePatterns.join(", ") + " pick finished files by name, and the incremental engine reads the whole tree"
+          : "none written, and the incremental engine reads the whole tree"
+    },
+    {
+      key: "completion",
+      detail:
+        "the \"" + original.completionMethod + "\" strategy recognises a finished file, and the incremental engine has no finished file to recognise"
+    },
+    {
+      key: "validation",
+      detail: "validation runs against a local copy of one file, and the incremental engine makes none; verification_level covers it"
+    },
+    { key: "local_path", detail: original.destination + " holds the artifact set's copies and stays with it" },
+    {
+      key: "overrides",
+      detail:
+        "an assurance or retained-copy encryption override on the old set is not copied; the twin starts on the deployment's policy, and backup-set assurance sets its own"
+    }
+  ];
+  if (!original.readOnly) {
+    cannotCarry.push({
+      key: "delete_from_source",
+      detail:
+        original.id + " deletes each file it has copied from " + original.remoteFolder +
+        ", and the twin never deletes anything, so while both run the twin only snapshots what the old set has not removed yet. Turn the old set read-only first (backup-set read-only " +
+        original.id + " on) if the twin should see every file; once the old set is retired, nothing removes them"
+    });
+  }
+  return {
+    sourceId: original.id,
+    twinId: sourceSet + "/" + name,
+    repositoryDomain: domain,
+    applied: false,
+    carries,
+    cannotCarry,
+    artifactsStaying,
+    firstRun:
+      "the first run reads all of " + original.remoteFolder + " and stores a full copy of it in repository domain " + domain +
+      ", because a new lineage has nothing to reuse; every later run reads the whole tree again and stores only what changed. " +
+      staying + ", so storage holds both until you retire the old set"
+  };
+}
+
+function mockRefusal(code: ConstructorParameters<typeof RetndError>[0]["code"], message: string, correlationId = "cid_mockrefusal"): Promise<never> {
+  return Promise.reject(new RetndError({ code, message, correlationId }));
+}
 
 /**
  * Resolves one backup set's retention answer the way core/internal/config
@@ -1857,7 +1977,8 @@ const MOCK_REPOSITORIES: RepositoryHealth[] = [
     lastVerificationAt: "2026-09-13T04:03:31+02:00",
     lastVerificationStatus: "passed",
     backupSets: ["production/postgres-primary", "production/billing-mysql"],
-    detail: "Two backup sets deduplicate against each other here."
+    detail: "Two backup sets deduplicate against each other here.",
+    passphraseCustody: "reference"
   },
   {
     domain: "offsite-b2",
@@ -1881,7 +2002,8 @@ const MOCK_REPOSITORIES: RepositoryHealth[] = [
     lastVerificationStatus: "passed",
     backupSets: ["media/weekly-archive"],
     detail:
-      "The bucket refused a write probe, and full maintenance has not run inside its window for 14 days."
+      "The bucket refused a write probe, and full maintenance has not run inside its window for 14 days.",
+    passphraseCustody: "reference"
   },
   {
     domain: "vault-isolated",
@@ -1910,7 +2032,8 @@ const MOCK_REPOSITORIES: RepositoryHealth[] = [
     lastVerificationStatus: "passed",
     backupSets: [],
     detail:
-      "Isolated: one backup set only. A second set pointed here is refused. Full maintenance has not run inside its window since nas-02 last claimed it."
+      "Isolated: one backup set only. A second set pointed here is refused. Full maintenance has not run inside its window since nas-02 last claimed it.",
+    passphraseCustody: "reference"
   }
 ];
 
@@ -1922,10 +2045,35 @@ const PRISTINE_REPOSITORIES: RepositoryHealth[] = MOCK_REPOSITORIES.map((reposit
   backupSets: [...repository.backupSets]
 }));
 
+function custodyDomain(domain: string, custody: PassphraseCustodyState): RepositoryHealth {
+  const degraded = custody === "generated" || custody === "exported";
+  return {
+    domain,
+    mayShare: true,
+    state: degraded ? "DEGRADED" : "HEALTHY",
+    reachable: true,
+    readable: true,
+    writable: true,
+    credentialsValid: true,
+    clockSane: true,
+    clockSkewSeconds: 0,
+    maintenanceOverdue: false,
+    lastMaintenanceAt: "2026-12-12T02:00:00+02:00",
+    lastMaintenanceResult: "full maintenance completed",
+    lastSnapshotAt: "2026-12-13T04:03:34+02:00",
+    lastSnapshotStatus: "SUCCESS",
+    lastVerificationAt: "2026-12-13T04:03:31+02:00",
+    lastVerificationStatus: "passed",
+    backupSets: [],
+    detail: "",
+    passphraseCustody: custody
+  };
+}
+
 const MOCK_MAINTENANCE: Record<string, RepositoryMaintenance> = {
   "primary-nas": {
     domain: "primary-nas",
-    owner: "nas-01",
+    owner: THIS_DEPLOYMENT,
     lastQuickAt: "2026-09-13T04:05:00+02:00",
     lastFullAt: "2026-09-08T02:00:00+02:00",
     nextEligibleAt: "2026-09-15T02:00:00+02:00",
@@ -1936,11 +2084,12 @@ const MOCK_MAINTENANCE: Record<string, RepositoryMaintenance> = {
     runs: 214,
     failures: 0,
     reclaimedBytes: 41 * GB,
-    failing: false
+    failing: false,
+    scheduled: true
   },
   "offsite-b2": {
     domain: "offsite-b2",
-    owner: "nas-01",
+    owner: THIS_DEPLOYMENT,
     lastQuickAt: "2026-09-12T04:10:00+02:00",
     lastFullAt: "2026-08-30T02:00:00+02:00",
     nextEligibleAt: "2026-09-13T02:00:00+02:00",
@@ -1951,21 +2100,15 @@ const MOCK_MAINTENANCE: Record<string, RepositoryMaintenance> = {
     runs: 96,
     failures: 2,
     reclaimedBytes: 0,
-    failing: false
+    failing: false,
+    scheduled: true
   },
-  // The domain this instance does NOT own, which is what decides whether
-  // anything on its card can be pressed: "press it and find out" is how
-  // two instances end up compacting one store at once.
   "vault-isolated": {
     domain: "vault-isolated",
-    owner: "nas-02",
+    owner: OTHER_DEPLOYMENT,
     lastQuickAt: "2026-09-12T23:50:00+02:00",
     lastFullAt: "2026-08-29T03:00:00+02:00",
     nextEligibleAt: "2026-09-13T03:00:00+02:00",
-    // Due AND overdue, matching this domain's health record: quick
-    // passes are still running, the full window has been missed, and the
-    // instance that owns it is the only one that can do anything about
-    // that.
     due: true,
     dueMode: "full",
     dueReason: "full maintenance has not run inside its 7-day window",
@@ -1973,7 +2116,8 @@ const MOCK_MAINTENANCE: Record<string, RepositoryMaintenance> = {
     runs: 58,
     failures: 0,
     reclaimedBytes: 7 * GB,
-    failing: false
+    failing: false,
+    scheduled: true
   }
 };
 
@@ -4349,6 +4493,19 @@ export function createMockApi(
   if (scenario.startsWith("assurance-set-") || scenario.startsWith("source-") || scenario === "backups-many-artifact-sets") {
     for (const s of SETS) { s.engine = "artifact"; s.incremental = null; }
   }
+  if (scenario === "twin-local" || scenario === "twin-local-read-only" || scenario === "twin-local-read-only-unstated") {
+    const artifactSet = SETS.find((s) => s.id === "production/auth-config");
+    if (artifactSet) {
+      artifactSet.host = "";
+      artifactSet.port = 0;
+      artifactSet.username = "";
+      artifactSet.remoteFolder = "/srv/auth-config";
+      artifactSet.haltReason = undefined;
+      artifactSet.state = "healthy";
+      artifactSet.stateNote = "Last backup passed its checks.";
+      artifactSet.readOnly = scenario !== "twin-local";
+    }
+  }
   // What a finished scrub or recovery test writes onto a copy, which the
   // production composer reads off the placement. The mock's own assurance
   // seam keeps its verdicts itself, so only the wire flavour needs it.
@@ -4438,6 +4595,97 @@ export function createMockApi(
   // ever honors the plan_id from the LATEST tick — anything older is,
   // correctly, stale — mirroring ApplyRetentionPlan's real revision check.
   let retentionTick = 0;
+  const engineOff = scenario === "engine-off";
+  const maintenanceRecords: Record<string, RepositoryMaintenance> = structuredClone(MOCK_MAINTENANCE);
+  const custodyDates = new Map<string, { generatedAt: string; exportedAt: string | null; confirmedAt: string | null }>();
+  const deletedRuns = new Set<string>();
+  let snapshotPlanTick = 0;
+  if (scenario === "maintenance-unclaimed") maintenanceRecords["primary-nas"].owner = "";
+  if (scenario === "maintenance-schedule-off") for (const record of Object.values(maintenanceRecords)) record.scheduled = false;
+  if (scenario === "custody-states") {
+    MOCK_REPOSITORIES.length = 0;
+    for (const custody of ["reference", "generated", "exported", "confirmed"] as const) {
+      const domain = custody === "reference" ? "ref-domain" : custody === "generated" ? "gen-domain" : custody === "exported" ? "exp-domain" : "conf-domain";
+      MOCK_REPOSITORIES.push(custodyDomain(domain, custody));
+      maintenanceRecords[domain] = { ...MOCK_MAINTENANCE["primary-nas"], domain };
+      if (custody !== "reference")
+        custodyDates.set(domain, {
+          generatedAt: "2026-12-10T09:00:00Z",
+          exportedAt: custody === "generated" ? null : "2026-12-11T09:00:00Z",
+          confirmedAt: custody === "confirmed" ? "2026-12-12T09:00:00Z" : null
+        });
+    }
+  }
+  const snapshotRetentionPlan = (source: string, set: string, issue: boolean): SnapshotRetentionPreview => {
+    if (issue) snapshotPlanTick += 1;
+    const mine = MOCK_SNAPSHOTS.filter((s) => s.backupSetId === source + "/" + set && !deletedRuns.has(s.runId));
+    const oldestFirst = [...mine].reverse();
+    const nothing = scenario === "retention-apply-nothing";
+    const verdicts = oldestFirst.map((snapshot, index): SnapshotRetentionVerdict => {
+      const holds = MOCK_HOLDS.filter((h) => h.runId === snapshot.runId && h.active);
+      if (holds.length > 0)
+        return {
+          runId: snapshot.runId,
+          snapshotId: snapshot.snapshotId,
+          action: "REFUSE",
+          startedAt: snapshot.startedAt,
+          tiers: [],
+          holds,
+          reason: "held: retention may not delete this snapshot while a hold is in force",
+          holdReason: holds[0].reason
+        };
+      if (snapshot.lastKnownGood)
+        return {
+          runId: snapshot.runId,
+          snapshotId: snapshot.snapshotId,
+          action: "KEEP",
+          startedAt: snapshot.startedAt,
+          tiers: [{ tier: "last-known-good", selectedBy: null }],
+          holds: [],
+          reason: "protected: this set's newest verified restore point",
+          holdReason: null
+        };
+      if (index === 0 && !nothing)
+        return {
+          runId: snapshot.runId,
+          snapshotId: snapshot.snapshotId,
+          action: "DELETE",
+          startedAt: snapshot.startedAt,
+          tiers: [],
+          holds: [],
+          reason: "no tier selects this snapshot, and every safety check passed",
+          holdReason: null,
+          ...(additionalScenario ? { displacedBy: oldestFirst[1]?.snapshotId ?? undefined } : {})
+        };
+      return {
+        runId: snapshot.runId,
+        snapshotId: snapshot.snapshotId,
+        action: "KEEP",
+        startedAt: snapshot.startedAt,
+        tiers: [{ tier: index === 1 ? "weekly" : "daily", selectedBy: snapshot.startedAt }],
+        holds: [],
+        reason: "selected by the deployment's retention chain",
+        holdReason: null
+      };
+    });
+    return {
+      generatedAt: new Date().toISOString(),
+      ...(additionalScenario
+        ? {
+            selection: "additional" as const,
+            slots: additionalSnapshotSlots(
+              settings.retention.tiers,
+              mine.flatMap((s) => (s.snapshotId ? [{ snapshotId: s.snapshotId, runId: s.runId }] : []))
+            )
+          }
+        : {}),
+      verdicts,
+      planId: "snapplan_" + snapshotPlanTick,
+      expiresAt: new Date(Date.now() + (scenario === "retention-apply-expired" ? -60_000 : 15 * 60_000)).toISOString(),
+      keepCount: verdicts.filter((v) => v.action === "KEEP").length,
+      deleteCount: verdicts.filter((v) => v.action === "DELETE").length
+    };
+  };
   // Issue #333: which sets declare a policy of their own, per mock
   // instance. A copy of the fixture rather than the fixture itself, so a
   // write in one test cannot be seen by the next.
@@ -4479,9 +4727,9 @@ export function createMockApi(
   const bulk = /^backups-(\d+)$/.exec(scenario);
   // Issue #1594's two fixtures: media-week34's own copy at its final name with
   // its source gone, and whether that copy still verifies.
-  const ownCopyScenario = scenario === "own-copy-verified" || scenario === "own-copy-unverified" || scenario === "own-copy-reask-fails" || scenario === "own-copy-reask-slow" || scenario === "own-copy-mismatch";
+  const ownCopyScenario = scenario === "own-copy-verified" || scenario === "own-copy-unverified" || scenario === "own-copy-reask-fails" || scenario === "own-copy-reask-slow" || scenario === "own-copy-mismatch" || scenario === "own-copy-mismatch-move-fails";
   // Issue #1611: the same own copy, but the source is still there and the two differ.
-  const ownCopyMismatch = scenario === "own-copy-mismatch";
+  const ownCopyMismatch = scenario === "own-copy-mismatch" || scenario === "own-copy-mismatch-move-fails";
   const ownCopyVerifies = scenario === "own-copy-verified";
   const artifacts = bulk
     ? [...ARTIFACTS, ...bulkGenerated(Number(bulk[1]))]
@@ -4902,7 +5150,9 @@ export function createMockApi(
       delay(
         scenario === "version-mismatch" || scenario === "agents-read-only"
           ? { ...VERSION, service: "1.2.0", api: "v0", compatible: false }
-          : VERSION
+          : scenario === "maintenance-no-deployment-id"
+            ? { ...VERSION, deploymentId: "" }
+            : VERSION
       ),
 
     getFirstRunStatus: () => delay(mockFirstRunStatus()),
@@ -5147,6 +5397,7 @@ export function createMockApi(
     releaseEditHold: () => delay(undefined),
 
     createBackupSet: (req: CreateBackupSetRequest): Promise<CreatedBackupSet> => {
+      if (engineOff && req.engine === "kopia") return engineOffRefusal();
       const set = mockBackupSetFromCreateRequest(req);
       // SETS is declared const, not let: pushing onto it (rather than
       // reassigning the binding) is what makes a freshly created set
@@ -5281,124 +5532,161 @@ export function createMockApi(
       incrementalSet(source, set) ??
       delay(MOCK_HOLDS.filter((h) => h.backupSetId === source + "/" + set && h.active)),
     getSnapshotRetention: (source, set) => {
-      const refusal = incrementalSet(source, set);
-      if (refusal) return refusal;
-      const mine = MOCK_SNAPSHOTS.filter((s) => s.backupSetId === source + "/" + set);
-      // Oldest first, which is the order the real preview answers in and
-      // the order the screen reads: the snapshots nearest expiry are the
-      // ones a verdict is interesting about.
-      const oldestFirst = [...mine].reverse();
-      return delay({
-        generatedAt: new Date().toISOString(),
-        ...(additionalScenario
-          ? {
-              selection: "additional" as const,
-              slots: additionalSnapshotSlots(
-                settings.retention.tiers,
-                mine.flatMap((s) => (s.snapshotId ? [{ snapshotId: s.snapshotId, runId: s.runId }] : []))
-              )
-            }
-          : {}),
-        verdicts: oldestFirst.map((snapshot, index) => {
-          const holds = MOCK_HOLDS.filter((h) => h.runId === snapshot.runId && h.active);
-          if (holds.length > 0)
-            return {
-              runId: snapshot.runId,
-              snapshotId: snapshot.snapshotId,
-              // REFUSE, not KEEP: this snapshot WAS a delete candidate
-              // and a hold stopped it, which is the one of the three
-              // verdicts that needs somebody to look at it.
-              action: "REFUSE" as const,
-              startedAt: snapshot.startedAt,
-              tiers: [],
-              holds,
-              reason: "held: retention may not delete this snapshot while a hold is in force",
-              holdReason: holds[0].reason
-            };
-          if (snapshot.lastKnownGood)
-            return {
-              runId: snapshot.runId,
-              snapshotId: snapshot.snapshotId,
-              action: "KEEP" as const,
-              startedAt: snapshot.startedAt,
-              // Last-known-good protection carries no placement to name,
-              // so `selectedBy` is null and the badge is drawn bare.
-              tiers: [{ tier: "last-known-good", selectedBy: null }],
-              holds: [],
-              reason: "protected: this set's newest verified restore point",
-              holdReason: null
-            };
-          if (index === 0)
-            return {
-              runId: snapshot.runId,
-              snapshotId: snapshot.snapshotId,
-              action: "DELETE" as const,
-              startedAt: snapshot.startedAt,
-              tiers: [],
-              holds: [],
-              reason: "no tier selects this snapshot, and every safety check passed",
-              holdReason: null,
-              ...(additionalScenario ? { displacedBy: oldestFirst[1]?.snapshotId ?? undefined } : {})
-            };
+      if (engineOff) return engineOffRefusal();
+      const incrementalRefusal = incrementalSet(source, set);
+      if (incrementalRefusal) return incrementalRefusal;
+      return delay(snapshotRetentionPlan(source, set, true));
+    },
+    applySnapshotRetention: async (source, set, planId) => {
+      if (engineOff) return engineOffRefusal();
+      const incrementalRefusal = incrementalSet(source, set);
+      if (incrementalRefusal) return incrementalRefusal;
+      if (gateShut) return gateRefusal();
+      await insecureTransportCheck();
+      if (scenario === "retention-apply-busy")
+        return mockRefusal("RETENTION_APPLY_BUSY", "another apply is running for this backup set", "cid_mockbusy");
+      if (scenario === "retention-apply-stale" || planId !== "snapplan_" + snapshotPlanTick)
+        return mockRefusal("RETENTION_PLAN_STALE", "the snapshots, a hold, the selection, the configuration or the clock moved since the preview", "cid_mockstale");
+      const plan = snapshotRetentionPlan(source, set, false);
+      const doomed = plan.verdicts.filter((v) => v.action === "DELETE");
+      for (const verdict of doomed) deletedRuns.add(verdict.runId);
+      return delay({ ...plan, deleteCount: doomed.length, operationId: "op_snapret_" + snapshotPlanTick });
+    },
+    twinBackupSet: async (source, set, req) => {
+      if (engineOff) return engineOffRefusal();
+      const original = SETS.find((s) => s.id === source + "/" + set);
+      if (!original) return mockRefusal("BACKUP_SET_NOT_FOUND", "no such backup set", "cid_mock404");
+      if (original.engine === "kopia")
+        return mockRefusal(
+          "INVALID_REQUEST",
+          original.id + " already runs the incremental engine, and a twin is how an artifact set gets one",
+          "cid_mocktwin"
+        );
+      if (original.host !== "") return mockRefusal("BACKUP_SET_TWIN_SOURCE_NOT_WALKABLE", TWIN_SFTP_SENTENCE, "cid_mocktwin");
+      if (!MOCK_REPOSITORIES.some((r) => r.domain === req.repositoryDomain))
+        return mockRefusal(
+          "INVALID_REQUEST",
+          "repository domain \"" + req.repositoryDomain + "\" is not declared in this deployment's configuration",
+          "cid_mocktwin"
+        );
+      const name = req.name || original.set + "-incremental";
+      if (SETS.some((s) => s.id === original.source + "/" + name))
+        return mockRefusal(
+          "INVALID_REQUEST",
+          original.source + "/" + name + " is already a backup set; pick another name with name (--name)",
+          "cid_mocktwin"
+        );
+      const planned = mockTwinPlan(original, req.repositoryDomain, name, artifacts.filter((a) => a.setId === original.id).length);
+      const unstated = (item: TwinItem) => scenario !== "twin-local-read-only-unstated" || (item.key !== "read_only" && item.key !== "delete_from_source");
+      const plan = { ...planned, carries: planned.carries.filter(unstated), cannotCarry: planned.cannotCarry.filter(unstated) };
+      if (!req.apply) return delay(plan);
+      SETS.push({
+        ...original,
+        id: original.source + "/" + name,
+        set: name,
+        name,
+        engine: "kopia",
+        incremental: {
+          repositoryDomain: req.repositoryDomain,
+          sourceConsistency: "live_best_effort",
+          verificationLevel: "content_sample",
+          verificationSamplePercent: 5,
+          verificationFullEverySeconds: 7 * 86_400,
+          verificationRestoreDrillEverySeconds: 30 * 86_400
+        },
+        includePatterns: [],
+        validations: [],
+        state: "healthy",
+        stateNote: "Created just now; no runs yet.",
+        newestKnownGoodAt: null,
+        lastRunAt: null,
+        retainedCount: 0,
+        retainedBytes: 0,
+        haltReason: undefined
+      });
+      return delay({ ...plan, applied: true, createdUuid: crypto.randomUUID() });
+    },
+    getNewBackupSetDefaults: () =>
+      delay(
+        (["local", "sftp"] as const).map((remoteType) => {
+          const bounded = remoteType === "local";
+          const backend = bounded ? "local_volume" : "sftp";
           return {
-            runId: snapshot.runId,
-            snapshotId: snapshot.snapshotId,
-            action: "KEEP" as const,
-            startedAt: snapshot.startedAt,
-            tiers: [{ tier: index === 1 ? "weekly" : "daily", selectedBy: snapshot.startedAt }],
-            holds: [],
-            reason: "selected by the deployment's retention chain",
-            holdReason: null
+            remoteType,
+            backend,
+            boundedListing: bounded,
+            engine: bounded && !engineOff ? ("kopia" as const) : ("artifact" as const),
+            engineReason: engineOff
+              ? "the incremental engine is turned off in this deployment, so a new set copies finished files with the artifact engine"
+              : bounded
+                ? "a " + backend + " source can be walked in bounded memory, so a new set takes incremental snapshots of it"
+                : "a " + backend + " source cannot be walked in bounded memory, so a new set copies its finished files with the artifact engine",
+            sourceConsistency: "live_best_effort" as const,
+            verificationLevel: "content_sample" as const,
+            verificationSamplePercent: 5,
+            verificationFullEverySeconds: 7 * 86_400,
+            verificationRestoreDrillEverySeconds: 30 * 86_400
           };
         })
-      });
-    },
-    listRepositories: () =>
-      delay(
-        empty
-          ? { generatedAt: new Date().toISOString(), repositories: [] }
-          : { generatedAt: new Date().toISOString(), repositories: MOCK_REPOSITORIES }
       ),
+    listRepositories: () =>
+      engineOff
+        ? engineOffRefusal()
+        : delay(
+            empty
+              ? { generatedAt: new Date().toISOString(), repositories: [] }
+              : { generatedAt: new Date().toISOString(), repositories: MOCK_REPOSITORIES.map((r) => ({ ...r })) }
+          ),
     getRepositoryMaintenance: (domain) => {
-      const record = MOCK_MAINTENANCE[domain];
-      if (!record)
-        return Promise.reject(
-          new RetndError({
-            code: "REPOSITORY_DOMAIN_NOT_FOUND",
-            message: "no repository domain " + domain + " is declared",
-            correlationId: "cid_mock404"
-          })
-        );
-      return delay(record);
+      if (engineOff) return engineOffRefusal();
+      const record = maintenanceRecords[domain];
+      if (!record) return mockRefusal("REPOSITORY_DOMAIN_NOT_FOUND", "no repository domain " + domain + " is declared", "cid_mock404");
+      return delay({ ...record });
     },
-    // Issue #862. The mock DECLARES the domain into the fixture the fleet
-    // read serves, because that is what the real route does and it is
-    // what the screen after the create shows: a mock that resolved with a
-    // detached object would let the wizard ship without ever proving the
-    // domain turns up on the list it navigates to.
-    //
-    // The two objects below are deliberately DIFFERENT, and that is the
-    // whole fidelity of this fixture. The 201 is built from the
-    // declaration: the real route opens no storage and resolves no
-    // passphrase reference, so every access boolean is false because
-    // nothing was measured, and the verdict is DEGRADED rather than a
-    // green row nobody took a reading for. The fleet ROW is what
-    // GET /repositories then probes and reports, which for a domain
-    // nothing has run into is reachable and NOT readable: the storage
-    // answers and holds no repository (kopia's ErrRepositoryNotFound;
-    // core/internal/app/repositoryhealth.go). Reporting it unreachable —
-    // which this fixture did — sends an operator to check a mount that
-    // is fine.
-    createRepositoryDomain: (req) => {
-      if (MOCK_REPOSITORIES.some((repo) => repo.domain === req.domain))
-        return Promise.reject(
-          new RetndError({
-            code: "REPOSITORY_DOMAIN_EXISTS",
-            message: "this deployment already declares a repository domain of that id: " + req.domain,
-            correlationId: "cid_mock409"
-          })
+    runRepositoryMaintenance: async (domain, full) => {
+      if (engineOff) return engineOffRefusal();
+      const record = maintenanceRecords[domain];
+      if (!record) return mockRefusal("REPOSITORY_DOMAIN_NOT_FOUND", "no repository domain " + domain + " is declared", "cid_mock404");
+      if (record.owner !== "" && record.owner !== THIS_DEPLOYMENT)
+        return mockRefusal(
+          "REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE",
+          "this repository's maintenance is owned by another deployment (" + record.owner.slice(0, 8) + "), so this deployment is refused before the repository is opened",
+          "cid_mockelsewhere"
         );
+      await delay(null, 900);
+      const failed = scenario === "maintenance-fails";
+      const before = full ? 120 * GB : null;
+      const reclaimed = failed ? 0 : full ? (scenario === "maintenance-grew" ? -4 * GB : 41 * GB) : 0;
+      const stamped = new Date().toISOString();
+      maintenanceRecords[domain] = {
+        ...record,
+        owner: THIS_DEPLOYMENT,
+        runs: record.runs + 1,
+        failures: record.failures + (failed ? 1 : 0),
+        lastQuickAt: full || failed ? record.lastQuickAt : stamped,
+        lastFullAt: full && !failed ? stamped : record.lastFullAt
+      };
+      return {
+        domain,
+        mode: full ? "full" : "quick",
+        attempted: true,
+        ran: !failed,
+        failed,
+        reason: failed ? "the repository could not be listed: connection reset by peer" : "",
+        startedAt: stamped,
+        durationMs: failed ? 1300 : full ? 61_400 : 4200,
+        physicalBytesBefore: before,
+        physicalBytesAfter: before === null ? null : before - reclaimed,
+        reclaimedBytes: reclaimed,
+        maintenance: { ...maintenanceRecords[domain] }
+      };
+    },
+    createRepositoryDomain: (req) => {
+      if (engineOff) return engineOffRefusal();
+      if (MOCK_REPOSITORIES.some((repo) => repo.domain === req.domain))
+        return mockRefusal("REPOSITORY_DOMAIN_EXISTS", "this deployment already declares a repository domain of that id: " + req.domain, "cid_mock409");
 
+      const generated = req.generatePassphrase === true;
       const unprobed = {
         domain: req.domain,
         mayShare: req.isolation === "shared",
@@ -5413,7 +5701,8 @@ export function createMockApi(
         lastSnapshotStatus: "",
         lastVerificationAt: null,
         lastVerificationStatus: "",
-        backupSets: []
+        backupSets: [],
+        passphraseCustody: generated ? ("generated" as const) : ("reference" as const)
       };
 
       const declared: RepositoryHealth = {
@@ -5427,14 +5716,63 @@ export function createMockApi(
 
       MOCK_REPOSITORIES.push({
         ...unprobed,
-        state: "FAILING",
+        state: generated ? "DEGRADED" : "FAILING",
         reachable: true,
         readable: false,
         detail:
           "the storage answered and holds no repository, which is what an empty or wrongly-mounted location looks like; nothing has been created here, deliberately"
       });
+      maintenanceRecords[req.domain] = {
+        domain: req.domain,
+        owner: "",
+        lastQuickAt: null,
+        lastFullAt: null,
+        nextEligibleAt: null,
+        due: false,
+        dueMode: "",
+        dueReason: "",
+        overdue: false,
+        runs: 0,
+        failures: 0,
+        reclaimedBytes: 0,
+        failing: false,
+        scheduled: true
+      };
+      if (generated) custodyDates.set(req.domain, { generatedAt: new Date().toISOString(), exportedAt: null, confirmedAt: null });
 
       return delay(declared);
+    },
+    exportRepositoryPassphrase: async (domain, destination, opts) => {
+      const repo = MOCK_REPOSITORIES.find((r) => r.domain === domain);
+      if (!repo) return mockRefusal("REPOSITORY_DOMAIN_NOT_FOUND", "no repository domain " + domain + " is declared", "cid_mock404");
+      if (gateShut) return gateRefusal();
+      await insecureTransportCheck();
+      if (localAccount) {
+        if (!opts?.stepUpPassword)
+          return mockRefusal("STEP_UP_REQUIRED", "exporting the passphrase asks for your password again", "cid_mockstepup");
+        if (opts.stepUpPassword !== MOCK_ADMIN_PASSWORD)
+          return mockRefusal("STEP_UP_FAILED", "that password was not accepted", "cid_mockstepup");
+      }
+      if (repo.passphraseCustody === "reference")
+        return mockRefusal("REPOSITORY_PASSPHRASE_NOT_GENERATED", "this deployment did not generate that passphrase, so there is nothing to export", "cid_mock409");
+      if (!destination.startsWith("/"))
+        return mockRefusal("INVALID_REQUEST", "the destination has to be an absolute path", "cid_mock400");
+      const dates = custodyDates.get(domain) ?? { generatedAt: new Date().toISOString(), exportedAt: null, confirmedAt: null };
+      const next = { ...dates, exportedAt: new Date().toISOString(), confirmedAt: null };
+      custodyDates.set(domain, next);
+      repo.passphraseCustody = "exported";
+      return delay({ domain, state: "exported" as const, ...next });
+    },
+    confirmRepositoryPassphraseExport: (domain) => {
+      const repo = MOCK_REPOSITORIES.find((r) => r.domain === domain);
+      if (!repo) return mockRefusal("REPOSITORY_DOMAIN_NOT_FOUND", "no repository domain " + domain + " is declared", "cid_mock404");
+      if (repo.passphraseCustody === "reference" || repo.passphraseCustody === "generated")
+        return mockRefusal("REPOSITORY_PASSPHRASE_NOT_EXPORTED", "nothing was exported, so there is nothing to confirm", "cid_mock409");
+      const dates = custodyDates.get(domain) ?? { generatedAt: new Date().toISOString(), exportedAt: null, confirmedAt: null };
+      const next = { ...dates, confirmedAt: new Date().toISOString() };
+      custodyDates.set(domain, next);
+      repo.passphraseCustody = "confirmed";
+      return delay({ domain, state: "confirmed" as const, ...next });
     },
 
     getOperation: (id) => {
@@ -5638,20 +5976,36 @@ export function createMockApi(
     // retry keeps a copy that verifies (back to the durable state it was
     // quarantined from) and refuses one that does not, by name, with the
     // engine's sentence.
-    retryFailedIngestion: (id) => {
+    retryFailedIngestion: (id, _note, options) => {
       const found = artifacts.find((a) => a.id === id);
       if (!ownCopyScenario || !found || found.id !== "media/weekly-archive/media-week34.tar" || found.state !== "FAILED") return delay(undefined);
       if (ownCopyVerifies) {
         found.state = "REMOTE_RETAINED";
         return delay(undefined);
       }
+      if (ownCopyMismatch && options?.moveCopyAside) {
+        if (scenario === "own-copy-mismatch-move-fails") {
+          return delay(null).then(() => {
+            throw new RetndError({
+              code: "INTERNAL",
+              message: "The copy at " + found.localPath + " could not be moved into .aside/: permission denied. Nothing was moved and the backup is still FAILED.",
+              correlationId: "cid_mockmove1639"
+            });
+          });
+        }
+        found.state = "DISCOVERED";
+        return delay(undefined);
+      }
       if (ownCopyMismatch) {
+        const dir = found.localPath.slice(0, found.localPath.lastIndexOf("/") + 1);
         return delay(null).then(() => {
           throw new RetndError({
             code: "RETRY_OWN_COPY_MISMATCH",
+            overridableWith: "move_copy_aside",
             message:
               "This backup's own copy at " + found.localPath + " does not match the checksum recorded when it was verified, and it does not match the object on the source either, so a retry can neither keep it nor fetch a fresh copy past it. " +
               "Move that file aside, to a directory outside this backup set's local directory, then retry: the next attempt fetches a new copy from the source. " +
+              "Or retry with the move-aside acknowledgement (--move-copy-aside), which moves it and its sidecar into " + dir + ".aside/ and retries. " +
               "Nothing here deletes the moved file, and retention and the capacity guard do not track it, so it stays yours to keep or remove.",
             correlationId: "cid_mockretry1611"
           });

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -80,11 +81,11 @@ const RefusalRetryOwnCopyUnverified = "RETRY_OWN_COPY_UNVERIFIED"
 // code.
 const RefusalRetryOwnCopyMismatch = "RETRY_OWN_COPY_MISMATCH"
 
-// RetryRefusal is a named reason a retry was not made. Code is the wire code;
-// Sentence is what an operator reads and names the way out.
 type RetryRefusal struct {
-	Code     string
-	Sentence string
+	Code            string
+	Sentence        string
+	OverridableWith string
+	mismatch        *ownCopyMismatch
 }
 
 func (r *RetryRefusal) Error() string { return "app: retry refused (" + r.Code + "): " + r.Sentence }
@@ -257,7 +258,7 @@ func (s *Service) RetryQuarantinedIngestion(ctx context.Context, id model.Artifa
 // previous failure back at them, so the retry proceeds with an empty
 // RecoveringFrom and the row simply carries nothing where it would have
 // carried the old sentence.
-func (s *Service) RetryFailedIngestion(ctx context.Context, id model.ArtifactID, note string) error {
+func (s *Service) RetryFailedIngestion(ctx context.Context, id model.ArtifactID, note string, opts RetryOptions) error {
 	rec, err := s.Journal.Get(ctx, id)
 	if err != nil {
 		return fmt.Errorf("app: retry failed ingestion: %w", err)
@@ -276,24 +277,22 @@ func (s *Service) RetryFailedIngestion(ctx context.Context, id model.ArtifactID,
 		return fmt.Errorf("app: retry failed ingestion: %w", unconfiguredSet(id.Set))
 	}
 
-	// Issue #662: for one shape of FAILED an ordinary retry cannot help,
-	// and sending the row round the pipeline again is the loop the issue
-	// was filed about.
-	switch settled, err := s.completeIngestionInPlace(ctx, rec, src, bs, note); {
+	settled, err := s.completeIngestionInPlace(ctx, rec, src, bs, note)
+	refusal, refused := AsRetryRefusal(err)
+	switch {
+	case refused && refusal.mismatch != nil && opts.MoveCopyAside:
+		if err := s.moveOwnCopyAside(ctx, rec, bs, *refusal.mismatch, note); err != nil {
+			return err
+		}
 	case err != nil:
 		return err
 	case settled != "":
 		return nil
-	}
-
-	// Issue #1594: the same shape with the source gone. The comparison
-	// above had nothing to compare against, and an ordinary retry can only
-	// meet the collision guard again, so the row is settled here on local
-	// evidence or refused by name. Only a source confirmed gone gets this:
-	// one that is there, or not answering, keeps today's ordinary retry.
-	if ownCopyAtFinalName(rec, bs) {
-		if s.probe(ctx, src, bs, rec.RemotePath, nil).Result == state.SourceAbsent {
-			return s.keepOwnCopyOnLocalEvidence(ctx, rec, note)
+	default:
+		if ownCopyAtFinalName(rec, bs) {
+			if s.probe(ctx, src, bs, rec.RemotePath, nil).Result == state.SourceAbsent {
+				return s.keepOwnCopyOnLocalEvidence(ctx, rec, note)
+			}
 		}
 	}
 
@@ -556,35 +555,26 @@ func (s *Service) keepOwnCopyOnLocalEvidence(ctx context.Context, rec state.Reco
 	return nil
 }
 
-// ownCopyMismatchRefusal is retry's answer to issue #1611: the row's own copy
-// sits at its final name, the source is still there and answered, and the two
-// do not match. Falling through to an ordinary retry is the loop: the next
-// cycle meets the collision guard on the copy and the row is FAILED again.
-// So nothing is written and the sentence says what was found and the way out.
-//
-// What was found is only what this manager measured on its own disk: whether
-// the copy still matches the checksum recorded when it was verified. The remote
-// object's checksum and path are source-chosen, so the sentence does not quote
-// them. The way out is the operator's hand, not this manager's: the file is
-// the only copy of what the source held when it was backed up, so nothing here
-// deletes or renames it. Once it has been moved aside, the collision is gone
-// and a retry is an ordinary one. Outside the set's directory, because that
-// is the one place nothing could mistake it for the set's own file (the
-// catalog rebuild scans the directory for sidecar manifests and the staging
-// sweep removes files with its own temp prefix; neither touches another name,
-// but neither is a promise worth leaning on).
-func ownCopyMismatchRefusal(rec state.Record, final, localHash string) *RetryRefusal {
-	found := "still matches the checksum recorded when it was verified, so the object on the source has changed since"
+func ownCopyMismatchRefusal(rec state.Record, bs config.BackupSet, final, localHash string, compared os.FileInfo) *RetryRefusal {
+	found, kind := "still matches the checksum recorded when it was verified, so the object on the source has changed since", "source_changed"
 	switch {
 	case rec.LocalHash == "":
-		found = "has no checksum recorded to compare it with"
+		found, kind = "has no checksum recorded to compare it with", "no_recorded_checksum"
 	case !strings.EqualFold(localHash, rec.LocalHash):
-		found = "does not match the checksum recorded when it was verified, so it may be damaged"
+		found, kind = "does not match the checksum recorded when it was verified, so it may be damaged", "copy_damaged"
 	}
-	return &RetryRefusal{Code: RefusalRetryOwnCopyMismatch, Sentence: "This backup's own copy at " + final + " " + found +
-		", and it does not match the object on the source, so a retry can neither keep it nor fetch a fresh copy past it. " +
-		"Move that file aside, to a directory outside this backup set's local directory, then retry: the next attempt fetches a new copy from the source. " +
-		"Nothing here deletes the moved file, and retention and the capacity guard do not track it, so it stays yours to keep or remove."}
+	next := "then retry: the next attempt fetches a new copy from the source. "
+	if kind == "source_changed" {
+		next = "then retry. The next attempt checks the object on the source against the size recorded when it was discovered, " +
+			"so if that object changed size since then, its copy is refused too and the backup is FAILED again. "
+	}
+	return &RetryRefusal{Code: RefusalRetryOwnCopyMismatch, OverridableWith: AckMoveCopyAside,
+		mismatch: &ownCopyMismatch{final: final, found: kind, compared: compared},
+		Sentence: "This backup's own copy at " + final + " " + found +
+			", and it does not match the object on the source, so a retry can neither keep it nor fetch a fresh copy past it. " +
+			"Move that file aside, to a directory outside this backup set's local directory, " + next +
+			"Or retry with the move-aside acknowledgement (--move-copy-aside), which moves it and its sidecar into " + asideDir(bs) + string(filepath.Separator) + " and retries. " +
+			"Nothing here deletes the moved file, and retention and the capacity guard do not track it, so it stays yours to keep or remove."}
 }
 
 // completeIngestionInPlace finishes an ingestion whose only remaining
@@ -645,7 +635,8 @@ func (s *Service) completeIngestionInPlace(
 	if rec.LocalPath != final {
 		return "", nil
 	}
-	if _, statErr := os.Stat(final); statErr != nil {
+	compared, statErr := os.Lstat(final)
+	if statErr != nil {
 		return "", nil
 	}
 	if s.Transport == nil {
@@ -667,7 +658,7 @@ func (s *Service) completeIngestionInPlace(
 		s.logger().Error(ctx, "retry-failed", fmt.Errorf(
 			"%s hashes to %s and the remote object %s hashes to %s, so the file at the final name is not this artifact's remote copy",
 			final, localHash, rec.RemotePath, remoteHash))
-		return "", ownCopyMismatchRefusal(rec, final, localHash)
+		return "", ownCopyMismatchRefusal(rec, bs, final, localHash, compared)
 	}
 
 	// The comparison FR-13 would have made has been made, and it passed.

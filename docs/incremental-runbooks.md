@@ -44,29 +44,37 @@ There are three reasons, and each of them on its own is sufficient:
 
 So moving a source onto the incremental engine is **a new backup set
 that you create, running beside the old one until you are satisfied**.
-That is the whole procedure below, and every step of it is reversible
-until the last one.
+`retnd backup-set twin` is that operation as one planned step: it
+prints what the new set would carry over and what it cannot, and with
+`--apply` it creates it. The artifact set's configuration and its
+journal rows are not touched, and the same thing is on the set page in
+the web interface. The procedure below is the whole of it, and every step
+of it is reversible until the last one.
 
-### Step 0 — check the source can be snapshotted at all
+### Step 0: check the source can be snapshotted at all
 
 An incremental set's source must be a backend whose directory listing
 this process can bound: **`local_volume` or `s3`**. `sftp` cannot be, and
-a `kopia` set pointed at an SFTP source will pass configuration
-validation and then fail every cycle with
+`retnd backup-set twin` refuses it, on the command line and on
+`POST /api/v1/backup-sets/{source}/{set}/twin`, with the same sentence and
+the same exit code (1), before anything is written:
 
 ```text
-backend: this backend cannot list a directory in bounded memory: "sftp". Back this source up from an explicit path list instead
+retnd: service: a twin needs a source the incremental engine can walk: backend: this backend cannot list a directory in bounded memory: "sftp". Back this source up from an explicit path list instead. Mount the tree on this machine (NFS, SMB or a bind mount into the container) and point a new set at the mount, or keep the artifact engine, which is the right engine for a source reached over SSH
 ```
 
 If the source is a directory tree on another machine reached over SSH,
 **stop here**: that is the artifact engine's job, and it is what the
 existing set is already doing correctly. Mount the tree locally (NFS,
 SMB, a bind mount into the container) if you want it snapshotted, and
-point the incremental set at the mount.
+create a new set on the mount with `backup-set create`, not a twin.
 
 ### Step 1 — turn the gate on
 
-The incremental engine is off by default. In `config.yaml`:
+The incremental engine is on unless you turn it off. Check that nothing in
+the deployment does: an `incremental_engine: { enabled: false }` block in
+`config.yaml` or `RETND_INCREMENTAL_ENGINE=0` in the environment of the
+engine's process, which is what turns it off. To state it outright:
 
 ```yaml
 incremental_engine:
@@ -81,8 +89,8 @@ and does not pass this one, so `container/.env` is not a place to set it. See
 [`docs/deployment.md`](deployment.md#the-incremental-engines-gate-and-where-to-set-it-in-a-container-deployment).
 **On a compose deployment, put it in `config.yaml`.**
 
-Leaving the gate off costs nothing until you get to step 4; with it off,
-the create in step 4 is refused with `INCREMENTAL_ENGINE_DISABLED`.
+With the gate off, the twin in step 4 is refused with
+`INCREMENTAL_ENGINE_DISABLED`, on the plan as well as on `--apply`.
 
 ### Step 2 — declare a repository domain, and back its passphrase up out of band
 
@@ -166,46 +174,132 @@ run: nothing has been created there, deliberately.
 retnd repository health
 ```
 
-### Step 4 — create the incremental set, beside the artifact one
+### Step 4: plan the twin, then create it
 
-A different set id. The old set keeps running.
+A plan is the default and writes nothing. Name the set to twin and the
+repository domain from step 2:
 
 ```bash
-retnd backup-set create production/uploads-tree \
-  --engine kopia \
-  --repository-domain production \
-  --host nas-export.internal --user backup --remote-path /srv/uploads \
-  --ssh-key-id <id> --known-hosts-line "<line>" \
-  --source-consistency externally_quiesced \
-  --verification-level content_sample --verification-sample-percent 10 \
-  --verification-full-every 720h
+retnd backup-set twin production/uploads --repository-domain production
 ```
+
+```text
+twin plan for production/uploads: production/uploads-incremental in repository domain production
+carries over:
+  source: /srv/uploads on this machine, walked as a tree rather than watched for finished files
+  schedule: every 6h0m0s, this set's own poll_interval
+  retention: this set's own override, as written
+cannot carry over:
+  include: the patterns *.dump pick finished files by name, and the incremental engine reads the whole tree
+  completion: the "rename" strategy recognises a finished file, and the incremental engine has no finished file to recognise
+  validation: validation runs against a local copy of one file, and the incremental engine makes none; verification_level covers it
+  local_path: /backups/uploads holds the artifact set's copies and stays with it
+  overrides: an assurance or retained-copy encryption override on the old set is not copied; the twin starts on the deployment's policy, and backup-set assurance sets its own
+  delete_from_source: production/uploads deletes each file it has copied from /srv/uploads, and the twin never deletes anything, so while both run the twin only snapshots what the old set has not removed yet. Turn the old set read-only first (backup-set read-only production/uploads on) if the twin should see every file; once the old set is retired, nothing removes them
+first run: the first run reads all of /srv/uploads and stores a full copy of it in repository domain production, because a new lineage has nothing to reuse; every later run reads the whole tree again and stores only what changed. The 41 artifacts the old set holds stay where they are, so storage holds both until you retire the old set
+nothing was written; run again with --apply to create production/uploads-incremental
+```
+
+What carries over is the source, the schedule (the set's own
+`poll_interval`, or the deployment's when it has none), a retention
+override and the workflow hooks and environment. What cannot is
+`include`, `completion` and `validation`, which the incremental engine
+refuses, and `local_path`; one `overrides` line says that an assurance or
+retained-copy encryption override on the old set is not copied, so the twin
+starts on the deployment's policy and you set its own if you want one. `--name` picks the twin's name (the default is the old name
+followed by `-incremental`). `--json` prints the API's `BackupSetTwin`
+object.
+
+Two things change while both sets run, and the plan says both. The
+workflow hooks run around each set's own pass, so a hook that dumps a
+database runs twice a cycle. And an artifact set that is not read-only
+deletes each file it has copied from the source the twin reads, so the twin
+only ever snapshots what the old set has not removed yet. The twin never
+deletes anything itself. If it should see every file, turn the old set
+read-only first:
+
+```bash
+retnd backup-set read-only production/uploads on
+```
+
+Once the old set is retired, nothing removes those files from the source
+any more, so whatever writes them needs to clean up after itself or the
+tree keeps growing.
+
+When the plan reads right, run it again with `--apply`:
+
+```bash
+retnd backup-set twin production/uploads --repository-domain production --apply
+```
+
+That creates the new set, enabled, with a freshly minted `uuid` and the
+verification defaults any new incremental set gets (`content_sample` at 5
+percent, a full read every 7 days, a restore drill every 30), beside the old
+one. The old set's configuration entry and its journal rows are exactly
+what they were: the twin writes nothing to either, and a test hashes both
+before and after. It is a new lineage, so history does not migrate, and
+the first run stores a full copy.
+
+#### The same in the web interface
+
+An artifact set's page has a **Twin as incremental** button (an incremental
+set does not, because it has nothing to twin). It opens a page that asks for
+the repository domain, with no default and nothing preselected, and an optional
+name, and shows the command that does the same from a terminal under the
+fields. **Show plan** prints exactly what `retnd backup-set twin` prints, as
+lists: what carries over, what cannot, the `delete_from_source` line in its own
+warning box (it names `backup-set read-only <id> on`), the workflow line that
+says the hooks run twice a cycle, and the first run's cost. It writes nothing,
+and it says so. A source that cannot be walked (SFTP) is refused there with the
+sentence from step 0, word for word, and the page offers no create.
+
+**Create twin** asks for confirmation. When the old set is not read-only the
+confirmation is drawn in the destructive style, repeats the warning, and stays
+off until you tick that you understand the old set keeps deleting from its
+source while both run; a read-only old set gets a plain confirmation. The
+create sends `--apply`'s request and the page then shows the new set (a link,
+its `uuid`), says the old set was not touched, and puts both sets' last runs
+side by side (engine, state, last run, newest known good) with **Read both
+again**, so "run both until you believe it" is something you can look at. Retiring
+the old set is still step 7: the existing disable and remove on its own page.
 
 Things that will refuse you, on purpose:
 
 | Refusal | Why |
 | --- | --- |
-| `--local-path`, `--completion-strategy`, `--include`, `--validator-id` | artifact-only keys. A key that cannot ever be acted on is refused rather than ignored |
-| no `--repository-domain` | required for an incremental set, and it has no default: which boundary a source's history is kept in has to be intentional |
-| a `--repository-domain` nothing declares | the refusal names what *is* declared |
-| `--engine` on `backup-set patch` | there is no such flag. The engine is chosen once |
+| a source reached over SSH | the engine cannot walk it in bounded memory (step 0) |
+| no `--repository-domain`, or one nothing declares | where a set's snapshots live is a decision nobody can make for it, and it has no default |
+| a set that is already incremental | a twin is how an artifact set gets one |
+| a `--name` that is already a set | the twin is a new set |
+| the gate off | `INCREMENTAL_ENGINE_DISABLED` (step 1) |
+| `--engine` on `backup-set patch` | there is no such flag. The engine is chosen once, and a write that would change the engine of a set that exists is refused |
 
-The create proves the connection before it writes anything and is refused
-when it cannot. `--no-verify` writes it anyway, says in so many words
-that nothing was proven, and leaves the set marked unverified until a
-connection test passes.
+To set up a source the twin cannot read yet, or one with a different
+shape (a mount of the tree an SFTP set pulls from, say), create the set
+by hand instead:
 
-Pick `--source-consistency` honestly. `live_best_effort` is the default
-and the weakest claim; `externally_quiesced` says you stop the writers
-for the run; `external_snapshot` says the path is a frozen image. The
-stronger two are worth declaring precisely because a run that observes
-the source moving then reports it **against** your claim, which is how a
-quiesce hook that stopped the wrong container gets found.
+```bash
+retnd backup-set create production/uploads-tree \
+  --engine kopia \
+  --repository-domain production \
+  --remote-type local --remote-path /mnt/uploads \
+  --source-consistency externally_quiesced \
+  --verification-level content_sample --verification-sample-percent 10 \
+  --verification-full-every 720h
+```
+
+The create proves the source before it writes anything and is refused
+when it cannot. Pick `--source-consistency` honestly. `live_best_effort`
+is the default and the weakest claim; `externally_quiesced` says you stop
+the writers for the run; `external_snapshot` says the path is a frozen
+image. The stronger two are worth declaring precisely because a run that
+observes the source moving then reports it **against** your claim, which
+is how a quiesce hook that stopped the wrong container gets found.
 
 ### Step 5 — first run, and where the bytes go
 
 ```bash
-retnd fetch --backup-set production/uploads-tree
+retnd fetch --backup-set production/uploads-incremental
 ```
 
 The first run that needs one **creates** the repository, at the location
@@ -229,10 +323,10 @@ already treats that path as reserved and will not enter it.
 ### Step 6 — prove it before you trust it
 
 ```bash
-retnd snapshot list production/uploads-tree
-retnd snapshot show production/uploads-tree <run-id>
+retnd snapshot list production/uploads-incremental
+retnd snapshot show production/uploads-incremental <run-id>
 retnd repository health
-retnd snapshot verify production/uploads-tree --level content_full
+retnd snapshot verify production/uploads-incremental --level content_full
 ```
 
 What to look at, and what a good answer looks like:
@@ -255,7 +349,7 @@ Then do the thing that actually matters, from a directory you can throw
 away:
 
 ```bash
-retnd snapshot restore production/uploads-tree --to /var/tmp/restore-drill
+retnd snapshot restore production/uploads-incremental --to /var/tmp/restore-drill
 diff -r /var/tmp/restore-drill /srv/uploads | head
 ```
 
@@ -264,8 +358,11 @@ replacing anything already at the destination.
 
 ### Step 7 — run both sets until you believe it, then retire the old one
 
-Keep the artifact set running for at least one full retention window, so
-there is a period where both mechanisms hold the same data. When you are
+The twin page's side-by-side card (step 4, in the web interface) reads both
+sets' last runs while you wait. Keep the artifact set running for at least one full retention window, so
+there is a period where both mechanisms hold the same data. That holds
+only if the old set is read-only (step 4): one that deletes from its source
+takes each file away before the twin's pass sees it. When you are
 satisfied:
 
 ```bash

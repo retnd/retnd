@@ -280,7 +280,10 @@ that decides for itself that somebody else looks inactive.
 Quick maintenance does not measure what it reclaimed. `Stats` walks the
 storage's blob listing, which on a bucket is a real number of requests,
 and a quick window reclaims no blobs; paying for two listings an hour to
-report a number that is always zero is a cost with no reader.
+report a number that is always zero is a cost with no reader. Since #1705
+a domain can live in an s3 bucket, so the same listing is now a bill: the
+maintenance read says so for a bucket-backed domain (`bucket_requests`), and
+`retnd repository maintenance run` prints it before a window starts.
 
 Since #1700 the daemon calls `Runner.RunDue` every five minutes for each
 declared domain this instance owns, and `retnd repository maintenance run`

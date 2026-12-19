@@ -232,7 +232,7 @@ Dependency order: this specification, then #1698, then {#1699, #1700, #1701}, th
 - **W1.1 #1698, ADR 0037, the conformance matrix and the upgrade contract** (FR-108). The ADR supersedes ADR 0018's default and nothing else in it, records the thirteen decisions, and carries the table of what a deployment sees on first start in each of four states. The matrix lands with every row `BLOCKED` except FR-110's, which are `PASS`, and the `W` pair joins `core/tests/compat/matrix_test.go`. It also settles how a generated passphrase is stored, after reading `keycustody` and `secretref`, fixes runbook 1 step 2, and sets the next free FR in `docs/epic-checklist.md` to FR-116 with letters `A` to `W`. Satisfies checklist sections 1, 9 and 12.
 - **W1.2 #1699, snapshot retention can be applied** (FR-110). **Bug-like, red test first:** ten runs under a three-daily policy are still ten after every verb this binary ships. Then the apply with a plan id and a staleness refusal, CLI and API together, an event with a `Result`, the action listed as denied in `core/agenttools`, and crash cells for the delete path. Satisfies sections 3, 4, 6, 7 and 12. **Status:** merged to `main` on 2026-12-18 as #1709 (the selection engine), #1710 (service, API and CLI), #1712 (the web forms) and #1711 (the apply, which closes #1699). Nothing of W1.2 is left to build, and the matrix carries its FR-110 rows as `PASS`.
 - **W1.3 #1700, repository maintenance runs** (FR-111). **Bug-like, red test first:** a daemon on a fake clock for 25 hours records no window. Then `Runner.RunDue` from the daemon for owned domains, `repository maintenance run`, the setting with its global and per-domain halves, events, per-repository metrics, fixtures `18` and `73`. Satisfies sections 2, 3, 4, 6, 9 and 12.
-- **W1.4 #1701, a repository domain a fresh install can get** (FR-112). `--generate-passphrase`, the export and its confirmation, `DEGRADED` until confirmed, a planted canary in the credential-absence corpus. Satisfies sections 3, 6, 7, 9, 11 and 12.
+- **W1.4 #1701, a repository domain a fresh install can get** (FR-112). `--generate-passphrase`, the export and its confirmation, `DEGRADED` until confirmed, a planted canary in the credential-absence corpus. Satisfies sections 3, 6, 7, 9, 11 and 12. **Status:** merged to `main` on 2026-12-18 as #1716 (which closes #1701), with its compat corpus in #1741. Nothing of W1.4 is left to build, and the matrix carries its rows as `PASS`.
 - **W1.5 #1702, the flip** (FR-108, FR-109). **Partly bug-like, red test first:** the CLI and the wizard's request shape store different sets from the same answers. Then the resolver, the reworded refusal, the compose passthrough, the defaults route, and the guard that an absent `engine:` stays `artifact`. Last in the phase on purpose. Satisfies sections 2, 3, 6, 8, 9 and 12.
 
 ### Phase 1 entry gate
@@ -247,7 +247,7 @@ Dependency order: this specification, then #1698, then {#1699, #1700, #1701}, th
 
 - [x] Applying a confirmed plan removes exactly its `DELETE` verdicts, a stale plan is refused the same way on both routes, and a held snapshot and the last known good survive.
 - [x] The daemon records quick and full windows for an owned domain, storage falls after a retention apply once the margins converge, and a second instance is refused before the repository is opened.
-- [ ] A domain created with a generated passphrase takes a first run and restores byte for byte, its passphrase is on no surface, and its health is `DEGRADED` until the export is confirmed.
+- [x] A domain created with a generated passphrase takes a first run and restores byte for byte, its passphrase is on no surface, and its health is `DEGRADED` until the export is confirmed.
 - [x] With no block in the file an incremental set runs, with `enabled: false` it refuses and the artifact sets beside it run, and the environment variable wins both ways on compose.
 - [x] A create without `--engine` stores `kopia` for a `local_volume` source and `artifact` for `sftp`, and the CLI and the wizard store the same set from the same answers.
 - [x] Every compat fixture resolves each set to the engine it resolved to before, and a 0.8.1 state directory upgrades with its artifact sets writing the same journal rows.
@@ -269,7 +269,7 @@ Dependency order: this specification, then #1698, then {#1699, #1700, #1701}, th
 
 - [ ] A fresh install reaches a verified restore point from the wizard's defaults, and each of four points restores byte for byte.
 - [ ] Every new control has a CLI twin and every new verb has a way to do it in the browser, checked in both directions.
-- [ ] A twin leaves the artifact set's configuration and journal byte for byte, and an SFTP set is refused on both routes.
+- [x] A twin leaves the artifact set's configuration and journal byte for byte, and an SFTP set is refused on both routes.
 - [ ] A bucket-backed domain takes a run, reconciles after a cut network, and restores.
 - [ ] The baselines are recorded from MERCURY and quoted in the wizard and in `docs/incremental-engine.md`.
 - [ ] The 0.8.1 binary still runs the artifact sets of a deployment the new build has started.

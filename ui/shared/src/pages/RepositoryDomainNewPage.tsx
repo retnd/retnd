@@ -1,65 +1,3 @@
-/**
- * Declaring a repository domain (EPIC K #788, made writable by #862).
- *
- * # The screen exists because the decision does
- *
- * Creating a domain is where co-tenancy is settled, and co-tenancy is the
- * one choice in this product whose consequences land on OTHER backup sets:
- * one key, one credential, one maintenance owner, one deduplication pool,
- * one blast radius, one disk. The wizard's domain step can offer to NAME a
- * new domain, but it cannot ask any of that, because a set's wizard is the
- * wrong place to decide what a boundary several sets sit inside is for.
- *
- * # What Create actually creates
- *
- * A DECLARATION. POST /repositories persists the domain into this
- * deployment's configuration and writes no store: the repository itself is
- * created by the first backup run that puts a snapshot in the domain,
- * which is the same lifecycle a domain named on the add-backup-set wizard
- * already has. So the create itself opens no storage and resolves no
- * passphrase reference -- what comes back is the declaration, reported as
- * a domain whose store has not been written yet -- and the fleet list
- * this screen navigates to shows the new domain answering but holding no
- * repository until something has run into it. That is the truth about it
- * rather than a failed create, which is why the success path says so on
- * the way out.
- *
- * # Why the passphrase box takes a reference and not a passphrase
- *
- * Because the field that took a passphrase would be the most dangerous
- * input in this product: the request body carrying it reaches an access
- * log, and what it protects is every snapshot in the domain. The contract
- * has no field for one. This screen collects a PATH or a variable NAME,
- * exactly as the configuration file does, and says which it is sending.
- *
- * The third spelling the contract accepts -- a command whose stdout is the
- * passphrase -- is deliberately not a box here. It is an argv array, and a
- * single input would have to guess where a shell would split it; the CLI
- * takes it a word at a time instead, and the note below names that verb
- * rather than pretending this screen can do everything the API can.
- *
- * # And why the engine gate is explained rather than pre-checked
- *
- * A deployment that does not run the incremental engine refuses this write
- * with 409 INCREMENTAL_ENGINE_DISABLED, and the refusal's own sentence
- * names the config key and the environment variable that answer it. The
- * screen renders that sentence rather than deriving a second opinion about
- * the gate from a read: two places deciding whether the engine is on is
- * how they come to disagree.
- *
- * # Where the hover help comes from (issue #873)
- *
- * Every control here, and every element that STATES something, names a
- * `repositories.new.*` id in ui/shared/src/tooltips/tooltips.json and
- * carries no copy of its own. The screen already argues its decisions in
- * prose beside the fields, and the tooltips deliberately do not repeat
- * that prose: each one says what the control SENDS and what the
- * deployment does with it — the wire field, the refusal code, the thing
- * that is written and the thing that is not. That is the half an operator
- * reading a contract or a CLI transcript is looking for, and keeping it
- * in the registry is what lets it be reviewed for one voice with the
- * other few hundred sentences in this interface (#834).
- */
 import { useState } from "react";
 import { useMounted } from "@shared/hooks/useMounted";
 import { useNavigate } from "react-router-dom";
@@ -70,24 +8,22 @@ import { WarningBanner } from "@shared/components/WarningBanner";
 import { Choice } from "@shared/components/Choice";
 import { Note, WireField } from "@shared/components/Definitions";
 import { DOMAIN_BOUNDARIES } from "@shared/components/EngineBadge";
+import { EngineOffNotice } from "@shared/components/EngineOffNotice";
+import { CommandEcho } from "@shared/pages/CommandEcho";
+import { repositoryCreateCommand } from "@shared/pages/repositoryCommands";
 import { InfoTooltip } from "@shared/tooltips/InfoTooltip";
 import type { TooltipId } from "@shared/tooltips/tooltips";
 
 type Isolation = "shared" | "isolated";
 type Ownership = "this" | "another-instance";
-type PassphraseSource = "file" | "env";
+type PassphraseSource = "generate" | "file" | "env";
 
-/** What went wrong, kept apart by what an operator does about it. A
- *  refusal the deployment makes about itself (the engine is off) is not
- *  the same as one it makes about this form (the id is taken), and a
- *  screen that rendered both under the Create button would tell somebody
- *  to edit a field that is already right. */
 type Refusal = { kind: "engine" | "form"; message: string };
 
 export function RepositoryDomainNewPage() {
   const navigate = useNavigate();
   const api = useApi();
-  const [isolation, setIsolation] = useState<Isolation>("shared");
+  const [isolation, setIsolation] = useState<Isolation | null>(null);
   const [ownership, setOwnership] = useState<Ownership>("this");
   const [domain, setDomain] = useState("");
   const [description, setDescription] = useState("");
@@ -98,9 +34,11 @@ export function RepositoryDomainNewPage() {
   const [saving, setSaving] = useState(false);
   const mountedRef = useMounted();
 
-  const ready = domain.trim() !== "" && passphraseRef.trim() !== "";
+  const ready =
+    domain.trim() !== "" && isolation !== null && (passphraseSource === "generate" || passphraseRef.trim() !== "");
 
   async function create() {
+    if (isolation === null) return;
     setRefusal(null);
     setSaving(true);
     try {
@@ -108,16 +46,12 @@ export function RepositoryDomainNewPage() {
         domain: domain.trim(),
         description: description.trim(),
         isolation,
-        passphrase:
-          passphraseSource === "file"
-            ? { file: passphraseRef.trim() }
-            : { env: passphraseRef.trim() },
+        ...(passphraseSource === "generate"
+          ? { generatePassphrase: true }
+          : { passphrase: passphraseSource === "file" ? { file: passphraseRef.trim() } : { env: passphraseRef.trim() } }),
         location: location.trim(),
-        maintenanceOwner: ownership
+        maintenanceOwner: ownership === "this" ? undefined : ownership
       });
-      // The fleet list re-reads on mount, so the domain is there when it
-      // draws — reported as answering and not yet readable, because
-      // nothing has written its store.
       if (mountedRef.current) navigate("/repositories");
     } catch (e) {
       if (!mountedRef.current) return;
@@ -144,19 +78,7 @@ export function RepositoryDomainNewPage() {
         subtitle="A new encrypted store that backup sets can be pointed at."
       />
 
-      {refusal?.kind === "engine" ? (
-        <WarningBanner
-          tone="warn"
-          eyebrow="This deployment does not run the incremental engine"
-          title="Nothing here can be declared until the incremental engine is enabled"
-          tip="repositories.new.engine-gate"
-          dismissible={false}
-        >
-          {refusal.message} Repository domains only exist for that engine, so this deployment has
-          nowhere to put one; the artifact backup sets it already runs are unaffected. Nothing was
-          written, and this form keeps what you typed.
-        </WarningBanner>
-      ) : null}
+      {refusal?.kind === "engine" ? <EngineOffNotice reason={refusal.message} /> : null}
 
       <WarningBanner
         tone="info"
@@ -215,40 +137,43 @@ export function RepositoryDomainNewPage() {
               onChange={setLocation}
             />
             <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
-              <label className="field">
-                <span className="field__label">
-                  {passphraseSource === "file"
-                    ? "Passphrase file on this NAS"
-                    : "Passphrase environment variable"}
-                </span>
-                {/* The host wraps the input rather than sitting beside the
-                    label, for the reason InfoTooltip's own doc gives: a
-                    host inside a <label> would be read into the field's
-                    accessible name. Wrapping puts the copy on the control
-                    as a description and leaves the name alone — and a
-                    one-cell grid that stretches hands the field's width
-                    through to the input, which `.tooltip`'s own
-                    `align-items: center` would otherwise shrink to a
-                    default-width box. */}
-                <InfoTooltip
-                  id="repositories.new.passphrase-ref"
-                  style={{ display: "grid", alignItems: "stretch" }}
-                >
-                  <input
-                    className="input input--mono"
-                    type="text"
-                    value={passphraseRef}
-                    placeholder={
-                      passphraseSource === "file"
-                        ? "/etc/retnd/offsite-b2.passphrase"
-                        : "RETND_OFFSITE_B2_PASSPHRASE"
-                    }
-                    onChange={(e) => setPassphraseRef(e.target.value)}
-                  />
+              {passphraseSource === "generate" ? null : (
+                <>
+                  <label className="field">
+                    <span className="field__label">
+                      {passphraseSource === "file"
+                        ? "Passphrase file on this NAS"
+                        : "Passphrase environment variable"}
+                    </span>
+                    <InfoTooltip
+                      id="repositories.new.passphrase-ref"
+                      style={{ display: "grid", alignItems: "stretch" }}
+                    >
+                      <input
+                        className="input input--mono"
+                        type="text"
+                        value={passphraseRef}
+                        placeholder={
+                          passphraseSource === "file"
+                            ? "/etc/retnd/offsite-b2.passphrase"
+                            : "RETND_OFFSITE_B2_PASSPHRASE"
+                        }
+                        onChange={(e) => setPassphraseRef(e.target.value)}
+                      />
+                    </InfoTooltip>
+                  </label>
+                  <WireField name={"passphrase." + passphraseSource} />
+                </>
+              )}
+              <div data-testid="passphrase-sources" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <InfoTooltip id="repositories.new.generate">
+                  <button
+                    className={"btn" + (passphraseSource === "generate" ? " btn--primary" : "")}
+                    onClick={() => setPassphraseSource("generate")}
+                  >
+                    Generate one for me
+                  </button>
                 </InfoTooltip>
-              </label>
-              <WireField name={"passphrase." + passphraseSource} />
-              <div style={{ display: "flex", gap: 8 }}>
                 <InfoTooltip id="repositories.new.passphrase-file">
                   <button
                     className={"btn" + (passphraseSource === "file" ? " btn--primary" : "")}
@@ -266,6 +191,11 @@ export function RepositoryDomainNewPage() {
                   </button>
                 </InfoTooltip>
               </div>
+              {passphraseSource === "generate" ? (
+                <p data-testid="generate-explainer" style={{ margin: "6px 0 0", fontSize: "var(--text-sm)", color: "var(--text-2)", maxWidth: "70ch" }}>
+                  {"The engine generates 32 random bytes and writes them once, as a file only the engine's account can read, in a directory beside config.yaml and never under the backup root. The passphrase is never shown. This domain reads Degraded until the passphrase has been exported and the export confirmed."}
+                </p>
+              ) : null}
             </div>
           </div>
           <Note>
@@ -318,6 +248,7 @@ export function RepositoryDomainNewPage() {
             />
           </div>
 
+          {isolation === null ? null : (
           <div style={{ marginTop: 14 }}>
             <WarningBanner
               tone={isolation === "shared" ? "warn" : "info"}
@@ -349,6 +280,7 @@ export function RepositoryDomainNewPage() {
               </ul>
             </WarningBanner>
           </div>
+          )}
         </div>
       </section>
 
@@ -414,7 +346,31 @@ export function RepositoryDomainNewPage() {
         </WarningBanner>
       ) : null}
 
-      <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
+      <div style={{ marginBottom: 14 }}>
+        <CommandEcho
+          label="The same act from a terminal"
+          commands={[
+            repositoryCreateCommand({
+              domain: domain.trim() === "" ? "DOMAIN" : domain.trim(),
+              isolation: isolation ?? undefined,
+              description: description.trim(),
+              location: location.trim(),
+              owner: ownership === "this" ? undefined : ownership,
+              passphrase:
+                passphraseSource === "generate"
+                  ? { kind: "generate" }
+                  : { kind: passphraseSource, value: passphraseRef.trim() }
+            })
+          ]}
+        />
+      </div>
+
+      <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", alignItems: "center", flexWrap: "wrap" }}>
+        {isolation === null ? (
+          <span data-testid="create-disabled-reason" style={{ fontSize: "var(--text-sm)", color: "var(--text-2)" }}>
+            Choose Shared or Isolated: there is no default for this.
+          </span>
+        ) : null}
         <InfoTooltip id="repositories.new.back">
           <button className="btn" onClick={() => navigate("/repositories")}>
             Back to repository domains
@@ -439,18 +395,6 @@ export function RepositoryDomainNewPage() {
   );
 }
 
-/** One field of the declaration, carrying the wire field it maps to,
- *  because the operator most likely to be on this screen is the one who
- *  would otherwise be writing this into config.yaml by hand.
- *
- *  `tip` is what the field MEANS, from the registry (#834), and the host
- *  wraps the input rather than standing beside the label: an icon host
- *  inside a <label> is read into the field's accessible name, and every
- *  test and every screen reader finds this input by that name. Wrapping
- *  lands the copy on the control as a description and leaves the name
- *  exactly as it was. The host is a one-cell stretching grid so the input
- *  keeps the field's full width: `.tooltip` centres its content, which on
- *  a text input means a default-width box in the middle of the column. */
 function Field({
   label,
   wire,

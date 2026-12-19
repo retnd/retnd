@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -83,8 +84,12 @@ func classifyEncryption(err error) error {
 		return nil
 	case errors.Is(err, keycustody.ErrUnknownKey):
 		return &refusal{ErrEncryptionKeyNotFound, err}
-	case errors.Is(err, placement.ErrKeyInUse), errors.Is(err, placement.ErrKeyStillActive):
+	case errors.Is(err, placement.ErrKeyInUse), errors.Is(err, placement.ErrKeyStillActive), errors.Is(err, keycustody.ErrKeyStillWritten):
 		return &refusal{ErrEncryptionKeyInUse, err}
+	case errors.Is(err, keycustody.ErrManagedKeySupersede), errors.Is(err, keycustody.ErrKeyNotSupersedable):
+		return &refusal{ErrEncryptionKeyState, err}
+	case errors.Is(err, keycustody.ErrWriterUnresolvable):
+		return &refusal{ErrEncryptionKeyUnresolvable, err}
 	case errors.Is(err, keycustody.ErrActiveKeyExists), errors.Is(err, keycustody.ErrNoActiveKey), errors.Is(err, keycustody.ErrNoSuchExport), errors.Is(err, keycustody.ErrExternalKeyNotExportable),
 		errors.Is(err, keycustody.ErrUnknownSuite), errors.Is(err, keycustody.ErrRetiredSuite):
 		return &refusal{ErrEncryptionKeyState, err}
@@ -189,6 +194,9 @@ func (b *BackupService) EncryptionPolicy(ctx context.Context) (apicontract.Encry
 func (b *BackupService) policyAnswer(ctx context.Context, cfg *config.Config) apicontract.EncryptionPolicy {
 	out := encryptionPolicyOf(cfg)
 	out.Suite = b.effectiveSuite(ctx, cfg.RetainedCopyEncryption)
+	for i, ref := range cfg.RetainedCopyEncryption.PreviousExternalKeys {
+		out.PreviousExternalKeys = append(out.PreviousExternalKeys, apicontract.EncryptionKeptReference{Index: i, Source: ref.String(), LastKeyID: b.keys.lastExternalKeyID(ref)})
+	}
 	return out
 }
 
@@ -287,9 +295,13 @@ func (b *BackupService) ListEncryptionSuites(ctx context.Context) (apicontract.L
 // and the rest stay. It runs the same config.Validate a hand-edited
 // config.yaml goes through at boot, so `required` with no provider is
 // refused with the words Load would use.
-func (b *BackupService) PatchEncryptionPolicy(ctx context.Context, req apicontract.EncryptionPolicyPatch) (apicontract.EncryptionPolicy, error) {
-	if req.Mode == "" && req.KeyProvider == nil && req.Suite == "" {
-		return apicontract.EncryptionPolicy{}, fmt.Errorf("%w: the patch names neither a mode, a key provider nor a suite", ErrInvalidRequest)
+func (b *BackupService) PatchEncryptionPolicy(ctx context.Context, req apicontract.EncryptionPolicyPatch) (_ apicontract.EncryptionPolicy, err error) {
+	defer func() { err = classifyEncryption(err) }()
+	if req.Mode == "" && req.KeyProvider == nil && req.Suite == "" && req.ForgetPrevious == nil {
+		return apicontract.EncryptionPolicy{}, fmt.Errorf("%w: the patch names neither a mode, a key provider, a suite nor a kept reference to forget", ErrInvalidRequest)
+	}
+	if req.KeepPrevious && req.KeyProvider == nil {
+		return apicontract.EncryptionPolicy{}, fmt.Errorf("%w: keep_previous keeps the reference a new key_provider replaces, and the patch names no key_provider", ErrInvalidRequest)
 	}
 	cfg, err := b.writeEncryptionConfig(func(cfg *config.Config) error {
 		blk, _ := cfg.DeclaredRetainedCopyEncryption()
@@ -297,10 +309,27 @@ func (b *BackupService) PatchEncryptionPolicy(ctx context.Context, req apicontra
 			blk.Mode = req.Mode
 		}
 		if req.KeyProvider != nil {
-			blk.KeyProvider = configProvider(req.KeyProvider)
+			next := configProvider(req.KeyProvider)
+			if req.KeepPrevious {
+				if blk.KeyProvider == nil || blk.KeyProvider.External == nil {
+					return fmt.Errorf("%w: keep_previous keeps an external reference, and the provider this patch replaces is not one", ErrInvalidRequest)
+				}
+				blk.PreviousExternalKeys = keepReference(blk.PreviousExternalKeys, *blk.KeyProvider.External)
+			}
+			blk.KeyProvider = next
+			if next.External != nil {
+				blk.PreviousExternalKeys = dropReference(blk.PreviousExternalKeys, *next.External)
+			}
 		}
 		if req.Suite != "" {
 			blk.Suite = req.Suite
+		}
+		if f := req.ForgetPrevious; f != nil {
+			kept, err := b.forgetPrevious(ctx, blk.PreviousExternalKeys, *f)
+			if err != nil {
+				return err
+			}
+			blk.PreviousExternalKeys = kept
 		}
 		cfg.SetDeclaredRetainedCopyEncryption(blk)
 		return nil
@@ -347,18 +376,88 @@ func (b *BackupService) ResetEncryptionPolicy(ctx context.Context) (apicontract.
 // set's own mode (inherit, off or required) and, for required, its own
 // provider. A whole replace, like the retention override.
 func (b *BackupService) SetBackupSetEncryption(_ context.Context, id string, o apicontract.EncryptionOverride) (apicontract.EncryptionSetPolicy, error) {
-	return b.writeBackupSetEncryption(id, func(bs *config.BackupSet) {
-		bs.SetDeclaredRetainedCopyEncryption(config.RetainedCopyEncryptionOverride{Mode: o.Mode, KeyProvider: configProvider(o.KeyProvider)})
+	return b.writeBackupSetEncryption(id, func(cfg *config.Config, bs *config.BackupSet) error {
+		next := configProvider(o.KeyProvider)
+		if o.KeepPrevious {
+			old, _ := bs.DeclaredRetainedCopyEncryption()
+			if old.KeyProvider == nil || old.KeyProvider.External == nil || next == nil {
+				return fmt.Errorf("%w: keep_previous keeps the external reference a new key_provider replaces, and this set's own provider is not one", ErrInvalidRequest)
+			}
+			blk, _ := cfg.DeclaredRetainedCopyEncryption()
+			blk.PreviousExternalKeys = keepReference(blk.PreviousExternalKeys, *old.KeyProvider.External)
+			cfg.SetDeclaredRetainedCopyEncryption(blk)
+		}
+		bs.SetDeclaredRetainedCopyEncryption(config.RetainedCopyEncryptionOverride{Mode: o.Mode, KeyProvider: next})
+		return nil
 	})
+}
+
+func sameReference(a, b config.SecretSource) bool {
+	return a.File == b.File && a.Env == b.Env && slices.Equal(a.Command, b.Command)
+}
+
+func keepReference(kept []config.SecretSource, ref config.SecretSource) []config.SecretSource {
+	for _, k := range kept {
+		if sameReference(k, ref) {
+			return kept
+		}
+	}
+	return append(kept, config.SecretSource{File: ref.File, Env: ref.Env, Command: append([]string(nil), ref.Command...)})
+}
+
+func dropReference(kept []config.SecretSource, ref config.SecretSource) []config.SecretSource {
+	out := kept[:0:0]
+	for _, k := range kept {
+		if !sameReference(k, ref) {
+			out = append(out, k)
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+func (b *BackupService) forgetPrevious(ctx context.Context, kept []config.SecretSource, f apicontract.EncryptionForgetPrevious) ([]config.SecretSource, error) {
+	if f.Index < 0 || f.Index >= len(kept) {
+		return nil, fmt.Errorf("%w: there is no kept reference at index %d (%d are kept)", ErrInvalidRequest, f.Index, len(kept))
+	}
+	entry := kept[f.Index]
+	ref := secretref.Ref{File: entry.File, Env: entry.Env, Command: entry.Command}
+	if ref.String() != f.Source {
+		return nil, fmt.Errorf("%w: the kept reference at index %d is %s, not %s; read the policy again", ErrInvalidRequest, f.Index, ref, f.Source)
+	}
+	store, err := b.keys.Store(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("service: opening key custody to count the copies the reference at index %d (%s) opens, so nothing was forgotten: %w", f.Index, ref, err)
+	}
+	if id, err := store.ExternalKeyID(ctx, ref); err == nil {
+		copies, err := b.journal.ActivePlacementsRecordingKey(ctx, id)
+		if err != nil {
+			return nil, fmt.Errorf("service: counting the copies that record key %s: %w", id, err)
+		}
+		if len(copies) > 0 {
+			return nil, fmt.Errorf("%w: the reference at index %d (%s) still opens %d ACTIVE copies under key %s; move them first with `retnd encryption reencrypt --key %s --dry-run`, or keep it",
+				placement.ErrKeyInUse, f.Index, ref, len(copies), id, id)
+		}
+	}
+	out := append(kept[:f.Index:f.Index], kept[f.Index+1:]...)
+	if len(out) == 0 {
+		return nil, nil
+	}
+	return out, nil
 }
 
 // ClearBackupSetEncryption is DELETE /backup-sets/{source}/{set}/encryption:
 // the set follows the deployment's policy again.
 func (b *BackupService) ClearBackupSetEncryption(_ context.Context, id string) (apicontract.EncryptionSetPolicy, error) {
-	return b.writeBackupSetEncryption(id, func(bs *config.BackupSet) { bs.ClearDeclaredRetainedCopyEncryption() })
+	return b.writeBackupSetEncryption(id, func(_ *config.Config, bs *config.BackupSet) error {
+		bs.ClearDeclaredRetainedCopyEncryption()
+		return nil
+	})
 }
 
-func (b *BackupService) writeBackupSetEncryption(id string, mutate func(*config.BackupSet)) (apicontract.EncryptionSetPolicy, error) {
+func (b *BackupService) writeBackupSetEncryption(id string, mutate func(*config.Config, *config.BackupSet) error) (apicontract.EncryptionSetPolicy, error) {
 	sourceName, setName, ok := splitBackupSetID(id)
 	if !ok {
 		return apicontract.EncryptionSetPolicy{}, fmt.Errorf("%w: %s", ErrBackupSetNotFound, id)
@@ -371,7 +470,9 @@ func (b *BackupService) writeBackupSetEncryption(id string, mutate func(*config.
 			}
 			for j := range cfg.Sources[i].BackupSets {
 				if cfg.Sources[i].BackupSets[j].Name == setName {
-					mutate(&cfg.Sources[i].BackupSets[j])
+					if err := mutate(cfg, &cfg.Sources[i].BackupSets[j]); err != nil {
+						return err
+					}
 					found = true
 				}
 			}
@@ -417,6 +518,9 @@ func (b *BackupService) writeEncryptionConfig(mutate func(*config.Config) error)
 	if err != nil {
 		return nil, err
 	}
+	if err := b.refuseMovedRepositoryLocations(context.Background(), cfg); err != nil {
+		return nil, err
+	}
 	if err := writeConfigBytesAtomically(b.configPath, encoded); err != nil {
 		return nil, fmt.Errorf("service: persisting configuration: %w", err)
 	}
@@ -446,6 +550,10 @@ func (b *BackupService) keyStatus(ctx context.Context, store *keycustody.Store, 
 		Status:    string(rec.Status),
 		CreatedAt: rec.Created.UTC().Format(time.RFC3339),
 		Suite:     rec.SuiteID,
+		Provider:  keycustody.ProviderManaged,
+	}
+	if rec.Provider == keycustody.ProviderExternal {
+		out.Provider = keycustody.ProviderExternal
 	}
 	if out.Suite == "" {
 		out.Suite = keycustody.AgeFormatID
@@ -600,6 +708,44 @@ func (b *BackupService) RetireEncryptionKey(ctx context.Context, id string) (_ a
 		return apicontract.EncryptionKeyStatus{}, err
 	}
 	store, err := b.keys.Store(ctx)
+	if err != nil {
+		return apicontract.EncryptionKeyStatus{}, err
+	}
+	return b.oneKeyStatus(ctx, store, id)
+}
+
+func (b *BackupService) SupersedeEncryptionKey(ctx context.Context, id string) (_ apicontract.EncryptionKeyStatus, err error) {
+	defer func() { err = classifyEncryption(err) }()
+	ctx, end := keycustody.WithResolutionSession(ctx)
+	defer end()
+	store, err := b.keys.Store(ctx)
+	if err != nil {
+		return apicontract.EncryptionKeyStatus{}, err
+	}
+	cfg := b.state.Load().inner.Config
+	writers := []keycustody.Writer{{
+		Name: "the deployment's key provider",
+		Ref:  cfg.RetainedCopyEncryption.KeyProvider.ExternalRef(),
+		Fix:  "`" + cliecho.Binary + " encryption policy patch --external-file NEW --keep-previous`",
+	}}
+	for _, src := range cfg.Sources {
+		for _, bs := range src.BackupSets {
+			o, declared := bs.DeclaredRetainedCopyEncryption()
+			if !declared || o.KeyProvider == nil || o.KeyProvider.External == nil {
+				continue
+			}
+			set := src.Name + "/" + bs.Name
+			writers = append(writers, keycustody.Writer{
+				Name: "backup set " + set + "'s key provider",
+				Ref:  o.KeyProvider.ExternalRef(),
+				Fix:  "`" + cliecho.Binary + " encryption backup-set " + set + " --mode required --external-file NEW --keep-previous`",
+			})
+		}
+	}
+	_, changed, err := store.SupersedeExternal(ctx, id, writers)
+	if err != nil || changed {
+		b.logger.KeySuperseded(ctx, id, resultOfErr(err))
+	}
 	if err != nil {
 		return apicontract.EncryptionKeyStatus{}, err
 	}

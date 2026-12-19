@@ -79,7 +79,7 @@ describe("the key table", () => {
   it("counts the copies each key is recorded on and links to the Backups list filtered to that key", async () => {
     card("encryption-in-use");
     const row = (await screen.findByText("mk-2026-11-09-a", { selector: "td" })).closest("tr") as HTMLElement;
-    const link = within(row).getByRole("link", { name: /41 in Backups/ });
+    const link = within(row).getByRole("link", { name: /41 copies/ });
     expect(link).toHaveAttribute("href", "/backups?key=mk-2026-11-09-a");
   });
 

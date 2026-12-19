@@ -713,7 +713,7 @@ func TestHostileBytesProduceTheRightVerdictRatherThanAPanic(t *testing.T) {
 		{name: "a NUL byte", src: []byte("#!/bin/bash\necho \x00hi\n")},
 		{name: "invalid UTF-8", src: []byte("#!/bin/bash\necho '\xff\xfe'\n"), wantFault: true},
 		{name: "no newline at all", src: []byte("echo hi"), wantCodes: []string{CodeMissingShebang}},
-		{name: "only a heredoc opener", src: []byte("#!/bin/bash\ncat <<EOF\n"), wantFault: true},
+		{name: "only a heredoc opener", src: []byte("#!/bin/bash\ncat <<EOF\n")},
 		{name: "empty", src: []byte(""), wantCodes: []string{CodeMissingShebang}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

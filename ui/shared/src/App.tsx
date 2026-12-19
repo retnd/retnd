@@ -56,6 +56,7 @@ import { SnapshotsPage } from "@shared/pages/SnapshotsPage";
 import { SnapshotDetailPage } from "@shared/pages/SnapshotDetailPage";
 import { SnapshotRestorePage } from "@shared/pages/SnapshotRestorePage";
 import { SnapshotRetentionPage } from "@shared/pages/SnapshotRetentionPage";
+import { TwinBackupSetPage } from "@shared/pages/TwinBackupSetPage";
 import { RepositoryHealthPage } from "@shared/pages/RepositoryHealthPage";
 import { RepositoryMaintenancePage } from "@shared/pages/RepositoryMaintenancePage";
 // EPIC L's run screen (issue #814). Routed top-level rather than under a
@@ -353,6 +354,7 @@ export function App() {
           element={<SnapshotDetailPage readOnly={readOnly} />}
         />
         <Route path="/sets/:source/:set/restore" element={<SnapshotRestorePage readOnly={readOnly} />} />
+        <Route path="/sets/:source/:set/twin" element={<TwinBackupSetPage readOnly={readOnly} />} />
         <Route
           path="/sets/:source/:set/snapshot-retention"
           element={<SnapshotRetentionPage readOnly={readOnly} />}

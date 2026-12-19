@@ -503,6 +503,13 @@ export const FIELD_HELP = {
       "Used to probe and verify the host's SSH fingerprint on the next step, then to actually connect and transfer files once saved. If you already trusted a fingerprint for this host on the Connection test step, changing this and leaving the field revokes that trust, since it no longer matches what was trusted, and you'll need to fetch and trust the new address's fingerprint before you can save."
   },
 
+  repositoryPassphraseExportPath: {
+    what: "Where on the engine's own machine to write the generated passphrase, as an absolute file path.",
+    example: "/config/exports/vault.passphrase",
+    effect:
+      "The engine creates that file once, readable only by its own account, and refuses to write over a file or link already there. The passphrase is never returned to this page, so retnd cannot hand the file to a browser: you copy it off that machine yourself."
+  },
+
   wizardSshPort: {
     what: "The TCP port the remote server's SSH/SFTP service listens on.",
     example: "22",
@@ -636,6 +643,12 @@ export const FIELD_HELP = {
     example: "age-pq/v1",
     effect:
       "The policy's suite field is set to that id, through the same validation a hand-edited configuration gets. A new copy is then written only under the active key of that suite. If it has none, copies under the policy are refused before anything is deleted until you rotate a key under it, export its bundle and confirm it; nothing is ever written under another suite instead. Existing copies keep the suite and key recorded against them and stay readable, and nothing is re-encrypted. A retired suite cannot be chosen."
+  },
+  encryptionKeepPrevious: {
+    what: "Whether the external reference you are replacing stays on the list of references kept for reading, so the copies already written under its key keep opening.",
+    example: "/etc/retnd/keys/age-2025.txt",
+    effect:
+      "The replaced reference is added to the policy's previous_external_keys in the same configuration write, as a description only, and is used to read and decrypt, never to write. New copies go under the new reference's key. Left unticked, the replaced reference is dropped and copies recorded against its key stop opening until you restore it. A configuration that lists a kept reference is refused by 0.8.1 and older as an unknown key."
   },
   // Issue #1351 (EPIC U). Read out of the agent routes (#1345, #1348, #1349):
   // the token's name becomes the agent:<name> principal, the expiry is judged

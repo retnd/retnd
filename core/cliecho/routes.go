@@ -505,6 +505,24 @@ var routes = map[string]entry{
 			{Params: map[string]string{"source": "api-server", "set": "var-backups"}, Body: []byte(`{"enabled":false}`)},
 		},
 	},
+	key("POST", "/backup-sets/{source}/{set}/twin"): {
+		build: func(a Action) *cmd {
+			var req apicontract.TwinBackupSetRequest
+			if !decode(a.Body, &req) {
+				return nil
+			}
+			c := newCmd("backup-set", "twin", setID(a)).flagIfSet("repository-domain", req.RepositoryDomain).flagIfSet("name", req.Name)
+			if req.Apply {
+				c.bare("apply")
+			}
+			return c
+		},
+		why: "there is no verb that plans or creates a twin from a request body",
+		examples: []Action{
+			{Params: map[string]string{"source": "api-server", "set": "var-backups"}, Body: []byte(`{"repository_domain":"production-vault"}`)},
+			{Params: map[string]string{"source": "api-server", "set": "var-backups"}, Body: []byte(`{"repository_domain":"production-vault","name":"var-backups-incremental","apply":true}`)},
+		},
+	},
 	key("POST", "/backup-sets/{source}/{set}/read-only"): {
 		build: func(a Action) *cmd {
 			var req apicontract.SetReadOnlyRequest
@@ -568,6 +586,7 @@ var routes = map[string]entry{
 			c.flagIfSet("description", req.Description)
 			c.flagIfSet("location", req.Location)
 			c.flagIfSet("owner", req.MaintenanceOwner)
+			c.flagIfSet("medium", req.Medium)
 			c.flagIfSet("passphrase-file", req.Passphrase.File)
 			c.flagIfSet("passphrase-env", req.Passphrase.Env)
 			if len(req.Passphrase.Command) > 0 {
@@ -583,6 +602,7 @@ var routes = map[string]entry{
 			{Body: []byte(`{"id":"offsite-b2","isolation":"isolated","description":"Second copy, off site","passphrase":{"file":"/etc/retnd/offsite-b2.passphrase"}}`)},
 			{Body: []byte(`{"id":"production","isolation":"shared","maintenance_owner":"another-instance","passphrase":{"env":"RETND_PRODUCTION_PASSPHRASE"}}`)},
 			{Body: []byte(`{"id":"vault","isolation":"isolated","generate_passphrase":true}`)},
+			{Body: []byte(`{"id":"offsite","isolation":"isolated","medium":"offsite_s3","passphrase":{"file":"/etc/retnd/offsite.passphrase"}}`)},
 		},
 	},
 	key("POST", "/repositories/{domain}/passphrase/export"): {
@@ -979,8 +999,11 @@ var routes = map[string]entry{
 		build: func(a Action) *cmd {
 			var req apicontract.RetryFailedRequest
 			c := newCmd("retry", artifactID(a))
-			if decode(a.Body, &req) && req.Note != "" {
-				c.flag("note", req.Note)
+			if decode(a.Body, &req) {
+				if req.MoveCopyAside {
+					c.bare("move-copy-aside")
+				}
+				c.flagIfSet("note", req.Note)
 			}
 			return c
 		},
@@ -988,7 +1011,19 @@ var routes = map[string]entry{
 			{Params: map[string]string{"source": "api-server", "set": "var-backups", "name": "dump.tar"}},
 			{Params: map[string]string{"source": "api-server", "set": "var-backups", "name": "dump.tar"},
 				Body: []byte(`{"note":"the NAS came back"}`)},
+			{Params: map[string]string{"source": "media", "set": "weekly-archive", "name": "media-week34.tar"},
+				Body: []byte(`{"move_copy_aside":true}`)},
 		},
+	},
+	key("GET", "/backup-sets/{source}/{set}/aside"): {
+		build:    func(a Action) *cmd { return newCmd("backups", "aside", "list").flag("set", setID(a)) },
+		examples: []Action{{Params: map[string]string{"source": "media", "set": "weekly-archive"}}},
+	},
+	key("DELETE", "/backup-sets/{source}/{set}/aside/{name}"): {
+		build: func(a Action) *cmd {
+			return newCmd("backups", "aside", "remove", setID(a)+"/"+a.Params["name"]).bare("acknowledge")
+		},
+		examples: []Action{{Params: map[string]string{"source": "media", "set": "weekly-archive", "name": "media-week34.tar.20261218T093000Z"}}},
 	},
 
 	// Issue #1528: the second way out of FAILED. The preview is the same
@@ -2024,7 +2059,14 @@ var routes = map[string]entry{
 				return nil
 			}
 			c := newCmd("encryption", "policy", "patch").flagIfSet("mode", req.Mode).flagIfSet("suite", req.Suite)
-			return providerFlags(c, req.KeyProvider)
+			c = providerFlags(c, req.KeyProvider)
+			if req.KeepPrevious {
+				c = c.bare("keep-previous")
+			}
+			if f := req.ForgetPrevious; f != nil {
+				c = c.flag("forget-previous", strconv.Itoa(f.Index))
+			}
+			return c
 		},
 		why: "there is no verb that patches the encryption policy from a request body that does not decode",
 		examples: []Action{
@@ -2033,6 +2075,8 @@ var routes = map[string]entry{
 			{Body: []byte(`{"key_provider":{"external":{"file":"/run/secrets/retained-copy-key"}}}`)},
 			{Body: []byte(`{"key_provider":{"external":{"command":["vault","kv","get"]}}}`)},
 			{Body: []byte(`{"mode":"off"}`)},
+			{Body: []byte(`{"key_provider":{"external":{"file":"/run/secrets/retained-copy-key-2027"}},"keep_previous":true}`)},
+			{Body: []byte(`{"forget_previous":{"index":0,"source":"file /run/secrets/retained-copy-key"}}`)},
 		},
 	},
 	key("POST", "/encryption/policy/reset"): {
@@ -2045,8 +2089,11 @@ var routes = map[string]entry{
 			if !decode(a.Body, &req) {
 				return nil
 			}
-			c := newCmd("encryption", "backup-set", setID(a)).flag("mode", req.Mode)
-			return providerFlags(c, req.KeyProvider)
+			c := providerFlags(newCmd("encryption", "backup-set", setID(a)).flag("mode", req.Mode), req.KeyProvider)
+			if req.KeepPrevious {
+				c = c.bare("keep-previous")
+			}
+			return c
 		},
 		why: "there is no verb that sets a backup set's encryption from a request body that does not decode",
 		examples: []Action{
@@ -2081,6 +2128,12 @@ var routes = map[string]entry{
 			return newCmd("encryption", "key", "retire", a.Params["id"])
 		},
 		examples: []Action{{Params: map[string]string{"id": "k0123456789abcdef"}}},
+	},
+	key("POST", "/encryption/keys/{id}/supersede"): {
+		build: func(a Action) *cmd {
+			return newCmd("encryption", "key", "supersede", a.Params["id"])
+		},
+		examples: []Action{{Params: map[string]string{"id": "x0123456789abcdef"}}},
 	},
 	key("POST", "/encryption/keys/{id}/export"): {
 		// The bundle goes to a file the operator names. It is never printed,

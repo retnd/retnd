@@ -55,9 +55,10 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any, Callable, NamedTuple
 
 SHARD_SCHEMA = "retnd.local-gate.shard/1"
 REHEARSAL_SCHEMA = "retnd.local-gate.rehearsal/1"
@@ -475,9 +476,46 @@ def sign(path: Path, key: str) -> None:
     sig = Path(str(path) + ".sig")
     if sig.exists():
         sig.unlink()
-    proc = subprocess.run(["ssh-keygen", "-Y", "sign", "-n", NAMESPACE, "-f", key, str(path)], capture_output=True)
+    proc = subprocess.run(["ssh-keygen", "-Y", "sign", "-n", NAMESPACE, "-f", key, str(path)], capture_output=True,
+                          stdin=subprocess.DEVNULL, start_new_session=True)
     if proc.returncode != 0 or not sig.is_file():
         raise GateError(f"ssh-keygen could not sign {path.name} with {key}")
+
+
+def key_usable(key: str) -> bool:
+    with tempfile.TemporaryDirectory(prefix="retnd-gate-key.") as tmp:
+        probe = Path(tmp) / "probe"
+        probe.write_text("retnd gate key probe\n", encoding="utf-8")
+        proc = subprocess.run(["ssh-keygen", "-Y", "sign", "-n", "retnd-preflight", "-f", key, str(probe)],
+                              capture_output=True, stdin=subprocess.DEVNULL, start_new_session=True)
+        return proc.returncode == 0 and Path(str(probe) + ".sig").is_file()
+
+
+def wait_for_key(shard: str, ready: Callable[[], bool]) -> bool:
+    minutes = float(os.environ.get("RETND_GATE_KEY_WAIT_MIN", "30"))
+    poll = float(os.environ.get("RETND_GATE_KEY_POLL_S", "15"))
+    deadline = time.time() + minutes * 60
+    misses = 0
+    while not ready():
+        if time.time() >= deadline:
+            return False
+        if misses % 4 == 0:
+            print(f"\alocal-gate: shard {shard}: key not available, run ssh-add, waiting (up to {minutes:g} min, "
+                  f"RETND_GATE_KEY_WAIT_MIN)", file=sys.stderr)
+        misses += 1
+        time.sleep(poll)
+    return True
+
+
+def sign_when_key_is_back(path: Path, key: str, shard: str) -> bool:
+    def signed() -> bool:
+        try:
+            sign(path, key)
+        except GateError:
+            return False
+        return True
+
+    return wait_for_key(shard, signed)
 
 
 def runner_sha(args: argparse.Namespace) -> str:
@@ -528,9 +566,15 @@ def run_attempt(
     started = now()
     t0 = time.time()
     env = dict(os.environ, CI="1")
-    proc = subprocess.run(cmd, cwd=args.worktree, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    live = d / f"{shard}.running.log"
+    live.unlink(missing_ok=True)
+    try:
+        with os.fdopen(os.open(live, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as sink:
+            proc = subprocess.run(cmd, cwd=args.worktree, env=env, stdout=sink, stderr=subprocess.STDOUT)
+        raw = live.read_bytes()
+    finally:
+        live.unlink(missing_ok=True)
     duration = int(time.time() - t0)
-    raw = proc.stdout
     attempt: dict[str, Any] = {"attempt": number, "started_at": started, "host": host or "auto",
                "gate_tree": args.gate_tree, "exit": proc.returncode,
                "duration_s": duration, "log_sha256": "", "failed_tests": failed_tests(raw)}
@@ -631,7 +675,12 @@ def work(shard: str, host: str, info: Host | None, args: argparse.Namespace, sig
     }
     path = d / f"{shard}.json"
     path.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
-    sign(path, args.key)
+    if not sign_when_key_is_back(path, args.key, shard):
+        path.unlink()
+        (d / f"{shard}.log").rename(d / f"{shard}.attempt-{attempts[-1]['attempt']}.log")
+        print(f"local-gate: shard {shard}: it passed, but the key did not come back in time, so nothing is signed. "
+              "The shard is INCOMPLETE; run ssh-add and rerun to run it again.", file=sys.stderr)
+        return shard, "incomplete"
     return shard, "ok"
 
 
@@ -665,6 +714,7 @@ def schedule(
     count = dict.fromkeys(slots, 0)
     holds_exclusive: set[str] = set()
     drained: set[str] = set()
+    key_lost = False
     moves: dict[str, int] = {}
     results: dict[str, str] = {}
     running: dict[concurrent.futures.Future[tuple[str, str]], tuple[str, str]] = {}
@@ -682,6 +732,14 @@ def schedule(
                     continue
                 for h in options:
                     if count[h] < slots[h] and not (exclusive(shard) and h in holds_exclusive):
+                        if args.key and not args.rehearse:
+                            key_lost = key_lost or not wait_for_key(shard, lambda: key_usable(args.key))
+                            if key_lost:
+                                pending.remove(shard)
+                                results[shard] = "incomplete"
+                                print(f"local-gate: shard {shard}: not started, the key is not available "
+                                      "(run ssh-add and rerun)", file=sys.stderr)
+                                break
                         info = table.hosts[h] if table else None
                         running[pool.submit(work, shard, h, info, args, signers)] = (shard, h)
                         count[h] += 1
@@ -859,6 +917,22 @@ def cmd_place(argv: list[str]) -> int:
     return 0
 
 
+def cmd_targets(argv: list[str]) -> int:
+    ap = argparse.ArgumentParser(prog="gate_shards.py targets")
+    ap.add_argument("--manifest", required=True)
+    add_placement_options(ap)
+    args = ap.parse_args(argv)
+    names = parse_manifest(Path(args.manifest).read_text(encoding="utf-8"))
+    table = load_table(args, names)
+    if table is None:
+        return 0
+    used = {h for hosts in placement(table, names, args).values() for h in hosts}
+    for name, host in table.hosts.items():
+        if name in used and host.target != "-":
+            print(host.target)
+    return 0
+
+
 def cmd_probe(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(prog="gate_shards.py probe")
     ap.add_argument("--manifest", required=True)
@@ -898,9 +972,9 @@ def main(argv: list[str]) -> int:
             print(f"local-gate: REFUSED. {exc}", file=sys.stderr)
             return 2
         return 0
-    if argv[:1] in (["place"], ["probe"]):
+    if argv[:1] in (["place"], ["probe"], ["targets"]):
         try:
-            return (cmd_place if argv[0] == "place" else cmd_probe)(argv[1:])
+            return {"place": cmd_place, "probe": cmd_probe, "targets": cmd_targets}[argv[0]](argv[1:])
         except (GateError, OSError) as exc:
             print(f"local-gate: REFUSED. {exc}", file=sys.stderr)
             return 2

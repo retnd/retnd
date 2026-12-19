@@ -1253,7 +1253,7 @@ describe("httpApi requests the paths the contract declares", () => {
     const fetchMock = mockFetchOk({
       api_version: "v1", core_version: "1.4.0", commit: "abc1234",
       go_version: "go1.27.0", engine_version: "1.68.2",
-      config_revision: "cfg_7", ready: true
+      config_revision: "cfg_7", ready: true, deployment_id: "9c0f4a7e51d24b88a3e6f1027bd95c34"
     });
     vi.stubGlobal("fetch", fetchMock);
 
@@ -1262,7 +1262,8 @@ describe("httpApi requests the paths the contract declares", () => {
     expect(urlOf(fetchMock)).toBe("/api/v1/system/version");
     expect(got).toEqual({
       api: "v1", service: "1.4.0", buildCommit: "abc1234", goVersion: "go1.27.0",
-      engine: "1.68.2", configRevision: "cfg_7", ready: true, compatible: true
+      engine: "1.68.2", configRevision: "cfg_7", ready: true, compatible: true,
+      deploymentId: "9c0f4a7e51d24b88a3e6f1027bd95c34"
     });
   });
 

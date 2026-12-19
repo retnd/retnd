@@ -329,6 +329,7 @@ func (e *fakeEngine) api(w http.ResponseWriter, r *http.Request, path, token str
 
 	switch {
 	// The agent token routes (#1345), for the reason fakeengine_agent_1345_test.go gives.
+	case e.serveTwin(w, r, path):
 	case e.serveAgentTokens(w, r, path):
 	// The audit trail (#1348), for the reason fakeengine_agent_1348_test.go gives.
 	case e.serveAgentAudit(w, r, path):
@@ -414,6 +415,7 @@ func (e *fakeEngine) api(w http.ResponseWriter, r *http.Request, path, token str
 		e.configureMedium(w, r, strings.TrimSuffix(strings.TrimPrefix(path, "/storage-mediums/"), "/configuration"))
 	case r.Method == http.MethodPost && strings.HasPrefix(path, "/storage-mediums/") && strings.HasSuffix(path, "/configuration/preflight"):
 		e.preflightMediumConfiguration(w, r, strings.TrimSuffix(strings.TrimPrefix(path, "/storage-mediums/"), "/configuration/preflight"))
+	case e.serveStorageMediumWrites(w, r, path):
 	case r.Method == http.MethodGet && path == "/settings":
 		e.getSettings(w, r)
 	case r.Method == http.MethodPatch && path == "/settings":

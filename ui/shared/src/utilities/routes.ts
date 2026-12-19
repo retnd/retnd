@@ -81,6 +81,10 @@ export function restorePath(source: string, set: string, runId?: string): string
  *  which is FR-18's artifact retention plan and can be applied; this one
  *  is a preview and has no apply route at all (client.ts's own note on
  *  getSnapshotRetention). */
+export function twinPath(source: string, set: string): string {
+  return backupSetPath(source, set) + "/twin";
+}
+
 export function snapshotRetentionPath(source: string, set: string): string {
   return backupSetPath(source, set) + "/snapshot-retention";
 }

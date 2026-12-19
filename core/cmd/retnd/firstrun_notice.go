@@ -11,20 +11,14 @@ import (
 	"github.com/retnd/retnd/core/apicontract"
 	"github.com/retnd/retnd/core/cliecho"
 	"github.com/retnd/retnd/core/internal/config"
-	"github.com/retnd/retnd/core/legacypath"
 	"github.com/retnd/retnd/core/service"
 )
 
 // configAbsentAt reports whether no configuration exists at the path the
 // command was given, resolved exactly as service.Open resolves it, and
-// returns that resolved path. An ambiguous legacy location is not
-// "absent": it is a refusal the ordinary load reports.
+// returns that resolved path.
 func configAbsentAt(cfgPath string) (string, bool) {
-	adoption := legacypath.ForConfig(cfgPath)
-	if adoption.Outcome == legacypath.Ambiguous {
-		return "", false
-	}
-	path := config.ResolvePath(adoption.Path)
+	path := config.ResolvePath(cfgPath)
 	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
 		return path, true
 	}
@@ -39,9 +33,6 @@ func configAbsentAt(cfgPath string) (string, bool) {
 // unwritable one is named and exits 1.
 func printFirstRunNotice(out io.Writer, cfgPath, verb string) int {
 	path, _ := configAbsentAt(cfgPath)
-	if path == "" {
-		path = config.ResolvePath(cfgPath)
-	}
 
 	// No configuration is a fresh install only when the journal agrees. A
 	// journal that holds backups next to a missing configuration is a lost

@@ -196,7 +196,7 @@ func TestAnExternalKeyIsNeverTheManagedActiveKey(t *testing.T) {
 	}
 }
 
-func TestRotatingAnExternalKeySupersedesTheOldOneAndKeepsItDecrypting(t *testing.T) {
+func TestSupersedingAnExternalKeyKeepsItDecrypting_1514(t *testing.T) {
 	ctx := context.Background()
 	oldRef, oldMaterial := externalKeyFile(t)
 	newRef, _ := externalKeyFile(t)
@@ -205,26 +205,21 @@ func TestRotatingAnExternalKeySupersedesTheOldOneAndKeepsItDecrypting(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	next, err := s.RotateExternal(ctx, old.ID, newRef, fixedNow.Add(1))
-	if err != nil {
-		t.Fatalf("RotateExternal: %v", err)
+	if _, _, err := s.SupersedeExternal(ctx, old.ID, []keycustody.Writer{{Name: "the deployment's key provider", Ref: oldRef, Fix: "point it elsewhere"}}); !errors.Is(err, keycustody.ErrKeyStillWritten) {
+		t.Fatalf("supersede while a writer yields the key = %v, want ErrKeyStillWritten", err)
 	}
-	if next.ID == old.ID || next.Status != keycustody.StatusActive {
-		t.Fatalf("new record = %+v", next)
+	rec, changed, err := s.SupersedeExternal(ctx, old.ID, []keycustody.Writer{{Name: "the deployment's key provider", Ref: newRef}})
+	if err != nil || !changed || rec.Status != keycustody.StatusSuperseded {
+		t.Fatalf("supersede = %+v, %v, %v, want the key superseded", rec, changed, err)
 	}
-	keys, _ := s.Keys(ctx)
-	status := map[string]keycustody.Status{}
-	for _, k := range keys {
-		status[k.ID] = k.Status
-	}
-	if status[old.ID] != keycustody.StatusSuperseded || status[next.ID] != keycustody.StatusActive {
-		t.Fatalf("statuses = %v, want old superseded and new active", status)
+	if _, changed, err := s.SupersedeExternal(ctx, old.ID, nil); err != nil || changed {
+		t.Fatalf("a second supersede = %v, %v, want nothing written and no refusal", changed, err)
 	}
 	if got := materialOf(t, s, old.ID); !bytes.Equal(got, bytes.TrimSpace(oldMaterial)) {
 		t.Fatal("a superseded external key no longer resolves to its own material")
 	}
-	if _, err := s.RotateExternal(ctx, "xdoesnotexist", newRef, fixedNow); err == nil {
-		t.Fatal("RotateExternal superseded a key that is not registered")
+	if _, _, err := s.SupersedeExternal(ctx, "xdoesnotexist", nil); !errors.Is(err, keycustody.ErrUnknownKey) {
+		t.Fatalf("supersede of an unregistered key = %v, want ErrUnknownKey", err)
 	}
 }
 

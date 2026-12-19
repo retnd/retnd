@@ -180,6 +180,11 @@ export interface SnapshotRetentionPreview {
   verdicts: SnapshotRetentionVerdict[];
   selection?: RetentionSelection;
   slots?: RetentionTierSlots[];
+  planId?: string;
+  expiresAt?: string;
+  keepCount?: number;
+  deleteCount?: number;
+  operationId?: string;
 }
 
 /** The three words a repository domain's health is reported in — the same
@@ -228,6 +233,17 @@ export interface RepositoryHealth {
   /** The backup sets storing snapshots here, by their full source/set id. */
   backupSets: string[];
   detail: string;
+  passphraseCustody: PassphraseCustodyState;
+}
+
+export type PassphraseCustodyState = "reference" | "generated" | "exported" | "confirmed";
+
+export interface RepositoryPassphraseCustody {
+  domain: string;
+  state: "generated" | "exported" | "confirmed";
+  generatedAt: string;
+  exportedAt: string | null;
+  confirmedAt: string | null;
 }
 
 export interface RepositoryFleet {
@@ -266,7 +282,8 @@ export interface CreateRepositoryDomainRequest {
    *  direction: sets sharing a domain share one key, one credential, one
    *  maintenance owner, one deduplication pool and one blast radius. */
   isolation: "shared" | "isolated";
-  passphrase: RepositoryPassphraseReference;
+  passphrase?: RepositoryPassphraseReference;
+  generatePassphrase?: boolean;
   /** Where the repository is stored. Empty is this deployment's own
    *  storage location, which is the only one this build can honour; a
    *  value naming anywhere else is refused rather than ignored. */
@@ -309,4 +326,35 @@ export interface RepositoryMaintenance {
   failures: number;
   reclaimedBytes: number;
   failing: boolean;
+  scheduled: boolean;
+}
+
+export interface RepositoryMaintenanceRun {
+  domain: string;
+  mode: "quick" | "full";
+  attempted: boolean;
+  ran: boolean;
+  failed: boolean;
+  reason: string;
+  startedAt: string | null;
+  durationMs: number | null;
+  physicalBytesBefore: number | null;
+  physicalBytesAfter: number | null;
+  reclaimedBytes: number;
+  maintenance: RepositoryMaintenance;
+}
+
+export type NewSetRemoteType = "local" | "sftp";
+
+export interface NewBackupSetDefaults {
+  remoteType: NewSetRemoteType;
+  backend: string;
+  boundedListing: boolean;
+  engine: BackupEngine;
+  engineReason: string;
+  sourceConsistency: SourceConsistency;
+  verificationLevel: VerificationLevel;
+  verificationSamplePercent: number;
+  verificationFullEverySeconds: number;
+  verificationRestoreDrillEverySeconds: number;
 }

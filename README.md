@@ -160,11 +160,10 @@ mints a fresh enrolment link. `uninstall` takes the stack down and removes `comp
 `compose.image.yaml` and `.env` — never the backups, never the state, never the
 configuration, and never the firewall rules a repair added. `network-doctor` diagnoses
 Docker bridge networking and repairs it when `--fix-network` says to, and `network-undo`
-removes exactly what a repair added and nothing else. `migrate-identity` moves a
-deployment installed before the rename onto the current mounts, the rewritten
-`config.yaml` paths and the current unit names, as one transaction — see
-[`docs/install.md`](docs/install.md#upgrading-a-deployment-installed-before-the-rename),
-which is also where the two refusals an upgrade can meet are written down.
+removes exactly what a repair added and nothing else. A deployment still mounted at
+the pre-rename paths is refused at startup, and
+[`docs/install.md`](docs/install.md#upgrading-a-deployment-installed-before-the-rename)
+says how to move it.
 
 Installing over an install that is already there is a decision rather than a default.
 `--mode upgrade` keeps every user, backup set and catalogued artifact, archiving them first,
@@ -440,6 +439,12 @@ A failed backup whose own copy is already at its final name is retry's job, even
 gone: retry keeps that copy if it still matches the checksum recorded when it was verified. If it
 doesn't, retry says so, and `retnd retire --accept-unverified-copy` retires it and leaves the file
 where it is.
+
+With the source still there and a copy that doesn't match it, retry refuses and names the way out:
+move the file aside and retry. `retnd retry --move-copy-aside` does that for you, moving the copy and
+its sidecar into `.aside/` in the set's own directory before the retry. Nothing tracks or removes
+those files; `retnd backups aside list` shows them and `retnd backups aside remove <source/set/name>
+--acknowledge` deletes one.
 
 ## Licence
 

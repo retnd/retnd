@@ -221,6 +221,7 @@ var contractBindings = map[string]contractBinding{
 	"exportRepositoryPassphrase":        {exportRepositoryPassphraseRequest{}, repositoryPassphraseCustodyResponse{}, "/api/v1/repositories/vault/passphrase/export"},
 	"confirmRepositoryPassphraseExport": {nil, repositoryPassphraseCustodyResponse{}, "/api/v1/repositories/vault/passphrase/confirm-export"},
 	"runRepositoryMaintenance":          {runRepositoryMaintenanceRequest{}, apicontract.RepositoryMaintenanceRun{}, "/api/v1/repositories/vault/maintenance/run"},
+	"twinBackupSet":                     {apicontract.TwinBackupSetRequest{}, apicontract.BackupSetTwin{}, "/api/v1/backup-sets/src/set-1/twin"},
 
 	// EPIC L's workflow surface (#813). Two shapes are shared by more
 	// than one operation on purpose, and both are worth reading as
@@ -279,6 +280,7 @@ var contractBindings = map[string]contractBinding{
 	"createEncryptionKey":      {nil, apicontract.EncryptionKeyStatus{}, "/api/v1/encryption/keys"},
 	"rotateEncryptionKey":      {nil, apicontract.EncryptionKeyStatus{}, "/api/v1/encryption/keys/rotate"},
 	"retireEncryptionKey":      {nil, apicontract.EncryptionKeyStatus{}, "/api/v1/encryption/keys/k0123456789abcdef/retire"},
+	"supersedeEncryptionKey":   {nil, apicontract.EncryptionKeyStatus{}, "/api/v1/encryption/keys/x0123456789abcdef/supersede"},
 	"exportRecoveryBundle":     {nil, apicontract.RecoveryBundle{}, "/api/v1/encryption/keys/k0123456789abcdef/export"},
 	"confirmRecoveryBundle":    {apicontract.ConfirmRecoveryBundleRequest{}, apicontract.EncryptionKeyStatus{}, "/api/v1/encryption/keys/k0123456789abcdef/confirm"},
 	"testEncryptionProvider":   {apicontract.EncryptionProviderTestRequest{}, apicontract.EncryptionProviderProbe{}, "/api/v1/encryption/providers/test"},
@@ -342,6 +344,9 @@ var contractBindings = map[string]contractBinding{
 	// client draws the refusal from are exactly the ones that would
 	// drift if the contract and this struct stopped agreeing.
 	"getWorkflowScriptRejected": {nil, workflowScriptRejectedResponse{}, ""},
+	"getRetryRefused":           {nil, overridableErrorResponse{}, ""},
+	"listAsideFiles":            {nil, listAsideFilesResponse{}, "/api/v1/backup-sets/src/set-1/aside"},
+	"removeAsideFile":           {nil, nil, "/api/v1/backup-sets/src/set-1/aside/backup.dump.20261218T093000Z"},
 }
 
 // nonRoutedBindings are the two entries above that describe a body shape
@@ -354,6 +359,7 @@ var nonRoutedBindings = map[string]string{
 	"getRetentionErrorEnvelope": "ErrorResponse",
 	"getConfigRevisionStale":    "ConfigRevisionStaleResponse",
 	"getWorkflowScriptRejected": "WorkflowScriptRejectedResponse",
+	"getRetryRefused":           "RetryRefusedResponse",
 }
 
 // contractEndpoints indexes the generated endpoint table by operation id.
@@ -1579,6 +1585,18 @@ func TestContract_APathBuiltFromTheContractReachesTheResourceItNames(t *testing.
 				}
 				if fx.lastEnvSet.Secret.File != "/etc/retnd/pg.pass" {
 					t.Errorf("the secret reference reached the backend as %+v, want the file the request named", fx.lastEnvSet.Secret)
+				}
+			},
+		},
+		{
+			operation: "removeAsideFile",
+			identity:  "production/postgres/backup.dump.20261218T093000Z",
+			csrf:      true,
+			arrange:   func(*backupSetFakeBackend) {},
+			reached: func(t *testing.T, b *backupSetFakeBackend, rec *httptest.ResponseRecorder) {
+				if b.lastAsideSet != setID || b.lastAsideRemoved != "backup.dump.20261218T093000Z" {
+					t.Errorf("the removal reached the backend for set %q name %q, want %q and the aside name (response %d %q)",
+						b.lastAsideSet, b.lastAsideRemoved, setID, rec.Code, rec.Body.String())
 				}
 			},
 		},

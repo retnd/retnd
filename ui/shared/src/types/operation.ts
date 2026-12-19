@@ -390,4 +390,5 @@ export interface VersionInfo {
   /** Whether the service speaks the contract version this UI was built
    *  against. When false the UI disables all management actions (§38). */
   compatible: boolean;
+  deploymentId?: string;
 }

@@ -937,6 +937,19 @@ type Engine interface {
 	OpenRepository(ctx context.Context, loc RepositoryLocation) (Repository, error)
 }
 
+type StoragePlace struct {
+	Kind     LocationKind
+	Path     string
+	Endpoint string
+	Bucket   string
+	Prefix   string
+}
+
+type ConnectionRecord interface {
+	PlaceOf(loc RepositoryLocation) (StoragePlace, error)
+	LastConnected(loc RepositoryLocation) (StoragePlace, bool)
+}
+
 // Repository is an open repository, and the only surface lifecycle code is
 // allowed to depend on.
 //

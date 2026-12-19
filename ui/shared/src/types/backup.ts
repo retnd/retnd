@@ -850,3 +850,26 @@ export interface ArtifactRetirement {
   supersededBy: string;
   note: string;
 }
+
+export interface TwinItem {
+  key: string;
+  detail: string;
+}
+
+export interface BackupSetTwin {
+  sourceId: string;
+  twinId: string;
+  repositoryDomain: string;
+  applied: boolean;
+  carries: TwinItem[];
+  cannotCarry: TwinItem[];
+  firstRun: string;
+  artifactsStaying: number;
+  createdUuid?: string;
+}
+
+export interface TwinRequest {
+  repositoryDomain: string;
+  name?: string;
+  apply?: boolean;
+}

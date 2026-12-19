@@ -4,6 +4,10 @@
 
 Worth reading before you upgrade:
 
+- A config that carries the new `retained_copy_encryption.previous_external_keys` key is refused by
+  0.8.1 and older as an unknown key. Only `--keep-previous` (or `keep_previous` on the API) writes
+  it, so a deployment that never used it is untouched; to roll back, delete the key by hand.
+
 - The incremental engine is on by default now (#1702, ADR 0037). What you see on the first start
   depends on what your `config.yaml` says:
   - No `incremental_engine` block and no `engine: kopia` set: the gate resolves on and nothing
@@ -39,9 +43,53 @@ Worth reading before you upgrade:
 - A config that sets the new `retention.selection` key is refused by 0.8.1 and older as an
   unknown key, so take the key out before rolling back. A config that doesn't set it is
   untouched.
+- A config that sets the new `medium` key under a repository domain (#1705) is refused by 0.8.1
+  and older as an unknown key, and taking the key out doesn't bring the repository back: it's in
+  the bucket, and an older build looks for it under the backup root and finds nothing. Roll back
+  only a deployment whose domains don't name a medium, or copy the repository down first. A
+  config that doesn't set it is untouched.
 
 ### Added
 
+- **The keys card in Settings tells Active, Superseded and Retired apart and does the external key
+  lifecycle** (#1516). A superseded key used to be drawn as "Retired" with a Retire button beside
+  it, and now each of the three states has its own word, glyph and edge. The table is called Keys,
+  gains a Holder column, and reads an external key that nothing has resolved yet as "not checked
+  yet" instead of a missing key. I added what the CLI already had: Supersede on an external key
+  no provider writes under, a "Keep the current reference" box on the external reference dialog
+  that moves the replaced reference into a Kept for reading list, Forget on that list (off while
+  the key it last yielded still has copies), a retire dialog that leads with how many copies
+  still record the key, and Re-encrypt from a key's row with the bytes a run would read and
+  write per medium. Every action shows its command. The card works from the contract as it
+  stands: nothing changed on the wire, and nothing re-encrypts until you press the button.
+- **An external key can be superseded, kept for reading and retired** (#1514). `retnd encryption
+  key supersede <id>` and `POST /encryption/keys/{id}/supersede` take an external key out of
+  service: nothing new is written under it, a set whose reference still yields it has its copies
+  refused before anything is staged and raises `ENCRYPTION_KEY_UNRESOLVABLE`, and its copies keep
+  opening. It is refused while the deployment's or any set's key provider still yields the key,
+  and for a managed key, which `key rotate` supersedes. `--keep-previous` on `policy patch` and
+  `backup-set` (`keep_previous` on the API) keeps the reference a new one replaces under
+  `retained_copy_encryption.previous_external_keys`, read only for decrypting, and
+  `--forget-previous N` (`forget_previous`) drops one, refused while it still opens ACTIVE
+  copies. The key list gains `provider`, the policy view lists the kept references as
+  descriptions, the retire refusal for an active external key names `supersede`, the feed says
+  `key_superseded`, and `keycustody.Store.RotateExternal`, which nothing called, is gone. The
+  contract change is additive. See
+  [`docs/encrypted-copies.md`](docs/encrypted-copies.md#moving-an-external-key-on-and-retiring-the-old-one).
+- **A repository domain can live in an s3 bucket** (#1705). `repository_domains[].medium` names a
+  declared s3 storage medium, and the domain's repository goes under `<prefix>/.retnd/repositories/
+  <domain>/` in that medium's bucket, reached with the medium's own credential reference.
+  `retnd repository create --medium` and `medium` on `POST /repositories` write it. The location
+  is fixed once the domain holds a snapshot: moving the medium's bucket, endpoint or prefix away
+  from where this deployment last opened the repository is refused on every config write, and so
+  is removing a medium a domain names, on the CLI and on the API. A bucket that doesn't answer or
+  refuses the credential reads `FAILING` with `reachable: false`; a bucket that doesn't exist reads
+  `FAILING` with `reachable: true` and "holds no repository", because S3 answers it with the same
+  404 as an empty prefix. Nothing is created in either. The maintenance
+  read gains `bucket_requests`, which says a full pass lists the whole repository on a bucket that
+  bills per request, and `repository maintenance run` prints it first. Proven against MinIO; no
+  real provider's bucket was run. The contract change is additive (`medium` on
+  `CreateRepositoryDomainRequest`, `bucket_requests` on `RepositoryMaintenance`).
 - **A new set gets the engine its source can use** (#1702). `GET /backup-sets/defaults` says, for
   a `local` and an `sftp` source, which engine a new set starts on and why, and the budget an
   incremental set is written with (`content_sample` at 5 percent, a full read every 7 days, a
@@ -121,9 +169,63 @@ Worth reading before you upgrade:
   states, and the custody answer for a generated repository passphrase. Words only: nothing about the default
   or any behaviour changes with this entry, and `docs/incremental-runbooks.md` runbook 1 step 2 now names
   `retnd repository create`, which has declared a domain since #862.
+- **The browser reaches everything EPIC W built** (#1703). The Add backup set wizard asks where the
+  data is (a directory on this machine or another machine over SSH) and its Engine step opens on
+  what `GET /backup-sets/defaults` answers, with the route's own sentence under the two choices
+  and a Suggested for this source chip. Backup defaults reads the same route, one card per kind of
+  source. Snapshot retention shows the plan (id, expiry, what it deletes, keeps and refuses) and
+  gains Apply plan, with a confirmation that names every snapshot it deletes, a stale or busy
+  plan shown as a refusal with Preview again, and the sentence that storage comes back over
+  several daily windows. Repository maintenance gains Run quick now, Run full now and a schedule
+  row, and says as text why a button is disabled (another deployment owns the domain, or nobody
+  does yet and running a window claims it). Define a repository domain gains Generate one for me,
+  with export and confirm as two separate steps, and every domain row carries a passphrase
+  custody line. Every one of these shows the command that does the same from a terminal.
+- **An artifact set is moved by a twin** (#1704). `retnd backup-set twin <source/set> --repository-domain D [--name N]`
+  and `POST /backup-sets/{source}/{set}/twin` plan an incremental set beside an artifact one: the plan says what
+  carries over (the source, the schedule, a retention override, the workflow hooks and environment), what cannot
+  (`include`, `completion`, `validation` and `local_path`, which the incremental engine refuses) and what the first
+  run costs, and writes nothing. For an old set that is not read-only it also says that set keeps deleting from the
+  tree the twin reads and that the twin never deletes, and it says the workflow hooks run for both sets.
+  `--apply` creates the set, enabled, with a new `uuid` and the usual verification
+  defaults, and leaves the artifact set's configuration entry and journal rows as they were. A set whose source
+  cannot be walked in bounded memory (SFTP) is refused with `BACKUP_SET_TWIN_SOURCE_NOT_WALKABLE`, one sentence and
+  exit code 1 on both routes, with the advice runbook 1 gives. retnd still never converts a set, and a
+  configuration write that would change the engine of a set that exists is now refused too. The contract change is
+  additive (a new route and one new error code), and `docs/incremental-runbooks.md` runbook 1 is rewritten around the
+  verb.
+  The browser has the same flow now (#1704): an artifact set's page gains Twin as incremental, which asks for the
+  repository domain and an optional name, shows the plan (what carries over, what cannot, the line that says the old
+  set keeps deleting from its source and names `backup-set read-only <id> on`, the hooks running twice, and what the
+  first run costs), confirms before it creates (drawn as a destructive action when the old set is not read-only),
+  shows the SFTP refusal sentence as the engine words it, and ends on a link to the twin with both sets' last runs
+  side by side. Every step shows its `retnd backup-set twin` line.
+
+- **Retry can move a mismatching own copy aside when you say so** (#1639). A retry over a failed
+  backup whose own copy doesn't match a source that is still on the host is refused with
+  `RETRY_OWN_COPY_MISMATCH` (#1611), and the way out was moving the file by hand. `retnd retry
+  --move-copy-aside`, `move_copy_aside` on `POST .../retry` and the Recovery card's "Move the copy
+  aside and retry…" dialog do it for you: the copy and its sidecar move into `.aside/` in the set's
+  own directory, each with a UTC timestamp added to its name, an `own_copy_moved_aside` warn event
+  names where they went, and the ordinary retry fetches the backup again on the next cycle, checked
+  against the size recorded at discovery, so a source object that changed size since then still
+  fails. It only
+  counts where the answer would otherwise be `RETRY_OWN_COPY_MISMATCH`: a copy whose source is gone
+  is never moved, a retry that couldn't compare moves nothing, and a rename that fails leaves
+  everything where it was. Agents can't send it. Retention and the capacity guard don't track the
+  moved files and nothing sweeps them: `retnd backups aside list` and `GET
+  /backup-sets/{source}/{set}/aside` show them, and `retnd backups aside remove ... --acknowledge`
+  or `DELETE .../aside/{name}` (behind the destructive gate) delete one. The contract change is
+  additive (an optional request field, the retry's 409 body with an optional `overridable_with`,
+  two new routes, one new code). No migration.
 
 ### Changed
 
+- **Define a repository domain no longer preselects Shared** (#1703). The route has no default for
+  isolation and the terminal refuses without `--isolation`, so the page opens with neither
+  choice ticked and Create disabled, with the reason as text. An engine that is switched off is
+  now said as somebody's choice ("Incremental backup is turned off in this deployment", then the
+  server's own sentence) instead of as a reminder to switch it on.
 - **The fast tier shares the gate library's lock and stall watchdog** (#1561). `scripts/ci-fast.sh` no longer carries its own lock loop and watchdog: its queue is `gate_lock_acquire ci-fast` and its steps run under the library's stall watchdog, with the library's `==> ci-local: FAILED (STALLED: ...)` verdict. A link whose holder directory is gone is now reclaimed by the library's lock for every name. `RETND_GATE_STALL_MIN`, `RETND_GATE_STEP_CAP_MIN` (30 in the fast tier) and `GATE_STALL_GRACE` are the knobs; `CI_FAST_STALL_MIN`, `CI_FAST_CAP_MIN` and `CI_FAST_KILL_GRACE` still work as aliases for one more release.
 - **merge-gate skips the fast-tier queue, and the reference names its knobs** (#1562). `scripts/merge-gate.sh` runs exactly one fast tier, so it now sets `CI_FAST_LOCK=0` instead of queuing on `ci-fast.lock` behind commits. `docs/reference/local-gate.md` describes the queue and has a row for each `CI_FAST_*` knob, and `scripts/tests/local-gate-reference.test.sh` now reads `CI_FAST_*` names too, so the next one cannot go unnamed.
 - **The release gate's browser shard is four slices and a self-test** (#1672). `ui-browser` is now
@@ -134,6 +236,30 @@ Worth reading before you upgrade:
 - **`scripts/e2e/ui-soak.sh` soaks the browser slices** (#1672). It runs every slice three times with the lane
   at 2 cpus and prints each test that failed in any run, with how many runs and which, so a timing-dependent
   spec shows up before a freeze. Gate tooling only.
+- **`scripts/e2e/ui-burn-in.sh` burns in the browser specs a branch changed** (#1672). It runs just those
+  specs ten times at 2 cpus in the lane and fails on any test that failed in any repeat, so a spec that is red
+  one run in ten is caught on the pull request and not an hour into a gate shard. Gate tooling only.
+- **A shard that passed waits for the signing key instead of being dropped** (#1672 P0.6). When
+  `ssh-keygen` cannot sign a passed shard, the recorder keeps the result, prints "key not available, run
+  ssh-add, waiting", rings the bell and retries every 15 seconds for up to `RETND_GATE_KEY_WAIT_MIN` (30)
+  minutes. The scheduler also tests the key before it starts each shard. On timeout the shard ends INCOMPLETE
+  (exit 3) with its log kept as an attempt log, and the next run runs it again. Gate tooling only.
+- **A shard's log can be read while it runs** (#1672 P0.7). The recorder writes each shard's output to
+  `<shard>.running.log` in the shards directory as it arrives, and `record-local-gate.sh --status` shows the
+  last line and its age for a shard that is still going. The signed log hash is still over the complete,
+  scrubbed output after the runner exits. Gate tooling only.
+- **`record-local-gate.sh --shards --open-pr [--issue N]` opens the record PR** (#1672 P2.4). After the
+  record is signed and accepted it commits the three provenance files on `gate-record/<head12>` in a separate
+  worktree, pushes only that branch and runs one `gh pr create`, with a body that has the gate tree, the shard
+  table and every retried test by name. `--issue N` adds `Closes #N`. It never merges. Gate tooling only.
+- **A record run keeps the remote toolchain image and caches for its own length** (#1672 P1.8).
+  `record-local-gate.sh --shards` snapshots what each remote host has, sets `CI_DOCKER_KEEP_CACHE=1` for the
+  shards so the image is built and the npm trees installed once per host, and removes only what the snapshot
+  did not have when the shards are done and on every exit path, a failed shard and a signal included. The kept
+  image and volumes are named for the run (`CI_DOCKER_CACHE_SCOPE`), so the cleanup never touches the shared
+  ones the e2e run beside it or any other session uses. A cleanup
+  that fails says `CLEANUP FAILED on <host>` and prints the command. `ci-docker.sh` gets `--cache-snapshot`
+  and `--cache-remove-new` for it. Gate tooling only.
 
 ### Changed
 
@@ -171,6 +297,26 @@ Worth reading before you upgrade:
   `scripts/release/check-epic-o-closed.sh` next to the EPIC N, T and U checks, and `publish` needs it. It
   refuses a moved canonical deployment, any migration, a BLOCKED row of the EPIC O matrix and an
   unticked box of its Phase 1 exit gate. Nothing about a running deployment changes.
+
+### Fixed
+
+- **`retnd status` and the health report say when the pre-migration journal copy was not kept**
+  (#1637). The copy is best effort, so when there was no room or the write failed the only trace
+  was a warning in the engine's log. `retnd status` now prints `pre-migration copy of the journal:
+  not kept, <why>` (or `kept at <path>`), and `GET /system/health` carries it as the optional
+  `pre_migration_copy_problem` and `pre_migration_copy_path`. A backup set's verdict and the exit
+  status don't change, and the fields are absent on any start that migrated nothing. The contract
+  change is additive.
+
+### Removed
+
+- **The rename leftovers that did nothing** (#1547). `install_docker_host.py migrate-identity` is gone, with the installer's
+  `LEGACY_*` names, the half-renamed-units refusal (exit 22) and the second firewall-rule tag, because the pre-rename
+  spellings they handled had become the current ones. A deployment still mounted at the pre-rename paths is refused at
+  startup as before (#1546). `core/legacypath` and packaging's `renameoverlap.go` with `retainedBinaries` are deleted too.
+  `retnd check` and `retnd version --engine` no longer print adopted paths, since nothing has been adopted since the
+  window closed. `GET /system/version` still returns `adopted_paths`, always as an empty array, and its contract
+  description now says it is deprecated: removing a field is an `/api/v2` change, so it comes out there and not before.
 
 ## [0.8.1] - 2026-11-22
 

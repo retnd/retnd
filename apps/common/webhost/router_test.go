@@ -518,12 +518,14 @@ var destructiveGateExemptRoutes = map[string]bool{
 	"POST /api/v1/encryption/keys":                                 true,
 	"POST /api/v1/encryption/keys/rotate":                          true,
 	"POST /api/v1/encryption/keys/{id}/retire":                     true,
+	"POST /api/v1/encryption/keys/{id}/supersede":                  true,
 	"POST /api/v1/encryption/keys/{id}/confirm":                    true,
 	"POST /api/v1/repositories/{domain}/passphrase/confirm-export": true,
 	"POST /api/v1/encryption/providers/test":                       true,
 	"POST /api/v1/encryption/verify":                               true,
 
 	"POST /api/v1/repositories/{domain}/maintenance/run": true,
+	"POST /api/v1/backup-sets/{source}/{set}/twin":       true,
 }
 
 // destructiveGateTargetKindRoutes names the routes that are gated for some

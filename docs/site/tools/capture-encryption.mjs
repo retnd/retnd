@@ -450,8 +450,8 @@ const steps = {
   "key-copies-count": {
     path: "/settings",
     async prep(page) {
-      await card(page).getByRole("link", { name: /41 in Backups/ }).waitFor();
-      return ['table[aria-label="Managed keys"]'];
+      await card(page).getByRole("link", { name: /41 copies/ }).waitFor();
+      return ['table[aria-label="Keys"]'];
     }
   },
   "verified-recoverable": {
@@ -511,6 +511,32 @@ const steps = {
     async prep(page) {
       await page.locator('[data-suite-health="age/v1"]').getByRole("button", { name: "Re-encrypt under current suite" }).click();
       await dialog(page, "Re-encrypt under current suite").locator("[data-reencrypt-plan]").waitFor();
+      return [DIALOG];
+    }
+  },
+  "external-keys": {
+    path: "/settings",
+    async prep(page) {
+      await card(page).locator('tr[data-key-id="xk-2026-06-14-a"] [data-supersede-prompt]').waitFor();
+      await card(page).locator("[data-kept-references]").waitFor();
+      return [CARD];
+    }
+  },
+  "supersede-dialog": {
+    path: "/settings",
+    async prep(page) {
+      await card(page).locator('tr[data-key-id="xk-2026-06-14-a"]').getByRole("button", { name: "Supersede" }).click();
+      await dialog(page, "Supersede xk-2026-06-14-a?").waitFor();
+      return [DIALOG];
+    }
+  },
+  "reencrypt-by-key": {
+    path: "/settings",
+    async prep(page) {
+      await card(page).locator('tr[data-key-id="mk-2026-09-03-a"]').getByRole("button", { name: "Re-encrypt…" }).click();
+      const dlg = dialog(page, "Re-encrypt the copies under mk-2026-09-03-a");
+      await dlg.getByRole("radio", { name: "offsite_cold" }).click();
+      await dlg.locator("[data-reencrypt-bytes]").waitFor();
       return [DIALOG];
     }
   },

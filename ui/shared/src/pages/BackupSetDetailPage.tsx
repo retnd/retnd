@@ -96,7 +96,7 @@ import type { EditField, EditFieldKey } from "./backupSetEditFields";
 import type { BackupSetPatch, RunningWork } from "@shared/api/contracts";
 import { apiErrorOf, describeFailure } from "@shared/api/failure";
 import { bytes, clock, duration, measured, relativeAge } from "@shared/utilities/format";
-import { snapshotRetentionPath, snapshotsPath } from "@shared/utilities/routes";
+import { snapshotRetentionPath, snapshotsPath, twinPath } from "@shared/utilities/routes";
 
 /**
  * How often an open edit form renews its hold (issue #350).
@@ -1072,6 +1072,11 @@ export function BackupSetDetailPage({ readOnly }: { readOnly: boolean }) {
               <Link className="btn btn--edge" data-testid="set-backups-link" to={"/backups?set=" + encodeURIComponent(s.id)}>
                 Backups in this set
               </Link>
+            ) : null}
+            {s.engine === "artifact" ? (
+              <button className="btn" onClick={() => navigate(twinPath(s.source, s.set))}>
+                Twin as incremental
+              </button>
             ) : null}
             <InfoTooltip id="sets.detail.preview-retention" alignEnd>
               <button className="btn" disabled={readOnly} onClick={() => setPreviewOpen(true)}>Preview retention</button>

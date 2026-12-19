@@ -258,6 +258,9 @@ export async function apiErrorFromResponse(
     // be the worst failure on this path.
     ...(Array.isArray(body?.blocking_scripts)
       ? { blockingScripts: blockingScriptsOf(body.blocking_scripts) }
+      : {}),
+    ...(typeof envelope?.overridable_with === "string" && envelope.overridable_with !== ""
+      ? { overridableWith: envelope.overridable_with }
       : {})
   };
 }

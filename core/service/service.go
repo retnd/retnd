@@ -44,7 +44,6 @@ import (
 	"github.com/retnd/retnd/core/internal/state"
 	"github.com/retnd/retnd/core/internal/transport"
 	"github.com/retnd/retnd/core/internal/transport/rclone"
-	"github.com/retnd/retnd/core/legacypath"
 )
 
 // closeDrainTimeout bounds how long Close (below) waits for an in-flight
@@ -103,6 +102,8 @@ type BackupService struct {
 	// It is also what inner.Keys holds, so the engine, a scrub and the
 	// encryption routes all reach one custodian.
 	keys *KeyCustody
+
+	preMigrationCopy migrationCopy
 
 	// rootDefault is where this process looks for a workflow root when
 	// config.yaml names none (#1246). Zero, which New leaves it, looks
@@ -487,25 +488,12 @@ func New(cfg *config.Config, journal *state.Journal, tr transport.Transport, log
 // BackupService is ever constructed and no daemon, API, scheduler tick or
 // transfer ever starts.
 func OpenConfigAndJournal(ctx context.Context, configPath string) (*config.Config, *state.Journal, func() error, error) {
-	configPath = config.ResolvePath(configPath)
+	var copied migrationCopy
+	return openConfigAndJournal(ctx, configPath, &copied)
+}
 
-	// FR-38's preflight, and it sits HERE because this is the one door
-	// every caller opens a deployment through: both commands, every
-	// provider app, and `retnd check`. EPIC R renamed the container-
-	// internal configuration directory, so a deployment whose compose
-	// file still mounts the pre-rename path resolves a path that holds
-	// nothing — and the stat below would report that as "not set up yet"
-	// and hand a live deployment the first-run flow. legacypath.go has
-	// the whole argument and the table.
-	//
-	// Applying it before the stat rather than after is the point: the
-	// adoption has to change WHICH path the stat asks about, or it is a
-	// diagnosis printed underneath the damage.
-	cfgAdoption := legacypath.ForConfig(configPath)
-	if cfgAdoption.Outcome == legacypath.Ambiguous {
-		return nil, nil, nil, &legacypath.AmbiguousError{Adoption: cfgAdoption}
-	}
-	configPath = cfgAdoption.Path
+func openConfigAndJournal(ctx context.Context, configPath string, copied *migrationCopy) (*config.Config, *state.Journal, func() error, error) {
+	configPath = config.ResolvePath(configPath)
 
 	// An absent configuration file is reported as its own error, before
 	// anything else is attempted (issue #176, firstrun.go). It is the one
@@ -548,36 +536,7 @@ func OpenConfigAndJournal(ctx context.Context, configPath string) (*config.Confi
 		return nil, nil, nil, err
 	}
 
-	// The state half of FR-38's table, asserted on the path the
-	// configuration persists rather than on a default. A configuration
-	// that names its own journal cannot lose it to the rename; a
-	// half-completed migration that rewrote the configuration and did
-	// not move the mount produces exactly the second row, at the one
-	// path where taking the wrong branch means starting a fresh journal
-	// beside a real one.
-	stateAdoption := legacypath.ForStateDatabase(cfg.State.Database)
-	if stateAdoption.Outcome == legacypath.Ambiguous {
-		return nil, nil, nil, &legacypath.AmbiguousError{Adoption: stateAdoption}
-	}
-
-	// The adopted path replaces the persisted one IN THIS PROCESS'S
-	// LOADED CONFIGURATION, and that is the point rather than a
-	// convenience. Six things downstream derive a location from
-	// cfg.State.Database — the serving announcement liveengine.go makes,
-	// the deployment identity a routed write compares, the startup and
-	// journal locks, the validator script directory and the workflow
-	// spool — and every one of them has to name the directory the
-	// journal is really in. Opening the journal at one path while the
-	// locks, the announcement and the spool land at another is #571's
-	// split brain rebuilt out of two individually correct halves.
-	//
-	// It changes nothing on disk: this is the decoded configuration, and
-	// the operator's file still says what it says. The warning printed at
-	// startup is what asks them to move it, and the installer's
-	// `migrate-identity` is what does.
-	cfg.State.Database = stateAdoption.Path
-
-	journal, releaseJournal, err := runStartupSequence(ctx, cfg.State.Database)
+	journal, releaseJournal, err := runStartupSequence(ctx, cfg.State.Database, copied)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -671,7 +630,8 @@ func OpenWith(ctx context.Context, configPath string, opts OpenOptions) (*Backup
 		return nil, nil, err
 	}
 
-	cfg, journal, releaseJournal, err := OpenConfigAndJournal(ctx, configPath)
+	var copied migrationCopy
+	cfg, journal, releaseJournal, err := openConfigAndJournal(ctx, configPath, &copied)
 	if err != nil {
 		// §46.1 asks for a failed startup to be actionable, not merely
 		// fatal. The process is about to exit without ever constructing a
@@ -701,6 +661,7 @@ func OpenWith(ctx context.Context, configPath string, opts OpenOptions) (*Backup
 	// known-hosts store) derives its own path from this field.
 	svc.configPath = config.ResolvePath(configPath)
 	svc.releaseJournal = releaseJournal
+	svc.preMigrationCopy = copied
 	// ready is set here, and only here: Open is the one constructor that
 	// runs §46.1's startup sequence, so it is the one constructor that can
 	// truthfully report the sequence completed. See the field's own doc.

@@ -267,6 +267,8 @@ cases("encryption/encryptionCommands", [
   ["policyPatchCommand", "an external variable", { keyProvider: { external: { env: "RETND_OFFSITE_KEY" } } }],
   ["policyPatchCommand", "an external command, arguments never echoed", { keyProvider: { external: { command: ["vault", "kv", "get", "secret/offsite"] } } }],
   ["policyPatchCommand", "a hostile file path", { keyProvider: { external: { file: HOSTILE } } }],
+  ["policyPatchCommand", "an external file, keeping the replaced reference", { keyProvider: { external: { file: "/etc/retnd/keys/age-2027.txt" } }, keepPrevious: true }],
+  ["policyPatchCommand", "forgetting a kept reference", { forgetPrevious: 1 }],
   ["policyResetCommand", "the policy"],
   ["setEncryptionCommand", "a set, required, the managed key", SET, "required", { managed: true }],
   ["setEncryptionCommand", "a set, off", SET, "off"],
@@ -277,6 +279,8 @@ cases("encryption/encryptionCommands", [
   ["keyRotateCommand", "the active key"],
   ["keyRetireCommand", "a key", "mk-2026-08-14-a"],
   ["keyRetireCommand", "a hostile key id", HOSTILE],
+  ["keySupersedeCommand", "an external key", "xk-2026-06-14-a"],
+  ["keySupersedeCommand", "a hostile key id", HOSTILE],
   ["keyExportCommand", "a key", "mk-2026-11-09-a"],
   ["keyConfirmCommand", "the newest export", "mk-2026-11-09-a"],
   ["keyConfirmCommand", "a named digest", "mk-2026-11-09-a", "ab".repeat(32)],
@@ -298,6 +302,7 @@ cases("encryption/encryptionCommands", [
   ["reencryptCommand", "a suite, dry run", { suite: "age/v1", dryRun: true }],
   ["reencryptCommand", "a suite to a medium", { suite: "age/v1", to: "offsite_cold" }],
   ["reencryptCommand", "a key to a medium", { key: "mk-2026-08-14-a", to: "offsite_cold" }],
+  ["reencryptCommand", "a key, dry run", { key: "mk-2026-09-03-a", dryRun: true }],
   ["reencryptCommand", "every deprecated suite, dry run", { deprecated: true, dryRun: true }],
   ["reencryptCommand", "hostile values", { suite: HOSTILE, to: HOSTILE }]
 ]);
@@ -314,6 +319,11 @@ cases("hooks/runCommands", [
   ["noticeCommand", "any other outcome, every set", "unknown", { kind: "all" }]
 ]);
 
+cases("pages/retryCommands", [
+  ["retryMoveAsideCommand", "one backup", ARTIFACT],
+  ["retryMoveAsideCommand", "hostile id", HOSTILE_ARTIFACT]
+]);
+
 cases("pages/snapshotCommands", [
   ["snapshotVerifyCommand", "newest", SET],
   ["snapshotVerifyCommand", "one run", SET, "run_1"],
@@ -328,8 +338,66 @@ cases("pages/snapshotCommands", [
     { setId: SET, targetPath: "/srv/restored here", snapshotId: "k1234", sourcePath: "var/lib/pg", conflict: "skip" }
   ],
   ["retentionApplyCommand", "a set", SET],
+  ["snapshotRetentionApplyCommand", "a set", SET],
+  ["snapshotRetentionApplyCommand", "a hostile set id", HOSTILE_SET],
   ["snapshotRestoreShapeCommand", "a set", SET],
   ["snapshotRestoreShapeCommand", "a hostile set id", HOSTILE_SET]
+]);
+
+cases("pages/repositoryCommands", [
+  ["repositoryMaintenanceRunCommand", "a quick window", "production-vault", false],
+  ["repositoryMaintenanceRunCommand", "a full window", "production-vault", true],
+  ["repositoryMaintenanceRunCommand", "a hostile domain", HOSTILE, true],
+  ["repositoryCreateCommand", "a generated passphrase", { domain: "vault", isolation: "isolated", passphrase: { kind: "generate" } }],
+  ["repositoryCreateCommand", "a passphrase file", { domain: "offsite-b2", isolation: "shared", description: "Second copy, off site", location: "/mnt/offsite", owner: "another-instance", passphrase: { kind: "file", value: "/etc/retnd/offsite-b2.passphrase" } }],
+  ["repositoryCreateCommand", "a passphrase variable", { domain: "production", isolation: "shared", passphrase: { kind: "env", value: "RETND_PRODUCTION_PASSPHRASE" } }],
+  ["repositoryCreateCommand", "a hostile domain", { domain: HOSTILE, isolation: "isolated", passphrase: { kind: "generate" } }],
+  ["passphraseExportCommand", "a path", "vault", "/config/exports/vault.passphrase"],
+  ["passphraseExportCommand", "no path yet", "vault", ""],
+  ["passphraseExportCommand", "a hostile path", "vault", HOSTILE],
+  ["passphraseConfirmExportCommand", "a domain", "vault"],
+  ["passphraseConfirmExportCommand", "a hostile domain", HOSTILE]
+]);
+
+cases("pages/backupSetCommands", [
+  [
+    "backupSetCreateCommand",
+    "a directory on this machine",
+    { name: "photos", remoteType: "local", remotePath: "/srv/photos", localPath: "/data/backups/photos", engine: "kopia", repositoryDomain: "primary-nas" }
+  ],
+  [
+    "backupSetCreateCommand",
+    "a directory, every verification budget",
+    {
+      name: "photos", remoteType: "local", remotePath: "/srv/photos", localPath: "/data/backups/photos", include: ["*.jpg", "*.raw"],
+      completionStrategy: "marker", engine: "kopia", repositoryDomain: "primary-nas", sourceConsistency: "live_best_effort",
+      verificationLevel: "content_sample", verificationSamplePercent: 5, verificationFullEverySeconds: 604800,
+      verificationRestoreDrillEverySeconds: 2592000, disabled: true, readOnly: true, run: true
+    }
+  ],
+  [
+    "backupSetCreateCommand",
+    "another machine over SSH",
+    {
+      sourceName: "api-server", name: "var-backups", remoteType: "sftp", remotePath: "/var/backups", localPath: "/data/backups",
+      host: "10.0.0.14", port: 22, user: "backups", sshKeyId: "key_1", knownHostsLine: "10.0.0.14 ssh-ed25519 AAAAC3Nz", completionStrategy: "stable", engine: "artifact"
+    }
+  ],
+  [
+    "backupSetCreateCommand",
+    "a budget of never",
+    { name: "photos", remoteType: "local", remotePath: "/srv/photos", localPath: "/data/backups/photos", engine: "kopia", repositoryDomain: "primary-nas", verificationFullEverySeconds: 0 }
+  ],
+  [
+    "backupSetCreateCommand",
+    "hostile values",
+    { name: HOSTILE, remoteType: "local", remotePath: HOSTILE, localPath: HOSTILE, repositoryDomain: HOSTILE }
+  ],
+  ["backupSetTwinCommand", "the plan", { setId: SET, repositoryDomain: "primary-nas" }],
+  ["backupSetTwinCommand", "the plan with a name", { setId: SET, repositoryDomain: "primary-nas", name: "var-backups-kopia" }],
+  ["backupSetTwinCommand", "the create", { setId: SET, repositoryDomain: "primary-nas", apply: true }],
+  ["backupSetTwinCommand", "the create with a name", { setId: SET, repositoryDomain: "primary-nas", name: "var-backups-kopia", apply: true }],
+  ["backupSetTwinCommand", "hostile values", { setId: HOSTILE_SET, repositoryDomain: HOSTILE, name: HOSTILE, apply: true }]
 ]);
 
 cases("pages/storageDestinationCommands", [
@@ -401,6 +469,7 @@ const NOT_TWINS: Record<string, Record<string, string>> = {
 const INLINE_ALLOWED: Record<string, string> = {
   "api/mock.ts: retnd backup-set patch": "the mock's copy of an action-log row, which is the engine's echo and not a line this UI builds",
   "assurance/mockAssurance.ts: retnd recovery-test ": "the mock's copy of an action-log row, as above",
+  "encryption/mockEncryption.ts: retnd encryption ": "the mock's copy of the engine's refusal sentences, each naming the command that fixes it in prose; builds no line this UI shows",
   "agents/mockAgents.ts: retnd run": "the mock engine's confirmation record, whose command the engine echoed when it recorded the ask; the card shows it verbatim and builds nothing",
   "agents/mockAgents.ts: retnd assurance recovery-test ": "the mock engine's confirmation record, as above",
   "agents/mockAgents.ts: retnd assurance verify ": "the mock engine's confirmation record, as above",

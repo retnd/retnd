@@ -154,7 +154,12 @@ import type {
   WireListSnapshotHoldsResponse,
   WireListSnapshotsResponse,
   WireRepositoryHealth,
+  WireNewBackupSetDefaultsResponse,
+  WireBackupSetTwin,
+  WireTwinBackupSetRequest,
   WireRepositoryMaintenance,
+  WireRepositoryMaintenanceRun,
+  WireRepositoryPassphraseCustody,
   WireSnapshot,
   WireSnapshotHold,
   WireSnapshotResponse,
@@ -295,6 +300,7 @@ import type {
   BackupArtifact,
   BackupPlacement,
   BackupSet,
+  BackupSetTwin,
   CompletionMethod,
   QuarantineReason,
   RetentionClass,
@@ -304,6 +310,9 @@ import type {
 } from "@shared/types/backup";
 import type {
   BackupEngine,
+  NewBackupSetDefaults,
+  RepositoryMaintenanceRun,
+  RepositoryPassphraseCustody,
   RepositoryFleet,
   RepositoryHealth,
   RepositoryMaintenance,
@@ -748,6 +757,7 @@ function wireBackupSetSpec(req: CreateBackupSetRequest): WireBackupSetSpec {
     known_hosts_line: req.knownHostsLine,
     remote_path: req.remotePath,
     local_path: req.localPath,
+    remote_type: req.remoteType,
     include: req.include,
     completion_strategy: req.completionStrategy,
     validator_id: req.validatorId,
@@ -1789,7 +1799,8 @@ function fromWireRepositoryHealth(r: WireRepositoryHealth): RepositoryHealth {
     lastVerificationAt: stampOrNull(r.last_verification_at),
     lastVerificationStatus: r.last_verification_status ?? "",
     backupSets: r.backup_sets ?? [],
-    detail: r.detail ?? ""
+    detail: r.detail ?? "",
+    passphraseCustody: r.passphrase_custody ?? "reference"
   };
 }
 
@@ -1811,7 +1822,78 @@ function fromWireRepositoryMaintenance(m: WireRepositoryMaintenance): Repository
     runs: m.runs,
     failures: m.failures,
     reclaimedBytes: m.reclaimed_bytes,
-    failing: m.failing
+    failing: m.failing,
+    scheduled: m.scheduled
+  };
+}
+
+function fromWireMaintenanceRun(r: WireRepositoryMaintenanceRun): RepositoryMaintenanceRun {
+  return {
+    domain: r.domain,
+    mode: r.mode,
+    attempted: r.attempted,
+    ran: r.ran,
+    failed: r.failed,
+    reason: r.reason,
+    startedAt: stampOrNull(r.started_at),
+    durationMs: r.duration_ms ?? null,
+    physicalBytesBefore: r.physical_bytes_before ?? null,
+    physicalBytesAfter: r.physical_bytes_after ?? null,
+    reclaimedBytes: r.reclaimed_bytes,
+    maintenance: fromWireRepositoryMaintenance(r.maintenance)
+  };
+}
+
+function fromWirePassphraseCustody(r: WireRepositoryPassphraseCustody): RepositoryPassphraseCustody {
+  return {
+    domain: r.domain,
+    state: r.state,
+    generatedAt: r.generated_at,
+    exportedAt: r.exported_at ?? null,
+    confirmedAt: r.confirmed_at ?? null
+  };
+}
+
+function fromWireNewSetDefaults(r: WireNewBackupSetDefaultsResponse): NewBackupSetDefaults[] {
+  return r.defaults.map((d) => ({
+    remoteType: d.remote_type,
+    backend: d.backend,
+    boundedListing: d.bounded_listing,
+    engine: d.engine,
+    engineReason: d.engine_reason,
+    sourceConsistency: d.source_consistency,
+    verificationLevel: d.verification_level,
+    verificationSamplePercent: d.verification_sample_percent,
+    verificationFullEverySeconds: d.verification_full_every_seconds,
+    verificationRestoreDrillEverySeconds: d.verification_restore_drill_every_seconds
+  }));
+}
+
+function fromWireBackupSetTwin(r: WireBackupSetTwin): BackupSetTwin {
+  return {
+    sourceId: r.source_id,
+    twinId: r.twin_id,
+    repositoryDomain: r.repository_domain,
+    applied: r.applied,
+    carries: r.carries ?? [],
+    cannotCarry: r.cannot_carry ?? [],
+    firstRun: r.first_run,
+    artifactsStaying: r.artifacts_staying,
+    createdUuid: r.created?.uuid
+  };
+}
+
+function fromWireSnapshotRetention(r: WireSnapshotRetentionResponse): SnapshotRetentionPreview {
+  return {
+    generatedAt: r.generated_at,
+    verdicts: (r.verdicts ?? []).map(fromWireSnapshotVerdict),
+    selection: r.selection,
+    slots: r.slots ? fromWireSlots(r.slots) : undefined,
+    planId: r.plan_id,
+    expiresAt: r.expires_at,
+    keepCount: r.keep_count,
+    deleteCount: r.delete_count,
+    operationId: r.operation_id
   };
 }
 
@@ -1848,13 +1930,8 @@ function fromWireVersion(body: WireVersionResponse): VersionInfo {
     engine: body.engine_version,
     configRevision: body.config_revision,
     ready: body.ready,
-    // §38's compatibility check, made concrete: the service names the
-    // /api/v1 contract version it speaks, and this UI was generated
-    // against exactly one. Before issue #211 this flag came off the wire
-    // as its own boolean, which no endpoint ever sent, so it was
-    // undefined against a real backend and the read-only banner could
-    // never fire.
-    compatible: body.api_version === API_VERSION
+    compatible: body.api_version === API_VERSION,
+    deploymentId: body.deployment_id ?? ""
   };
 }
 
@@ -2633,7 +2710,8 @@ function perSetHealth(): Promise<Map<string, WireBackupSetHealth>> {
 // ----------------------------------------------------------------------------
 
 const PROVIDER_KINDS = new Set(["managed", "external", "none"]);
-const RESOLVABILITIES = new Set(["resolves", "unreachable", "not_declared"]);
+const PROBE_STATES = new Set(["resolves", "unreachable", "not_declared"]);
+const RESOLVABILITIES = new Set([...PROBE_STATES, "not_checked"]);
 
 function fromWireKeyProvider(p: WireEncryptionKeyProviderState): KeyProviderState {
   return {
@@ -2693,7 +2771,11 @@ function fromWireReencryptPlan(w: WireReencryptPlan): ReencryptPlan {
       });
     }
   }
-  return { copies };
+  return {
+    copies,
+    media: (w.media ?? []).map((m) => ({ medium: m.medium, bytesRead: m.bytes_read, bytesWritten: m.bytes_written })),
+    sizesUnknown: w.sizes_unknown ?? 0
+  };
 }
 
 function reencryptQuery(req: ReencryptRequest): string {
@@ -2715,6 +2797,7 @@ function fromWireEncryptionPolicy(w: WireEncryptionPolicy): EncryptionPolicy {
     sets: (w.sets ?? []).map(fromWireSetEncryption),
     suite: w.suite ?? null,
     suiteConfigured: w.suite_configured ?? null,
+    previousExternalKeys: (w.previous_external_keys ?? []).map((r) => ({ index: r.index, source: r.source, lastKeyId: r.last_key_id ?? null })),
     ...(w.rotation_needed !== undefined ? { rotationNeeded: w.rotation_needed === true, rotateCommand: w.rotate_command ?? null } : {})
   };
 }
@@ -2730,6 +2813,8 @@ function fromWireEncryptionKey(w: WireEncryptionKeyStatus): EncryptionKey {
     resolvable: w.resolvable,
     resolvability: (RESOLVABILITIES.has(w.resolvability) ? w.resolvability : "unreachable") as EncryptionKey["resolvability"],
     reason: w.reason ?? null,
+    checkedAt: w.checked_at ?? null,
+    provider: w.provider === "external" ? "external" : "managed",
     bundleConfirmed: w.bundle_confirmed,
     bundleConfirmedAt: w.bundle_confirmed_at ?? null,
     bundleExportedAt: w.bundle_exported_at ?? null,
@@ -2743,7 +2828,7 @@ function fromWireEncryptionKey(w: WireEncryptionKeyStatus): EncryptionKey {
 
 function fromWireProviderProbe(w: WireEncryptionProviderProbe): ProviderProbe {
   return {
-    state: (RESOLVABILITIES.has(w.state) ? w.state : "unreachable") as ProviderProbe["state"],
+    state: (PROBE_STATES.has(w.state) ? w.state : "unreachable") as ProviderProbe["state"],
     source: w.source,
     reason: w.reason ?? null
   };
@@ -4075,10 +4160,10 @@ export const httpApi: RetndApi = {
   // Issue #419. A different path and a different refusal from the one
   // above, because FAILED and QUARANTINED are different facts about a
   // backup: one is not finished, the other is not trusted.
-  retryFailedIngestion: async (id, note) =>
+  retryFailedIngestion: async (id, note, options) =>
     request<void>(artifactPath(id) + "/retry", {
       method: "POST",
-      body: JSON.stringify(note ? { note } : {})
+      body: JSON.stringify({ ...(note ? { note } : {}), ...(options?.moveCopyAside ? { move_copy_aside: true } : {}) })
     }).then(() => undefined),
   // Issue #1528. The preview takes the acknowledgements as query parameters
   // so the dialog can ask "and with this?" before acting.
@@ -4159,19 +4244,41 @@ export const httpApi: RetndApi = {
     request<WireListSnapshotHoldsResponse>(backupSetPath(source, set) + "/holds").then((r) =>
       (r.holds ?? []).map(fromWireSnapshotHold)
     ),
-  // NOT retentionPath() + something. This is a route of its own
-  // (.../snapshot-retention) precisely so it cannot be confused with
-  // FR-18's artifact retention plan, which lives under .../retention and
-  // can be applied; see RetndApi.getSnapshotRetention.
   getSnapshotRetention: (source, set) =>
-    request<WireSnapshotRetentionResponse>(backupSetPath(source, set) + "/snapshot-retention").then(
-      (r): SnapshotRetentionPreview => ({
-        generatedAt: r.generated_at,
-        verdicts: (r.verdicts ?? []).map(fromWireSnapshotVerdict),
-        selection: r.selection,
-        slots: r.slots ? fromWireSlots(r.slots) : undefined
-      })
-    ),
+    request<WireSnapshotRetentionResponse>(backupSetPath(source, set) + "/snapshot-retention").then(fromWireSnapshotRetention),
+  applySnapshotRetention: (source, set, planId) =>
+    request<WireSnapshotRetentionResponse>(backupSetPath(source, set) + "/snapshot-retention/apply", {
+      method: "POST",
+      body: JSON.stringify({ plan_id: planId })
+    }).then(fromWireSnapshotRetention),
+  twinBackupSet: (source, set, req) => {
+    const body: WireTwinBackupSetRequest = {
+      repository_domain: req.repositoryDomain,
+      ...(req.name ? { name: req.name } : {}),
+      ...(req.apply ? { apply: true } : {})
+    };
+    return request<WireBackupSetTwin>(backupSetPath(source, set) + "/twin", {
+      method: "POST",
+      body: JSON.stringify(body)
+    }).then(fromWireBackupSetTwin);
+  },
+  getNewBackupSetDefaults: () =>
+    request<WireNewBackupSetDefaultsResponse>("/backup-sets/defaults").then(fromWireNewSetDefaults),
+  runRepositoryMaintenance: (domain, full) =>
+    request<WireRepositoryMaintenanceRun>("/repositories/" + encodeURIComponent(domain) + "/maintenance/run", {
+      method: "POST",
+      body: JSON.stringify(full ? { full: true } : {})
+    }).then(fromWireMaintenanceRun),
+  exportRepositoryPassphrase: (domain, destination, opts) =>
+    request<WireRepositoryPassphraseCustody>("/repositories/" + encodeURIComponent(domain) + "/passphrase/export", {
+      method: "POST",
+      ...stepUpHeaders(opts),
+      body: JSON.stringify({ destination })
+    }).then(fromWirePassphraseCustody),
+  confirmRepositoryPassphraseExport: (domain) =>
+    request<WireRepositoryPassphraseCustody>("/repositories/" + encodeURIComponent(domain) + "/passphrase/confirm-export", {
+      method: "POST"
+    }).then(fromWirePassphraseCustody),
   listRepositories: () =>
     request<WireListRepositoriesResponse>("/repositories").then(
       (r): RepositoryFleet => ({
@@ -4183,26 +4290,21 @@ export const httpApi: RetndApi = {
     request<WireRepositoryMaintenance>(
       "/repositories/" + encodeURIComponent(domain) + "/maintenance"
     ).then(fromWireRepositoryMaintenance),
-  // Issue #862's write, beside the two reads it belongs with. The
-  // passphrase crosses as a reference and the created domain comes back
-  // through fromWireRepositoryHealth, so a screen renders a created
-  // domain with exactly the code that renders a listed one.
-  //
-  // Fields the request left empty are dropped rather than sent as "":
-  // location and maintenance_owner both have a meaning for absent (this
-  // deployment's own storage location, this deployment) and an empty
-  // string is how a form spells "I did not fill this in".
   createRepositoryDomain: (req) =>
     request<WireRepositoryHealth>("/repositories", {
       method: "POST",
       body: JSON.stringify({
         id: req.domain,
         isolation: req.isolation,
-        passphrase: {
-          file: req.passphrase.file ?? "",
-          env: req.passphrase.env ?? "",
-          command: req.passphrase.command ?? []
-        },
+        ...(req.generatePassphrase
+          ? { generate_passphrase: true }
+          : {
+              passphrase: {
+                file: req.passphrase?.file ?? "",
+                env: req.passphrase?.env ?? "",
+                command: req.passphrase?.command ?? []
+              }
+            }),
         ...(req.description ? { description: req.description } : {}),
         ...(req.location ? { location: req.location } : {}),
         ...(req.maintenanceOwner ? { maintenance_owner: req.maintenanceOwner } : {})
@@ -4823,7 +4925,9 @@ export const httpApi: RetndApi = {
     const body: WireEncryptionPolicyPatch = {
       ...(patch.mode !== undefined ? { mode: patch.mode } : {}),
       ...(patch.keyProvider !== undefined ? { key_provider: toWireKeyProvider(patch.keyProvider) } : {}),
-      ...(patch.suite !== undefined ? { suite: patch.suite } : {})
+      ...(patch.suite !== undefined ? { suite: patch.suite } : {}),
+      ...(patch.keepPrevious ? { keep_previous: true } : {}),
+      ...(patch.forgetPrevious ? { forget_previous: patch.forgetPrevious } : {})
     };
     return request<WireEncryptionPolicy>("/encryption/policy", { method: "PATCH", body: JSON.stringify(body) }).then(
       fromWireEncryptionPolicy
@@ -4892,6 +4996,8 @@ export const httpApi: RetndApi = {
   },
   retireEncryptionKey: (id) =>
     request<WireEncryptionKeyStatus>(encryptionKeyPath(id) + "/retire", { method: "POST" }).then(fromWireEncryptionKey),
+  supersedeEncryptionKey: (id) =>
+    request<WireEncryptionKeyStatus>(encryptionKeyPath(id) + "/supersede", { method: "POST" }).then(fromWireEncryptionKey),
   exportRecoveryBundle: (id, opts) =>
     saveRecoveryBundle(() =>
       request<WireRecoveryBundle>(encryptionKeyPath(id) + "/export", {

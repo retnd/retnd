@@ -154,6 +154,9 @@ type healthResponse struct {
 	// included: what the sidebar's Backups badge reads (issue #1186). Not
 	// omitempty, because zero is a real reading.
 	RetainedCount int `json:"retained_count"`
+
+	PreMigrationCopyPath    string `json:"pre_migration_copy_path,omitempty"`
+	PreMigrationCopyProblem string `json:"pre_migration_copy_problem,omitempty"`
 }
 
 // systemHealth is GET /api/v1/system/health. Read-only (§50), so no CSRF
@@ -174,6 +177,9 @@ func (h *handlers) systemHealth(w http.ResponseWriter, r *http.Request) {
 		GeneratedAt:   formatTime(report.GeneratedAt),
 		BackupSets:    make([]backupSetHealthResponse, 0, len(report.BackupSets)),
 		RetainedCount: report.RetainedCount,
+
+		PreMigrationCopyPath:    report.PreMigrationCopyPath,
+		PreMigrationCopyProblem: report.PreMigrationCopyProblem,
 	}
 	for _, bs := range report.BackupSets {
 		resp.BackupSets = append(resp.BackupSets, toBackupSetHealthResponse(bs))
