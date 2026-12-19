@@ -93,7 +93,8 @@ type evidence struct {
 	// empty when it is met or not required.
 	recoveryUnmet string
 
-	incremental bool
+	incremental     bool
+	newestRunFailed bool
 }
 
 // decideState assigns one of the four FR-24 states from evidence alone.
@@ -168,8 +169,11 @@ func decideState(e evidence) (State, string) {
 }
 
 func decideIncrementalState(e evidence) (State, string) {
+	fresh := e.newestGoodAt != nil && e.now.Sub(*e.newestGoodAt) <= e.staleThreshold
 	switch {
-	case e.newestGoodAt != nil && e.now.Sub(*e.newestGoodAt) <= e.staleThreshold:
+	case fresh && e.newestRunFailed:
+		return Degraded, "a known-good restore point exists within the stale threshold, but the newest run failed and did not become a restore point"
+	case fresh:
 		return Healthy, "a known-good restore point exists within the stale threshold and nothing needs attention"
 	case !e.hasHistory:
 		return Degraded, "no restore point has been taken for this backup set yet"
@@ -189,6 +193,7 @@ func incrementalEvidence(e evidence, snapshot *SnapshotHealth) evidence {
 		return e
 	}
 	e.newestGoodAt = snapshot.LastKnownGoodAt
+	e.newestRunFailed = snapshot.Phase == string(state.PhaseFailed) || snapshot.VerificationFailed
 	e.newestActivityAt = snapshot.StartedAt
 	if snapshot.CompletedAt != nil && snapshot.CompletedAt.After(e.newestActivityAt) {
 		e.newestActivityAt = *snapshot.CompletedAt

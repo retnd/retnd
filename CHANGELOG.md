@@ -383,7 +383,9 @@ Worth reading before you upgrade:
   read never and Last run read not recorded. Its verdict now comes from its snapshot catalog: no
   restore point yet is DEGRADED, a known-good restore point inside `stale_after` is HEALTHY, and
   an old one with nothing recent is STALE, each in restore-point words, and the card's Newest
-  known-good and Last run are read from the catalog. The wizard no longer shows an incremental set
+  known-good and Last run are read from the catalog. An adopted point counts from when its snapshot
+  was taken, not from when this machine adopted it, and a newest run that failed keeps the set
+  DEGRADED beside an older known-good point. The wizard no longer shows an incremental set
   the remote-source block, its deletion tick or "yes, after a verified backup", because that
   engine never deletes from its source; the operation panel under a restore or a verification says
   nothing is deleted and draws no Cleaning remote source stage; and a cycle that walked no

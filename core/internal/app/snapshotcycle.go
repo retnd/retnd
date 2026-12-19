@@ -842,7 +842,7 @@ func (s *Service) snapshotHealth(ctx context.Context, bs config.BackupSet, unfin
 
 		Files:       counterOf(newest.Files),
 		StartedAt:   newest.StartedAt,
-		CompletedAt: newest.CompletedAt,
+		CompletedAt: pointTime(newest),
 		// "failed" and nothing else. A verification that is pending, or
 		// that never ran, is not a failure, and a scrape that treated
 		// either as one would alert on every set the moment it was
@@ -857,10 +857,18 @@ func (s *Service) snapshotHealth(ctx context.Context, bs config.BackupSet, unfin
 	}
 
 	if lkg, err := catalog.LastKnownGoodSnapshot(ctx, lineage); err == nil {
-		out.LastKnownGoodAt = lkg.CompletedAt
+		out.LastKnownGoodAt = pointTime(lkg)
 	}
 
 	return out
+}
+
+func pointTime(run state.SnapshotRun) *time.Time {
+	if run.CompletedAt == nil || !snapshotlifecycle.IsRepositoryAdoption(run) {
+		return run.CompletedAt
+	}
+	taken := run.StartedAt
+	return &taken
 }
 
 // unfinishedBySet is how many non-terminal snapshot runs each lineage
