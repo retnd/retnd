@@ -429,8 +429,9 @@ Assume anyone who holds the key and can reach a copy can read it. What I do, in 
    first: it names every copy and the bytes it would read and write per medium. An artifact that
    still has a local copy is refused unless the run says `--from-local`, which is what you want
    here, because it writes the new copy from the local file and reads nothing from the old remote
-   copy, so the old key does not have to resolve and no egress is spent on it. Then run it with
-   `--to`.
+   copy, so the old key does not have to resolve and no egress is spent on it. Point the retention
+   tier at the medium you are moving to first, as step 3 [above](#retiring-an-external-key) says,
+   or the run stops short of deleting the old copy and exits 1. Then run it with `--to`.
 3. **Retire the old key** once `key list` shows no ACTIVE copy under it, and forget its kept
    reference.
 4. **Purge what the provider still holds.** Re-encryption does not recall anything: bucket
