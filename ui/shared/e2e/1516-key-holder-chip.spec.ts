@@ -58,7 +58,7 @@ test.describe("#1516 the card header names the key holder in force", () => {
     await expect(chip(c)).toHaveAttribute("data-state", "key-external-file");
     await expect(chip(c)).toContainText("External key file active");
     await expect(c.locator(".card__header")).not.toContainText("Managed key active");
-    await expect(cell(c, "Key holder")).toHaveText("file: /etc/retnd/keys/age-2026.txt");
+    await expect(cell(c, "Key holder")).toHaveText("file /etc/retnd/keys/age-2026.txt");
     await expect(cell(c, "Key")).toHaveText(KEY.external);
     await expect(facts(c)).not.toContainText(KEY.managedLeftBehind);
     await expect(cell(c, "Created")).toBeVisible();
@@ -76,25 +76,26 @@ test.describe("#1516 the card header names the key holder in force", () => {
     const c = await card(page, SCENARIO.unchecked);
     await expect(chip(c)).toHaveAttribute("data-state", "key-external-unchecked");
     await expect(chip(c)).toHaveText("External key not checked yet");
-    await expect(cell(c, "Key holder")).toHaveText("env: RETND_KEY_2027");
-    await expect(cell(c, "Key")).toHaveText(KEY.unchecked);
+    await expect(cell(c, "Key holder")).toHaveText("env RETND_KEY_2027");
+    await expect(cell(c, "Key")).toHaveText(KEY.unchecked + " (not resolved yet)");
     await expect(cell(c, "Recovery bundle")).toHaveCount(0);
   });
 
   for (const flow of [
-    { name: "an environment variable", source: "Environment variable", field: "Variable name", text: "RETND_COPY_KEY", holder: "env: RETND_COPY_KEY" },
-    { name: "a command", source: "Command", field: "Executable", text: "/usr/local/bin/fetch-key", holder: "command: /usr/local/bin/fetch-key" },
-    { name: "a file", source: "File", field: "Path to the key file", text: "/etc/retnd/keys/age-2027.txt", holder: "file: /etc/retnd/keys/age-2027.txt" }
+    { name: "an environment variable", source: "Environment variable", field: "Variable name", text: "RETND_COPY_KEY", holder: "env RETND_COPY_KEY", state: "key-external-env" },
+    { name: "a command", source: "Command", field: "Executable", text: "/usr/local/bin/fetch-key", holder: "command /usr/local/bin/fetch-key", state: "key-external-command" },
+    { name: "a file", source: "File", field: "Path to the key file", text: "/etc/retnd/keys/age-2027.txt", holder: "file /etc/retnd/keys/age-2027.txt", state: "key-external-file" }
   ] as const) {
     test("switching from the managed key to " + flow.name + " stops the header claiming a managed key", async ({ page }) => {
       const c = await card(page, SCENARIO.managed);
       await expect(chip(c)).toContainText("Managed key active");
       await switchTo(page, c, flow.source, flow.field, flow.text);
       await expect(cell(c, "Key holder")).toHaveText(flow.holder);
-      await expect(chip(c)).toHaveAttribute("data-state", "key-external-unchecked");
+      await expect(chip(c)).toHaveAttribute("data-state", flow.state);
       await expect(c.locator(".card__header")).not.toContainText("Managed key active");
       await expect(facts(c)).not.toContainText(KEY.managed);
-      await expect(cell(c, "Key")).toHaveCount(0);
+      await expect(cell(c, "Key")).toHaveText(/^xk-/);
+      await expect(cell(c, "Created")).toHaveText("no copy written under it yet");
       await expect(cell(c, "Recovery bundle")).toHaveCount(0);
     });
   }

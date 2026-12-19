@@ -10,7 +10,7 @@ const key = (over: Partial<EncryptionKey>): EncryptionKey => ({
 
 const policy = (keyProvider: KeyProviderState): Pick<EncryptionPolicy, "keyProvider"> => ({ keyProvider });
 const MANAGED: KeyProviderState = { kind: "managed", source: null };
-const external = (source: string): KeyProviderState => ({ kind: "external", source });
+const external = (source: string, lastKeyId: string | null = "xk-2026-11-02-a"): KeyProviderState => ({ kind: "external", source, lastKeyId });
 
 const managedActive = key({ id: "mk-2026-12-10-a", createdAt: "2026-12-10T08:00:00Z" });
 const externalActive = key({ id: "xk-2026-11-02-a", provider: "external", createdAt: "2026-11-02T08:00:00Z" });
@@ -44,7 +44,7 @@ describe("holderChip (#1516): the chip says what is true for the provider in for
   it("an external provider whose key has not been checked yet, or has no key recorded yet, is unchecked", () => {
     const unchecked = { ...externalActive, resolvable: false, resolvability: "not_checked" as const };
     expect(holderChip(policy(external("env RETND_KEY_2027")), [managedActive, unchecked])).toBe("key-external-unchecked");
-    expect(holderChip(policy(external("env RETND_KEY_2027")), [managedActive])).toBe("key-external-unchecked");
+    expect(holderChip(policy(external("env RETND_KEY_2027", null)), [managedActive])).toBe("key-external-unchecked");
   });
 
   it("an external provider whose key does not resolve is unreachable", () => {
@@ -54,7 +54,7 @@ describe("holderChip (#1516): the chip says what is true for the provider in for
 
   it("a reference this build cannot classify, or that names no source, still reads as an external one and never as a file", () => {
     expect(holderChip(policy(external("vault secret/retnd")), [externalActive])).toBe("key-external");
-    expect(holderChip(policy({ kind: "external", source: null }), [externalActive])).toBe("key-external");
+    expect(holderChip(policy({ kind: "external", source: null, lastKeyId: externalActive.id }), [externalActive])).toBe("key-external");
   });
 });
 
@@ -65,11 +65,11 @@ describe("holderKey (#1516): the key the header names is the one the provider in
 
   it("external: the newest active external key, never the managed key left Active behind it", () => {
     const older = { ...externalActive, id: "xk-2026-06-14-a", createdAt: "2026-06-14T08:00:00Z" };
-    expect(holderKey(policy(external("file /x")), [managedActive, older, externalActive])?.id).toBe("xk-2026-11-02-a");
+    expect(holderKey(policy(external("file /x", null)), [managedActive, older, externalActive])?.id).toBe("xk-2026-11-02-a");
   });
 
   it("external with no external key recorded yet: nothing, not the managed key", () => {
-    expect(holderKey(policy(external("file /x")), [managedActive])).toBeNull();
+    expect(holderKey(policy(external("file /x", null)), [managedActive])).toBeNull();
   });
 
   it("no provider: nothing", () => {

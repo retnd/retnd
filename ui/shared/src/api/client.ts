@@ -2723,7 +2723,8 @@ const RESOLVABILITIES = new Set([...PROBE_STATES, "not_checked"]);
 function fromWireKeyProvider(p: WireEncryptionKeyProviderState): KeyProviderState {
   return {
     kind: (PROVIDER_KINDS.has(p.kind) ? p.kind : "none") as KeyProviderState["kind"],
-    source: p.source ?? null
+    source: p.source ?? null,
+    lastKeyId: p.last_key_id ?? null
   };
 }
 
