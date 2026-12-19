@@ -73,8 +73,9 @@ import signal
 import subprocess
 import sys
 import time
+from dataclasses import dataclass
 from pathlib import Path
-from typing import NoReturn
+from typing import Any, NoReturn
 
 # scripts/, so `bdtools` is importable from a run started anywhere. The
 # entry-point shape harness.py documents; parents[2] of
@@ -402,8 +403,8 @@ def suite_c_setting(name: str, default: str) -> str:
     return raw
 
 
-def suite_c_platform() -> str:
-    platform = os.environ.get("RETND_SUITE_C_PLATFORM", "")
+def suite_c_platform(knob: str = "RETND_SUITE_C_PLATFORM", name: str = "Suite C") -> str:
+    platform = os.environ.get(knob, "")
     if platform:
         return platform
     arch = harness.sh(["docker", "info", "--format", "{{.Architecture}}"], check=False).stdout.strip()
@@ -411,7 +412,7 @@ def suite_c_platform() -> str:
     if not platform:
         harness.cannot_run(
             f"cannot name a platform for a daemon that reports architecture {arch!r}.",
-            "Set RETND_SUITE_C_PLATFORM (linux/amd64, linux/arm64) to run Suite C here.",
+            f"Set {knob} (linux/amd64, linux/arm64) to run {name} here.",
         )
     return platform
 
@@ -588,6 +589,162 @@ def suite_c(root: Path, checkout: Path, build: dict[str, str], pin: dict[str, st
     )
     if not verdict.ok:
         refuse("Suite C does not hold against its known-red list.", *verdict.problems)
+
+
+@dataclass(frozen=True)
+class Lane:
+    letter: str
+    name: str
+    target: str
+    timeout: str
+    cpus: str
+    memory: str
+    socket: bool
+
+    @property
+    def knob(self) -> str:
+        return f"RETND_SUITE_{self.letter.upper()}"
+
+
+SUITE_W = Lane("w", "Suite W", "suite-w", "1200", "4", "6g", socket=False)
+SUITE_D = Lane("d", "Suite D", "suite-d", "1800", "2", "4g", socket=True)
+LANES = {lane.letter: lane for lane in (SUITE_W, SUITE_D)}
+
+SUITE_WD_INNER = r"""
+set -u
+tree=$1 tests=$2
+w=/tmp/w
+mkdir -p "$w/tests" /tmp/h /out
+log=/tmp/lane.log
+: >"$log"
+leave() {
+  cp "$log" "/out/$LANE_TARGET.log" 2>/dev/null
+  chown -R "$HOST_UID:$HOST_GID" /out 2>/dev/null
+  exit "$1"
+}
+tar -C "$tests" -cf - . | tar -C "$w/tests" -xf - || leave 96
+cd "$w/tests" || leave 96
+echo "==> $LANE_TARGET: make $LANE_TARGET (cap ${LANE_CAP}s, stalled after ${LANE_STALL}s without output)"
+setsid make "$LANE_TARGET" >"$log" 2>&1 &
+pid=$!
+tail -n +1 -F --pid="$pid" "$log" 2>/dev/null &
+tailer=$!
+started=$(date +%s)
+last=-1
+idle=0
+verdict=""
+while kill -0 "$pid" 2>/dev/null; do
+  sleep 5
+  size=$(stat -c %s "$log")
+  if [ "$size" = "$last" ]; then idle=$((idle + 5)); else idle=0; last=$size; fi
+  if [ "$idle" -ge "$LANE_STALL" ]; then verdict=stalled; fi
+  if [ "$(( $(date +%s) - started ))" -ge "$LANE_CAP" ]; then verdict=capped; fi
+  if [ -n "$verdict" ]; then
+    sleep 1
+    echo "==> $LANE_TARGET: $verdict (${idle}s without output, $(( $(date +%s) - started ))s in). The process table:"
+    ps -eo pid,etimes,rss,args | cut -c1-200 | head -n 40
+    kill -TERM -- "-$pid" 2>/dev/null
+    sleep 10
+    kill -KILL -- "-$pid" 2>/dev/null
+    wait "$pid" 2>/dev/null
+    kill "$tailer" 2>/dev/null
+    if [ -n "${LANE_SOCKET:-}" ]; then
+      docker ps -aq --filter label=retnd-tests.suite=encryption --filter "since=$(hostname)" \
+        | xargs -r docker rm -f >/dev/null 2>&1
+    fi
+    [ "$verdict" = stalled ] && leave 98
+    leave 124
+  fi
+done
+wait "$pid"
+status=$?
+wait "$tailer" 2>/dev/null
+case $status in 126|127) leave 95 ;; esac
+leave "$status"
+"""
+
+
+def suite_wd_image(root: Path, platform: str) -> str:
+    dockerfile = root / "scripts" / "e2e" / "suite-wd.Dockerfile"
+    tag = "retnd-suite-wd:" + hashlib.sha256(dockerfile.read_bytes()).hexdigest()[:12]
+    if harness.sh_ok(["docker", "image", "inspect", tag]):
+        return tag
+    harness.step(f"building {tag}: Go with the docker client, for Suite W and Suite D")
+    built = harness.sh(
+        ["docker", "build", "--platform", platform, "-t", tag, "-f", str(dockerfile), str(dockerfile.parent)],
+        check=False,
+        capture=False,
+    )
+    if built.returncode != 0:
+        harness.cannot_run(f"could not build {tag} from {dockerfile}, so this machine cannot run Suite W or Suite D.")
+    return tag
+
+
+def suite_wd_socket() -> str:
+    host = os.environ.get("DOCKER_HOST", "")
+    return host[len("unix://") :] if host.startswith("unix://") else "/var/run/docker.sock"
+
+
+def suite_wd_run(
+    lane: Lane, root: Path, image: str, platform: str, binaries: Path, tests: Path, artifacts: Path, commit: str
+) -> int:
+    cap = int(suite_c_setting(f"{lane.knob}_TIMEOUT", lane.timeout))
+    stall = suite_c_setting(f"{lane.knob}_STALL", "600")
+    cpus = os.environ.get(f"{lane.knob}_CPUS", "") or lane.cpus
+    memory = os.environ.get(f"{lane.knob}_MEMORY", "") or lane.memory
+    name = f"retnd-{lane.target}-{os.getpid()}-{secrets.token_hex(3)}"
+    user = ["--user", "0:0"] if lane.socket else ["--user", f"{os.getuid()}:{os.getgid()}"]
+    socket_flags = (
+        ["--network", "host", "-v", f"{suite_wd_socket()}:/var/run/docker.sock", "-e", "LANE_SOCKET=1"]
+        if lane.socket
+        else []
+    )
+    cmd = [
+        "docker", "run", "--rm", "--init", "--name", name, "--platform", platform, *user,
+        "--cpus", cpus, "--memory", memory, "--memory-swap", memory, "--pids-limit", "4096",
+        "-e", "CI=1", "-e", "HOME=/tmp/h", "-e", "GOPATH=/tmp/go", "-e", "GOCACHE=/tmp/gocache",
+        "-e", "GOTOOLCHAIN=local", "-e", "GOFLAGS=-v", "-e", "XDG_CACHE_HOME=/tmp/h/.cache",
+        "-e", f"HOST_UID={os.getuid()}", "-e", f"HOST_GID={os.getgid()}",
+        "-e", f"LANE_TARGET={lane.target}", "-e", f"LANE_CAP={cap}", "-e", f"LANE_STALL={stall}",
+        "-e", "RETND_MODE=local", "-e", f"RETND_BINARY={binaries / 'retnd'}",
+        "-e", f"RETND_WEB_BINARY={binaries / 'retnd-web'}", "-e", f"RETND_COMMIT={commit}",
+        "-e", f"RETND_SOURCE_DIR={root}",
+        *socket_flags,
+        "-v", f"{root}:{root}:ro", "-v", f"{artifacts}:/out", "-w", "/tmp",
+        image, "bash", "-c", SUITE_WD_INNER, lane.target, str(root), str(tests),
+    ]  # fmt: skip
+    harness.step(f"{lane.name} in {image} ({cpus} cpus, {memory}, cap {cap}s, stalled after {stall}s without output)")
+    try:
+        return harness.sh(cmd, check=False, capture=False, timeout=cap + 900).returncode
+    finally:
+        harness.sh_ok(["docker", "rm", "-f", name])
+
+
+def suite_lane(lane: Lane, root: Path, checkout: Path, build: dict[str, str], pin: dict[str, str]) -> None:
+    harness.require_docker()
+    platform = suite_c_platform(f"{lane.knob}_PLATFORM", lane.name)
+    image = suite_wd_image(root, platform)
+    binaries = suite_c_binaries(root, build, platform)
+    tests = suite_c_tests(root, checkout, pin)
+
+    artifacts = root / ".e2e-gate" / f"{lane.target}-artifacts"
+    artifacts.mkdir(parents=True, exist_ok=True)
+    lane_path = root / ".e2e-gate" / f"{lane.target}-lane.json"
+    lane_path.unlink(missing_ok=True)
+
+    harness.step(f"{lane.name}, retnd-tests' make {lane.target}, every case has to pass")
+    status = suite_wd_run(lane, root, image, platform, binaries, tests, artifacts, build["commit"])
+    if status == SUITE_C_STALLED:
+        refuse(f"{lane.name} STALLED: no output for its stall window, so it was killed (the process table is above).")
+    if status == SUITE_C_CAPPED:
+        refuse(f"{lane.name} hit its cap and was killed ({lane.knob}_TIMEOUT moves it).")
+    if status in (SUITE_C_PREP_FAILED, 125, 126, 127, SUITE_C_NOT_RUNNABLE):
+        harness.cannot_run(f"the {lane.name} container could not be prepared or started (exit {status}, see above).")
+    verdict = {"pin": pin["sha"], "suite": lane.target, "exit": status, "judged": "ok" if status == 0 else "refused"}
+    lane_path.write_text(json.dumps(verdict, indent=2) + "\n", encoding="utf-8")
+    if status != 0:
+        refuse(f"{lane.name} is red: make {lane.target} exited {status} at retnd-tests {pin['sha'][:12]}.")
+    harness.note(f"{lane.name}: green at retnd-tests {pin['sha'][:12]}")
 
 
 def record_id_baseline(web_ui: Path, destination: Path) -> None:
@@ -859,7 +1016,7 @@ def stop_fresh_rig(child: subprocess.Popen[bytes]) -> None:
     harness.note(f"the fresh rig (process group {child.pid}) did not stop within two minutes of being asked to")
 
 
-def body(root: Path, fresh_only: bool = False, full: bool = False) -> int:
+def body(root: Path, fresh_only: bool = False, full: bool = False, suites: tuple[str, ...] = ()) -> int:
     pin = read_the_pin(root)
     require_on_main(pin)
     require_the_tools()
@@ -868,6 +1025,10 @@ def body(root: Path, fresh_only: bool = False, full: bool = False) -> int:
         fresh_first_run_half(root, checkout)
         return harness.EXIT_OK
     build = build_under_test(root)
+    if suites:
+        for letter in suites:
+            suite_lane(LANES[letter], root, checkout, build, pin)
+        return harness.EXIT_OK
     if full:
         suite_a_full(root, checkout, build)
     else:
@@ -885,7 +1046,22 @@ def body(root: Path, fresh_only: bool = False, full: bool = False) -> int:
         fresh_first_run_half(root, checkout)
     if full:
         suite_c(root, checkout, build, pin)
+        suite_lane(SUITE_W, root, checkout, build, pin)
+        suite_lane(SUITE_D, root, checkout, build, pin)
     return harness.EXIT_OK
+
+
+def parse_args(extra: list[str]) -> dict[str, Any] | None:
+    if extra == []:
+        return {}
+    if extra == ["--fresh-only"]:
+        return {"fresh_only": True}
+    if extra == ["--full"]:
+        return {"full": True}
+    wanted = {"--suite-" + lane.letter: lane.letter for lane in LANES.values()}
+    if extra and len(set(extra)) == len(extra) and all(arg in wanted for arg in extra):
+        return {"suites": tuple(letter for letter in LANES if letter in {wanted[arg] for arg in extra})}
+    return None
 
 
 def main() -> int:
@@ -894,12 +1070,13 @@ def main() -> int:
     root = harness.repo_root(Path(__file__))
     os.chdir(root)
     extra = sys.argv[1:]
-    if extra not in ([], ["--fresh-only"], ["--full"]):
-        print("usage: run-tests-repo-gate.sh [--fresh-only | --full]", file=sys.stderr)
+    options = parse_args(extra)
+    if options is None:
+        print("usage: run-tests-repo-gate.sh [--fresh-only | --full | --suite-w | --suite-d]", file=sys.stderr)
         return harness.EXIT_USAGE
     if extra == ["--fresh-only"]:
         signal.signal(signal.SIGTERM, lambda _signum, _frame: None)
-    return harness.finish(lambda: body(root, fresh_only=extra == ["--fresh-only"], full=extra == ["--full"]))
+    return harness.finish(lambda: body(root, **options))
 
 
 if __name__ == "__main__":
