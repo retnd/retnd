@@ -2163,6 +2163,30 @@ describe("listSets joins the per-set health report (issue #245)", () => {
     expect(sets[0].newestKnownGoodAt).toBe("2026-08-30T09:40:00Z");
   });
 
+  it("reads the last run of an incremental set from the time its newest run came to rest, and leaves an artifact set's unrecorded (1707)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      routedFetch(
+        [
+          { ...wireSet("production/uploads", "uploads"), engine: "kopia" },
+          wireSet("production/postgres", "postgres")
+        ],
+        [
+          wireHealth("production/uploads", {
+            newest_good_backup_at: "2026-08-30T09:40:00Z",
+            last_completed_backup_at: "2026-08-30T09:41:00Z"
+          }),
+          wireHealth("production/postgres", { last_completed_backup_at: "2026-08-30T09:41:00Z" })
+        ]
+      )
+    );
+
+    const sets = await httpApi.listSets();
+
+    expect(sets.find((s) => s.id === "production/uploads")?.lastRunAt).toBe("2026-08-30T09:41:00Z");
+    expect(sets.find((s) => s.id === "production/postgres")?.lastRunAt).toBeNull();
+  });
+
   it("still reports no known-good backup when the report genuinely carries none", async () => {
     // The negative control, and it is the reason the field above is read
     // rather than defaulted. A set that really has never produced a

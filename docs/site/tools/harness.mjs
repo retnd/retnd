@@ -554,6 +554,10 @@ export async function writeStable(page, name, take, tries = 6) {
   );
 }
 
+export function clippedBy(box, windowHeight, pad) {
+  return Math.max(0, Math.round(box.y + box.height + pad - windowHeight));
+}
+
 async function clipRect(page, clipSel, pad) {
   // An explicit rectangle wins over everything. It is how a capture asks
   // for "the top 900px of this window", which is the only honest way to
