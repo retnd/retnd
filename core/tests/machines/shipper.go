@@ -60,7 +60,7 @@ func ReceiverURL(t *testing.T, port int) (url, network string) {
 
 func containerIDFromMountinfo(mountinfo string) string {
 	for _, line := range strings.Split(mountinfo, "\n") {
-		_, rest, found := strings.Cut(line, "/docker/containers/")
+		_, rest, found := strings.Cut(line, "/containers/")
 		if !found {
 			continue
 		}
