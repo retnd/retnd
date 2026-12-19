@@ -19,12 +19,14 @@
  * encrypted by kopia's own format, `required` is satisfied by that and layers
  * nothing.
  */
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useMounted } from "@shared/hooks/useMounted";
 import { useApi } from "@shared/api/ApiContext";
 import { describeFailure } from "@shared/api/failure";
 import { Banner } from "@shared/components/Banner";
 import { WarningBanner } from "@shared/components/WarningBanner";
+import { FieldHelp } from "@shared/components/FieldHelp";
+import { FIELD_HELP } from "@shared/components/fieldHelpCopy";
 import { useAsync } from "@shared/hooks/useAsync";
 import { CommandEcho } from "@shared/pages/CommandEcho";
 import { InfoTooltip } from "@shared/tooltips/InfoTooltip";
@@ -33,6 +35,7 @@ import type { BackupEngine } from "@shared/types/snapshot";
 import { EMPTY_REFERENCE, ExternalReferenceFields, referenceOf } from "./ExternalReferenceFields";
 import type { ReferenceDraft } from "./ExternalReferenceFields";
 import { setEncryptionCommand, setEncryptionResetCommand } from "./encryptionCommands";
+import { clipText } from "./ClippedText";
 import { keyUnresolvable } from "./keyStates";
 import { readKeys, readPolicy } from "./offered";
 import "./encryption.css";
@@ -62,6 +65,8 @@ export function SetEncryptionCard({
   const [failure, setFailure] = useState<string | null>(null);
   const [ownKey, setOwnKey] = useState(false);
   const [draft, setDraft] = useState<ReferenceDraft>(EMPTY_REFERENCE);
+  const [keepChoice, setKeepChoice] = useState<boolean | null>(null);
+  const keepId = useId();
   const mountedRef = useMounted();
 
   const heading = (
@@ -76,8 +81,6 @@ export function SetEncryptionCard({
     </section>
   );
 
-  // The deployment says it cannot be asked (no file-backed configuration, or an
-  // older engine): nothing is claimed, and no control that could only fail is drawn.
   if (policy.error) {
     return frame(<p style={{ margin: 0, fontSize: 13, color: "var(--text-2)" }}>{policy.error.code === "ENCRYPTION_UNAVAILABLE" || policy.error.code === "NOT_CONFIGURED"
           ? "Retained-copy encryption is not available here, because this deployment has no configuration file to write a policy into."
@@ -115,7 +118,6 @@ export function SetEncryptionCard({
     try {
       await work();
       if (!mountedRef.current) return true;
-      // Re-read: the card shows what the engine now resolves for this set.
       policy.reload();
       keys.reload();
       return true;
@@ -137,6 +139,9 @@ export function SetEncryptionCard({
   };
 
   const reference = referenceOf(draft);
+  const ownReference = mine.keyProvider.kind === "external" ? (mine.keyProvider.source ?? "the current reference") : null;
+  const keepDefault = ownReference !== null && (keys.data ?? []).some((k) => k.provider === "external" && k.status !== "retired" && k.copiesRecording > 0);
+  const keeping = ownReference !== null && (keepChoice ?? keepDefault);
   const resolved = mine.effectiveMode === "required" ? "required" : "off";
 
   return frame(
@@ -198,6 +203,24 @@ export function SetEncryptionCard({
           {ownKey ? (
             <>
               <ExternalReferenceFields idPrefix={"enc-set-" + setId} draft={draft} onChange={setDraft} disabled={busy} />
+              {ownReference !== null ? (
+                <div className="ekeep">
+                  <div className="ekeep__row">
+                    <FieldHelp label="Keep the current reference" help={FIELD_HELP.encryptionKeepPrevious}>
+                      {(helpId) => (
+                        <input id={keepId} type="checkbox" aria-describedby={helpId} checked={keeping} disabled={busy} onChange={(e) => setKeepChoice(e.target.checked)} />
+                      )}
+                    </FieldHelp>
+                    <InfoTooltip id="encryption.set.keep">
+                      <label htmlFor={keepId}>Keep the current reference for reading copies already written</label>
+                    </InfoTooltip>
+                  </div>
+                  <p className="ekeep__why">
+                    <span className="mono">{clipText(ownReference)}</span>
+                    {" moves into Kept for reading. New copies of this set go under the new reference's key. Copies already written under the old key stay readable until you re-encrypt them and retire their key."}
+                  </p>
+                </div>
+              ) : null}
               <button
                 type="button"
                 className="btn btn--sm"
@@ -206,9 +229,9 @@ export function SetEncryptionCard({
                 onClick={() =>
                   reference &&
                   void change(
-                    () => api.setBackupSetEncryption(source, set, { mode: "required", keyProvider: { external: reference } }),
+                    () => api.setBackupSetEncryption(source, set, { mode: "required", keyProvider: { external: reference }, ...(keeping ? { keepPrevious: true } : {}) }),
                     "the set's key reference was not saved"
-                  ).then((ok) => { if (ok && mountedRef.current) { setOwnKey(false); setDraft(EMPTY_REFERENCE); } })
+                  ).then((ok) => { if (ok && mountedRef.current) { setOwnKey(false); setDraft(EMPTY_REFERENCE); setKeepChoice(null); } })
                 }
               >
                 Save reference for this set
@@ -223,12 +246,10 @@ export function SetEncryptionCard({
       <CommandEcho
         label="Equivalent command"
         commands={[
-          // One line per value the control can take, each the command its press makes.
-          // Inherit is the DELETE route, whose verb is --reset.
           setEncryptionResetCommand(setId),
           setEncryptionCommand(setId, "off"),
           setEncryptionCommand(setId, "required"),
-          ...(ownKey && reference ? [setEncryptionCommand(setId, "required", { external: reference })] : [])
+          ...(ownKey && reference ? [setEncryptionCommand(setId, "required", { external: reference }, keeping)] : [])
         ]}
       />
     </>

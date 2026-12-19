@@ -139,6 +139,7 @@ export interface ReencryptStart {
 export interface EncryptionOverride {
   mode: SetEncryptionMode;
   keyProvider?: KeyProviderInput;
+  keepPrevious?: boolean;
 }
 
 export type KeyStatus = "active" | "superseded" | "retired";
