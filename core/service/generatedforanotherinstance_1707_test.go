@@ -10,12 +10,12 @@ import (
 	"github.com/retnd/retnd/core/internal/config"
 )
 
-func requireExistingPassphraseSentence(t *testing.T, err error) {
+func requireExistingPassphraseSentence(t *testing.T, err error, file, env string) {
 	t.Helper()
 	if !errors.Is(err, ErrInvalidRequest) {
 		t.Fatalf("err = %v, want ErrInvalidRequest", err)
 	}
-	for _, want := range []string{"another instance", "--repository-passphrase-file", "--repository-passphrase-env", "passphrase it already has"} {
+	for _, want := range []string{"another instance", file, env, "passphrase it already has"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("the refusal does not say %q: %v", want, err)
 		}
@@ -29,7 +29,7 @@ func TestTheFirstCreateRefusesAGeneratedPassphraseForARepositoryAnotherInstanceM
 	req.RepositoryDomainDeclaration.MaintenanceOwner = "another-instance"
 
 	_, err := fr.CreateInitialConfig(context.Background(), req)
-	requireExistingPassphraseSentence(t, err)
+	requireExistingPassphraseSentence(t, err, "--repository-passphrase-file", "--repository-passphrase-env")
 
 	if _, statErr := os.Stat(configPath); !errors.Is(statErr, os.ErrNotExist) {
 		t.Errorf("a refused first create wrote %s", configPath)
@@ -71,7 +71,7 @@ func TestTheConfiguredCreateRefusesAGeneratedPassphraseForARepositoryAnotherInst
 	req.RepositoryDomain = "vault"
 	req.SkipConnectionCheck = true
 	_, err := svc.CreateBackupSet(context.Background(), req)
-	requireExistingPassphraseSentence(t, err)
+	requireExistingPassphraseSentence(t, err, "--repository-passphrase-file", "--repository-passphrase-env")
 
 	if after := readFileForTest(t, configPath); after != before {
 		t.Error("a refused configured create rewrote the configuration")
@@ -94,7 +94,7 @@ func TestCreateRepositoryDomainRefusesAGeneratedPassphraseForARepositoryAnotherI
 	req.GeneratePassphrase = true
 	req.MaintenanceOwner = "another-instance"
 	_, err := svc.CreateRepositoryDomain(context.Background(), req)
-	requireExistingPassphraseSentence(t, err)
+	requireExistingPassphraseSentence(t, err, "--passphrase-file", "--passphrase-env")
 
 	if after := readFileForTest(t, configPath); after != before {
 		t.Error("a refused domain create rewrote the configuration")
