@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMounted } from "@shared/hooks/useMounted";
 import { useApi } from "@shared/api/ApiContext";
+import { acknowledgeInsecureTransport } from "@shared/api/client";
 import { apiErrorOf, describeFailure } from "@shared/api/failure";
 import { Acknowledgement } from "@shared/components/Acknowledgement";
 import { ConfirmationDialog } from "@shared/components/ConfirmationDialog";
@@ -43,9 +44,16 @@ export function PassphraseDialog({
     setFailure(stepUpMessage(apiErrorOf(e)?.code, "passphrase") ?? describeFailure(e, "That did not work.").message);
   };
 
-  const exportIt = () => {
+  const exportIt = async () => {
     setBusy(true);
     setFailure(null);
+    if (needsPassword && gate.insecureTransportAckRequired && !(await acknowledgeInsecureTransport())) {
+      if (!mountedRef.current) return;
+      setBusy(false);
+      setFailure(stepUpMessage("INSECURE_TRANSPORT_ACK_REQUIRED", "passphrase"));
+      return;
+    }
+    if (!mountedRef.current) return;
     api.exportRepositoryPassphrase(domain, destination.trim(), needsPassword ? { stepUpPassword: password } : undefined).then(() => {
       if (!mountedRef.current) return;
       setBusy(false);

@@ -276,3 +276,42 @@ func TestAFirstRunArtifactSetHasNothingToAdopt_1707(t *testing.T) {
 		t.Errorf("an artifact set's first run tried to adopt snapshots: %v", err)
 	}
 }
+
+func TestAFirstRunOnABrandNewRepositoryHasNothingToAdoptAndSaysNothing_1707(t *testing.T) {
+	t.Setenv(config.IncrementalEngineEnvVar, "")
+	ctx := context.Background()
+
+	for name, location := range map[string]func(t *testing.T) string{
+		"an empty backup root":       func(t *testing.T) string { return t.TempDir() },
+		"a backup root not made yet": func(t *testing.T) string { return filepath.Join(t.TempDir(), "backups") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			var log bytes.Buffer
+			fr, _ := firstRunLoggingTo(t, &log)
+			set, err := fr.CreateInitialConfig(ctx, CreateBackupSetRequest{
+				SourceName:          "production",
+				Name:                "uploads-tree",
+				RemoteType:          "local",
+				RemotePath:          t.TempDir(),
+				RepositoryDomain:    "home",
+				SkipConnectionCheck: true,
+				RepositoryDomainDeclaration: &RepositoryDomainDeclaration{
+					Isolation:          "isolated",
+					GeneratePassphrase: true,
+					Location:           location(t),
+				},
+			})
+			if err != nil {
+				t.Fatalf("the first configuration on a brand-new repository: %v", err)
+			}
+
+			if err := fr.AdoptRepositorySnapshots(ctx, set); err != nil {
+				t.Errorf("a repository that does not exist yet has nothing to adopt, but adopting returned: %v", err)
+			}
+
+			if strings.Contains(log.String(), "adoption pending") || strings.Contains(log.String(), "repository not found") {
+				t.Errorf("the log calls the first create's adoption pending when there was nothing to adopt:\n%s", log.String())
+			}
+		})
+	}
+}
