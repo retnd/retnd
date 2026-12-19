@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
@@ -197,6 +198,12 @@ func storedTags(req backupengine.TreeSnapshotRequest) map[string]string {
 	}
 
 	tags[backupengine.TagKeyRun] = req.RunID
+
+	delete(tags, backupengine.TagKeySourceComplete)
+
+	if req.SourceComplete != nil {
+		tags[backupengine.TagKeySourceComplete] = strconv.FormatBool(req.SourceComplete())
+	}
 
 	return tags
 }
