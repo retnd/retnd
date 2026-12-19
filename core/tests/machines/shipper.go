@@ -1,6 +1,7 @@
 package machines
 
 import (
+	"encoding/hex"
 	"fmt"
 	"net"
 	"os"
@@ -35,6 +36,11 @@ func ReceiverURL(t *testing.T, port int) (url, network string) {
 	if err != nil {
 		t.Fatalf("machines: this container would not say its own name: %v", err)
 	}
+	if mountinfo, err := os.ReadFile("/proc/self/mountinfo"); err == nil {
+		if id := containerIDFromMountinfo(string(mountinfo)); id != "" {
+			self = id
+		}
+	}
 	network = "o12-pipeline-" + shortID(t)
 	createNetwork(t, network)
 	t.Cleanup(func() {
@@ -50,6 +56,20 @@ func ReceiverURL(t *testing.T, port int) (url, network string) {
 		t.Fatalf("machines: %s has no address on the network %s (got %q): %v\n%s", self, network, ip, err, stderr)
 	}
 	return fmt.Sprintf("http://%s:%d", ip, port), network
+}
+
+func containerIDFromMountinfo(mountinfo string) string {
+	for _, line := range strings.Split(mountinfo, "\n") {
+		_, rest, found := strings.Cut(line, "/docker/containers/")
+		if !found {
+			continue
+		}
+		id, _, _ := strings.Cut(rest, "/")
+		if raw, err := hex.DecodeString(id); err == nil && len(raw) == 32 {
+			return id
+		}
+	}
+	return ""
 }
 
 func StartShipper(t *testing.T, spec ShipperSpec) *Shipper {
