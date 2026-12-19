@@ -11,9 +11,8 @@ const base: CreateBackupSetRequest = {
   sshKeyId: "",
   knownHostsLine: "",
   remotePath: "/srv/photos",
-  localPath: "/data/backups/photos",
+  localPath: "",
   include: [],
-  completionStrategy: "marker",
   engine: "kopia"
 };
 
@@ -105,15 +104,30 @@ describe("#1707 the mock's first create refuses what core/service refuses", () =
     expect(listed?.mayShare).toBe(false);
   });
 
-  it("a deployment on its default settings derives the backup root from the set's own destination, as the engine does", async () => {
+  it("a deployment on its default settings has no backup root, so the declaration's location becomes it", async () => {
     const api = createMockApi("fresh-defaults");
     await refusedWith(
-      api.createBackupSet({ ...base, repositoryDomain: "home", repositoryDomainDeclaration: answers }),
+      api.createBackupSet({ ...base, repositoryDomain: "home", repositoryDomainDeclaration: { isolation: "isolated", generatePassphrase: true } }),
       "INVALID_REQUEST",
-      /stores a repository domain under \/data\/backups\/photos unless/
+      /has no storage location yet/
     );
-    await api.createBackupSet({ ...base, repositoryDomain: "home", repositoryDomainDeclaration: { isolation: "isolated", generatePassphrase: true } });
+    await api.createBackupSet({ ...base, repositoryDomain: "home", repositoryDomainDeclaration: answers });
     expect((await api.listRepositories()).repositories.map((r) => r.domain)).toEqual(["home"]);
+    expect((await api.getSettings()).capacity.backupRoot).toBe("/data/backups");
+  });
+
+  it("a kopia create carrying an artifact-only key is refused the way config.Validate refuses it", async () => {
+    const api = createMockApi("default");
+    await refusedWith(
+      api.createBackupSet({ ...base, repositoryDomain: "primary-nas", localPath: "/data/backups/photos", completionStrategy: "marker" }),
+      "INVALID_REQUEST",
+      /invalid config \(2 problems\): - sources\[0\]\.backup_sets\[0\]: local_path is only read by the "artifact" engine, and this set runs the "kopia" engine; remove the key, or set engine: artifact - sources\[0\]\.backup_sets\[0\]: completion\.strategy is only read by the "artifact" engine/
+    );
+    await refusedWith(
+      api.createBackupSet({ ...base, repositoryDomain: "primary-nas", include: ["*.jpg"] }),
+      "INVALID_REQUEST",
+      /\(1 problem\): - sources\[0\]\.backup_sets\[0\]: include is only read by the "artifact" engine/
+    );
   });
 
   it("a configured create refuses a domain already declared and a location away from the backup root", async () => {

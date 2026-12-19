@@ -129,18 +129,37 @@ test.describe("#1707 the first-run wizard has no list of domains to read", () =>
   });
 });
 
-test.describe("#1707 a fresh install served on its default settings declares the domain under the set's own destination", () => {
-  test("with no domain to join it opens on a new one, asks no location and echoes none, as the engine derives the root", async ({ page }) => {
+test.describe("#1707 a fresh install served on its default settings declares the domain and its backup root", () => {
+  test("with no domain to join and no backup root it opens on a new domain and needs the location", async ({ page }) => {
     await toDomainStep(page, "fresh-defaults");
     await expect(page.getByRole("radio", { name: /Define a new domain/ })).toBeChecked();
     await expect(page.getByTestId("domain-none")).toContainText("define a new one below");
     await domainId(page).fill("home");
-    await expect(location(page)).toHaveCount(0);
-    await expect(page.getByTestId("declaration-location")).toContainText("/data/backups/production/postgres/");
+    await location(page).fill("");
+    await expect(rail(page, "Consistency")).toBeDisabled();
+    await expect(page.getByTestId("declaration-missing")).toContainText("Where the repository is stored");
+    await location(page).fill("/data/backups");
     await toReview(page);
-    await expect(echo(page)).toContainText("--repository-domain home --repository-isolation isolated --generate-repository-passphrase");
-    await expect(echo(page)).not.toContainText("--repository-location");
+    await expect(echo(page)).toContainText(
+      "--repository-domain home --repository-isolation isolated --generate-repository-passphrase --repository-location /data/backups"
+    );
     await page.getByRole("button", { name: /^Save & enable$/ }).click();
+    await expect(page).toHaveURL(/\/sets$/);
+  });
+});
+
+test.describe("#1707 an incremental set sends none of the artifact engine's keys", () => {
+  test("the Retention step asks no NAS destination for it, and the echo carries no --local-path, --include or --completion-strategy", async ({ page }) => {
+    await toDomainStep(page);
+    await declareHome(page);
+    await rail(page, "Retention").click();
+    await expect(page.getByLabel("NAS destination")).toHaveCount(0);
+    await expect(page.getByTestId("incremental-storage")).toContainText("home");
+    await toReview(page);
+    await expect(echo(page)).not.toContainText("--local-path");
+    await expect(echo(page)).not.toContainText("--include");
+    await expect(echo(page)).not.toContainText("--completion-strategy");
+    await finish(page).click();
     await expect(page).toHaveURL(/\/sets$/);
   });
 });
