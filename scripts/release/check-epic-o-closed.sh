@@ -82,7 +82,11 @@ else
   changed="$(git diff --name-status "$base" -- core/migrations; git ls-files --others --exclude-standard -- core/migrations | sed 's/^/??\t/')"
 fi
 if [ -z "$changed" ]; then
-  ok "core/migrations did not move since $base (EPIC O stores nothing in the journal)"
+  if [ -n "$tip" ]; then
+    ok "core/migrations did not move between $base and $tip (EPIC O stores nothing in the journal)"
+  else
+    ok "core/migrations did not move since $base in history or in the work tree (EPIC O stores nothing in the journal)"
+  fi
 else
   bad "core/migrations must not move for EPIC O, which stores nothing in the journal. Moved since $base: [$(printf '%s' "$changed" | tr '\t\n' '  ')]"
 fi
@@ -120,9 +124,10 @@ fi
 if [ "${EPIC_O_SKIP_GO:-0}" = "1" ]; then
   echo "epic-o-closed: skipped the Go closing check (EPIC_O_SKIP_GO=1)"
 else
-  # No `grep -q`: under pipefail it quits at the first match, tee takes SIGPIPE on the
-  # rest of the output and a passing run reads as a failure.
-  if (cd core && GOWORK=off RETND_EPIC_O_CLOSURE=1 go test -count=1 -run 'TestEpicOIsClosed' ./tests/observabilitygate/ -v 2>&1 | tee /dev/stderr | grep -- '--- PASS: TestEpicOIsClosed' >/dev/null); then
+  go_out="$(cd core && GOWORK=off RETND_EPIC_O_CLOSURE=1 go test -count=1 -run 'TestEpicOIsClosed' ./tests/observabilitygate/ -v 2>&1)"
+  go_rc=$?
+  printf '%s\n' "$go_out" >&2
+  if [ "$go_rc" -eq 0 ] && grep -F -- '--- PASS: TestEpicOIsClosed' >/dev/null <<<"$go_out"; then
     ok "every proof the EPIC O matrix cites resolves, every PASS is dated and names its plant, and no gate row outruns its detailed rows"
   else
     bad "the EPIC O closing check in core/tests/observabilitygate did not pass (output above)"

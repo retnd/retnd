@@ -556,6 +556,8 @@ Worth reading before you upgrade:
   whole Retained-copy encryption card, so the narrow `encryption-30` pictures show its last box and
   both equivalent commands.
 
+- **The closing checks keep their earlier lines when their output goes to a file on Linux** (#1615). `scripts/release/check-epic-n-closed.sh` and the O, T, U and V ones ran their Go half through `tee /dev/stderr`, which on Linux truncates a file the check's output was redirected to, so the ok and FAIL lines printed before it vanished and NUL bytes took their place. They now capture the Go output and print it once. Each self-test redirects its check to a file in a Linux container and asserts nothing is lost. Check 2 of EPIC O's check also says what it compared, instead of claiming the migrations did not move since the base when it only looked up to the tip.
+
 ### Removed
 
 - **The rename leftovers that did nothing** (#1547). `install_docker_host.py migrate-identity` is gone, with the installer's
