@@ -89,7 +89,7 @@ make_repo() {
   printf '%s' "$dir"
 }
 
-run_check() { (cd "$1" && EPIC_O_ROOT="$1" EPIC_O_BASE="${BASE_OVERRIDE:-$(cat "$SANDBOX/$(basename "$1").base")}" EPIC_O_TIP="${TIP_SHA:-}" EPIC_O_SKIP_GO=1 bash "$CHECK" 2>&1); }
+run_check() { (cd "$1" && EPIC_O_ROOT="$1" EPIC_O_BASE="${BASE_OVERRIDE:-$(cat "$SANDBOX/$(basename "$1").base")}" EPIC_O_TIP="${TIP_SHA:-WORKTREE}" EPIC_O_SKIP_GO=1 bash "$CHECK" 2>&1); }
 
 expect_pass() { # name repo
   local out rc
