@@ -249,7 +249,7 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
   const [pickedEngine, setEngine] = useState<BackupEngine | null>(null);
   const engine: BackupEngine | null = pickedEngine ?? suggestion?.engine ?? null;
   const incremental = engine === "kopia";
-  const [domainChoice, setDomainChoice] = useState(firstRun ? NEW_DOMAIN : "");
+  const [pickedDomain, setDomainChoice] = useState("");
   const [newDomain, setNewDomain] = useState("");
   const [isolationAnswer, setIsolation] = useState<"isolated" | "shared">("isolated");
   const [passphraseSource, setPassphraseSource] = useState<"generate" | "file" | "env">("generate");
@@ -279,10 +279,12 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
   const retention = { data: deploymentSettings.data?.retention ?? null, error: deploymentSettings.error };
   const inheritedNote = retention.data ? selectionNote(retention.data.selection, retention.data.tiers) : null;
 
+  const domainChoice =
+    pickedDomain === "" && (firstRun || domains.data?.repositories.length === 0) ? NEW_DOMAIN : pickedDomain;
   const repositoryDomain = domainChoice === NEW_DOMAIN ? newDomain.trim() : domainChoice;
   const declaring = incremental && domainChoice === NEW_DOMAIN;
   const backupRoot = firstRun ? "" : (deploymentSettings.data?.capacity.backupRoot ?? "");
-  const askLocation = backupRoot === "";
+  const askLocation = firstRun;
   const passphraseRefLabel = passphraseSource === "file" ? "Passphrase file on this machine" : "Passphrase environment variable";
   const declarationMissing = [
     newDomain.trim() === "" ? "New domain id" : null,
@@ -299,7 +301,7 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
         maintenanceOwner: maintainedElsewhere ? "another-instance" : undefined
       }
     : undefined;
-  const declaredWhere = declaration?.location ?? (backupRoot || "this deployment's backup root");
+  const declaredWhere = declaration?.location ?? (backupRoot || localDestination.trim() || "this deployment's backup root");
   const reviewDomainSentence = !declaring
     ? repositoryDomain
       ? "This set joins " + repositoryDomain + ", which this deployment already declares."
@@ -1626,7 +1628,7 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
                   {!firstRun && domains.data !== null && domains.data.repositories.length === 0 ? (
                     <div data-testid="domain-none" style={{ marginBottom: 14, fontSize: "var(--text-sm)", color: "var(--text-2)" }}>
                       <p style={{ margin: "0 0 8px" }}>
-                        {"No repository domain is declared yet, so there is nothing to pick from. Define one in a new tab, then read the list again here: this page keeps what you have answered, and a trip away from it would lose them."}
+                        {"No repository domain is declared yet, so there is nothing to join: define a new one below and this set declares it, or define one in a new tab and read the list again here."}
                       </p>
                       <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
                         <a href="/repositories/new" target="_blank" rel="noreferrer">Define a repository domain</a>
@@ -1773,14 +1775,16 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
                             span
                           />
                           <p style={{ margin: "8px 0 0", fontSize: "var(--text-sm)", color: "var(--text-2)", maxWidth: "78ch" }}>
-                            {firstRun
-                              ? "An absolute directory on this machine. On a fresh install it becomes this deployment's backup root, where every domain's repository is kept."
-                              : "Leave it empty to store the repository wherever this deployment keeps its backups."}
+                            {"An absolute directory on this machine. On a fresh install it becomes this deployment's backup root, where every domain's repository is kept."}
                           </p>
                         </>
                       ) : (
                         <p data-testid="declaration-location" style={{ margin: "8px 0 0", fontSize: "var(--text-sm)", color: "var(--text-2)", maxWidth: "78ch" }}>
-                          {"It is stored under this deployment's backup root, " + backupRoot + ", like every other domain here."}
+                          {backupRoot
+                            ? "It is stored under this deployment's backup root, " + backupRoot + ", like every other domain here."
+                            : "This deployment hasn't named a backup root yet, so the engine takes it from where its sets keep their copies: for a first set that is its NAS destination on the Retention step, " +
+                              (localDestination.trim() || "which is still empty") +
+                              "."}
                         </p>
                       )}
                       {declarationMissing.length > 0 ? (

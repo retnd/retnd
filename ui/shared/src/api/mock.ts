@@ -189,6 +189,7 @@ export const SCENARIOS = [
   "first-run-secrets-unsafe",
   "first-run-passphrase-exists",
   "first-run-engine-off",
+  "fresh-defaults",
   "no-medium",
   // Issue #598, and the only scenario here that is a FAILURE rather than a
   // state of the deployment. listActivity rejects with a plain
@@ -4704,6 +4705,7 @@ export function createMockApi(
   // same way the real backend's hot reload makes a write visible to the
   // next read (issue #140).
   const settings = defaultSettings();
+  if (scenario === "fresh-defaults") settings.capacity = { ...settings.capacity, backupRoot: "", backupRootConfigured: false };
   const additionalScenario = scenario === ADDITIONAL_SCENARIO;
   const deployment = additionalScenario ? ADDITIONAL_DEPLOYMENT_RETENTION : deploymentRetention;
   if (additionalScenario) {
@@ -4870,11 +4872,15 @@ export function createMockApi(
   // Mutable, because completing setup is what makes it configured — the
   // same one-way transition the real backend makes in-process.
   let configured = !scenario.startsWith("first-run");
+  const freshDefaults = scenario === "fresh-defaults";
+  const madeHere = new Set<object>();
+  const visibleRepositories = () => (freshDefaults ? MOCK_REPOSITORIES.filter((r) => madeHere.has(r)) : MOCK_REPOSITORIES);
+  const visibleSets = () => (freshDefaults ? SETS.filter((s) => madeHere.has(s)) : SETS);
   const declareFromCreate = (req: CreateBackupSetRequest): Promise<never> | null => {
     const id = (req.repositoryDomain ?? "").trim();
     const engine = req.engine ?? (req.remoteType === "local" && !engineOff ? "kopia" : "artifact");
     const declaration = req.repositoryDomainDeclaration;
-    const declared = (domain: string) => configured && MOCK_REPOSITORIES.some((r) => r.domain === domain);
+    const declared = (domain: string) => configured && visibleRepositories().some((r) => r.domain === domain);
     if (req.engine === undefined && engine === "kopia" && id === "")
       return mockRefusal(
         "INVALID_REQUEST",
@@ -4923,7 +4929,7 @@ export function createMockApi(
         "cid_mock400"
       );
     const location = (declaration.location ?? "").trim();
-    const root = configured ? settings.capacity.backupRoot : "";
+    const root = configured ? settings.capacity.backupRoot || req.localPath.trim().replace(/\/+$/, "") : "";
     if (root !== "" && location !== "" && location !== root)
       return mockRefusal(
         "INVALID_REQUEST",
@@ -4959,7 +4965,7 @@ export function createMockApi(
         "cid_mock409"
       );
     if (root === "") settings.capacity = { ...settings.capacity, backupRoot: location, backupRootConfigured: true };
-    MOCK_REPOSITORIES.push({
+    const repository: RepositoryHealth = {
       domain: id,
       mayShare: declaration.isolation === "shared",
       state: generated ? "DEGRADED" : "FAILING",
@@ -4979,7 +4985,9 @@ export function createMockApi(
       backupSets: [req.name],
       passphraseCustody: generated ? "generated" : "reference",
       detail: "the storage answered and holds no repository yet: the first run of " + req.name + " writes it"
-    });
+    };
+    MOCK_REPOSITORIES.push(repository);
+    madeHere.add(repository);
     maintenanceRecords[id] = {
       domain: id,
       owner: elsewhere ? OTHER_DEPLOYMENT : "",
@@ -5358,7 +5366,7 @@ export function createMockApi(
     // Issue #1528: each set's retired count is read off the fixtures, which a
     // retirement here mutates, the way the engine's health report counts it.
     listSets: () =>
-      delay(empty ? [] : withRetentionAttribution(retentionOverrides, SETS).map(asReportedSet).map(withPendingUnreadable).map((set) => {
+      delay(empty ? [] : withRetentionAttribution(retentionOverrides, visibleSets()).map(asReportedSet).map(withPendingUnreadable).map((set) => {
         const retiredCount = artifacts.filter((a) => a.setId === set.id && a.state === "RETIRED").length;
         return retiredCount ? { ...set, retiredCount } : set;
       })),
@@ -5543,12 +5551,8 @@ export function createMockApi(
       const refused = declareFromCreate(req);
       if (refused) return refused;
       const set = mockBackupSetFromCreateRequest(req);
-      // SETS is declared const, not let: pushing onto it (rather than
-      // reassigning the binding) is what makes a freshly created set
-      // show up in a later listSets() call within the same session,
-      // exactly the "no manual refetch" behaviour appNodes.ts's
-      // setsNode/fetchResource gives the real backend.
       SETS.push(set);
+      madeHere.add(set);
       const runImmediately = req.runImmediately && !req.disabled;
       return delay({
         id: set.id,
@@ -5779,7 +5783,7 @@ export function createMockApi(
         : delay(
             empty
               ? { generatedAt: new Date().toISOString(), repositories: [] }
-              : { generatedAt: new Date().toISOString(), repositories: MOCK_REPOSITORIES.map((r) => ({ ...r })) }
+              : { generatedAt: new Date().toISOString(), repositories: visibleRepositories().map((r) => ({ ...r })) }
           ),
     getRepositoryMaintenance: (domain) => {
       if (engineOff) return engineOffRefusal();
