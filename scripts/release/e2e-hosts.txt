@@ -6,7 +6,7 @@
 # here: the rig's product image is the amd64 one and RE_HOSTS_ALLOWED in
 # scripts/release-e2e/lib.sh is mars and nas, so --place <shard>=mac is refused
 # by the parser. mercury is refused for the gate's reason.
-host mars devshell@192.168.0.100 slots=3 max_load=20 min_free_gib=20 scratch=/work
+host mars devshell@192.168.0.100 slots=2 max_load=20 min_free_gib=20 scratch=/work
 host nas  rom@192.168.0.10       slots=1 max_load=5  min_free_gib=6  scratch=~/workspace
 
 shard rig-workflow  exclusive  mars,nas  est_min=4
