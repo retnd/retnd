@@ -16,7 +16,7 @@ export const API_BASE_PATH = "/api/v1";
  *  A contract edited without regenerating changes this value, so the
  *  change is visible in review as well as to
  *  scripts/api/check-contract-drift.sh. */
-export const CONTRACT_SHA256 = "43a9ed2d9e0dea1b6b3f9f3999b4eb6abff95c104c4fb1c60ba9c8c1e3c71a9c";
+export const CONTRACT_SHA256 = "4a29e4330e5d477e7f288ac896246f53421dc6dadf995d93d03813f5c9c71065";
 
 /** Codes a server may actually put on the wire. */
 export const WIRE_ERROR_CODES = [
@@ -1191,7 +1191,7 @@ export const API_OPERATIONS: readonly ContractOperation[] = [
       400: ["INVALID_REQUEST", "SSH_KEY_NOT_FOUND"],
       401: ["UNAUTHENTICATED"],
       403: ["CSRF_TOKEN_MISSING", "CSRF_TOKEN_MISMATCH", "DESTRUCTIVE_OPERATIONS_DISABLED"],
-      409: ["BACKUP_SET_HISTORY_REPOINT_NOT_ACKNOWLEDGED", "BACKUP_SET_CONNECTION_NOT_PROVEN", "BACKUP_SET_SOURCE_NOT_WRITABLE", "INCREMENTAL_ENGINE_DISABLED"],
+      409: ["BACKUP_SET_HISTORY_REPOINT_NOT_ACKNOWLEDGED", "BACKUP_SET_CONNECTION_NOT_PROVEN", "BACKUP_SET_SOURCE_NOT_WRITABLE", "INCREMENTAL_ENGINE_DISABLED", "REPOSITORY_DOMAIN_EXISTS", "REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE", "REPOSITORY_SECRETS_DIRECTORY_UNSAFE", "REPOSITORY_PASSPHRASE_EXISTS"],
       500: ["INTERNAL"],
       503: ["NOT_CONFIGURED"],
     }
@@ -3557,7 +3557,7 @@ export const API_OPERATIONS: readonly ContractOperation[] = [
       400: ["INVALID_REQUEST", "SSH_KEY_NOT_FOUND"],
       401: ["UNAUTHENTICATED"],
       403: ["CSRF_TOKEN_MISSING", "CSRF_TOKEN_MISMATCH"],
-      409: ["ALREADY_CONFIGURED", "BACKUP_SET_CONNECTION_NOT_PROVEN", "BACKUP_SET_SOURCE_NOT_WRITABLE"],
+      409: ["ALREADY_CONFIGURED", "BACKUP_SET_CONNECTION_NOT_PROVEN", "BACKUP_SET_SOURCE_NOT_WRITABLE", "REPOSITORY_DOMAIN_EXISTS", "REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE", "REPOSITORY_SECRETS_DIRECTORY_UNSAFE", "REPOSITORY_PASSPHRASE_EXISTS", "INCREMENTAL_ENGINE_DISABLED"],
       500: ["INTERNAL"],
     }
   },
@@ -4375,6 +4375,7 @@ export interface WireBackupSetSpec {
   remote_path: string;
   remote_type?: "sftp" | "local";
   repository_domain?: string;
+  repository_domain_declaration?: WireRepositoryDomainDeclaration;
   skip_connection_check?: boolean;
   source_consistency?: "live_best_effort" | "externally_quiesced" | "external_snapshot";
   source_mount_prefix?: string;
@@ -6009,6 +6010,17 @@ export interface WireReencryptPlan {
   refused: number;
   sizes_unknown: number;
   would_reencrypt: number;
+}
+
+/** One repository domain as a create declares it beside the backup
+ *  set that names it (#1707). The id is the set's repository_domain,
+ *  so it is not repeated here. The answers are the ones POST
+ *  /repositories asks for, held to the same rules. */
+export interface WireRepositoryDomainDeclaration {
+  generate_passphrase?: boolean;
+  isolation: "shared" | "isolated";
+  location?: string;
+  passphrase?: WireRepositoryPassphraseReference;
 }
 
 /** One repository domain's own health, which is a different question

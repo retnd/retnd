@@ -130,9 +130,26 @@ func TestTheFirstCreateDeclaresTheDomainItNames_1707(t *testing.T) {
 
 	var log bytes.Buffer
 	svc := reopenLogging(t, configPath, &log)
+	report := svc.state.Load().inner.RunCycle(context.Background())
+	ran := false
+	for _, s := range report.Sets {
+		if s.Set.String() != "nas/docs" {
+			continue
+		}
+		ran = true
+		if s.Err != nil || s.Snapshot == nil || s.Snapshot.Err != nil || !s.Snapshot.Succeeded() {
+			t.Fatalf("the first run on the defaults left no restore point: %+v", s)
+		}
+	}
+	if !ran {
+		t.Fatal("the first cycle did not run nas/docs")
+	}
 	health := repositoryNamed(t, svc, "home")
+	if !health.CredentialsValid || !health.Writable {
+		t.Errorf("the generated passphrase did not open the repository the first run created: %+v", health)
+	}
 	if health.State != "DEGRADED" || health.PassphraseCustody != passphraseCustodyGenerated {
-		t.Errorf("the domain the first create declared reads %s with custody %q, want DEGRADED and generated until the export is confirmed", health.State, health.PassphraseCustody)
+		t.Errorf("the domain the first create declared reads %s with custody %q, want DEGRADED and generated until the export is confirmed: %+v", health.State, health.PassphraseCustody, health)
 	}
 }
 

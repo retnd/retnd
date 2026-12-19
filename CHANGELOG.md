@@ -51,6 +51,17 @@ Worth reading before you upgrade:
 
 ### Added
 
+- **The first create can declare the repository domain it names** (#1707). A fresh install
+  couldn't take the default engine: a local source defaults to kopia, kopia needs a domain, and
+  a deployment with no config.yaml had no way to declare one. Now `backup-set create` (and
+  `repository_domain_declaration` on POST /system/first-run and POST /backup-sets) declares the
+  domain in the same write, but only when it carries that domain's answers:
+  `--repository-isolation`, `--generate-repository-passphrase` or a passphrase reference, and
+  `--repository-location` while the deployment has no storage location yet, which becomes its
+  backup root. Leave one out and the refusal says what to type. The generated passphrase works
+  exactly as it does on `repository create`: never printed, never written over, removed again if
+  the config isn't written, and the domain reads DEGRADED until the export is confirmed.
+
 - **The keys card in Settings tells Active, Superseded and Retired apart and does the external key
   lifecycle** (#1516). A superseded key used to be drawn as "Retired" with a Retire button beside
   it, and now each of the three states has its own word, glyph and edge. The table is called Keys,

@@ -272,6 +272,20 @@ func backupSetSpecToWire(req service.CreateBackupSetRequest) (apicontract.Backup
 		verificationRestoreDrill = new(int64(seconds))
 	}
 
+	var declaration *apicontract.RepositoryDomainDeclaration
+	if d := req.RepositoryDomainDeclaration; d != nil {
+		declaration = &apicontract.RepositoryDomainDeclaration{
+			Isolation:          d.Isolation,
+			GeneratePassphrase: d.GeneratePassphrase,
+			Location:           d.Location,
+			Passphrase: apicontract.RepositoryPassphraseReference{
+				File:    d.Passphrase.File,
+				Env:     d.Passphrase.Env,
+				Command: d.Passphrase.Command,
+			},
+		}
+	}
+
 	return apicontract.BackupSetSpec{
 		SourceName:         req.SourceName,
 		Name:               req.Name,
@@ -313,6 +327,7 @@ func backupSetSpecToWire(req service.CreateBackupSetRequest) (apicontract.Backup
 		Uuid:                                 req.UUID,
 		SourceMountPrefix:                    req.SourceMountPrefix,
 		RepositoryDomain:                     req.RepositoryDomain,
+		RepositoryDomainDeclaration:          declaration,
 		SourceConsistency:                    req.SourceConsistency,
 		VerificationLevel:                    req.VerificationLevel,
 		VerificationSamplePercent:            req.VerificationSamplePercent,

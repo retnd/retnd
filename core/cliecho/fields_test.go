@@ -340,6 +340,12 @@ var fieldsNotEchoed = map[string]map[string]string{
 	"POST /repositories": {
 		"passphrase.command[0]": "the caller's own words, which can print a secret: named with a placeholder, never printed",
 	},
+	"POST /backup-sets": {
+		"repository_domain_declaration.passphrase.command[0]": "the caller's own words, which can print a secret: named with a placeholder, never printed",
+	},
+	"POST /system/first-run": {
+		"repository_domain_declaration.passphrase.command[0]": "the caller's own words, which can print a secret: named with a placeholder, never printed",
+	},
 	"POST /storage-mediums": {
 		"credentials.command[0]": "the caller's own words, which can print a secret: named with a placeholder, never printed (#1252)",
 	},
