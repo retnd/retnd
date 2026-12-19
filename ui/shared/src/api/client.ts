@@ -777,6 +777,13 @@ function wireBackupSetSpec(req: CreateBackupSetRequest): WireBackupSetSpec {
     // wizard does not collect one.
     engine: req.engine,
     repository_domain: req.repositoryDomain,
+    repository_domain_declaration: req.repositoryDomainDeclaration && {
+      isolation: req.repositoryDomainDeclaration.isolation,
+      generate_passphrase: req.repositoryDomainDeclaration.generatePassphrase,
+      passphrase: req.repositoryDomainDeclaration.passphrase,
+      location: req.repositoryDomainDeclaration.location,
+      maintenance_owner: req.repositoryDomainDeclaration.maintenanceOwner
+    },
     source_consistency: req.sourceConsistency,
     verification_level: req.verificationLevel,
     verification_sample_percent: req.verificationSamplePercent,

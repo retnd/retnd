@@ -19,7 +19,9 @@ const base: CreateBackupSetRequest = {
 
 const answers: RepositoryDomainDeclaration = { isolation: "isolated", generatePassphrase: true, location: "/data/backups" };
 
-const firstRun = (req: Partial<CreateBackupSetRequest>, scenario = "first-run") =>
+type Scenario = NonNullable<Parameters<typeof createMockApi>[0]>;
+
+const firstRun = (req: Partial<CreateBackupSetRequest>, scenario: Scenario = "first-run") =>
   createMockApi(scenario).completeFirstRun({ ...base, ...req });
 
 const refusedWith = async (p: Promise<unknown>, code: string, sentence: string | RegExp) => {
