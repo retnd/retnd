@@ -183,6 +183,10 @@ func (b *BackupService) CreateRepositoryDomain(ctx context.Context, req CreateRe
 			"%w: a repository domain needs a passphrase reference (file, env or command) or a generated passphrase; a repository this product creates is always encrypted",
 			ErrInvalidRequest)
 	}
+	if err := refuseGeneratedPassphraseForAnotherInstancesRepository(req.ID, owner, req.GeneratePassphrase,
+		"--passphrase-file or --passphrase-env, and leave out --generate-passphrase (passphrase, not generate_passphrase, on the API)"); err != nil {
+		return RepositoryHealth{}, err
+	}
 
 	b.configMu.Lock()
 	defer b.configMu.Unlock()
@@ -354,6 +358,14 @@ func maintenanceOwnerOf(word string) (string, error) {
 		return "", fmt.Errorf("%w: maintenance owner %q is neither %q nor %q",
 			ErrInvalidRequest, word, maintenanceOwnerThis, maintenanceOwnerAnother)
 	}
+}
+
+func refuseGeneratedPassphraseForAnotherInstancesRepository(id, owner string, generate bool, instead string) error {
+	if !generate || owner != maintenanceOwnerAnother {
+		return nil
+	}
+	return fmt.Errorf("%w: %s is declared as a repository another instance maintains, so it already exists under the passphrase that instance made and a passphrase generated now could never open it; name the passphrase it already has with %s",
+		ErrInvalidRequest, strings.TrimSpace(id), instead)
 }
 
 func refuseForeignLocation(cfg *config.Config, location string) error {

@@ -495,6 +495,14 @@ export interface EditHoldTaken {
   stopped: RunningWork | null;
 }
 
+export interface RepositoryDomainDeclaration {
+  isolation: "isolated" | "shared";
+  generatePassphrase?: boolean;
+  passphrase?: { file?: string; env?: string; command?: string[] };
+  location?: string;
+  maintenanceOwner?: "this" | "another-instance";
+}
+
 /**
  * Everything needed to create a backup set, in one request.
  *
@@ -506,14 +514,6 @@ export interface EditHoldTaken {
  * either way, which is why `runImmediately` has a documented refusal
  * rather than a second request shape.
  */
-export interface RepositoryDomainDeclaration {
-  isolation: "isolated" | "shared";
-  generatePassphrase?: boolean;
-  passphrase?: { file?: string; env?: string; command?: string[] };
-  location?: string;
-  maintenanceOwner?: "this" | "another-instance";
-}
-
 export interface CreateBackupSetRequest {
   sourceName?: string;
   name: string;

@@ -141,11 +141,40 @@ func TestBackupSetCreate_ACleanMachineDeclaresTheDomainADeadMachineMaintained_17
 		t.Errorf("the refusal does not say what a deployment with no configuration can type:\n%s", stderr)
 	}
 
-	code, stdout, stderr = runCaptured(t, f.create(append(answers, "--repository-owner", "another-instance")...)...)
+	existing := filepath.Join(t.TempDir(), "dead.passphrase")
+	if err := os.WriteFile(existing, []byte("the dead machine's passphrase\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	named := []string{"--repository-domain", "home", "--repository-isolation", "isolated", "--repository-passphrase-file", existing, "--repository-location", f.root}
+	code, stdout, stderr = runCaptured(t, f.create(append(named, "--repository-owner", "another-instance")...)...)
 	if code != exitOK {
 		t.Fatalf("the first create declaring the domain as another instance's = %d\n%s%s", code, stdout, stderr)
 	}
 	if !strings.Contains(stdout, "another instance maintains") {
 		t.Errorf("the first create does not say this deployment will not maintain the repository:\n%s", stdout)
+	}
+}
+
+func TestBackupSetCreate_RefusesAGeneratedPassphraseForARepositoryAnotherInstanceMade_1707(t *testing.T) {
+	f := aFreshInstall(t)
+	answers := []string{"--repository-domain", "home", "--repository-isolation", "isolated", "--generate-repository-passphrase", "--repository-location", f.root, "--repository-owner", "another-instance"}
+
+	code, stdout, stderr := runCaptured(t, f.create(answers...)...)
+	if code == exitOK {
+		t.Fatalf("the create generated a passphrase for a repository another instance made:\n%s", stdout)
+	}
+	for _, want := range []string{"another instance", "--repository-passphrase-file", "--repository-passphrase-env", "passphrase it already has"} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("the refusal does not say %q:\n%s", want, stderr)
+		}
+	}
+	if _, err := os.Stat(f.config); err == nil {
+		t.Errorf("a refused create wrote %s", f.config)
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(f.config), "repository_passphrases", "home.passphrase")); err == nil {
+		t.Error("a refused create generated a passphrase")
+	}
+	if _, err := os.Stat(f.root); err == nil {
+		t.Errorf("a refused create made %s", f.root)
 	}
 }

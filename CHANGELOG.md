@@ -483,6 +483,14 @@ Worth reading before you upgrade:
   said 46 plus `retnd_scrape_rejected_total`; a scrape renders 51, because the repository
   maintenance gauges (#1700) and `retnd_backup_set_retired` (#1528) were never counted. A test now
   renders a fully loaded scrape and fails when the doc's figure and the scrape disagree.
+- **A generated passphrase for a repository another instance made is refused up front** (#1707).
+  A declaration that asked for `--generate-repository-passphrase` (`generate_passphrase`) together
+  with `--repository-owner another-instance` (`maintenance_owner`) was accepted: the configuration
+  and a new passphrase file were written, and the first run then failed, because that repository
+  already exists under the other instance's passphrase and a new one can never open it. The
+  first create, a configured create and `POST /repositories` now refuse the combination with
+  `INVALID_REQUEST` before anything is written, and the sentence says to name the passphrase the
+  repository already has (a file or a variable). The contract descriptions say so; no field changed.
 
 ### Removed
 
