@@ -622,7 +622,8 @@ for ws in "${js_workspaces[@]}"; do
   nm_paths+=("$run_repo/$ws/node_modules")
 done
 
-if ! docker image inspect "$image" >/dev/null 2>&1; then
+ensure_image() {
+  docker image inspect "$image" >/dev/null 2>&1 && return 0
   say "building the toolchain image ($image, $platform)"
   docker build --platform "$platform" \
     --build-arg "CI_UID=$ci_uid" --build-arg "CI_GID=$ci_gid" \
@@ -632,8 +633,12 @@ if ! docker image inspect "$image" >/dev/null 2>&1; then
     --build-arg "MYPY_VERSION=$(sed -n 's/^MYPY_VERSION=//p' "$repo/scripts/ci/pins.env" | head -n 1)" \
     -t "$image" "$here/ci"
   built_here=1
-else
+}
+
+if docker image inspect "$image" >/dev/null 2>&1; then
   say "toolchain image $image is already built"
+else
+  ensure_image
 fi
 have_image=1
 
@@ -643,6 +648,7 @@ have_image=1
 # mounts an EMPTY directory instead of failing, and the gate then runs
 # every step against nothing. One file the copy certainly has must be
 # visible from a container before anything else runs.
+ensure_image
 if ! docker run --rm --platform "$platform" -v "$run_repo:$run_repo" --user 0:0 "$image" \
      test -f "$run_repo/scripts/ci-local.sh"; then
   die "the Docker daemon${target:+ on $target} sees $run_repo as an empty directory, so every bind mount the gate makes would be empty too. The daemon cannot see that path on its own disk (colima: restart it so dockerd sees the shared home; Docker Desktop: share the path under Settings > Resources > File sharing). Nothing was run."
@@ -655,6 +661,7 @@ mount_ok=1
 # Linux host (MARS, the NAS) has it as root:docker, and the docker group's
 # id is whatever that machine picked (116 on one, 121 on another), so a
 # hard-coded 0 left every Docker-backed test with "permission denied".
+ensure_image
 sock_gid="$(docker run --rm --platform "$platform" -v /var/run/docker.sock:/var/run/docker.sock \
   --user 0:0 "$image" stat -c %g /var/run/docker.sock)" || die "could not read the docker socket's group from inside $image"
 case "$sock_gid" in ""|*[!0-9]*) die "the docker socket's group came back as [$sock_gid], not a number" ;; esac
@@ -763,9 +770,11 @@ case "${1:-}" in
   --shell)
     shift
     say "a shell in $image ($platform)"
+    ensure_image
     launch docker run --rm ${cname[@]+"${cname[@]}"} -it --platform "$platform" "${mounts[@]}" "${fence[@]}" "${as_user[@]}" -w "$run_repo" "$image" bash
     ;;
   --exec|--deps|--shell)
+    ensure_image
     docker run --rm --platform "$platform" "${mounts[@]}" --user 0:0 -w "$run_repo" "$image" \
       bash -c "$prepare"
     ;;&
@@ -777,22 +786,28 @@ case "${1:-}" in
     # --deps when the command does need them.
     shift
     [ "$#" -gt 0 ] || { echo "ci-docker: --exec needs a command" >&2; exit 2; }
+    ensure_image
     launch docker run --rm ${cname[@]+"${cname[@]}"} --platform "$platform" "${mounts[@]}" "${fence[@]}" "${as_user[@]}" -w "$run_repo" "$image" ${xdg_env[@]+"${xdg_env[@]}"} "$@"
     ;;
   --deps)
     shift
     say "installing dependencies if the lockfiles moved"
+    ensure_image
     docker run --rm --platform "$platform" "${mounts[@]}" "${fence[@]}" "${as_user[@]}" -w "$run_repo" "$image" bash -c "$bootstrap"
     [ "$#" -gt 0 ] || exit 0
+    ensure_image
     launch docker run --rm ${cname[@]+"${cname[@]}"} --platform "$platform" "${mounts[@]}" "${fence[@]}" "${as_user[@]}" -w "$run_repo" "$image" ${xdg_env[@]+"${xdg_env[@]}"} "$@"
     ;;
 esac
 
+ensure_image
 docker run --rm --platform "$platform" "${mounts[@]}" --user 0:0 -w "$run_repo" "$image" bash -c "$prepare"
 
 say "installing dependencies if the lockfiles moved"
+ensure_image
 docker run --rm --platform "$platform" "${mounts[@]}" "${fence[@]}" "${as_user[@]}" -w "$run_repo" "$image" bash -c "$bootstrap"
 
 say "running scripts/ci-local.sh in $image ($platform)"
+ensure_image
 launch docker run --rm ${cname[@]+"${cname[@]}"} --platform "$platform" "${mounts[@]}" "${fence[@]}" "${as_user[@]}" -w "$run_repo" "$image" \
   ${xdg_env[@]+"${xdg_env[@]}"} bash scripts/ci-local.sh "$@"
