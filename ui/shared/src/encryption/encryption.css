@@ -50,6 +50,11 @@
 .ekeys { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
 .ekeys th { text-align: left; font-size: var(--text-xs); letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-2); padding: 4px 8px; }
 .ekeys td { padding: 6px 8px; border-top: 1px solid var(--border); vertical-align: middle; }
+.ekeys--verdicts thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.ekeys--verdicts, .ekeys--verdicts tbody { display: block; width: 100%; }
+.ekeys--verdicts tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; border-top: 1px solid var(--border); padding: 4px 0; }
+.ekeys--verdicts td { border-top: 0; padding: 2px 8px; overflow-wrap: anywhere; }
+.ekeys--verdicts td:nth-child(3) { grid-column: 1 / -1; white-space: normal; }
 
 /* Encryption suites (EPIC T, issue #1318; design docs/design/1318-suite-agility-ui.html).
    Tokens only, and every pair is in scripts/contrast/check-ui-pairs.py, which

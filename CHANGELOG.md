@@ -51,6 +51,17 @@ Worth reading before you upgrade:
 
 ### Added
 
+- **The release e2e runs suite-w and suite-d** (#1707, #1517). `run-tests-repo-gate.sh --full`
+  runs retnd-tests' `make suite-w` (EPIC W's incremental story and the 0.8.1 upgrade and
+  rollback) and `make suite-d` (the encrypted-copy key lifecycle against two S3 servers) after
+  Suite C, each in a sibling container on the host's docker daemon with its own hard cap and stall
+  watchdog (`RETND_SUITE_W_*` and `RETND_SUITE_D_*`, documented in `docs/reference/local-gate.md`).
+  No docker daemon is INCOMPLETE and never a skip, a red case is a red step, there is no known-red
+  list for either and nothing switches them off. `--suite-w` and `--suite-d` run just those steps.
+  A Suite D run that is killed (stall, cap, a signal or the outer bound) removes the S3 servers it
+  started, and one that ends on its own leaves another run's servers alone.
+  The arm64 half is one run by hand on the Mac at the release tree, recorded in the release PR.
+
 - **The first create can declare the repository domain it names** (#1707). A fresh install
   couldn't take the default engine: a local source defaults to kopia, kopia needs a domain, and
   a deployment with no config.yaml had no way to declare one. Now `backup-set create` (and
@@ -377,6 +388,27 @@ Worth reading before you upgrade:
 
 ### Fixed
 
+- **An incremental set reads as restore points, never as artifacts** (#1707). A set on the
+  incremental engine was judged from its artifact journal, which it never writes, so after
+  verified snapshots its card still said "no artifact has ever been discovered", Newest known-good
+  read never and Last run read not recorded. Its verdict now comes from its snapshot catalog: no
+  restore point yet is DEGRADED, a known-good restore point inside `stale_after` is HEALTHY, and
+  an old one with nothing recent is STALE, each in restore-point words, and the card's Newest
+  known-good and Last run are read from the catalog. An adopted point counts from when its snapshot
+  was taken, not from when this machine adopted it, and a newest run that failed keeps the set
+  DEGRADED beside an older known-good point. The wizard no longer shows an incremental set
+  the remote-source block, its deletion tick or "yes, after a verified backup", because that
+  engine never deletes from its source; the operation panel under a restore or a verification says
+  nothing is deleted and draws no Cleaning remote source stage; and a cycle that walked no
+  artifacts no longer claims every backup it touched reached durable storage.
+- **Save & enable says what it does** (#1707). Its tooltip said no backup starts now, but a set the
+  schedule has never run is due at once (FR-1), so its first run starts within a few seconds. The
+  text now says that and Save, enable & run says it asks for the run itself. The engine's
+  behaviour is unchanged.
+- **An adopted restore point shows no duration** (#1707). The duration of a point adopted from the
+  repository was the time between when it was taken and when it was adopted, so it grew with how
+  long the repository sat before a clean machine found it. An adopted point has no run of its own
+  here, so the column reads not measured, as its entry and byte counters already did.
 - **A clean machine finds the restore points its repository already holds** (#1707). Declaring an
   incremental set over a repository that holds snapshots for it, and each cycle's reconciliation
   until the set has run on that machine, now adopts each snapshot tagged with the set's name and
@@ -502,6 +534,32 @@ Worth reading before you upgrade:
   first create, a configured create and `POST /repositories` now refuse the combination with
   `INVALID_REQUEST` before anything is written, and the sentence says to name the passphrase the
   repository already has (a file or a variable). The contract descriptions say so; no field changed.
+- **The first create on a brand-new repository no longer says adoption is pending** (#1707). A
+  create that declared a domain whose repository didn't exist yet printed `restore points: adoption
+  pending, a run will do it: opening repository home: backupengine: repository not found` and
+  logged it as a warning, though there was nothing to adopt and the first run creates the
+  repository anyway. A repository that isn't there is now nothing to adopt: no line, no warning, no
+  pending state. A repository that exists and won't open (a wrong passphrase, say) still prints it.
+- **Exporting a passphrase over plain HTTP asks first** (#1707). The export dialog never raised the
+  "This connection is not encrypted" question before it sent the password, so over HTTP on a LAN
+  it refused with "Nothing was sent" and only worked after another act in the same page had been
+  answered. It asks now, like a restore does: a yes holds for the page, a no sends nothing and
+  says so, and the dialog stays on step 1.
+  Escape on the question is a no as well, and it now closes only the question: every confirmation
+  dialog used to cancel on Escape, so the export dialog under it closed too.
+- **The Re-encrypt dialog shows a retention tier's refusal whole** (#1516). When every copy under a key was
+  refused because a tier still selects its medium, each verdict was cut at 80 characters ("a retention ti...")
+  and the lead line said the engine proposed no destination, so the tier's name and the `--tier-medium`
+  command were only in the terminal. The lead line now says the copies were refused by a retention tier, and
+  each `tier_still_selects` verdict wraps in full, in a scroll area sized to the window so Cancel and Re-encrypt stay on screen. Every other refusal keeps the 80-character clip. No colour
+  changes and no contract change.
+- **The missing-key banner reads as two sentences** (#1707). On the Retained-copy encryption card the
+  reason a key does not resolve ran into the next sentence ("the key file is missing from this host
+  Copies that need it are refused..."), and the Dashboard row doubled the full stop when a reason
+  already ended in one. Both now end the reason with exactly one full stop. The capture script also
+  refuses a picture its window would cut off at the bottom, and the 360px window is tall enough for the
+  whole Retained-copy encryption card, so the narrow `encryption-30` pictures show its last box and
+  both equivalent commands.
 
 ### Removed
 
