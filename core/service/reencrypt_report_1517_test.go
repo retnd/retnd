@@ -55,10 +55,10 @@ func TestARunThatRefusesEveryCopyLeavesItsReportOnTheOperation_1517(t *testing.T
 	}
 }
 
-func TestARunThatMovesItsCopiesSaysSoOnTheOperation_1517(t *testing.T) {
-	f, _, _, oldKey, _ := reencryptFixture(t)
+func TestARunThatWritesTheNewCopyButCannotRetireTheOldOneSaysWhichCopyWaits_1517(t *testing.T) {
+	f, kept, plain, oldKey := fromLocalFixture(t)
 	ctx := context.Background()
-	started, err := f.b.StartReencrypt(ctx, apicontract.StartReencryptRequest{KeyID: oldKey, DestinationMedium: "other"})
+	started, err := f.b.StartReencrypt(ctx, apicontract.StartReencryptRequest{KeyID: oldKey, DestinationMedium: "other", FromLocal: true})
 	if err != nil {
 		t.Fatalf("StartReencrypt: %v", err)
 	}
@@ -67,15 +67,19 @@ func TestARunThatMovesItsCopiesSaysSoOnTheOperation_1517(t *testing.T) {
 	if err != nil {
 		t.Fatalf("AssuranceOperation: %v", err)
 	}
+	if rec.Kind != opKindReencrypt || rec.State != AssuranceOpDidNotComplete {
+		t.Fatalf("record kind=%q state=%q, want a reencrypt that did not complete", rec.Kind, rec.State)
+	}
+	byArtifact := map[string]string{}
+	for _, e := range linesOf1517(rec, obs.EventReencryptRefused) {
+		byArtifact[fieldValue(e.Fields, "artifact")] = fieldValue(e.Fields, "refusal")
+	}
+	if byArtifact[kept.String()] != "source_delete_pending" || byArtifact[plain.String()] == "" {
+		t.Fatalf("refusal lines by artifact %v, want %s waiting on its source delete and %s named too", byArtifact, kept, plain)
+	}
 	ends := linesOf1517(rec, obs.EventReencryptEnd)
-	if rec.Kind != opKindReencrypt || len(ends) != 1 {
-		t.Fatalf("record %+v, want a reencrypt with one end line", rec)
-	}
-	if rec.State != AssuranceOpPassed || fieldValue(ends[0].Fields, "completed") != "1" || fieldValue(ends[0].Fields, "refused") != "0" {
-		t.Fatalf("state=%q end=%+v, want passed with completed=1 refused=0", rec.State, ends[0].Fields)
-	}
-	if len(linesOf1517(rec, obs.EventReencryptRefused)) != 0 {
-		t.Errorf("a clean run wrote refusal lines: %+v", rec.Events)
+	if len(ends) != 1 || fieldValue(ends[0].Fields, "selected") != "2" || fieldValue(ends[0].Fields, "planned") != "2" || fieldValue(ends[0].Fields, "completed") != "0" {
+		t.Fatalf("end lines %+v, want one with selected=2 planned=2 completed=0", ends)
 	}
 }
 

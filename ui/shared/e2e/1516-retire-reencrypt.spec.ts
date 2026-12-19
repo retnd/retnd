@@ -90,7 +90,7 @@ test.describe("#1516 reencrypt-by-key", () => {
     const c = await card(page, SCENARIO.rotation);
     const dlg = await openFromRow(c, page);
     await expect(dlg.getByText("retnd encryption reencrypt --key " + KEY.managedSuperseded + " --dry-run", { exact: true })).toBeVisible();
-    await expect(dlg.getByRole("radiogroup", { name: "Destination" }).getByRole("radio")).toHaveCount(2);
+    await expect(dlg.getByRole("radiogroup", { name: "Destination" }).getByRole("radio")).toHaveCount(1);
     await expect(dlg.getByRole("button", { name: "Choose a destination" })).toBeDisabled();
     await expect(dlg.getByRole("status")).toHaveCount(0);
     await page.mouse.move(0, 0);
@@ -106,25 +106,22 @@ test.describe("#1516 reencrypt-by-key", () => {
     await expect(dialog(page, "Re-encrypt the copies under " + KEY.managedSuperseded)).toBeVisible();
   });
 
-  test("states the bytes it would read and write, per medium, and follows the chosen destination", async ({ page }) => {
+  test("states the bytes it would read and write, per medium, for the chosen destination", async ({ page }) => {
     const c = await card(page, SCENARIO.rotation);
     const dlg = await openFromRow(c, page);
     const bytes = dlg.locator("[data-reencrypt-bytes]");
-    await dlg.getByRole("radio", { name: "offsite_cold" }).click();
+    await dlg.getByRole("radio", { name: "usb_shelf" }).click();
     await expect(bytes.getByText(new RegExp("^would read " + SIZE.source + " from offsite_s3 \\(the copies as stored\\)$"))).toBeVisible();
-    await expect(bytes.getByText(new RegExp("^would write at most " + SIZE.source + " to offsite_cold, and read it back once to verify it$"))).toBeVisible();
+    await expect(bytes.getByText(new RegExp("^would write at most " + SIZE.source + " to usb_shelf, and read it back once to verify it$"))).toBeVisible();
     await expect(bytes.getByText("a run that resumes after an interruption reads it once more before retiring the old copy")).toBeVisible();
     await expect(bytes.getByText("2 copies have no recorded size and are not in these totals")).toBeVisible();
-    await expect(bytes).not.toContainText("offsite_b2");
-    await dlg.getByRole("radio", { name: "offsite_b2" }).click();
-    await expect(bytes.getByText(new RegExp("^would write at most " + SIZE.source + " to offsite_b2, and read it back once to verify it$"))).toBeVisible();
     await expect(bytes).not.toContainText("offsite_cold");
   });
 
   test("talks in bytes only, never money", async ({ page }) => {
     const c = await card(page, SCENARIO.rotation);
     const dlg = await openFromRow(c, page);
-    await dlg.getByRole("radio", { name: "offsite_cold" }).click();
+    await dlg.getByRole("radio", { name: "usb_shelf" }).click();
     await expect(dlg.locator("[data-reencrypt-bytes]")).toBeVisible();
     await expect(dlg).not.toContainText(/[$€£]|\bcost(s)?\b|\bprice\b|\bbill/i);
   });
@@ -134,10 +131,10 @@ test.describe("#1516 reencrypt-by-key", () => {
     const dlg = await openFromRow(c, page);
     await expect(dlg.getByRole("table", { name: "Copies under this key" }).getByRole("row")).not.toHaveCount(1);
     await expect(dlg.getByRole("button", { name: /^Re-encrypt \d+ cop/ })).toHaveCount(0);
-    await dlg.getByRole("radio", { name: "offsite_cold" }).click();
+    await dlg.getByRole("radio", { name: "usb_shelf" }).click();
     const run = dlg.getByRole("button", { name: "Re-encrypt 9 copies" });
     await expect(run).toBeEnabled();
-    await expect(dlg.getByText("retnd encryption reencrypt --key " + KEY.managedSuperseded + " --to offsite_cold", { exact: true })).toBeVisible();
+    await expect(dlg.getByText("retnd encryption reencrypt --key " + KEY.managedSuperseded + " --to usb_shelf", { exact: true })).toBeVisible();
     await expect(dlg.getByRole("status")).toHaveCount(0);
     await run.click();
     await expect(dlg.getByRole("status")).toContainText("Started: operation");

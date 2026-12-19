@@ -331,22 +331,26 @@ const RECORD_STATE: Record<AssuranceOperationRecord["state"], Operation["state"]
  *  ended. Only lines above the cursor are handed over, so a poll that adds
  *  nothing new adds nothing. */
 export function feedFromRecord(rec: AssuranceOperationRecord, cursor: number, over: Partial<Operation> = {}): OperationFeed {
+  const kind = rec.kind;
+  if (kind === "reencrypt") {
+    throw new Error("Operation " + rec.operationId + " is a re-encryption, which this page does not draw. Its start, each refused copy and its end are in Activity.");
+  }
   const cancelled = rec.state === "cancelled";
   const lines = rec.events.filter((e) => e.sequence > cursor);
   const events: OperationEvent[] = lines.map((e) =>
-    rec.kind === "scrub"
+    kind === "scrub"
       ? { seq: e.sequence, at: e.at, stage: e.event, kind: "scrub", text: scrubLineText(e) }
       : {
         seq: e.sequence, at: e.at, stage: e.fields.stage ?? e.event,
         kind: isStart(e) ? "start" : isEnd(e) ? "end" : "stage",
-        text: runLineText(rec.kind, e, cancelled && isEnd(e))
+        text: runLineText(kind, e, cancelled && isEnd(e))
       });
   const state = RECORD_STATE[rec.state];
   const end = rec.events.find(isEnd);
   const done = end ? Number(end.fields.bytes) : 0;
-  const stage = rec.kind === "scrub" ? (state === "running" ? "scrub" : "complete") : rec.stage || "resolving_copy";
+  const stage = kind === "scrub" ? (state === "running" ? "scrub" : "complete") : rec.stage || "resolving_copy";
   const operation: Operation = {
-    id: rec.operationId, kind: rec.kind, setId: rec.backupSetId, state, stage,
+    id: rec.operationId, kind, setId: rec.backupSetId, state, stage,
     bytes: Number.isFinite(done) && done > 0 ? done : 0, totalBytes: Number.isFinite(done) && done > 0 ? done : 0,
     startedAt: rec.startedAt, ...over
   };

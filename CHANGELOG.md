@@ -326,6 +326,18 @@ Worth reading before you upgrade:
   the checkbox does to its left edge. The Actions column now has the same gutter on the right
   that the select column has on the left. Nothing else on the page moves, and no colour changes.
 
+- **The re-encrypt dry run proposes a medium that can take the copy, and a run leaves its report**
+  (#1517). With no `--to`, the dry run used to propose the first configured medium that wasn't the
+  copy's own, which on a deployment a first run seeded is local disk, so every copy came back
+  refused as "plaintext by design" and the browser's Re-encrypt dialog had no destination to offer.
+  It now proposes the first configured medium the engine accepts for that copy, never local disk,
+  and with no such medium it says re-encryption needs a second storage medium. A run started from
+  the browser or the API used to drop its report and log only when the whole run failed, so a run
+  that refused every copy answered 202 and left nothing. It now writes `reencrypt_start`, one
+  `reencrypt_refused` per copy it didn't move and `reencrypt_end` with the counts, under its
+  operation id, so Activity shows them and `GET /assurance/operations/{op}` reads them back as kind
+  `reencrypt`. The contract change is additive.
+
 ### Fixed
 
 - **An alert that resolves and then recurs straight away is no longer closed by the old resolve**

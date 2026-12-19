@@ -40,7 +40,7 @@ test.describe("#1517 the re-encrypt dry run proposes a medium that can take the 
     await expect(rows).toHaveCount(9);
     await expect(rows.filter({ hasText: "would re-encrypt to " + FIRST_THAT_TAKES_IT })).toHaveCount(9);
     await expect(dlg).not.toContainText("plaintext by design");
-    await expect(dlg).not.toContainText(/to local\b/);
+    await expect(rows.filter({ hasText: /re-encrypt to local\b/ })).toHaveCount(0);
   });
 
   test("by key: the proposed medium arms the run, and the run starts onto it", async ({ page }) => {

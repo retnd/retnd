@@ -6,14 +6,17 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/retnd/retnd/core/apicontract"
+	"github.com/retnd/retnd/core/internal/app"
 	"github.com/retnd/retnd/core/internal/copycrypt"
 	"github.com/retnd/retnd/core/internal/keycustody"
 	"github.com/retnd/retnd/core/internal/lifecycle"
 	"github.com/retnd/retnd/core/internal/model"
+	"github.com/retnd/retnd/core/internal/obs"
 	"github.com/retnd/retnd/core/internal/placement"
 	"github.com/retnd/retnd/core/internal/state"
 )
@@ -55,6 +58,8 @@ type reencryptCopy struct {
 	// size, nil when the journal has none.
 	fromLocal bool
 	size      *int64
+
+	candidates []string
 }
 
 // reencryptStatusSelected is the --deprecated selector: a suite whose status
@@ -149,14 +154,15 @@ func (b *BackupService) prepareReencrypt(ctx context.Context, req apicontract.St
 						continue
 					}
 					dest := req.DestinationMedium
+					var candidates []string
 					if dest == "" {
-						// The dry run's proposal: the first configured medium,
-						// in configuration order, that is not the copy's own.
 						for _, id := range mediums {
-							if id != p.Medium {
-								dest = id
-								break
+							if id != p.Medium && id != state.MediumLocal {
+								candidates = append(candidates, id)
 							}
+						}
+						if len(candidates) > 0 {
+							dest = candidates[0]
 						}
 					}
 					var hasLocal bool
@@ -164,11 +170,12 @@ func (b *BackupService) prepareReencrypt(ctx context.Context, req apicontract.St
 						hasLocal = hasLocal || (lp.Medium == state.MediumLocal && lp.Status == state.PlacementActive)
 					}
 					out = append(out, reencryptCopy{
-						plan:      placement.Plan{Artifact: rec.Artifact, DestinationMedium: dest, Reencrypt: true, FromLocal: req.FromLocal},
-						source:    p.Medium,
-						enc:       enc,
-						fromLocal: req.FromLocal && hasLocal,
-						size:      p.Size,
+						plan:       placement.Plan{Artifact: rec.Artifact, DestinationMedium: dest, Reencrypt: true, FromLocal: req.FromLocal},
+						source:     p.Medium,
+						enc:        enc,
+						fromLocal:  req.FromLocal && hasLocal,
+						size:       p.Size,
+						candidates: candidates,
 					})
 				}
 			}
@@ -190,23 +197,48 @@ func (b *BackupService) PlanReencrypt(ctx context.Context, req apicontract.Start
 	if err != nil {
 		return apicontract.ReencryptPlan{}, err
 	}
-	var plans []placement.Plan
+	verdicts := make([]error, len(copies))
+	tried := make([]int, len(copies))
 	var asked []int
 	for i, c := range copies {
 		if c.plan.DestinationMedium != "" {
-			plans = append(plans, c.plan)
 			asked = append(asked, i)
 		}
 	}
-	verdicts := make([]error, len(copies))
-	if len(plans) > 0 {
-		checks, err := b.state.Load().inner.CheckEncryptExisting(ctx, plans)
+	inner := b.state.Load().inner
+	for len(asked) > 0 {
+		plans := make([]placement.Plan, 0, len(asked))
+		for _, i := range asked {
+			plans = append(plans, copies[i].plan)
+		}
+		checks, err := inner.CheckEncryptExisting(ctx, plans)
 		if err != nil {
 			return apicontract.ReencryptPlan{}, err
 		}
+		var again []int
 		for k, i := range asked {
-			verdicts[i] = checks[k]
+			c := &copies[i]
+			if checks[k] == nil {
+				verdicts[i] = nil
+				continue
+			}
+			if _, refusal := encryptExistingRefusal(checks[k]); !refusal {
+				verdicts[i] = checks[k]
+				continue
+			}
+			if tried[i] == 0 {
+				verdicts[i] = checks[k]
+			}
+			tried[i]++
+			switch {
+			case tried[i] < len(c.candidates):
+				c.plan.DestinationMedium = c.candidates[tried[i]]
+				again = append(again, i)
+			case len(c.candidates) > 0:
+				c.plan.DestinationMedium = c.candidates[0]
+			}
 		}
+		asked = again
 	}
 
 	out := apicontract.ReencryptPlan{Groups: []apicontract.ReencryptGroup{}, Media: []apicontract.ReencryptMedium{}}
@@ -223,7 +255,7 @@ func (b *BackupService) PlanReencrypt(ctx context.Context, req apicontract.Start
 		switch {
 		case c.plan.DestinationMedium == "":
 			cand.Verdict, cand.Refusal = "refused", "no_destination"
-			cand.Reason = fmt.Sprintf("%s is on %q and no other storage medium is configured, so there is nowhere to write the new copy (the journal holds one copy per medium)", cand.ArtifactID, c.source)
+			cand.Reason = fmt.Sprintf("%s is on %q and re-encryption needs a second storage medium to write the new copy to: none other is configured, and local disk never takes a re-encrypted copy", cand.ArtifactID, c.source)
 			out.Refused++
 		case verdicts[i] != nil:
 			code, ok := encryptExistingRefusal(verdicts[i])
@@ -372,9 +404,35 @@ func (b *BackupService) StartReencrypt(ctx context.Context, req apicontract.Star
 				b.logger.Error(context.Background(), "reencrypt-panic", fmt.Errorf("recovered panic: %v", r))
 			}
 		}()
-		if _, err := inner.EncryptExisting(opCtx, plans); err != nil && opCtx.Err() == nil {
-			b.logger.Error(context.Background(), "reencrypt", err)
+		began := time.Now()
+		b.logger.ReencryptStart(context.Background(), opID, len(plans))
+		report, err := inner.EncryptExisting(opCtx, plans)
+		counts := obs.ReencryptCounts{
+			OpID: opID, Selected: len(plans), Planned: report.Planned, Resumed: report.Resumed,
+			Completed: report.Completed, Abandoned: report.Abandoned, Refused: report.Refused,
+			Cancelled: errors.Is(context.Cause(opCtx), app.ErrOperationCancelled),
 		}
+		for _, o := range report.Outcomes {
+			if o.Refused == "" || o.Phase == placement.Done {
+				continue
+			}
+			code, ok := encryptExistingRefusal(o.Err)
+			if !ok || o.Err == nil {
+				code = strings.ToLower(string(o.Phase))
+			}
+			b.logger.ReencryptRefused(context.Background(), opID, o.Artifact.String(), code, o.Refused)
+		}
+		switch {
+		case err != nil && opCtx.Err() == nil:
+			b.logger.Error(context.Background(), "reencrypt", err)
+			counts.Failed, counts.Reason = true, err.Error()
+		case counts.Cancelled:
+			counts.Reason = fmt.Sprintf("cancelled: %d of %d copies re-encrypted before the stop", counts.Completed, counts.Selected)
+		case counts.Completed < counts.Selected || counts.Refused > 0 || counts.Abandoned > 0:
+			counts.Reason = fmt.Sprintf("%d of %d copies re-encrypted; %d refused, %d abandoned", counts.Completed, counts.Selected, counts.Refused, counts.Abandoned)
+		}
+		counts.Duration = time.Since(began)
+		b.logger.ReencryptEnd(context.Background(), counts)
 	}()
 	return ScrubStarted{OperationID: opID}, nil
 }

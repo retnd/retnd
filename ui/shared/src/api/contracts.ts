@@ -2604,7 +2604,7 @@ export interface AssuranceOperationCancelled {
  *  an id with nothing on record is OPERATION_NOT_FOUND. */
 export interface AssuranceOperationRecord {
   operationId: string;
-  kind: "scrub" | "recovery_test" | "recovery";
+  kind: "scrub" | "recovery_test" | "recovery" | "reencrypt";
   backupSetId: string;
   /** `unfinished` is a run with no end line that the engine is not running:
    *  the process running it stopped before it could write one. */

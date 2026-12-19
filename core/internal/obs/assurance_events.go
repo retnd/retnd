@@ -260,3 +260,75 @@ func cleanReason(s string) string {
 	}
 	return string(out)
 }
+
+const (
+	EventReencryptStart   = "reencrypt_start"
+	EventReencryptRefused = "reencrypt_refused"
+	EventReencryptEnd     = "reencrypt_end"
+)
+
+const ActionReencrypt = "reencrypt"
+
+type ReencryptCounts struct {
+	OpID      string
+	Selected  int
+	Planned   int
+	Resumed   int
+	Completed int
+	Abandoned int
+	Refused   int
+	Cancelled bool
+	Failed    bool
+	Reason    string
+	Duration  time.Duration
+}
+
+func (c ReencryptCounts) result() Result {
+	switch {
+	case c.Failed:
+		return ResultError
+	case c.Cancelled || c.Refused > 0 || c.Abandoned > 0 || c.Completed < c.Selected:
+		return ResultWarn
+	}
+	return ResultSuccess
+}
+
+func (l *Logger) ReencryptStart(ctx context.Context, opID string, selected int) {
+	l.emitMarked(ctx, LevelInfo, mark{action: ActionReencrypt, actionID: opID},
+		EventReencryptStart, "re-encryption starting",
+		slog.String("op_id", opID),
+		slog.Int("selected", selected),
+	)
+}
+
+func (l *Logger) ReencryptRefused(ctx context.Context, opID, artifact, refusal, reason string) {
+	l.emitMarked(ctx, LevelWarn, mark{},
+		EventReencryptRefused, "re-encryption refused a copy: "+cleanReason(reason),
+		slog.String("op_id", opID),
+		slog.String("artifact", cleanReason(artifact)),
+		slog.String("refusal", refusal),
+		slog.String("reason", cleanReason(reason)),
+	)
+}
+
+func (l *Logger) ReencryptEnd(ctx context.Context, c ReencryptCounts) {
+	result := c.result()
+	attrs := []slog.Attr{
+		slog.String("op_id", c.OpID),
+		slog.Int("selected", c.Selected),
+		slog.Int("planned", c.Planned),
+		slog.Int("resumed", c.Resumed),
+		slog.Int("completed", c.Completed),
+		slog.Int("abandoned", c.Abandoned),
+		slog.Int("refused", c.Refused),
+		slog.Duration("duration", c.Duration),
+	}
+	if c.Reason != "" {
+		attrs = append(attrs, slog.String("reason", cleanReason(c.Reason)))
+	}
+	if c.Cancelled {
+		attrs = append(attrs, slog.Bool("cancelled", true))
+	}
+	l.emitMarked(ctx, result.Level(), mark{result: result, action: ActionReencrypt, actionID: c.OpID},
+		EventReencryptEnd, "re-encryption finished", attrs...)
+}

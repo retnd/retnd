@@ -8683,9 +8683,10 @@
             "enum": [
               "scrub",
               "recovery_test",
-              "recovery"
+              "recovery",
+              "reencrypt"
             ],
-            "description": "scrub, recovery_test or recovery, read off the run's own lines (or, for a run that has written none yet, off the registry of running operations)."
+            "description": "scrub, recovery_test, recovery or reencrypt, read off the run's own lines (or, for a run that has written none yet, off the registry of running operations)."
           },
           "backup_set_id": {
             "type": "string",

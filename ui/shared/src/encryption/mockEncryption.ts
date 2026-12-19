@@ -14,7 +14,7 @@
  * answers a receipt, so no fixture can leak what it never held.
  */
 import { RetndError } from "@shared/api/contracts";
-import type { ApiErrorCode, AssuranceOperationRecord, RetndApi, ScrubStart } from "@shared/api/contracts";
+import type { ApiErrorCode, AssuranceOperationRecord, RetndApi, ScrubStart, StorageMedium } from "@shared/api/contracts";
 import type { BackupArtifact } from "@shared/types/backup";
 import { keyRotateCommand } from "./encryptionCommands";
 import type {
@@ -179,7 +179,9 @@ const refuse = (code: string, message: string) =>
 
 const later = <T,>(v: T): Promise<T> => new Promise((r) => setTimeout(() => r(v), 120));
 
-export function createMockEncryption(scenario: string, setIds: () => string[]) {
+type MediumFacts = Pick<StorageMedium, "id" | "isLocal" | "readsRequireRestore">;
+
+export function createMockEncryption(scenario: string, setIds: () => string[], mediums: () => MediumFacts[] = () => []) {
   const on = scenario.startsWith("encryption-");
   const ext = isExternalScenario(scenario);
   const externalProvider = ext && scenario !== "encryption-external-orphan";
@@ -488,19 +490,45 @@ export function createMockEncryption(scenario: string, setIds: () => string[]) {
       return later({ backupSetId: req.artifactId.split("/").slice(0, 2).join("/"), operationId });
     },
     listEncryptionSuites: () => later(structuredClone(suites)),
-    // The dry run (T2.2): every active copy under the suite, where it would
-    // go, and the ones the engine refuses with its reason. Nothing changes.
     planReencrypt: (req) => {
+      const onto = (from: string, to: string, holds: readonly string[]): Pick<ReencryptPlanCopy, "refusal" | "reason"> | null => {
+        if (to === from || holds.includes(to)) {
+          return { refusal: "same_medium", reason: "same medium only: " + to + " already holds this backup, and a copy is never rewritten in place" };
+        }
+        const m = mediums().find((x) => x.id === to);
+        if (m?.isLocal) return { refusal: "destination_unverifiable", reason: "local disk is plaintext by design, so an encrypted copy has to go to a medium" };
+        if (m?.readsRequireRestore) {
+          return { refusal: "destination_unverifiable", reason: to + " is an archive storage class, and nothing weaker than a completed decrypt-verify may stand in for content" };
+        }
+        return null;
+      };
+      const verdict = (from: string, holds: readonly string[]): Pick<ReencryptPlanCopy, "to" | "refusal" | "reason"> => {
+        if (req.to) {
+          const r = onto(from, req.to, holds);
+          return { to: req.to, refusal: r?.refusal ?? null, reason: r?.reason ?? null };
+        }
+        const candidates = mediums().filter((m) => !m.isLocal && m.id !== from).map((m) => m.id);
+        if (candidates.length === 0) {
+          return {
+            to: null, refusal: "no_destination",
+            reason: "this copy is on " + from + " and re-encryption needs a second storage medium to write the new copy to: none other is configured, and local disk never takes a re-encrypted copy"
+          };
+        }
+        const taker = candidates.find((id) => onto(from, id, holds) === null);
+        if (taker) return { to: taker, refusal: null, reason: null };
+        const first = onto(from, candidates[0], holds);
+        return { to: candidates[0], refusal: first?.refusal ?? null, reason: first?.reason ?? null };
+      };
       if (req.key) {
         const k = keys.find((x) => x.id === req.key);
         const n = k?.copiesRecording ?? 0;
         const unknown = Math.min(2, n);
-        const destinations = ["offsite_cold", "offsite_b2"];
         const moved = new Map<string, { read: number; written: number }>();
         const copies: ReencryptPlanCopy[] = Array.from({ length: n }, (_, i) => {
-          const to = req.to ?? destinations[i % destinations.length];
+          const v = verdict("offsite_s3", []);
+          const to = v.to;
           const sized = i < n - unknown;
-          if (sized) {
+          if (sized && to !== null && v.refusal === null) {
             const size = 4_000_000_000 + i * 120_000_000;
             const stored = size + Math.ceil(size / 65536) * 16 + 4096;
             const prior = moved.get(to) ?? { read: 0, written: 0 };
@@ -508,7 +536,7 @@ export function createMockEncryption(scenario: string, setIds: () => string[]) {
           }
           return {
             artifactId: "production/postgres-primary/postgres-prod-202608" + String(10 + i) + ".dump.zst",
-            medium: "offsite_s3", suite: k?.suite ?? AGE, keyId: req.key ?? "", to, refusal: null, reason: null
+            medium: "offsite_s3", suite: k?.suite ?? AGE, keyId: req.key ?? "", ...v
           };
         });
         const source = [...moved.values()].reduce((sum, m) => sum + m.read, 0);
@@ -521,16 +549,12 @@ export function createMockEncryption(scenario: string, setIds: () => string[]) {
       const under = suites.find((x) => x.id === req.suite);
       const n = under?.activeCopies ?? 0;
       const key = req.suite === AGE ? KEY_OLD : "mk-2026-05-02-a";
-      const copies: ReencryptPlanCopy[] = Array.from({ length: n }, (_, i) => {
-        const sameMedium = req.to === "offsite_s3" || (req.suite === AGE && i >= n - 2);
-        return {
-          artifactId: "production/postgres-primary/postgres-prod-202608" + String(10 + i) + ".dump.zst",
-          medium: "offsite_s3", suite: req.suite ?? "", keyId: key,
-          to: sameMedium ? null : req.to ?? "offsite_cold",
-          refusal: sameMedium ? "same_medium" : null,
-          reason: sameMedium ? "same medium only: " + (req.to ?? "offsite_cold") + " already holds this backup, and a copy is never rewritten in place" : null
-        };
-      });
+      const proposed = mediums().find((m) => !m.isLocal && m.id !== "offsite_s3")?.id;
+      const copies: ReencryptPlanCopy[] = Array.from({ length: n }, (_, i) => ({
+        artifactId: "production/postgres-primary/postgres-prod-202608" + String(10 + i) + ".dump.zst",
+        medium: "offsite_s3", suite: req.suite ?? "", keyId: key,
+        ...verdict("offsite_s3", req.suite === AGE && i >= n - 2 && proposed ? [proposed] : [])
+      }));
       return later({ copies, media: [], sizesUnknown: 0 });
     },
     startReencrypt: (req) => {
