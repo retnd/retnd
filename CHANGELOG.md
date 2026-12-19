@@ -290,6 +290,15 @@ Worth reading before you upgrade:
   `--owner another-instance`. The maintenance claim doesn't move: see runbook 5 in
   `docs/incremental-runbooks.md`.
 
+- **A dead machine's incomplete point doesn't come back as the restore point** (#1707). Every tree
+  manifest now carries `retnd.source-complete`, `true` or `false`, from the same verdict the
+  catalog records for the run. Adoption reads it: a `true` point behaves as before, a `false` one is
+  adopted and listed with its reason but is never last known good and never in a retention plan,
+  and a point written by 0.8.1 (no tag) is adopted and verified, listed as "completeness not on
+  record", and never last known good by itself. Both can still be restored with `--snapshot`. When
+  a set has only untagged points, `snapshot restore` without `--snapshot` refuses and names the
+  newest ones. 0.8.1 reads the extra label without trouble, so rolling back is unaffected.
+
 - **The Actions button on the Backups page keeps the same margin as the row checkbox** (#1652).
   In the retained backups table the button sat about 3.5px closer to the card's right edge than
   the checkbox does to its left edge. The Actions column now has the same gutter on the right
