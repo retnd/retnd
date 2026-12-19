@@ -326,6 +326,14 @@ Worth reading before you upgrade:
   the checkbox does to its left edge. The Actions column now has the same gutter on the right
   that the select column has on the left. Nothing else on the page moves, and no colour changes.
 
+- **The Encryption card header names the key holder that is actually in force** (#1516). With an
+  external key reference the header still said "Managed key active" and showed the managed key's id
+  and recovery bundle, while Key holder under it showed the external file. The chip now reads
+  Managed key active, External key file active, External key variable active or External key command
+  active, "not checked yet" for a reference nothing has resolved, or "unreachable" for one that does
+  not resolve, each with its own tooltip. Key and Created are the key the provider in force yields,
+  and the recovery bundle line is drawn for a managed provider only. No new colours.
+
 ### Fixed
 
 - **An alert that resolves and then recurs straight away is no longer closed by the old resolve**

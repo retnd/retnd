@@ -1,5 +1,6 @@
 import type { EncryptionKey, EncryptionPolicy, KeptReference, KeyStatus, ReencryptPlan } from "@shared/types/encryption";
 import { bytes } from "@shared/utilities/format";
+import type { ChipState } from "./EncryptionChips";
 
 const STATE_WORDS: Record<KeyStatus, string> = { active: "Active", superseded: "Superseded", retired: "Retired" };
 
@@ -24,6 +25,27 @@ export function providerKeyOf(keys: readonly EncryptionKey[]): EncryptionKey | n
   const external = activeExternal(keys);
   if (external.length === 0) return null;
   return external.reduce((newest, k) => (k.createdAt > newest.createdAt ? k : newest));
+}
+
+export function holderKey(p: Pick<EncryptionPolicy, "keyProvider">, keys: readonly EncryptionKey[]): EncryptionKey | null {
+  if (p.keyProvider.kind === "managed") return keys.find((k) => k.status === "active" && k.provider !== "external") ?? null;
+  if (p.keyProvider.kind === "external") return providerKeyOf(keys);
+  return null;
+}
+
+const REFERENCE_STATE: Record<string, ChipState> = {
+  file: "key-external-file",
+  env: "key-external-env",
+  command: "key-external-command"
+};
+
+export function holderChip(p: Pick<EncryptionPolicy, "keyProvider">, keys: readonly EncryptionKey[]): ChipState | null {
+  const key = holderKey(p, keys);
+  if (p.keyProvider.kind === "managed") return key ? "key-active" : null;
+  if (p.keyProvider.kind !== "external") return null;
+  if (!key || key.resolvability === "not_checked") return "key-external-unchecked";
+  if (!key.resolvable) return "key-external-unreachable";
+  return REFERENCE_STATE[p.keyProvider.source?.match(/^(file|env|command)\b/)?.[1] ?? ""] ?? "key-external";
 }
 
 export const externalWriter = (p: Pick<EncryptionPolicy, "keyProvider" | "sets">): boolean =>

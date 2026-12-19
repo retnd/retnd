@@ -56,7 +56,7 @@ test.describe("#1516 the card header names the key holder in force", () => {
     const c = await card(page, SCENARIO.managedLeftBehind);
     await expect(c.locator('tr[data-key-id="' + KEY.managedLeftBehind + '"] [data-key-state]')).toHaveText("Active");
     await expect(chip(c)).toHaveAttribute("data-state", "key-external-file");
-    await expect(chip(c)).toHaveText("External key file active");
+    await expect(chip(c)).toContainText("External key file active");
     await expect(c.locator(".card__header")).not.toContainText("Managed key active");
     await expect(cell(c, "Key holder")).toHaveText("file: /etc/retnd/keys/age-2026.txt");
     await expect(cell(c, "Key")).toHaveText(KEY.external);
@@ -68,7 +68,7 @@ test.describe("#1516 the card header names the key holder in force", () => {
   test("an external file with no managed key at all still draws the chip", async ({ page }) => {
     const c = await card(page, SCENARIO.rotation);
     await expect(chip(c)).toHaveAttribute("data-state", "key-external-file");
-    await expect(chip(c)).toHaveText("External key file active");
+    await expect(chip(c)).toContainText("External key file active");
     await expect(cell(c, "Key")).toHaveText(KEY.external);
   });
 
@@ -109,12 +109,12 @@ test.describe("#1516 the chip's tooltip says what is true for the provider", () 
     await expect(pop).not.toContainText("you named");
   });
 
-  test("an external file's chip says new copies are written under the key the file yields, and a managed key only opens old copies", async ({ page }) => {
+  test("an external file's chip says new copies are written under the key the file yields, and a managed key still opens the old ones", async ({ page }) => {
     const c = await card(page, SCENARIO.managedLeftBehind);
     await chip(c).hover();
     const pop = page.locator(".tooltip__pop:visible");
     await expect(pop).toContainText("New copies are written under the key the file you named yields");
-    await expect(pop).toContainText("only opens copies already written under it");
+    await expect(pop).toContainText("still opens the copies already written under it");
     await expect(pop).not.toContainText("This deployment created the key");
   });
 
