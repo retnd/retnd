@@ -65,11 +65,11 @@ import type { ReferenceDraft } from "./ExternalReferenceFields";
 import {
   keyCreateCommand, keyRetireCommand, keyRotateCommand, policyPatchCommand, policyResetCommand, reencryptCommand
 } from "./encryptionCommands";
-import { suiteWithoutKey } from "./encryptionState";
+import { endSentence, suiteWithoutKey } from "./encryptionState";
 import { ForgetDialog, SupersedeDialog } from "./KeyLifecycleDialogs";
 import { KeptReferences } from "./KeptReferences";
 import { KeysTable } from "./KeysTable";
-import { externalWriter, providerKeyOf, supersedable, keyUnresolvable } from "./keyStates";
+import { externalWriter, holderChip, holderOf, managedWriter, supersedable, supersedeNote, keyUnresolvable, writtenKeys } from "./keyStates";
 import { ReencryptDialog } from "./ReencryptDialog";
 import { readKeys, readPolicy, readSuites } from "./offered";
 import { SuiteChangeFlow, SuiteChoice } from "./SuiteControls";
@@ -174,9 +174,11 @@ export function EncryptionCard({ readOnly }: { readOnly: boolean }) {
   const unconfirmed = keyList.filter((k) => k.status !== "retired" && k.provider !== "external" && !k.bundleConfirmed);
   const unresolvable = keyList.filter(keyUnresolvable);
   const kept = p.previousExternalKeys ?? [];
-  const supersedableIds = new Set(supersedable(keyList, kept, externalWriter(p)).map((k) => k.id));
-  const providerKey = p.keyProvider.kind === "external" ? providerKeyOf(keyList) : null;
+  const writer = externalWriter(p);
+  const supersedeNotes = new Map(supersedable(keyList, kept, writer, writtenKeys(p)).map((k) => [k.id, supersedeNote(k, kept, writer)] as const));
   const owedSuite = suiteWithoutKey(p, keyList);
+  const holder = holderOf(p, keyList);
+  const holderState = holderChip(p, keyList);
 
   return (
     <section className="card" data-encryption-card="" data-state={on ? "on" : "off"}>
@@ -185,7 +187,7 @@ export function EncryptionCard({ readOnly }: { readOnly: boolean }) {
         style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}
       >
         {heading}
-        {on && active ? <EncryptionChip state="key-active" /> : null}
+        {on && holderState ? <EncryptionChip state={holderState} /> : null}
       </div>
       <div className="card__body" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
         <InfoTooltip id="encryption.enable" block>
@@ -211,9 +213,9 @@ export function EncryptionCard({ readOnly }: { readOnly: boolean }) {
           <>
             <CellGrid min={220}>
               <Cell label="Key holder" value={p.keyProvider.kind === "managed" ? "This deployment, in its state directory" : p.keyProvider.kind === "external" ? p.keyProvider.source ?? "An external reference" : "None"} />
-              {active ? <Cell label="Key" value={active.id} mono /> : null}
-              {active ? <Cell label="Created" value={stamp(active.createdAt)} /> : null}
-              {active ? (
+              {holder ? <Cell label="Key" value={holder.resolved ? holder.id : holder.id + " (not resolved yet)"} mono /> : null}
+              {holder ? <Cell label="Created" value={holder.key ? stamp(holder.key.createdAt) : "no copy written under it yet"} /> : null}
+              {active && p.keyProvider.kind === "managed" ? (
                 <Cell
                   label="Recovery bundle"
                   value={active.bundleConfirmed ? "confirmed" + (active.bundleConfirmedAt ? " " + stamp(active.bundleConfirmedAt) : "") : active.bundleExportedAt ? "exported " + stamp(active.bundleExportedAt) + ", not yet confirmed" : "not confirmed"}
@@ -305,7 +307,7 @@ export function EncryptionCard({ readOnly }: { readOnly: boolean }) {
                 tip="encryption.health.keyMissing"
                 dismissible={false}
               >
-                {(k.reason ?? "The key does not resolve right now.") + " Copies that need it are refused rather than written in plaintext, and nothing was deleted."}
+                {endSentence(k.reason ?? "The key does not resolve right now.") + " Copies that need it are refused rather than written in plaintext, and nothing was deleted."}
               </WarningBanner>
             ))}
 
@@ -339,7 +341,8 @@ export function EncryptionCard({ readOnly }: { readOnly: boolean }) {
             {keyList.length > 0 ? (
               <KeysTable
                 keys={keyList}
-                supersedableIds={supersedableIds}
+                supersedeNotes={supersedeNotes}
+                managedWritten={managedWriter(p) || !externalWriter(p)}
                 readOnly={readOnly}
                 busy={busy}
                 onSupersede={(key) => { setFailure(null); setDialog({ kind: "supersede", key }); }}
@@ -389,7 +392,7 @@ export function EncryptionCard({ readOnly }: { readOnly: boolean }) {
         <ExternalDialog
           busy={busy}
           failure={failure}
-          current={p.keyProvider.kind === "external" ? { source: p.keyProvider.source ?? "the current reference", copies: providerKey?.copiesRecording ?? 0 } : null}
+          current={p.keyProvider.kind === "external" ? { source: p.keyProvider.source ?? "the current reference", copies: holder?.key?.copiesRecording ?? 0 } : null}
           onCancel={close}
           onSave={(external, keep) =>
             void act(() => api.patchEncryptionPolicy({ keyProvider: { external }, ...(keep ? { keepPrevious: true } : {}) }), "the reference was not saved").then(async (ok) => {
@@ -398,10 +401,10 @@ export function EncryptionCard({ readOnly }: { readOnly: boolean }) {
                 close();
                 return;
               }
-              const offered = new Set(supersedableIds);
+              const offered = new Set(supersedeNotes.keys());
               const [nextPolicy, nextKeys] = await Promise.all([readPolicy(api), readKeys(api)]).catch(() => [null, null] as const);
               if (!mountedRef.current) return;
-              const left = nextPolicy && nextKeys ? supersedable(nextKeys, nextPolicy.previousExternalKeys ?? [], externalWriter(nextPolicy)).find((k) => !offered.has(k.id)) : undefined;
+              const left = nextPolicy && nextKeys ? supersedable(nextKeys, nextPolicy.previousExternalKeys ?? [], externalWriter(nextPolicy), writtenKeys(nextPolicy)).find((k) => !offered.has(k.id)) : undefined;
               setFailure(null);
               setDialog(left ? { kind: "supersede", key: left } : null);
             })

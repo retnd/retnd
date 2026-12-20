@@ -28,7 +28,7 @@ import { InfoTooltip } from "@shared/tooltips/InfoTooltip";
 import type { EncryptionSuite } from "@shared/types/encryption";
 import { settingsLink } from "@shared/utilities/routes";
 import { clipText } from "./ClippedText";
-import { encryptionConditions, suiteHealthSentence, suiteWithoutKey } from "./encryptionState";
+import { encryptionConditions, endSentence, suiteHealthSentence, suiteWithoutKey } from "./encryptionState";
 import { readKeys, readPolicy, readSuites } from "./offered";
 import { ReencryptDialog } from "./ReencryptDialog";
 
@@ -122,7 +122,7 @@ export function EncryptionHealthRows() {
             dismissible={false}
             actions={<Link className="btn btn--sm" to={settingsLink("encryption")}>Open Settings</Link>}
           >
-            {"Key " + clipText(c.keyId) + (c.reason ? ": " + clipText(c.reason) + ". " : ". ") + "Copies that need it are refused rather than written in plaintext. Nothing was deleted."}
+            {"Key " + clipText(c.keyId) + (c.reason ? ": " + endSentence(clipText(c.reason)) + " " : ". ") + "Copies that need it are refused rather than written in plaintext. Nothing was deleted."}
           </WarningBanner>
         )
       )}

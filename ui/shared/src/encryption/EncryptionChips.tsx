@@ -38,7 +38,13 @@ const GLYPH = {
   resolves: { icons: ["success"] },
   unreachable: { icons: ["quarantine"] },
   "not-declared": { text: "\u2212" },
-  "key-active": { text: "\u26BF" }
+  "key-active": { text: "\u26BF" },
+  "key-external": { text: "\u26BF" },
+  "key-external-file": { text: "\u26BF" },
+  "key-external-env": { text: "\u26BF" },
+  "key-external-command": { text: "\u26BF" },
+  "key-external-unchecked": { icons: ["status-idle"] },
+  "key-external-unreachable": { icons: ["quarantine"] }
 } as const satisfies Record<string, Glyph>;
 
 const WORDS: Record<keyof typeof GLYPH, { label: string; tip: TooltipId }> = {
@@ -52,7 +58,13 @@ const WORDS: Record<keyof typeof GLYPH, { label: string; tip: TooltipId }> = {
   resolves: { label: "Resolves", tip: "encryption.external.test" },
   unreachable: { label: "Declared but unreachable", tip: "encryption.external.test" },
   "not-declared": { label: "Not declared", tip: "encryption.external.test" },
-  "key-active": { label: "Managed key active", tip: "encryption.card" }
+  "key-active": { label: "Managed key active", tip: "encryption.holder.managed" },
+  "key-external": { label: "External key active", tip: "encryption.holder.external" },
+  "key-external-file": { label: "External key file active", tip: "encryption.holder.externalFile" },
+  "key-external-env": { label: "External key variable active", tip: "encryption.holder.externalEnv" },
+  "key-external-command": { label: "External key command active", tip: "encryption.holder.externalCommand" },
+  "key-external-unchecked": { label: "External key not checked yet", tip: "encryption.holder.externalUnchecked" },
+  "key-external-unreachable": { label: "External key unreachable", tip: "encryption.holder.externalUnreachable" }
 };
 
 export type ChipState = keyof typeof GLYPH;

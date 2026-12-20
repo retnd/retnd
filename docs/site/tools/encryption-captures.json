@@ -264,7 +264,7 @@
       "scenario": "encryption-external-rotation",
       "state": "capturable",
       "alt": "The keys card for a deployment on an external key: three key states, the Holder column, the Kept for reading list and the Supersede prompt",
-      "caption": "An external key no provider yields is offered Supersede, the replaced references are kept for reading, and a superseded key never reads Retired."
+      "caption": "An external key a kept reference last yielded is offered Supersede with a note that says so, the replaced references are kept for reading, and a superseded key never reads Retired."
     },
     {
       "id": "supersede-dialog",

@@ -353,11 +353,16 @@ var flagsThatEchoWhatTheRequestSaid = map[string]string{
 	// for that history. None of them can carry a credential, because
 	// none of them is a free string the operator fills with anything but
 	// a name they already published to their own team.
-	"--engine":             "which engine the set runs on, one of two words config.Validate takes",
-	"--repository-domain":  "the storage boundary the operator declared for this set's snapshots, which they named and have to name again",
-	"--name":               "the name the operator gave a new set inside its source, which they chose and have to type again",
-	"--source-consistency": "what the source promises about files changing under a snapshot, one of three words",
-	"--verification-level": "how much of each snapshot is read back afterwards, one of four words",
+	"--engine":                     "which engine the set runs on, one of two words config.Validate takes",
+	"--repository-domain":          "the storage boundary the operator declared for this set's snapshots, which they named and have to name again",
+	"--repository-isolation":       "shared or isolated, the co-tenancy posture of the domain a create declares beside its set, which it cannot be declared without",
+	"--repository-location":        "where the domain a create declares is stored, a directory on the operator's own deployment and the value the request named",
+	"--repository-owner":           "this or another-instance, which deployment maintains the domain a create declares, one of two words",
+	"--repository-passphrase-file": "a PATH to the file holding the declared domain's passphrase, never its contents",
+	"--repository-passphrase-env":  "the NAME of an environment variable the declared domain's passphrase is read from, never its value",
+	"--name":                       "the name the operator gave a new set inside its source, which they chose and have to type again",
+	"--source-consistency":         "what the source promises about files changing under a snapshot, one of three words",
+	"--verification-level":         "how much of each snapshot is read back afterwards, one of four words",
 
 	// Issue #1151. The lineage key is an identifier the deployment minted
 	// and printed, not a secret: it names which snapshot history a set
@@ -464,6 +469,11 @@ var flagRoutes = map[string][]string{
 	"--remote-path":                 {"PATCH /backup-sets/{source}/{set}", "POST /backup-sets", "POST /backup-sets/test-connection", "POST /system/first-run"},
 	"--remote-type":                 {"POST /backup-sets", "POST /system/first-run"},
 	"--repository-domain":           {"POST /backup-sets", "POST /backup-sets/{source}/{set}/twin", "POST /system/first-run"},
+	"--repository-isolation":        {"POST /backup-sets", "POST /system/first-run"},
+	"--repository-location":         {"POST /backup-sets", "POST /system/first-run"},
+	"--repository-owner":            {"POST /backup-sets", "POST /system/first-run"},
+	"--repository-passphrase-env":   {"POST /backup-sets", "POST /system/first-run"},
+	"--repository-passphrase-file":  {"POST /backup-sets", "POST /system/first-run"},
 	"--name":                        {"POST /backup-sets/{source}/{set}/twin"},
 	"--root":                        {"PATCH /settings/workflow"},
 	"--run":                         {"POST /operations"},

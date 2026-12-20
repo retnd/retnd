@@ -23,7 +23,7 @@ func requiredPolicy() config.RetainedCopyEncryption {
 }
 
 func TestSetPolicyOfARepositoryEncryptedSetSaysSatisfiedByTheRepository_1296(t *testing.T) {
-	kopia := setPolicyOf("production", config.BackupSet{Name: "uploads-tree", Engine: model.EngineKopia, RetainedCopyEncryption: requiredPolicy()})
+	kopia := setPolicyOf("production", config.BackupSet{Name: "uploads-tree", Engine: model.EngineKopia, RetainedCopyEncryption: requiredPolicy()}, nil)
 	if kopia.SatisfiedBy != "repository" {
 		t.Errorf("a kopia set's SatisfiedBy = %q, want %q", kopia.SatisfiedBy, "repository")
 	}
@@ -32,7 +32,7 @@ func TestSetPolicyOfARepositoryEncryptedSetSaysSatisfiedByTheRepository_1296(t *
 	}
 
 	for _, e := range []model.BackupEngine{"", model.EngineArtifact} {
-		got := setPolicyOf("production", config.BackupSet{Name: "postgres-primary", Engine: e, RetainedCopyEncryption: requiredPolicy()})
+		got := setPolicyOf("production", config.BackupSet{Name: "postgres-primary", Engine: e, RetainedCopyEncryption: requiredPolicy()}, nil)
 		if got.SatisfiedBy != "" {
 			t.Errorf("an engine %q set's SatisfiedBy = %q, want empty", e, got.SatisfiedBy)
 		}

@@ -1,0 +1,32 @@
+package encryptiongate_test
+
+import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+var encryptionReferenceRow_1517 = regexp.MustCompile(`(?s)<tr><td><code>encryption</code></td>(.*?)</tr>`)
+
+func TestTheSiteReferenceEncryptionRowNamesTheExternalKeyLifecycle_1517(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join(repoRoot(t), "docs/site/reference.html"))
+	if err != nil {
+		t.Fatalf("reading reference.html: %v", err)
+	}
+	row := encryptionReferenceRow_1517.FindStringSubmatch(string(raw))
+	if row == nil {
+		t.Fatal("docs/site/reference.html's command table has no `encryption` row to hold to the external key lifecycle")
+	}
+	for _, want := range []string{
+		"key supersede",
+		"policy patch --external-file P --keep-previous",
+		"policy patch --forget-previous N",
+		"--from-local",
+	} {
+		if !strings.Contains(row[1], want) {
+			t.Errorf("docs/site/reference.html's `encryption` row does not say %q", want)
+		}
+	}
+}

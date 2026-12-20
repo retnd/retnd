@@ -777,6 +777,13 @@ function wireBackupSetSpec(req: CreateBackupSetRequest): WireBackupSetSpec {
     // wizard does not collect one.
     engine: req.engine,
     repository_domain: req.repositoryDomain,
+    repository_domain_declaration: req.repositoryDomainDeclaration && {
+      isolation: req.repositoryDomainDeclaration.isolation,
+      generate_passphrase: req.repositoryDomainDeclaration.generatePassphrase,
+      passphrase: req.repositoryDomainDeclaration.passphrase,
+      location: req.repositoryDomainDeclaration.location,
+      maintenance_owner: req.repositoryDomainDeclaration.maintenanceOwner
+    },
     source_consistency: req.sourceConsistency,
     verification_level: req.verificationLevel,
     verification_sample_percent: req.verificationSamplePercent,
@@ -984,7 +991,7 @@ function fromWireBackupSet(bs: WireBackupSet, health?: WireBackupSetHealth): Bac
     // known-good backup for this set, which is the one case where the
     // card's "never" is the truth.
     newestKnownGoodAt: health?.newest_good_backup_at ?? null,
-    lastRunAt: null,
+    lastRunAt: engine === "kopia" ? (health?.last_completed_backup_at ?? null) : null,
     // Four gaps, said as gaps. Every one of these was a literal here
     // ("not-run", 0, 0, 0) that no wire field fed, and every one of them
     // renders somewhere as a confident value nobody chose: a card that
@@ -2381,7 +2388,7 @@ function fromWireLiveActivityEvent(e: WireLiveActivityEvent): SetActivityEvent {
 const ASSURANCE_OPERATION_STATES: readonly AssuranceOperationRecord["state"][] = [
   "running", "passed", "failed", "did_not_complete", "cancelled", "unfinished"
 ];
-const ASSURANCE_OPERATION_KINDS: readonly AssuranceOperationRecord["kind"][] = ["scrub", "recovery_test", "recovery"];
+const ASSURANCE_OPERATION_KINDS: readonly AssuranceOperationRecord["kind"][] = ["scrub", "recovery_test", "recovery", "reencrypt", "encrypt_existing"];
 
 function fromWireAssuranceOperation(r: WireAssuranceOperationRecord): AssuranceOperationRecord {
   if (!ASSURANCE_OPERATION_KINDS.includes(r.kind)) {
@@ -2480,6 +2487,7 @@ function fromWireOperation(op: WireOperation): Operation {
     setName: op.backup_set_id ?? "All backup sets",
     kind: "transfer",
     label: op.action ? op.action.replace(/_/g, " ") : "operation",
+    ...(op.action ? { action: op.action } : {}),
     status: toOperationStatus(op.status),
     progress: op.progress ? fromWireProgress(op.progress) : null,
     // A run cycle reads from every source and writes only to this
@@ -2716,7 +2724,8 @@ const RESOLVABILITIES = new Set([...PROBE_STATES, "not_checked"]);
 function fromWireKeyProvider(p: WireEncryptionKeyProviderState): KeyProviderState {
   return {
     kind: (PROVIDER_KINDS.has(p.kind) ? p.kind : "none") as KeyProviderState["kind"],
-    source: p.source ?? null
+    source: p.source ?? null,
+    lastKeyId: p.last_key_id ?? null
   };
 }
 
@@ -4307,6 +4316,7 @@ export const httpApi: RetndApi = {
             }),
         ...(req.description ? { description: req.description } : {}),
         ...(req.location ? { location: req.location } : {}),
+        ...(req.medium ? { medium: req.medium } : {}),
         ...(req.maintenanceOwner ? { maintenance_owner: req.maintenanceOwner } : {})
       })
     }).then(fromWireRepositoryHealth),
@@ -4938,7 +4948,8 @@ export const httpApi: RetndApi = {
   setBackupSetEncryption: (source, set, override) => {
     const body: WireEncryptionOverride = {
       mode: override.mode,
-      ...(override.keyProvider ? { key_provider: toWireKeyProvider(override.keyProvider) } : {})
+      ...(override.keyProvider ? { key_provider: toWireKeyProvider(override.keyProvider) } : {}),
+      ...(override.keepPrevious ? { keep_previous: true } : {})
     };
     return request<WireEncryptionSetPolicy>(backupSetPath(source, set) + "/encryption", {
       method: "PUT",

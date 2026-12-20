@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -90,6 +91,31 @@ func (c *KeyCustody) externalRefs() []secretref.Ref {
 		}
 	}
 	return append(refs, cfg.RetainedCopyEncryption.PreviousExternalKeys...)
+}
+
+func (c *KeyCustody) resolveDeclared(ctx context.Context) {
+	refs := c.externalRefs()
+	if len(refs) == 0 {
+		return
+	}
+	s, err := c.Store(ctx)
+	if err != nil {
+		return
+	}
+	for i, ref := range refs {
+		if ctx.Err() != nil {
+			return
+		}
+		seen := slices.ContainsFunc(refs[:i], func(o secretref.Ref) bool {
+			return o.File == ref.File && o.Env == ref.Env && slices.Equal(o.Command, ref.Command)
+		})
+		if seen || ref.IsZero() {
+			continue
+		}
+		if _, ok := s.LastExternalKeyID(ref); !ok {
+			_, _ = s.ExternalKeyID(ctx, ref)
+		}
+	}
 }
 
 func (c *KeyCustody) lastExternalKeyID(ref secretref.Ref) string {
@@ -301,16 +327,29 @@ func (c *KeyCustody) probeExternalKeys(ctx context.Context) ([]health.ExternalKe
 			external = append(external, k.ID)
 		}
 	}
-	if len(external) == 0 {
+	var kept []secretref.Ref
+	if c.config != nil {
+		if cfg := c.config(); cfg != nil {
+			kept = cfg.RetainedCopyEncryption.PreviousExternalKeys
+		}
+	}
+	if len(external) == 0 && len(kept) == 0 {
 		return nil, nil
 	}
 	s, err := c.Store(ctx)
 	if err != nil {
 		return nil, err
 	}
-	unreadable, err := s.UnreadableExternalKeys(ctx)
-	if err != nil {
-		return nil, err
+	var unreadable map[string]string
+	if len(external) > 0 {
+		if unreadable, err = s.UnreadableExternalKeys(ctx); err != nil {
+			return nil, err
+		}
+	}
+	for _, ref := range kept {
+		if _, ok := s.LastExternalKeyID(ref); !ok {
+			_, _ = s.ExternalKeyID(ctx, ref)
+		}
 	}
 	var out []health.ExternalKeyAtRisk
 	for id, reason := range unreadable {

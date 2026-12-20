@@ -402,6 +402,14 @@ type backupSetFlags struct {
 	repositoryDomain *string
 	remoteType       *string
 
+	repositoryIsolation          *string
+	generateRepositoryPassphrase *bool
+	repositoryPassphraseFile     *string
+	repositoryPassphraseEnv      *string
+	repositoryPassphraseCommand  stringList
+	repositoryLocation           *string
+	repositoryOwner              *string
+
 	// Shared by create and patch, and not a field of the backup set: it
 	// says what this invocation is allowed to skip (issue #624). Spelled
 	// exactly as the destination side spells it, because it is the same
@@ -443,7 +451,7 @@ var (
 	// sense while a set is being brought into existence: its initial
 	// posture, whether to run it straight away, and the journal path a
 	// FIRST configuration names.
-	backupSetCreateOnlyFlags = []string{"disabled", "engine", "read-only", "remote-type", "repository-domain", "run", "source-mount-prefix", "state-database", "uuid"}
+	backupSetCreateOnlyFlags = []string{"disabled", "engine", "generate-repository-passphrase", "read-only", "remote-type", "repository-domain", "repository-isolation", "repository-location", "repository-owner", "repository-passphrase-command", "repository-passphrase-env", "repository-passphrase-file", "run", "source-mount-prefix", "state-database", "uuid"}
 
 	// Not empty since issue #572. The guard was kept through #411 with
 	// nothing in it precisely so that the next patch-only flag would
@@ -501,6 +509,13 @@ func declareBackupSetFlags() *backupSetFlags {
 	f.engine = fs.String("engine", "", `create: which engine this set runs on, "artifact" (whole files copied as they appear) or "kopia" (incremental snapshots of a source tree); unset takes the engine the source can use, kopia for a local source and artifact for sftp, and says which and why`)
 	f.remoteType = fs.String("remote-type", "", `create: how this set reaches its source, "sftp" (another machine over SSH, the default) or "local" (the directory --remote-path names on this machine, with no SSH flags)`)
 	f.repositoryDomain = fs.String("repository-domain", "", "create: the declared storage boundary this set's snapshots live in. Required for an incremental set and refused for an artifact one; it has no default, because which boundary a source's history is kept in is exactly the decision that has to be intentional")
+	f.repositoryIsolation = fs.String("repository-isolation", "", "create: declare the domain --repository-domain names in this same create, shared or isolated, for a domain this deployment does not declare yet. There is no default, and the declaration also needs a passphrase answer")
+	f.generateRepositoryPassphrase = fs.Bool("generate-repository-passphrase", false, "create: the declared domain's passphrase is generated here, 32 random bytes in a 0600 file beside config.yaml, never printed. The domain reads DEGRADED until repository passphrase export and repository passphrase confirm-export are done")
+	f.repositoryPassphraseFile = fs.String("repository-passphrase-file", "", "create: the declared domain's passphrase is in this file")
+	f.repositoryPassphraseEnv = fs.String("repository-passphrase-env", "", "create: the declared domain's passphrase is in this environment variable")
+	fs.Var(&f.repositoryPassphraseCommand, "repository-passphrase-command", "create: the declared domain's passphrase is this command's stdout; repeat the flag once per argv word")
+	f.repositoryLocation = fs.String("repository-location", "", "create: where the declared domain's repository is stored, an absolute directory. Required while this deployment has no storage location yet, and it becomes the deployment's backup root; otherwise empty or the backup root it already has")
+	f.repositoryOwner = fs.String("repository-owner", "", "create: this or another-instance, which deployment maintains the declared domain's repository (ADR 0017). Empty is this one. another-instance declares it with its maintenance off and claims nothing, which is how a clean machine declares a repository whose maintenance record still names the machine that died")
 
 	f.sourceConsistency = fs.String("source-consistency", "", `create, patch: what the operator has arranged around this source while a run reads it, one of "live_best_effort" (the default and the weakest claim), "externally_quiesced" or "external_snapshot"`)
 	f.verificationLevel = fs.String("verification-level", "", `create, patch: how far this set's restore points are proven, one of "structural" (the default), "content_sample", "content_full" or "restore_drill"`)
@@ -654,6 +669,22 @@ func backupSetCreateRequest(f *backupSetFlags, given map[string]bool, sourceName
 		SourceConsistency: *f.sourceConsistency,
 		VerificationLevel: *f.verificationLevel,
 		RemoteType:        *f.remoteType,
+	}
+	for _, flag := range []string{"repository-isolation", "generate-repository-passphrase", "repository-passphrase-file", "repository-passphrase-env", "repository-passphrase-command", "repository-location", "repository-owner"} {
+		if given[flag] {
+			req.RepositoryDomainDeclaration = &service.RepositoryDomainDeclaration{
+				Isolation:          *f.repositoryIsolation,
+				GeneratePassphrase: *f.generateRepositoryPassphrase,
+				Passphrase: service.RepositoryPassphraseRef{
+					File:    *f.repositoryPassphraseFile,
+					Env:     *f.repositoryPassphraseEnv,
+					Command: f.repositoryPassphraseCommand,
+				},
+				Location:         *f.repositoryLocation,
+				MaintenanceOwner: *f.repositoryOwner,
+			}
+			break
+		}
 	}
 	if given["verification-sample-percent"] {
 		req.VerificationSamplePercent = new(*f.verificationSamplePercent)
@@ -963,6 +994,7 @@ func createIntoExistingConfig(ctx context.Context, configPath, keyFile, keyPassp
 		return fail(err)
 	}
 	printBackupSet(result.Set)
+	printDeclaredRepositoryDomain(req)
 	if result.Operation != nil {
 		fmt.Printf("  run submitted: operation %s\n", result.Operation.ID)
 	}
@@ -1078,12 +1110,34 @@ func createFirstConfig(ctx context.Context, configFile, stateDatabase, keyFile, 
 	}
 
 	created, err := firstRun.CreateInitialConfig(ctx, req)
+	_ = guard.Release()
 	if err != nil {
 		return fail(err)
 	}
 	fmt.Printf("wrote the first configuration to %s\n", configFile)
 	printBackupSet(created)
+	printDeclaredRepositoryDomain(req)
+	if err := firstRun.AdoptRepositorySnapshots(ctx, created); err != nil {
+		fmt.Printf("  restore points: %v\n", err)
+	}
 	return 0
+}
+
+func printDeclaredRepositoryDomain(req service.CreateBackupSetRequest) {
+	declared := req.RepositoryDomainDeclaration
+	if declared == nil {
+		return
+	}
+	fmt.Printf("repository domain %s: declared by this create, %s\n", req.RepositoryDomain, declared.Isolation)
+	if strings.TrimSpace(declared.MaintenanceOwner) == "another-instance" {
+		fmt.Println("  maintenance: another instance maintains this repository, so this deployment never claims or maintains it")
+	}
+	if !declared.GeneratePassphrase {
+		fmt.Println("  passphrase: the reference this create named")
+		return
+	}
+	fmt.Printf("  passphrase: generated beside the configuration and never printed. The domain reads DEGRADED until you run %s repository passphrase export %s --to <file>, keep that file somewhere else, and run %s repository passphrase confirm-export %s\n",
+		cliecho.Binary, req.RepositoryDomain, cliecho.Binary, req.RepositoryDomain)
 }
 
 // backupSetCreatePrereqs is the pair of steps both create paths need and

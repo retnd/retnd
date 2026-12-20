@@ -407,7 +407,7 @@ describe("the external reference", () => {
     await api.patchEncryptionPolicy({ keyProvider: { external: { file: "/etc/retnd/keys/offsite.key" } } });
     const user = userEvent.setup();
     renderWith(api, <EncryptionCard readOnly={false} />);
-    expect(await screen.findByText("file: /etc/retnd/keys/offsite.key")).toBeInTheDocument();
+    expect(await screen.findByText("file /etc/retnd/keys/offsite.key")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Use an external key reference instead" }));
     expect(within(await screen.findByRole("dialog")).getByLabelText("Path to the key file")).toHaveValue("");
   });

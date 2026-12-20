@@ -147,6 +147,10 @@
     "label": "Storage location",
     "html": "Where the repository is stored, and in this build a <strong>confirmation rather than a choice</strong>: every domain this deployment declares lives under the deployment's own storage location, and the configuration has no per-domain location key. Leave it empty for that location, or name exactly it. Anywhere else is refused with <code>INVALID_REQUEST</code> rather than accepted and dropped, because a field that quietly did nothing is how an operator comes to believe a second copy is off site."
   },
+  "repositories.new.medium": {
+    "label": "Stored in",
+    "html": "Where this domain's repository is stored. <strong>This machine</strong> means no medium: the repository goes under this deployment's own backup root. Any other choice is an s3 storage medium declared under Storage destinations, and the repository then goes in that medium's bucket, reached with the medium's own credential reference. Nothing is chosen for you. <strong>The location is fixed once the domain holds a snapshot</strong>, and a medium a domain names cannot be removed. The terminal twin is <code>retnd repository create --medium</code>."
+  },
   "repositories.new.passphrase-ref": {
     "label": "Passphrase reference",
     "html": "Where the key that opens this store is read from — a <strong>reference</strong>, and never the passphrase itself. What is saved is the path or the variable name; the secret is resolved by the service when a run opens the store, and nothing here reads it or displays it. Losing it loses every snapshot in the domain, because nothing else can decrypt the store."
@@ -849,7 +853,7 @@
   },
   "dashboard.operation.deletion": {
     "label": "Deletion rule",
-    "html": "What this pass will do to the original. A remote artifact is removed only once the local copy has been proven good and written down permanently, and a read-only pass removes nothing at either end."
+    "html": "What this operation will do to the original. An artifact set's original on the remote server is removed only once the local copy has been proven good and written down permanently. An incremental set, a restore and a verification never delete from the source, and a read-only pass removes nothing at either end."
   },
   "dashboard.activity.panel": {
     "label": "Activity",
@@ -1653,11 +1657,11 @@
   },
   "wizard.set.save-enable-run": {
     "label": "Save, enable and run",
-    "html": "Creates the set, leaves it enabled and starts one backup immediately. The schedule is unaffected by that run."
+    "html": "Creates the set, leaves it enabled and asks for one backup immediately, through the same gated run a manual run uses, and tells you here if it could not start. The schedule is unaffected by that run."
   },
   "wizard.set.save-enable": {
     "label": "Save and enable",
-    "html": "Creates the set and leaves it enabled, so it runs at its scheduled times. No backup starts now."
+    "html": "Creates the set and leaves it enabled. A set the schedule has never run is due at once, so its first run starts on its own within a few seconds, without being requested here, and after that it runs at its scheduled times."
   },
   "wizard.set.save-disabled": {
     "label": "Save without enabling",
@@ -1747,6 +1751,30 @@
     "label": "Repository domain",
     "html": "The encrypted store this set's snapshots live in. Sets that share one share <strong>everything</strong> about it — its key, its credential, its maintenance, its corruption blast radius — and in exchange store content they have in common only once."
   },
+  "wizard.incremental.isolation": {
+    "label": "Isolation",
+    "html": "Whether other backup sets may join this domain. <strong>Isolated</strong> keeps it to this set; <strong>shared</strong> lets later sets store their snapshots here and share its key and content. The engine has no default, so this answer is always sent, and it is fixed once the domain is declared."
+  },
+  "wizard.incremental.passphrase": {
+    "label": "Passphrase",
+    "html": "What encrypts the repository. <strong>Generate one for me</strong> writes 32 random bytes beside config.yaml and never shows them; the domain reads DEGRADED until you export them and confirm the copy. A file or an environment variable is a passphrase you already keep."
+  },
+  "wizard.incremental.location": {
+    "label": "Storage location",
+    "html": "Where the repository is kept. On a fresh install there is no backup root yet, so this absolute directory becomes <code>capacity.backup_root</code>. On a configured deployment the domain goes under the backup root it already has."
+  },
+  "wizard.incremental.declare-elsewhere": {
+    "label": "Declare it without claiming maintenance",
+    "html": "Sends the same declaration with <code>maintenance_owner: another-instance</code> (<code>--repository-owner another-instance</code>). This instance declares the domain and can back up to it and restore from it, and runs no maintenance on it: ownership moves by transfer, never by declaration. Nothing is sent until you press the save button again."
+  },
+  "wizard.incremental.existing-passphrase": {
+    "label": "Name its existing passphrase",
+    "html": "That repository was made by another instance, with its own passphrase, and a passphrase generated here can't open it. This opens the Repository step on <strong>A file on this machine</strong> so you can name that passphrase, such as the copy <code>repository passphrase export</code> wrote, and declares the domain without claiming its maintenance (<code>--repository-owner another-instance</code>). Nothing is sent until you press the save button again."
+  },
+  "wizard.incremental.back-to-domain": {
+    "label": "Back to Repository",
+    "html": "Opens the Repository step with every answer kept, so you can change what the refusal names and save again. Nothing was written."
+  },
   "wizard.incremental.consistency": {
     "label": "Source consistency",
     "html": "What you have arranged on the server, which retnd records rather than detects. It decides whether a file changing mid-run is ordinary or is reported as a <strong>broken arrangement</strong>. Only <em>frozen image</em> may be called a point in time."
@@ -1762,6 +1790,10 @@
   "sets.source-delete": {
     "label": "Delete from source",
     "html": "After a backup is stored and verified, retnd deletes the file on the server, freeing space there. It never runs on a backup that failed verification."
+  },
+  "sets.source-delete.incremental": {
+    "label": "Delete from source",
+    "html": "An incremental set only reads its source. It keeps its restore points in its repository domain and never deletes, moves or changes a file on the source."
   },
   "sets.source-delete.read-only": {
     "label": "Delete from source unavailable",
@@ -2091,6 +2123,34 @@
     "label": "Who holds the key",
     "html": "<strong>Managed</strong> means this deployment creates the key and keeps it in a file only this service can read. <strong>External</strong> means you name where it comes from, as a file, an environment variable or a command, and it is read when a copy is written or verified. Nothing here accepts the key itself."
   },
+  "encryption.holder.managed": {
+    "label": "Managed key active",
+    "html": "This deployment created the key and keeps it in a file only this service can read. New copies are written under it, except for a backup set that names its own key reference. <strong>Export recovery bundle</strong> is how a copy of it gets away from this host."
+  },
+  "encryption.holder.external": {
+    "label": "External key active",
+    "html": "You named where the key comes from, and the reference resolves. New copies are written under the key it yields, except for a backup set that names its own key reference. A managed key listed below still opens the copies already written under it."
+  },
+  "encryption.holder.externalFile": {
+    "label": "External key file active",
+    "html": "The key comes from the <strong>file</strong> you named, read when a copy is written or verified, and it resolves. New copies are written under the key the file you named yields, except for a backup set that names its own key reference. A managed key listed below still opens the copies already written under it."
+  },
+  "encryption.holder.externalEnv": {
+    "label": "External key variable active",
+    "html": "The key comes from the <strong>environment variable</strong> you named, read when a copy is written or verified, and it resolves. New copies are written under the key the variable you named yields, except for a backup set that names its own key reference. A managed key listed below still opens the copies already written under it."
+  },
+  "encryption.holder.externalCommand": {
+    "label": "External key command active",
+    "html": "The key is the output of the <strong>command</strong> you named, run without a shell when a copy is written or verified, and it resolves. New copies are written under the key the command you named yields, except for a backup set that names its own key reference. A managed key listed below still opens the copies already written under it."
+  },
+  "encryption.holder.externalUnchecked": {
+    "label": "External key not checked yet",
+    "html": "You named where the key comes from, but no backup cycle or alert pass has used it yet, so nothing has confirmed that it resolves. It is checked the first time a copy is written or verified."
+  },
+  "encryption.holder.externalUnreachable": {
+    "label": "External key unreachable",
+    "html": "You named where the key comes from, and it does not resolve right now. Copies that need it are refused rather than written in plaintext, and nothing is deleted. The warning below names the reason."
+  },
   "encryption.bundle.export": {
     "label": "Export recovery bundle",
     "html": "Writes a file holding the key, integrity metadata and the steps to decrypt a copy on a clean machine. It is the one time the key leaves this deployment, it is saved as a download and nothing is shown on screen. Asks for your password again where the deployment checks it. It does not clear the warning: only confirming does."
@@ -2197,15 +2257,19 @@
   },
   "encryption.key.reencrypt": {
     "label": "Re-encrypt these copies",
-    "html": "Asks for a dry run scoped to this key first: each copy under it, the medium it would move to, why a copy will not move, and the bytes a run would read and write per medium. Nothing starts until you press Re-encrypt. A run moves each copy to another medium under the active key and retires the old copy only after the new one decrypt-verifies."
+    "html": "Asks for a dry run scoped to this key first: each copy under it, the medium it would move to, why a copy will not move (a refusal by a retention tier is shown whole, with the command that moves the tier), and the bytes a run would read and write per medium. Nothing starts until you press Re-encrypt. A run moves each copy to another medium under the active key and retires the old copy only after the new one decrypt-verifies."
   },
   "encryption.previous.keep": {
     "label": "Keep the current reference",
     "html": "Moves the reference you are replacing into the references kept for reading in the same configuration write, so copies already written under its key keep opening. Nothing is ever written under a kept reference. Without it, those copies stop opening the moment the reference is replaced."
   },
+  "encryption.set.keep": {
+    "label": "Keep the current reference",
+    "html": "Moves this set's own reference, the one you are replacing, into the references kept for reading in the same configuration write, so copies already written under its key keep opening. The list of kept references belongs to the deployment, so it shows on the Encryption card in Settings. Nothing is ever written under a kept reference. Without it, those copies stop opening the moment the reference is replaced."
+  },
   "encryption.previous.forget": {
     "label": "Forget",
-    "html": "Removes this reference from the ones kept for reading. Refused while it still opens active copies, because they would stop opening, and refused when the engine cannot count them. A reference that resolves to nothing can always be forgotten."
+    "html": "Removes this reference from the ones kept for reading. Refused while it still opens active copies, because they would stop opening, and refused when the engine cannot count them. Off here until the reference has resolved, because until then nothing says what it opens; <code>retnd encryption policy patch --forget-previous</code> still forgets one that resolves to nothing."
   },
   "agents.card": {
     "label": "Agents",

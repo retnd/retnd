@@ -185,6 +185,11 @@ export const SCENARIOS = [
   "catalog-recovery",
   "version-mismatch",
   "first-run",
+  "first-run-maintained-elsewhere",
+  "first-run-secrets-unsafe",
+  "first-run-passphrase-exists",
+  "first-run-engine-off",
+  "fresh-defaults",
   "no-medium",
   // Issue #598, and the only scenario here that is a FAILURE rather than a
   // state of the deployment. listActivity rejects with a plain
@@ -370,6 +375,9 @@ export const SCENARIOS = [
   "maintenance-fails",
   "maintenance-no-deployment-id",
   "custody-states",
+  "medium-none",
+  "medium-refused",
+  "medium-read-fails",
 ] as const;
 
 export type Scenario = (typeof SCENARIOS)[number];
@@ -1410,6 +1418,9 @@ function engineOffRefusal(): Promise<never> {
   );
 }
 
+const DECLARATION_FLAGS =
+  "--repository-isolation shared or isolated, --generate-repository-passphrase (or a reference with --repository-passphrase-file, --repository-passphrase-env or --repository-passphrase-command) and, while this deployment has no storage location yet, --repository-location with an absolute directory (repository_domain_declaration on the API)";
+
 const TWIN_SFTP_SENTENCE =
   'service: a twin needs a source the incremental engine can walk: backend: this backend cannot list a directory in bounded memory: "sftp". Back this source up from an explicit path list instead. Mount the tree on this machine (NFS, SMB or a bind mount into the container) and point a new set at the mount, or keep the artifact engine, which is the right engine for a source reached over SSH';
 
@@ -2406,8 +2417,11 @@ function mockBackupSetFromCreateRequest(req: CreateBackupSetRequest): BackupSet 
     pollIntervalSeconds: null,
     effectivePollIntervalSeconds: 15 * 60,
     validations: ["transfer"],
-    state: "healthy",
-    stateNote: "Created just now; no runs yet.",
+    state: req.engine === "kopia" ? "degraded" : "healthy",
+    stateNote:
+      req.engine === "kopia"
+        ? "no restore point has been taken for this backup set yet"
+        : "Created just now; no runs yet.",
     enabled: !req.disabled,
     readOnly: !!req.readOnly,
     readOnlyRetainedCount: 0,
@@ -4595,7 +4609,7 @@ export function createMockApi(
   // ever honors the plan_id from the LATEST tick — anything older is,
   // correctly, stale — mirroring ApplyRetentionPlan's real revision check.
   let retentionTick = 0;
-  const engineOff = scenario === "engine-off";
+  const engineOff = scenario === "engine-off" || scenario === "first-run-engine-off";
   const maintenanceRecords: Record<string, RepositoryMaintenance> = structuredClone(MOCK_MAINTENANCE);
   const custodyDates = new Map<string, { generatedAt: string; exportedAt: string | null; confirmedAt: string | null }>();
   const deletedRuns = new Set<string>();
@@ -4694,6 +4708,7 @@ export function createMockApi(
   // same way the real backend's hot reload makes a write visible to the
   // next read (issue #140).
   const settings = defaultSettings();
+  if (scenario === "fresh-defaults") settings.capacity = { ...settings.capacity, backupRoot: "", backupRootConfigured: false };
   const additionalScenario = scenario === ADDITIONAL_SCENARIO;
   const deployment = additionalScenario ? ADDITIONAL_DEPLOYMENT_RETENTION : deploymentRetention;
   if (additionalScenario) {
@@ -4859,7 +4874,160 @@ export function createMockApi(
   // Issue #176: a fresh app-store install has no configuration at all.
   // Mutable, because completing setup is what makes it configured — the
   // same one-way transition the real backend makes in-process.
-  let configured = scenario !== "first-run";
+  let configured = !scenario.startsWith("first-run");
+  const freshDefaults = scenario === "fresh-defaults";
+  const madeHere = new Set<object>();
+  const visibleRepositories = () => (freshDefaults ? MOCK_REPOSITORIES.filter((r) => madeHere.has(r)) : MOCK_REPOSITORIES);
+  const visibleSets = () => (freshDefaults ? SETS.filter((s) => madeHere.has(s)) : SETS);
+  const declareFromCreate = (req: CreateBackupSetRequest): Promise<never> | null => {
+    const id = (req.repositoryDomain ?? "").trim();
+    const engine = req.engine ?? (req.remoteType === "local" && !engineOff ? "kopia" : "artifact");
+    const declaration = req.repositoryDomainDeclaration;
+    const declared = (domain: string) => configured && visibleRepositories().some((r) => r.domain === domain);
+    if (engine === "kopia") {
+      const artifactOnly = [
+        req.localPath.trim() !== "" ? "local_path" : null,
+        req.include.length > 0 ? "include" : null,
+        req.completionStrategy ? "completion.strategy" : null
+      ].filter((key): key is string => key !== null);
+      if (artifactOnly.length > 0)
+        return mockRefusal(
+          "INVALID_REQUEST",
+          "invalid config (" +
+            artifactOnly.length +
+            (artifactOnly.length === 1 ? " problem):" : " problems):") +
+            artifactOnly
+              .map((key) => ' - sources[0].backup_sets[0]: ' + key + ' is only read by the "artifact" engine, and this set runs the "kopia" engine; remove the key, or set engine: artifact')
+              .join(""),
+          "cid_mock400"
+        );
+    }
+    if (req.engine === undefined && engine === "kopia" && id === "")
+      return mockRefusal(
+        "INVALID_REQUEST",
+        "a local_volume source can be walked in bounded memory, so a new set takes incremental snapshots of it, and an incremental set needs a repository domain to keep them in; name one with repository_domain (--repository-domain), or ask for the artifact engine with engine: artifact (--engine artifact). A domain this deployment does not declare yet is declared by the same create when it carries that domain's answers: " +
+          DECLARATION_FLAGS,
+        "cid_mock400"
+      );
+    if (!declaration) {
+      if (engine === "kopia" && id !== "" && !declared(id))
+        return mockRefusal(
+          "INVALID_REQUEST",
+          'repository domain "' + id + "\" is not declared in this deployment, and a create declares the domain it names only when it carries that domain's answers, never on its own: add " + DECLARATION_FLAGS,
+          "cid_mock400"
+        );
+      return null;
+    }
+    if (engine !== "kopia")
+      return mockRefusal(
+        "INVALID_REQUEST",
+        "a repository domain is declared beside an incremental set only, and this create is for the " + engine + " engine; leave the declaration out, or create the set with engine: kopia",
+        "cid_mock400"
+      );
+    if (id === "")
+      return mockRefusal("INVALID_REQUEST", "a declaration needs the domain it declares, so name it with repository_domain (--repository-domain)", "cid_mock400");
+    if (engineOff) return engineOffRefusal();
+    if (declared(id))
+      return mockRefusal(
+        "REPOSITORY_DOMAIN_EXISTS",
+        "this deployment already declares a repository domain of that id: " + id + "; leave the declaration out to store this set in the domain that is already there",
+        "cid_mock409"
+      );
+    if (declaration.isolation !== "isolated" && declaration.isolation !== "shared")
+      return mockRefusal(
+        "INVALID_REQUEST",
+        "declaring " + id + " needs its isolation answer and there is no default, so add --repository-isolation shared or --repository-isolation isolated",
+        "cid_mock400"
+      );
+    const reference = declaration.passphrase ?? {};
+    const named = Boolean(reference.file || reference.env || (reference.command && reference.command.length > 0));
+    if (declaration.generatePassphrase && named)
+      return mockRefusal("INVALID_REQUEST", "name a passphrase reference or ask for a generated passphrase, not both", "cid_mock400");
+    if (!declaration.generatePassphrase && !named)
+      return mockRefusal(
+        "INVALID_REQUEST",
+        "declaring " + id + " needs its passphrase answer, because a repository this product creates is always encrypted: add --generate-repository-passphrase, or a reference with --repository-passphrase-file, --repository-passphrase-env or --repository-passphrase-command",
+        "cid_mock400"
+      );
+    const location = (declaration.location ?? "").trim();
+    const root = configured ? settings.capacity.backupRoot : "";
+    if (root !== "" && location !== "" && location !== root)
+      return mockRefusal(
+        "INVALID_REQUEST",
+        "this deployment stores a repository domain under " + root + " unless the domain names a storage medium; leave the location empty to declare the domain there, or name a declared s3 medium to store it in that bucket",
+        "cid_mock400"
+      );
+    if (root === "" && location === "")
+      return mockRefusal(
+        "INVALID_REQUEST",
+        "this deployment has no storage location yet, so declaring " + id + " needs to say where its repository is stored: add --repository-location with an absolute directory, which becomes this deployment's backup root",
+        "cid_mock400"
+      );
+    if (root === "" && !location.startsWith("/"))
+      return mockRefusal("INVALID_REQUEST", 'the repository location "' + location + '" is not an absolute path', "cid_mock400");
+    const elsewhere = declaration.maintenanceOwner === "another-instance";
+    if (scenario === "first-run-maintained-elsewhere" && !elsewhere)
+      return mockRefusal(
+        "REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE",
+        OTHER_DEPLOYMENT + " holds maintenance for " + id + ", and ownership moves by transfer, never by declaration (ADR 0017); add --repository-owner another-instance (maintenance_owner another-instance in repository_domain_declaration on the API) to declare the boundary without claiming it",
+        "cid_mock409"
+      );
+    const generated = declaration.generatePassphrase === true;
+    if (generated && scenario === "first-run-secrets-unsafe")
+      return mockRefusal(
+        "REPOSITORY_SECRETS_DIRECTORY_UNSAFE",
+        "the directory a generated repository passphrase is written to, or one above it, can be written by another account, so nothing was generated; this deployment's log names the directory, and chmod go-w on it is the fix",
+        "cid_mock409"
+      );
+    if (generated && scenario === "first-run-passphrase-exists" && id === "home")
+      return mockRefusal(
+        "REPOSITORY_PASSPHRASE_EXISTS",
+        "a passphrase file for this repository domain id is already beside the configuration, which is what a removed domain leaves behind, and a passphrase is never written over; move it aside or choose another id",
+        "cid_mock409"
+      );
+    if (root === "") settings.capacity = { ...settings.capacity, backupRoot: location, backupRootConfigured: true };
+    const repository: RepositoryHealth = {
+      domain: id,
+      mayShare: declaration.isolation === "shared",
+      state: generated ? "DEGRADED" : "FAILING",
+      reachable: true,
+      readable: false,
+      writable: false,
+      credentialsValid: false,
+      clockSane: true,
+      clockSkewSeconds: null,
+      maintenanceOverdue: false,
+      lastMaintenanceAt: null,
+      lastMaintenanceResult: "",
+      lastSnapshotAt: null,
+      lastSnapshotStatus: "",
+      lastVerificationAt: null,
+      lastVerificationStatus: "",
+      backupSets: [req.name],
+      passphraseCustody: generated ? "generated" : "reference",
+      detail: "the storage answered and holds no repository yet: the first run of " + req.name + " writes it"
+    };
+    MOCK_REPOSITORIES.push(repository);
+    madeHere.add(repository);
+    maintenanceRecords[id] = {
+      domain: id,
+      owner: elsewhere ? OTHER_DEPLOYMENT : "",
+      lastQuickAt: null,
+      lastFullAt: null,
+      nextEligibleAt: null,
+      due: false,
+      dueMode: "",
+      dueReason: "",
+      overdue: false,
+      runs: 0,
+      failures: 0,
+      reclaimedBytes: 0,
+      failing: false,
+      scheduled: !elsewhere
+    };
+    if (generated) custodyDates.set(id, { generatedAt: new Date().toISOString(), exportedAt: null, confirmedAt: null });
+    return null;
+  };
   // retnd#1049: the guide's view. Steps a fixture operator skipped; the
   // administrator is always done (the fixture is signed in) and the mail
   // step reads skipped so it never gates the guide in tests that predate it.
@@ -4927,7 +5095,7 @@ export function createMockApi(
       } else await insecureTransportCheck();
     }
   });
-  const mockEncryption = createMockEncryption(scenario, () => SETS.map((x) => x.id));
+  const mockEncryption = createMockEncryption(scenario, () => SETS.map((x) => x.id), () => settings.mediums);
   if (scenario === "workflow-no-globals") {
     workflowSettings.beforeDir = "";
     workflowSettings.afterDir = "";
@@ -5171,6 +5339,9 @@ export function createMockApi(
             correlationId: "cid_mock409"
           })
         );
+      if (engineOff && req.engine === "kopia") return engineOffRefusal();
+      const refused = declareFromCreate(req);
+      if (refused) return refused;
       const set = mockBackupSetFromCreateRequest(req);
       SETS.push(set);
       configured = true;
@@ -5185,7 +5356,7 @@ export function createMockApi(
           remotePath: set.remoteFolder,
           localPath: set.destination,
           include: set.includePatterns,
-          completionStrategy: req.completionStrategy,
+          completionStrategy: req.completionStrategy ?? "",
           validatorId: req.validatorId,
           disabled: !!req.disabled,
           readOnly: !!req.readOnly
@@ -5216,7 +5387,7 @@ export function createMockApi(
     // Issue #1528: each set's retired count is read off the fixtures, which a
     // retirement here mutates, the way the engine's health report counts it.
     listSets: () =>
-      delay(empty ? [] : withRetentionAttribution(retentionOverrides, SETS).map(asReportedSet).map(withPendingUnreadable).map((set) => {
+      delay(empty ? [] : withRetentionAttribution(retentionOverrides, visibleSets()).map(asReportedSet).map(withPendingUnreadable).map((set) => {
         const retiredCount = artifacts.filter((a) => a.setId === set.id && a.state === "RETIRED").length;
         return retiredCount ? { ...set, retiredCount } : set;
       })),
@@ -5398,13 +5569,11 @@ export function createMockApi(
 
     createBackupSet: (req: CreateBackupSetRequest): Promise<CreatedBackupSet> => {
       if (engineOff && req.engine === "kopia") return engineOffRefusal();
+      const refused = declareFromCreate(req);
+      if (refused) return refused;
       const set = mockBackupSetFromCreateRequest(req);
-      // SETS is declared const, not let: pushing onto it (rather than
-      // reassigning the binding) is what makes a freshly created set
-      // show up in a later listSets() call within the same session,
-      // exactly the "no manual refetch" behaviour appNodes.ts's
-      // setsNode/fetchResource gives the real backend.
       SETS.push(set);
+      madeHere.add(set);
       const runImmediately = req.runImmediately && !req.disabled;
       return delay({
         id: set.id,
@@ -5416,7 +5585,7 @@ export function createMockApi(
         remotePath: set.remoteFolder,
         localPath: set.destination,
         include: set.includePatterns,
-        completionStrategy: req.completionStrategy,
+        completionStrategy: req.completionStrategy ?? "",
         validatorId: req.validatorId,
         disabled: !!req.disabled,
         readOnly: !!req.readOnly,
@@ -5596,8 +5765,8 @@ export function createMockApi(
         },
         includePatterns: [],
         validations: [],
-        state: "healthy",
-        stateNote: "Created just now; no runs yet.",
+        state: "degraded",
+        stateNote: "no restore point has been taken for this backup set yet",
         newestKnownGoodAt: null,
         lastRunAt: null,
         retainedCount: 0,
@@ -5635,7 +5804,7 @@ export function createMockApi(
         : delay(
             empty
               ? { generatedAt: new Date().toISOString(), repositories: [] }
-              : { generatedAt: new Date().toISOString(), repositories: MOCK_REPOSITORIES.map((r) => ({ ...r })) }
+              : { generatedAt: new Date().toISOString(), repositories: visibleRepositories().map((r) => ({ ...r })) }
           ),
     getRepositoryMaintenance: (domain) => {
       if (engineOff) return engineOffRefusal();
@@ -5686,6 +5855,18 @@ export function createMockApi(
       if (MOCK_REPOSITORIES.some((repo) => repo.domain === req.domain))
         return mockRefusal("REPOSITORY_DOMAIN_EXISTS", "this deployment already declares a repository domain of that id: " + req.domain, "cid_mock409");
 
+      const medium = (req.medium ?? "").trim();
+      if (medium !== "" && (req.location ?? "").trim() !== "")
+        return mockRefusal("INVALID_REQUEST", "name a storage medium or a location, not both; a domain on a medium is stored in that medium's bucket", "cid_mock400");
+      if (medium !== "") {
+        const named = scenario === "medium-refused" ? undefined : settings.mediums.find((m) => m.id === medium);
+        if (!named)
+          return mockRefusal("INVALID_REQUEST", "medium \"" + medium + "\" is not declared in storage_mediums; this domain's repository lives on that medium, so it has to stay declared for as long as the domain names it", "cid_mock400");
+        if (named.type !== "s3")
+          return mockRefusal("INVALID_REQUEST", "medium \"" + medium + "\" is a " + named.type + " medium, and a repository can only be placed in an s3 bucket", "cid_mock400");
+      }
+      const placed = medium === "" ? "" : ". Its repository is stored in the bucket of storage medium " + medium + ", and that location is fixed once the domain holds a snapshot";
+
       const generated = req.generatePassphrase === true;
       const unprobed = {
         domain: req.domain,
@@ -5720,7 +5901,7 @@ export function createMockApi(
         reachable: true,
         readable: false,
         detail:
-          "the storage answered and holds no repository, which is what an empty or wrongly-mounted location looks like; nothing has been created here, deliberately"
+          "the storage answered and holds no repository, which is what an empty or wrongly-mounted location looks like; nothing has been created here, deliberately" + placed
       });
       maintenanceRecords[req.domain] = {
         domain: req.domain,
@@ -5746,7 +5927,9 @@ export function createMockApi(
       const repo = MOCK_REPOSITORIES.find((r) => r.domain === domain);
       if (!repo) return mockRefusal("REPOSITORY_DOMAIN_NOT_FOUND", "no repository domain " + domain + " is declared", "cid_mock404");
       if (gateShut) return gateRefusal();
-      await insecureTransportCheck();
+      const unsent = opts?.stepUpPassword ? insecureTransportPasswordCheck() : null;
+      if (unsent) return unsent;
+      if (!opts?.stepUpPassword) await insecureTransportCheck();
       if (localAccount) {
         if (!opts?.stepUpPassword)
           return mockRefusal("STEP_UP_REQUIRED", "exporting the passphrase asks for your password again", "cid_mockstepup");
@@ -5813,6 +5996,7 @@ export function createMockApi(
         setName: req.backupSetId,
         kind: "transfer",
         label: "restore snapshot",
+        action: "restore_snapshot",
         status: "running",
         progress: {
           observedAt: new Date().toISOString(),
@@ -5843,6 +6027,7 @@ export function createMockApi(
         setName: req.backupSetId,
         kind: "validation",
         label: "verify snapshot",
+        action: "verify_snapshot",
         status: "running",
         progress: {
           observedAt: new Date().toISOString(),
@@ -6351,7 +6536,11 @@ export function createMockApi(
       return delay("mock-credential-" + importedCredentialCount, 400);
     },
 
-    listStorageMediums: () => delay(structuredClone(settings.mediums), 200),
+    listStorageMediums: () => {
+      if (scenario === "medium-read-fails") return mockRefusal("INVALID_REQUEST", "the storage mediums could not be read", "cid_mock500");
+      const declared = scenario === "medium-none" ? settings.mediums.filter((m) => m.type !== "s3") : settings.mediums;
+      return delay(structuredClone(declared), 200);
+    },
 
     getStorageMedium: (mediumId) => {
       const medium = settings.mediums.find((m) => m.id === mediumId);

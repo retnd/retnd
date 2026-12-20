@@ -16,7 +16,7 @@ export const API_BASE_PATH = "/api/v1";
  *  A contract edited without regenerating changes this value, so the
  *  change is visible in review as well as to
  *  scripts/api/check-contract-drift.sh. */
-export const CONTRACT_SHA256 = "43a9ed2d9e0dea1b6b3f9f3999b4eb6abff95c104c4fb1c60ba9c8c1e3c71a9c";
+export const CONTRACT_SHA256 = "1b145678a5033acb5719e13d7a4c1ae2a424c6982ce5cf6340749da8f6656aca";
 
 /** Codes a server may actually put on the wire. */
 export const WIRE_ERROR_CODES = [
@@ -1191,7 +1191,7 @@ export const API_OPERATIONS: readonly ContractOperation[] = [
       400: ["INVALID_REQUEST", "SSH_KEY_NOT_FOUND"],
       401: ["UNAUTHENTICATED"],
       403: ["CSRF_TOKEN_MISSING", "CSRF_TOKEN_MISMATCH", "DESTRUCTIVE_OPERATIONS_DISABLED"],
-      409: ["BACKUP_SET_HISTORY_REPOINT_NOT_ACKNOWLEDGED", "BACKUP_SET_CONNECTION_NOT_PROVEN", "BACKUP_SET_SOURCE_NOT_WRITABLE", "INCREMENTAL_ENGINE_DISABLED"],
+      409: ["BACKUP_SET_HISTORY_REPOINT_NOT_ACKNOWLEDGED", "BACKUP_SET_CONNECTION_NOT_PROVEN", "BACKUP_SET_SOURCE_NOT_WRITABLE", "INCREMENTAL_ENGINE_DISABLED", "REPOSITORY_DOMAIN_EXISTS", "REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE", "REPOSITORY_SECRETS_DIRECTORY_UNSAFE", "REPOSITORY_PASSPHRASE_EXISTS"],
       500: ["INTERNAL"],
       503: ["NOT_CONFIGURED"],
     }
@@ -3557,7 +3557,7 @@ export const API_OPERATIONS: readonly ContractOperation[] = [
       400: ["INVALID_REQUEST", "SSH_KEY_NOT_FOUND"],
       401: ["UNAUTHENTICATED"],
       403: ["CSRF_TOKEN_MISSING", "CSRF_TOKEN_MISMATCH"],
-      409: ["ALREADY_CONFIGURED", "BACKUP_SET_CONNECTION_NOT_PROVEN", "BACKUP_SET_SOURCE_NOT_WRITABLE"],
+      409: ["ALREADY_CONFIGURED", "BACKUP_SET_CONNECTION_NOT_PROVEN", "BACKUP_SET_SOURCE_NOT_WRITABLE", "REPOSITORY_DOMAIN_EXISTS", "REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE", "REPOSITORY_SECRETS_DIRECTORY_UNSAFE", "REPOSITORY_PASSPHRASE_EXISTS", "INCREMENTAL_ENGINE_DISABLED"],
       500: ["INTERNAL"],
     }
   },
@@ -4078,10 +4078,11 @@ export interface WireAssuranceHostKnob {
   value?: string;
 }
 
-/** A running scrub or recovery test has been told to stop. */
+/** A running scrub, recovery test, re-encryption or encryption of
+ *  existing copies has been told to stop. */
 export interface WireAssuranceOperationCancelled {
   backup_set_id: string;
-  kind: "scrub" | "recovery_test";
+  kind: "scrub" | "recovery_test" | "reencrypt" | "encrypt_existing";
   operation_id: string;
   status: "cancelling";
 }
@@ -4093,7 +4094,7 @@ export interface WireAssuranceOperationRecord {
   bytes_read?: number;
   ended_at: string;
   events: WireLiveActivityEvent[];
-  kind: "scrub" | "recovery_test" | "recovery";
+  kind: "scrub" | "recovery_test" | "recovery" | "reencrypt" | "encrypt_existing";
   operation_id: string;
   reason: string;
   stage: string;
@@ -4362,7 +4363,7 @@ export interface WireBackupSetRetention {
  *  so the wizard that collects these answers can never be right about
  *  one operation and wrong about the other. */
 export interface WireBackupSetSpec {
-  completion_strategy: "rename" | "marker" | "stable";
+  completion_strategy?: "rename" | "marker" | "stable";
   disabled?: boolean;
   engine?: "artifact" | "kopia";
   host: string;
@@ -4375,6 +4376,7 @@ export interface WireBackupSetSpec {
   remote_path: string;
   remote_type?: "sftp" | "local";
   repository_domain?: string;
+  repository_domain_declaration?: WireRepositoryDomainDeclaration;
   skip_connection_check?: boolean;
   source_consistency?: "live_best_effort" | "externally_quiesced" | "external_snapshot";
   source_mount_prefix?: string;
@@ -4733,8 +4735,8 @@ export interface WireDestructiveOperationsStatus {
  *  would_encrypt or refused; refusal is the stable reason code of a
  *  refusal (not_required, already_encrypted, no_plaintext_copy,
  *  key_unavailable, destination_unverifiable, no_room,
- *  source_unreadable or not_eligible) and reason is the sentence the
- *  run would refuse with. */
+ *  source_unreadable, tier_still_selects or not_eligible) and reason
+ *  is the sentence the run would refuse with. */
 export interface WireEncryptExistingCandidate {
   artifact_id: string;
   reason?: string;
@@ -4798,6 +4800,7 @@ export interface WireEncryptionKeyProvider {
  *  managed and none. It cannot be parsed back into a reference. */
 export interface WireEncryptionKeyProviderState {
   kind: string;
+  last_key_id?: string;
   source?: string;
 }
 
@@ -5955,11 +5958,12 @@ export interface WireRecoveryTestStarted {
 /** One encrypted copy and what a run would do with it.
  *  destination_medium is the medium a run would write the new copy to
  *  (the one asked for, or, when none was, the first other configured
- *  medium); verdict is would_reencrypt or refused; refusal is the
- *  stable reason code of a refusal (already_current,
- *  source_key_unavailable, same_medium, no_destination, not_required,
- *  key_unavailable, destination_unverifiable, no_room,
- *  source_unreadable, local_copy_gone or not_eligible) and reason is
+ *  medium the engine accepts for that copy, never local disk);
+ *  verdict is would_reencrypt or refused; refusal is the stable
+ *  reason code of a refusal (already_current, source_key_unavailable,
+ *  same_medium, no_destination, not_required, key_unavailable,
+ *  destination_unverifiable, no_room, source_unreadable,
+ *  local_copy_gone, tier_still_selects or not_eligible) and reason is
  *  the sentence the run would refuse with. path is how a run would
  *  write the new copy: move (read the old remote copy through its own
  *  key) or upload_from_local (read the artifact's ACTIVE local copy,
@@ -6009,6 +6013,18 @@ export interface WireReencryptPlan {
   refused: number;
   sizes_unknown: number;
   would_reencrypt: number;
+}
+
+/** One repository domain as a create declares it beside the backup
+ *  set that names it (#1707). The id is the set's repository_domain,
+ *  so it is not repeated here. The answers are the ones POST
+ *  /repositories asks for, held to the same rules. */
+export interface WireRepositoryDomainDeclaration {
+  generate_passphrase?: boolean;
+  isolation: "shared" | "isolated";
+  location?: string;
+  maintenance_owner?: "this" | "another-instance";
+  passphrase?: WireRepositoryPassphraseReference;
 }
 
 /** One repository domain's own health, which is a different question
