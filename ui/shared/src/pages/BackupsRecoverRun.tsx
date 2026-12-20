@@ -24,6 +24,7 @@ import { useApi } from "@shared/api/ApiContext";
 import { runRecoverMany } from "@shared/assurance/recoverMany";
 import type { RunItem, RunTarget } from "@shared/assurance/recoverMany";
 import { bytes } from "@shared/utilities/format";
+import { focusQuietly } from "@shared/tooltips/focusQuietly";
 
 const WORDS: Record<RunItem["state"], string> = {
   queued: "Waiting",
@@ -63,7 +64,9 @@ export function BackupsRecoverRun({
   useEffect(() => {
     const back = document.activeElement as HTMLElement | null;
     box.current?.focus();
-    return () => back?.focus?.();
+    return () => {
+      if (back) focusQuietly(back);
+    };
   }, []);
 
   // The cleanup closes the run's connection only if the dialog is still gone
