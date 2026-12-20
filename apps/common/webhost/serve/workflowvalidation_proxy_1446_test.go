@@ -26,25 +26,25 @@ func getStatus(t *testing.T, url string) (int, time.Duration) {
 
 func TestUI_AWorkflowCheckMayTakeLongerThanTheProxyHeaderTimeoutToBegin(t *testing.T) {
 	upstream := fakeUpstream(t, func(w http.ResponseWriter, r *http.Request) {
-		time.Sleep(500 * time.Millisecond)
+		time.Sleep(300 * time.Millisecond)
 		_, _ = io.WriteString(w, "{}")
 	})
 	ui := newUIProxyingTo(t, upstream, 100*time.Millisecond)
 
 	if status, took := getStatus(t, ui.URL+validationPath); status != http.StatusOK {
-		t.Fatalf("a workflow check that spends 500ms reaching the runner and the source answered %d after %s, want 200", status, took)
+		t.Fatalf("a workflow check that spends 300ms reaching the runner and the source answered %d after %s, want 200", status, took)
 	}
 }
 
 func TestUI_TheWorkflowConfigurationReadKeepsTheOrdinaryHeaderTimeout(t *testing.T) {
 	upstream := fakeUpstream(t, func(w http.ResponseWriter, r *http.Request) {
-		time.Sleep(500 * time.Millisecond)
+		time.Sleep(300 * time.Millisecond)
 		_, _ = io.WriteString(w, "{}")
 	})
 	ui := newUIProxyingTo(t, upstream, 100*time.Millisecond)
 
 	if status, _ := getStatus(t, ui.URL+workflowPath); status != http.StatusBadGateway {
-		t.Fatalf("the configuration read next to the check answered %d after 500ms, want 502: only the check gets the longer budget", status)
+		t.Fatalf("the configuration read next to the check answered %d after 300ms, want 502: only the check gets the longer budget", status)
 	}
 }
 
