@@ -125,8 +125,8 @@ than ignored.
 `retnd encryption policy` shows what each set resolves to. Most of what follows is also a button in
 the web UI (Settings, then "Retained-copy encryption", and a card under Retention on each
 backup set's page). Some of it is terminal only: `encrypt-existing`, `decrypt`, `key import`,
-`reencrypt --from-local`, and `--keep-previous` on a backup set's own provider (the Settings card has
-the keep box for the deployment's provider). Each copy shows as Plaintext, or Encrypted beside a second chip (Verified
+and `reencrypt --from-local`. Keeping the reference a replaced key provider leaves behind is a box in the browser, on the
+deployment's provider and on a set's own. Each copy shows as Plaintext, or Encrypted beside a second chip (Verified
 recoverable, Not decrypt-verified, Key missing or Decrypt failed) on a backup's own page, where
 the plaintext digest and each copy's stored-bytes digest are also listed under their own names.
 The Backups list gets an Encryption column only when a copy on it is encrypted.
