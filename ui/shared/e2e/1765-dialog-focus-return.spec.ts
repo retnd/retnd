@@ -124,7 +124,7 @@ const cases: Case[] = [
   {
     name: "Forget a kept reference",
     dialog: "Forget this reference?",
-    prepare: async (page) => (await keys(page, "encryption-external-rotation")).locator("[data-kept-reference]").nth(1).getByRole("button", { name: "Forget" })
+    prepare: async (page) => (await keys(page, "encryption-external-forgettable")).locator("[data-kept-reference]").nth(1).getByRole("button", { name: "Forget" })
   },
   {
     name: "Retire a key",
