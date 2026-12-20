@@ -323,8 +323,8 @@ Worth reading before you upgrade:
 - **A gate, shard or machines run takes its containers and networks with it** (#1446). Everything a
   run makes carries a `retnd.run=<run id>` label next to the worktree one, `ci-docker.sh` and the
   release e2e shard runner remove by that label on every exit (TERM and the watchdog's kill
-  included), and `release-e2e.sh --sharded` sweeps each host it uses for exited or orphaned labelled
-  leftovers older than six hours before it starts. `--sharded` also refuses the scheduler options
+  included), and `release-e2e.sh --sharded` sweeps each host it uses for exited or never-started
+  labelled leftovers older than six hours before it starts, and never anything running. `--sharded` also refuses the scheduler options
   that would change what runs or what is recorded. Gate tooling only.
 - **Gate shards no longer depend on gh or on the scratch path's name** (#1672). The compat and conformance
   self-tests run their go tests with a stub `gh` first on the PATH (`scripts/bdtools/selftest_gh/gh`), the
@@ -399,6 +399,7 @@ Worth reading before you upgrade:
 
 ### Fixed
 
+- **Checking a backup set's hooks no longer fails as "could not reach the retnd service" when the check is slow** (#1446). The check reads and hashes every script and opens a connection to the Host Workflow Runner and to the source, and the engine gives it five minutes, but the UI host's proxy cut every route off at five seconds, so a slow check came back as a bare 502. That route gets 25 seconds to start answering now; every other route keeps five.
 - **An incremental set reads as restore points, never as artifacts** (#1707). A set on the
   incremental engine was judged from its artifact journal, which it never writes, so after
   verified snapshots its card still said "no artifact has ever been discovered", Newest known-good

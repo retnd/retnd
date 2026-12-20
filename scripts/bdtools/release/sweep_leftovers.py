@@ -9,7 +9,6 @@ import sys
 from typing import Any
 
 RUN_KEY = "retnd.run"
-OWNER_KEY = "retnd-test"
 GATE_KEY = "retnd.ci-docker"
 STOPPED = {"exited", "created", "dead"}
 
@@ -54,12 +53,7 @@ def age_hours(created: str, now: datetime.datetime) -> float | None:
 
 
 def objects(kind: str) -> list[dict[str, Any]]:
-    ids: list[str] = []
-    for key in (RUN_KEY, OWNER_KEY):
-        for found in listed(kind, key):
-            if found not in ids:
-                ids.append(found)
-    return inspected(kind, ids)
+    return inspected(kind, listed(kind, RUN_KEY))
 
 
 def labels_of(obj: dict[str, Any], kind: str) -> dict[str, str]:
@@ -90,10 +84,10 @@ def main(argv: list[str]) -> int:
         if labels_of(c, "container").get(GATE_KEY) == "1" and (c.get("State") or {}).get("Status") not in STOPPED
     } - {""}
     plan: list[tuple[str, str, str]] = []
-    unplaced = 0
+    running = 0
     for c in containers:
         labels = labels_of(c, "container")
-        if RUN_KEY not in labels and OWNER_KEY not in labels:
+        if RUN_KEY not in labels:
             continue
         hours = age_hours(str(c.get("Created", "")), now)
         if hours is None or hours < args.older_than_hours:
@@ -101,28 +95,23 @@ def main(argv: list[str]) -> int:
         state = str((c.get("State") or {}).get("Status", ""))
         run = labels.get(RUN_KEY, "")
         name = str(c.get("Name", c.get("Id", "?"))).lstrip("/")
-        if state in STOPPED:
-            reason = f"{state}, {hours:.1f}h old, run {run or '-'}"
-        elif not run:
-            unplaced += 1
+        if state not in STOPPED:
+            running += 1
             continue
-        elif run in live:
-            continue
-        else:
-            reason = f"{state}, {hours:.1f}h old, run {run} has no live gate"
+        reason = f"{state}, {hours:.1f}h old, run {run}"
         plan.append(("container", str(c.get("Id", name)), f"{name} ({reason})"))
     for n in networks:
         labels = labels_of(n, "network")
-        if RUN_KEY not in labels and OWNER_KEY not in labels:
+        if RUN_KEY not in labels:
             continue
         hours = age_hours(str(n.get("Created", "")), now)
         if hours is None or hours < args.older_than_hours or n.get("Containers"):
             continue
-        run = labels.get(RUN_KEY, "")
-        if run and run in live:
+        run = labels[RUN_KEY]
+        if run in live:
             continue
         name = str(n.get("Name", n.get("Id", "?")))
-        plan.append(("network", str(n.get("Id", name)), f"{name} (empty, {hours:.1f}h old, run {run or '-'})"))
+        plan.append(("network", str(n.get("Id", name)), f"{name} (empty, {hours:.1f}h old, run {run})"))
     removed = {"container": 0, "network": 0}
     for done, (kind, ident, what) in enumerate(plan):
         if done >= args.max:
@@ -141,9 +130,8 @@ def main(argv: list[str]) -> int:
             continue
         removed[kind] += 1
         print(f"sweep: removed {kind} {what}")
-    if unplaced:
-        print(f"sweep: left {unplaced} running container(s) without a run label alone, "
-              f"older than {args.older_than_hours:g}h")
+    if running:
+        print(f"sweep: left {running} running container(s) alone, older than {args.older_than_hours:g}h")
     print(f"sweep: {removed['container']} container(s) and {removed['network']} network(s) removed, "
           f"labelled leftovers older than {args.older_than_hours:g}h")
     return 0
