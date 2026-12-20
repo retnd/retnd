@@ -52,6 +52,7 @@ import { useEffect, useRef, useState } from "react";
 import type { FocusEvent, MutableRefObject, PointerEvent } from "react";
 import { noteTooltipClosed } from "@shared/state/tooltipNodes";
 import { behindModal, useCloseOnModal } from "@shared/tooltips/closeOnModal";
+import { isQuietFocus } from "@shared/tooltips/focusQuietly";
 
 /** The handlers that belong on the element wrapping the control and its
  *  pop-up. Spread, rather than picked apart: leaving one out is how a
@@ -243,7 +244,7 @@ export function useHoverPopover<T extends HTMLElement = HTMLElement>(options: {
       const onIn = () => {
         // Only focus the keyboard brought. A dialog's autofocus, or focus a
         // refusal sends back to a field, is script and not a request for help.
-        if (!enabled || !keyboardDriven || behindModal(control)) return;
+        if (!enabled || !keyboardDriven || isQuietFocus() || behindModal(control)) return;
         setFocused(true);
         setDismissed(false);
       };
@@ -295,7 +296,7 @@ export function useHoverPopover<T extends HTMLElement = HTMLElement>(options: {
       },
       onMouseLeave: () => setHovered(false),
       onFocus: (event) => {
-        if (!enabled || staysInside(event) || behindModal(ref.current)) return;
+        if (!enabled || isQuietFocus() || staysInside(event) || behindModal(ref.current)) return;
         setFocused(true);
         setDismissed(false);
       },

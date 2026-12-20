@@ -13,6 +13,7 @@ import type {
 import type { BackupSet } from "@shared/types/backup";
 import { InfoTooltip } from "@shared/tooltips/InfoTooltip";
 import type { TooltipId } from "@shared/tooltips/tooltips";
+import { useReturnFocus } from "@shared/hooks/useReturnFocus";
 
 /**
  * Issue #592: replacing a backup set's SSH authentication, guided.
@@ -145,6 +146,7 @@ function OpenWizard({
   onCancel(): void;
   onApplied(updated: BackupSet): void;
 }) {
+  useReturnFocus();
   const api = useApi();
   const [step, setStep] = useState<StepIndex>(0);
 
