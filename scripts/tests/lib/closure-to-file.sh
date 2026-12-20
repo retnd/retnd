@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 closure_to_file_case() {
   local name="$1" check="$2" repo="$3" gotest="$4"
   shift 4

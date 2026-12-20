@@ -3,7 +3,7 @@ set -uo pipefail
 
 root="${EPIC_V_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}"
 base="${EPIC_V_BASE:-087f6cd1b0089b34bfdb4c3f5b2e9c4fb05b8897}"
-tip="${EPIC_V_TIP:-WORKTREE}"
+tip="${EPIC_V_TIP:-68ed1f286b11cc17da60ec80b57e1d958c880068}"
 here="$(cd "$(dirname "$0")" && pwd)"
 cd "$root" || exit 2
 
