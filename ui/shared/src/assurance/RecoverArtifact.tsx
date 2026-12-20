@@ -53,6 +53,7 @@ import type { ArtifactAssurance } from "./types";
 import { useBackupFacts, useFactsIndex } from "./verificationModel";
 import { useSourceRecovery } from "./useSourceRecovery";
 import { DeclareValidator } from "./DeclareValidator";
+import { focusQuietly } from "@shared/tooltips/focusQuietly";
 
 export function ArtifactAssuranceCard({ artifactId, readOnly }: { artifactId: string; readOnly: boolean }) {
   const api = useApi().assurance;
@@ -128,7 +129,9 @@ export function RecoverArtifactDialog({
   useEffect(() => {
     const back = returnFocus?.current ?? (document.activeElement as HTMLElement | null);
     box.current?.focus();
-    return () => back?.focus?.();
+    return () => {
+      if (back) focusQuietly(back);
+    };
   }, [returnFocus]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

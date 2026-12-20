@@ -1,41 +1,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { useReturnFocus } from "@shared/hooks/useReturnFocus";
 
-/**
- * Destructive confirmations must name the consequence in the button (§35).
- * "OK" is never acceptable, so confirmLabel is required.
- *
- * # `confirmPhrase`: type this exact string or the button stays off
- *
- * Opt-in, and off for every caller that does not ask for it, because most
- * confirmations here are "are you sure" about something recoverable and
- * making an operator type a name to pause a backup set would be theatre.
- *
- * It exists for the confirmations that are reached from a LIST. A dialog
- * opened from one row of many has to prove WHICH row it is about to act
- * on, and naming the row in the copy only works if the operator reads the
- * copy. Retyping the row's own identity cannot be done by accident, and
- * it cannot be done for the wrong row: the phrase is that row's, so the
- * near-miss of confirming the set below the one you meant is exactly the
- * case it refuses.
- *
- * The comparison is `===` on the raw value. Not trimmed, not
- * case-folded: a confirmation that accepts a near-miss is not confirming
- * anything, and the phrase is on screen a line above the box, so there is
- * nothing to be kind about.
- *
- * `disabled` still applies on top of it. A dialog mid-submit is disabled
- * whatever is typed, which is what stops a second click from sending a
- * second destructive request.
- */
 export function ConfirmationDialog(props: ConfirmationDialogProps) {
-  // No hooks in here, which is what lets this return before rendering
-  // anything. The whole dialog lives in OpenDialog below and is MOUNTED
-  // per opening, keyed by the phrase, so the typed box starts empty on
-  // every open and on every change of phrase by construction. An effect
-  // that reset it after the fact would leave one painted frame in which
-  // a reopened dialog still holds the previous row's answer and its
-  // confirm button is already live.
   if (!props.open) return null;
   return <OpenDialog key={props.confirmPhrase ?? ""} {...props} />;
 }
@@ -48,14 +15,7 @@ interface ConfirmationDialogProps {
   cancelLabel?: string;
   destructive?: boolean;
   disabled?: boolean;
-  /** When set, the confirm button stays disabled until the operator types
-   *  exactly this. Omit it and the dialog behaves as it always has. */
   confirmPhrase?: string;
-  /** The label on that box. Says what to type, so the requirement is not
-   *  a puzzle. A node rather than a string so a caller can set the phrase
-   *  itself in mono inside the label, which keeps the phrase in exactly
-   *  one place: a second, prettier copy of it in the body would be a
-   *  second copy that can disagree with the one being compared. */
   confirmPhraseLabel?: ReactNode;
   onConfirm(): void;
   onCancel(): void;
@@ -77,13 +37,13 @@ function OpenDialog({
   onCancel,
   children
 }: ConfirmationDialogProps) {
+  useReturnFocus();
   const cancelRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   const [typed, setTyped] = useState("");
 
   const phraseSatisfied = confirmPhrase === undefined || typed === confirmPhrase;
 
-  // Focus lands on the SAFE action, never the destructive one.
   useEffect(() => {
     cancelRef.current?.focus();
   }, []);

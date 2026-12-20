@@ -40,6 +40,7 @@ import { DisplacedBy, RetentionSlots } from "@shared/components/RetentionSlots";
 import { Icon } from "@shared/design-system/icons";
 import { bytes } from "@shared/utilities/format";
 import { InfoTooltip } from "@shared/tooltips/InfoTooltip";
+import { useReturnFocus } from "@shared/hooks/useReturnFocus";
 import type { TooltipId } from "@shared/tooltips/tooltips";
 
 function describeApplyError(e: unknown): ApiError {
@@ -70,6 +71,7 @@ export function RetentionPreviewDialog({
   open: boolean;
   onClose(): void;
 }) {
+  useReturnFocus(open);
   const api = useApi();
   const gate = useDestructiveGate();
   const [confirming, setConfirming] = useState(false);
