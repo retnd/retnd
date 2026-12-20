@@ -242,8 +242,6 @@ export function useHoverPopover<T extends HTMLElement = HTMLElement>(options: {
     },
     attachControl: (control) => {
       const onIn = () => {
-        // Only focus the keyboard brought. A dialog's autofocus, or focus a
-        // refusal sends back to a field, is script and not a request for help.
         if (!enabled || !keyboardDriven || isQuietFocus() || behindModal(control)) return;
         setFocused(true);
         setDismissed(false);
