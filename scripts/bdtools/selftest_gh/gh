@@ -1,0 +1,15 @@
+#!/bin/sh
+closed=" $(printf '%s' "${RETND_SELFTEST_GH_CLOSED:-235 236 237}" | tr ',' ' ') "
+if [ "$#" -eq 9 ] && [ "$1" = issue ] && [ "$2" = view ] && [ "$4" = --repo ] && [ "$5" = retnd/retnd ] \
+  && [ "$6" = --json ] && [ "$7" = state ] && [ "$8" = --jq ] && [ "$9" = .state ]; then
+  case "$3" in
+    ''|*[!0-9]*) echo "gh stub: not an issue number: $3" >&2; exit 2 ;;
+  esac
+  case "$closed" in
+    *" $3 "*) echo CLOSED ;;
+    *) echo OPEN ;;
+  esac
+  exit 0
+fi
+echo "gh stub (scripts/bdtools/selftest_gh): unsupported call: gh $*" >&2
+exit 2

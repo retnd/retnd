@@ -853,7 +853,7 @@
   },
   "dashboard.operation.deletion": {
     "label": "Deletion rule",
-    "html": "What this pass will do to the original. A remote artifact is removed only once the local copy has been proven good and written down permanently, and a read-only pass removes nothing at either end."
+    "html": "What this operation will do to the original. An artifact set's original on the remote server is removed only once the local copy has been proven good and written down permanently. An incremental set, a restore and a verification never delete from the source, and a read-only pass removes nothing at either end."
   },
   "dashboard.activity.panel": {
     "label": "Activity",
@@ -1657,11 +1657,11 @@
   },
   "wizard.set.save-enable-run": {
     "label": "Save, enable and run",
-    "html": "Creates the set, leaves it enabled and starts one backup immediately. The schedule is unaffected by that run."
+    "html": "Creates the set, leaves it enabled and asks for one backup immediately, through the same gated run a manual run uses, and tells you here if it could not start. The schedule is unaffected by that run."
   },
   "wizard.set.save-enable": {
     "label": "Save and enable",
-    "html": "Creates the set and leaves it enabled, so it runs at its scheduled times. No backup starts now."
+    "html": "Creates the set and leaves it enabled. A set the schedule has never run is due at once, so its first run starts on its own within a few seconds, without being requested here, and after that it runs at its scheduled times."
   },
   "wizard.set.save-disabled": {
     "label": "Save without enabling",
@@ -1790,6 +1790,10 @@
   "sets.source-delete": {
     "label": "Delete from source",
     "html": "After a backup is stored and verified, retnd deletes the file on the server, freeing space there. It never runs on a backup that failed verification."
+  },
+  "sets.source-delete.incremental": {
+    "label": "Delete from source",
+    "html": "An incremental set only reads its source. It keeps its restore points in its repository domain and never deletes, moves or changes a file on the source."
   },
   "sets.source-delete.read-only": {
     "label": "Delete from source unavailable",
@@ -2253,7 +2257,7 @@
   },
   "encryption.key.reencrypt": {
     "label": "Re-encrypt these copies",
-    "html": "Asks for a dry run scoped to this key first: each copy under it, the medium it would move to, why a copy will not move, and the bytes a run would read and write per medium. Nothing starts until you press Re-encrypt. A run moves each copy to another medium under the active key and retires the old copy only after the new one decrypt-verifies."
+    "html": "Asks for a dry run scoped to this key first: each copy under it, the medium it would move to, why a copy will not move (a refusal by a retention tier is shown whole, with the command that moves the tier), and the bytes a run would read and write per medium. Nothing starts until you press Re-encrypt. A run moves each copy to another medium under the active key and retires the old copy only after the new one decrypt-verifies."
   },
   "encryption.previous.keep": {
     "label": "Keep the current reference",

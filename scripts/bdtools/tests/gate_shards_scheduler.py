@@ -285,6 +285,16 @@ def table_cases(s: testkit.Suite, root: Path) -> None:
             "T3 the Docker-heavy shards are exclusive and stay off the Mac",
             "T3 docker-heavy shards", out)
 
+    mars_line = next((ln.split("#", 1)[0].split() for ln in TABLE.read_text().splitlines()
+                      if ln.split("#", 1)[0].split()[:2] == ["host", "mars"]), [])
+    s.check("slots=2" in mars_line,
+            "T7 the committed table gives mars two slots: two 10g fences and the reserve fit in 30 GB, three do not",
+            "T7 mars slots", " ".join(mars_line))
+    browser = [ln.split() for ln in lines if ln.split()[0].startswith("ui-browser")]
+    s.check(len(browser) == 5 and all(b[2] == "mars" for b in browser),
+            "T8 the four browser slices and the browser self-test may run on mars only, not the nas",
+            "T8 browser hosts", out)
+
     f = Fixture(root, "table")
     m = f.manifest(NAMES_3)
     out, rc = place(m, table=f.table(TABLE_3, m))

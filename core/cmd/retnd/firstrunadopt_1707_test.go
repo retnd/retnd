@@ -126,3 +126,35 @@ func TestBackupSetCreate_AFirstCreateWhoseAdoptionFailsKeepsTheSet_1707(t *testi
 		t.Errorf("the set is not there after a failed adoption = %d\n%s%s", code, listed, errOut)
 	}
 }
+
+func TestBackupSetCreate_TheFirstCreateOnABrandNewRepositorySaysNothingAboutAdoption_1707(t *testing.T) {
+	for name, location := range map[string]func(t *testing.T, f freshInstall) string{
+		"a backup root that is not there yet": func(_ *testing.T, f freshInstall) string { return f.root },
+		"an empty backup root": func(t *testing.T, f freshInstall) string {
+			if err := os.MkdirAll(f.root, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			return f.root
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := aFreshInstall(t)
+			code, stdout, stderr := runCaptured(t, f.create(
+				"--repository-domain", "home",
+				"--repository-isolation", "isolated",
+				"--generate-repository-passphrase",
+				"--repository-location", location(t, f),
+				"--no-verify",
+			)...)
+			if code != exitOK {
+				t.Fatalf("the first create on a brand-new repository = %d\n%s%s", code, stdout, stderr)
+			}
+
+			for _, said := range []string{"adoption", "restore points", "repository not found"} {
+				if strings.Contains(stdout+stderr, said) {
+					t.Errorf("the first create on a brand-new repository mentions %q, but there was nothing to adopt:\n%s%s", said, stdout, stderr)
+				}
+			}
+		})
+	}
+}

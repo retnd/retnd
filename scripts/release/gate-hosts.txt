@@ -49,7 +49,7 @@
 
 # MARS has 28 cpus and the NAS 6. The Mac is shared with everything else I
 # run, so it gets one slot and a load ceiling it often sits above.
-host mars devshell@192.168.0.100 slots=3 max_load=20 min_free_gib=20 scratch=/work
+host mars devshell@192.168.0.100 slots=2 max_load=20 min_free_gib=20 scratch=/work
 host nas  rom@192.168.0.10       slots=1 max_load=5  min_free_gib=6  scratch=~/workspace
 host mac  -                      slots=1 max_load=20 min_free_gib=20 wait_min=45
 
@@ -67,7 +67,7 @@ shard structure             exclusive  mars,nas      est_min=13
 # js signed on MARS twice; its container runs its own npm ci.
 shard js                    light      mars,nas,mac  est_min=30
 # The Mac takes the browser shards only with RETND_UI_BROWSER_ALLOW_LOCAL=1, so it is not here.
-shard ui-browser*           light      mars,nas      est_min=17
+shard ui-browser*           light      mars          est_min=17
 
 shard static                light      mars,nas,mac  est_min=11
 shard selftest-gate         light      mars,nas,mac  est_min=17

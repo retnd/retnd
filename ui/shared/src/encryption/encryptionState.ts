@@ -92,6 +92,8 @@ export function mayVerify(view: CopyEncryptionView): boolean {
 
 /** The key-health conditions the Dashboard and Settings draw, from the keys
  *  read. Empty when the deployment encrypts nothing (no keys at all). */
+export const endSentence = (text: string): string => (/[.!?…]$/.test(text) ? text : text + ".");
+
 export type EncryptionCondition =
   | { kind: "bundle-unconfirmed"; keyId: string }
   | { kind: "key-unresolvable"; keyId: string; reason: string | null };

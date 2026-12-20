@@ -23,6 +23,7 @@ case "$SANDBOX" in
   *) echo "refusing to use sandbox path [$SANDBOX]" >&2; exit 1 ;;
 esac
 trap 'rm -rf "$SANDBOX"' EXIT
+. "$REPO_ROOT/scripts/tests/lib/closure-to-file.sh"
 
 FIXTURES=core/tests/compat/testdata/configs
 V_PAIR_15="$FIXTURES/15-previous-external-keys.yaml"
@@ -199,6 +200,9 @@ if [ -n "$default_tip" ] && git -C "$REPO_ROOT" cat-file -e "$default_tip^{commi
 else
   fail "the default tip is a commit of this history, after the base and not after HEAD (fetch the full history)" "tip [$default_tip] base [$default_base]"
 fi
+
+r="$(make_repo to-file)"; 
+closure_to_file_case "the Go run: a check whose output goes to a file keeps its earlier lines and gains no NUL byte" "$CHECK" "$r" TestADR0036RecordsTheSevenDispositionsAndWhatHoldsThem_1513 EPIC_V_TIP=WORKTREE
 
 r="$(make_repo nobase)"
 out="$(BASE_OVERRIDE=0000000000000000000000000000000000000000 run_check "$r")"; rc=$?

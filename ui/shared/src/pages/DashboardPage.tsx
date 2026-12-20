@@ -541,7 +541,9 @@ function LastCycleOutcome({ outcome }: { outcome: CycleOutcome }) {
             : short
               ? "This cycle walked " + outcome.artifactsWalked + " backups and " +
                 outcome.artifactsThrough + " of them ended it with their bytes on durable storage."
-              : "Every backup this cycle had a reason to touch ended it with its bytes on durable storage."}
+              : outcome.artifactsWalked === 0
+                ? "This cycle had no artifacts to copy. The restore points an incremental set takes are counted on the Snapshots page, not here."
+                : "Every backup this cycle had a reason to touch ended it with its bytes on durable storage."}
         </p>
         {moves !== null && (
           <InfoTooltip id="dashboard.cycle.moves" block>

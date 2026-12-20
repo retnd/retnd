@@ -94,9 +94,10 @@ fi
 if [ "${EPIC_T_SKIP_GO:-0}" = "1" ]; then
   echo "epic-t-closed: skipped the Go closing check (EPIC_T_SKIP_GO=1)"
 else
-  # No `grep -q`: under pipefail it quits at the first match, tee takes SIGPIPE on the
-  # rest of the output and a passing run reads as a failure (#1407).
-  if (cd core && GOWORK=off RETND_EPIC_T_CLOSURE=1 go test -count=1 -run 'TestEpicTIsClosed' ./tests/encryptiongate/ -v 2>&1 | tee /dev/stderr | grep -- '--- PASS: TestEpicTIsClosed' >/dev/null); then
+  go_out="$(cd core && GOWORK=off RETND_EPIC_T_CLOSURE=1 go test -count=1 -run 'TestEpicTIsClosed' ./tests/encryptiongate/ -v 2>&1)"
+  go_rc=$?
+  printf '%s\n' "$go_out" >&2
+  if [ "$go_rc" -eq 0 ] && grep -F -- '--- PASS: TestEpicTIsClosed' >/dev/null <<<"$go_out"; then
     ok "no BLOCKED row in the EPIC T matrix, and every proof resolves"
   else
     bad "the EPIC T closing check in core/tests/encryptiongate did not pass (output above)"

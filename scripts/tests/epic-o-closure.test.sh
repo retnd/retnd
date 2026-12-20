@@ -40,6 +40,7 @@ case "$SANDBOX" in
   *) echo "refusing to use sandbox path [$SANDBOX]" >&2; exit 1 ;;
 esac
 trap 'rm -rf "$SANDBOX"' EXIT
+. "$REPO_ROOT/scripts/tests/lib/closure-to-file.sh"
 
 # The matrix has three tables that carry an outcome, in two shapes: the detailed
 # O-nn rows (`# | Outcome | Certifies | Where | Falsification`), and the exit gate
@@ -183,6 +184,9 @@ r="$(make_repo g4-unticked)"; spec "[ ]" > "$r/docs/EPIC-O-observability-integra
 expect_fail "the spec: an unticked exit-gate box is refused, and quoted" "$r" "A claim."
 r="$(make_repo g4-no-boxes)"; printf '%s\n' '## Phase 1 exit gate' '' '1. **A claim.**' > "$r/docs/EPIC-O-observability-integrations.md"; (cd "$r" && git commit -qam x)
 expect_fail "the spec: an exit gate with no checkbox line is refused" "$r" "no checkbox line"
+
+r="$(make_repo to-file)"; 
+closure_to_file_case "the Go run: a check whose output goes to a file keeps its earlier lines and gains no NUL byte" "$CHECK" "$r" TestEpicOIsClosed
 
 # The base commit.
 r="$(make_repo nobase)"
