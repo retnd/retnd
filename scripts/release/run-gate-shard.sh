@@ -126,6 +126,18 @@ incomplete() {
   echo "==> ci-local: INCOMPLETE (shard $shard). run-gate-shard: $1" | tee -a "$log" >&2
   write_result "${2:--}" incomplete "$1"; exit 3
 }
+run_id=""
+dh="${DH_SH:-/Users/rom/workspace/dh.sh}"
+remove_run() {
+  [ -n "$run_id" ] || return 0
+  local id ids=() nets=() gone=0
+  while IFS= read -r id; do [ -z "$id" ] || ids+=("$id"); done < <(bash "$dh" d "$host" ps -aq --filter "label=retnd.run=$run_id" 2>/dev/null)
+  [ "${#ids[@]}" = 0 ] || bash "$dh" d "$host" rm -f "${ids[@]}" >/dev/null 2>&1
+  while IFS= read -r id; do [ -z "$id" ] || nets+=("$id"); done < <(bash "$dh" d "$host" network ls -q --filter "label=retnd.run=$run_id" 2>/dev/null)
+  for id in ${nets[@]+"${nets[@]}"}; do bash "$dh" d "$host" network rm "$id" >/dev/null 2>&1 && gone=$((gone + 1)); done
+  [ "${#ids[@]}" = 0 ] && [ "$gone" = 0 ] || echo "==> run-gate-shard: removed ${#ids[@]} container(s) and $gone network(s) left by run $run_id on $host" | tee -a "$log"
+}
+trap remove_run EXIT
 on_signal() {
   if [ -n "$child" ]; then
     # TERM first, so ci-docker.sh runs its own cleanup; KILL if it is still
@@ -198,7 +210,8 @@ if [ "$host" = mac ]; then
 else
   ci_docker="${CI_DOCKER_SH:-$tools/scripts/ci-docker.sh}"
   export CI_DOCKER_REPO="$root"
-  RCM_CI_PLATFORM="$want_default" bash "$ci_docker" --host "$target" --deps bash -c "$cmd" >&3 2>&1 &
+  run_id="gate-$shard-$$-$(date +%s)"
+  RETND_RUN_ID="$run_id" RCM_CI_PLATFORM="$want_default" bash "$ci_docker" --host "$target" --deps bash -c "$cmd" >&3 2>&1 &
 fi
 child=$!
 wait "$child"

@@ -37,6 +37,21 @@ mkdir -p "$bin" "$log"
 cat > "$bin/docker" <<'SH'
 #!/usr/bin/env bash
 echo "DOCKER_HOST=${DOCKER_HOST:-} docker $*" >> "$FAKE_LOG/docker"
+if [ -n "${FAKE_IMAGE_GONE_AFTER_RUNS:-}" ]; then
+  runs="$(cat "$FAKE_LOG/vanish-runs" 2>/dev/null || echo 0)"
+  case "$1" in
+    build) touch "$FAKE_LOG/vanish-rebuilt" ;;
+    run)
+      runs=$((runs + 1)); echo "$runs" > "$FAKE_LOG/vanish-runs"
+      if [ "$runs" -gt "$FAKE_IMAGE_GONE_AFTER_RUNS" ] && [ ! -f "$FAKE_LOG/vanish-rebuilt" ]; then
+        echo "Unable to find image 'retnd-ci:gone' locally" >&2
+        exit 125
+      fi ;;
+    image)
+      if [ "$runs" -ge "$FAKE_IMAGE_GONE_AFTER_RUNS" ] && [ ! -f "$FAKE_LOG/vanish-rebuilt" ]; then exit 1; fi
+      exit 0 ;;
+  esac
+fi
 case "$1 ${2:-}" in
   "image inspect") [ "${FAKE_IMAGE:-0}" = 1 ]; exit $? ;;
   "volume ls") printf '%s' "${FAKE_VOLUMES:-}"; exit 0 ;;
@@ -49,7 +64,11 @@ case "$1 ${2:-}" in
 esac
 case "$*" in *"stat -c %g /var/run/docker.sock"*) printf '%s\n' "${FAKE_SOCK_GID-0}"; exit 0 ;; esac
 case "$*" in *"test -f "*"/scripts/ci-local.sh"*) [ "${FAKE_MOUNT_EMPTY:-0}" != 1 ]; exit $? ;; esac
-case "$*" in *"bash scripts/ci-local.sh"*) exit "${FAKE_GATE_RC:-0}" ;; esac
+case "$1 ${2:-} ${3:-}" in
+  "ps -aq --filter") printf '%s\n' ${FAKE_RUN_LEFTOVERS:-}; exit 0 ;;
+  "network ls -q") printf '%s\n' ${FAKE_RUN_NETWORKS:-}; exit 0 ;;
+esac
+case "$*" in *"bash scripts/ci-local.sh"*) [ -z "${FAKE_GATE_SLEEP:-}" ] || sleep "$FAKE_GATE_SLEEP"; exit "${FAKE_GATE_RC:-0}" ;; esac
 exit 0
 SH
 cat > "$bin/rsync" <<'SH'
@@ -105,7 +124,7 @@ chmod +x "$bin"/*
 # script's arguments; the environment is whatever the caller exports.
 run_script() {
   : > "$log/docker"; : > "$log/rsync"; : > "$log/tar"; : > "$log/ssh"; : > "$log/ssh-stdin"; : > "$log/rsync-list"; : > "$log/tar-list"
-  env -u DOCKER_HOST -u CI_DOCKER_HOST FAKE_LOG="$log" PATH="$bin:$PATH" "$@" > "$work/out" 2>&1
+  env -u DOCKER_HOST -u CI_DOCKER_HOST -u RETND_RUN_ID FAKE_LOG="$log" PATH="$bin:$PATH" "$@" > "$work/out" 2>&1
   echo $? > "$work/rc"
 }
 rc() { cat "$work/rc"; }
@@ -415,10 +434,10 @@ else
   fail "R6e container removed on a red gate" "$(grep 'rm -f' "$log/docker" | head -2)"
 fi
 run_script bash "$script" --fast
-if ! gate_line | grep -- '--name ' >/dev/null; then
-  pass "R6e a local run does not name its container"
+if gate_line | grep -- '--name ci-docker-' >/dev/null && ! gate_line | grep -- '--label ' >/dev/null; then
+  pass "R6e a local run names its container (the tests need it, #1615) but does not label it for the remote sweep"
 else
-  fail "R6e local run unnamed" "$(gate_line | head -c 300)"
+  fail "R6e local run named, not labelled" "$(gate_line | head -c 300)"
 fi
 
 # --- R7 host selection ------------------------------------------------------
@@ -639,6 +658,27 @@ else
   fail "R17c a local gate container is named for this machine ($r17_want)" "$(gate_line)"
 fi
 
+run_script bash "$script" --host "$host" --fast
+r22_name="$(gate_line | grep -oE -- '--name [^ ]+' | head -1 | cut -d' ' -f2)"
+if [ -n "$r22_name" ] && gate_line | grep -F -- " RETND_CI_CONTAINER=$r22_name " >/dev/null; then
+  pass "R22a a remote gate container hands the tests its --name as RETND_CI_CONTAINER"
+else
+  fail "R22a a remote gate container hands the tests its --name as RETND_CI_CONTAINER" "$(gate_line)"
+fi
+run_script bash "$script" --fast
+r22_name="$(gate_line | grep -oE -- '--name [^ ]+' | head -1 | cut -d' ' -f2)"
+if [ -n "$r22_name" ] && gate_line | grep -F -- " RETND_CI_CONTAINER=$r22_name " >/dev/null; then
+  pass "R22b a local gate container is named, and hands the tests that name"
+else
+  fail "R22b a local gate container is named, and hands the tests that name" "$(gate_line)"
+fi
+run_script bash "$script" --host "$host" --exec true
+if grep -F 'docker run' "$log/docker" | grep -F -- ' RETND_CI_CONTAINER=' | grep -F ' true' >/dev/null; then
+  pass "R22c --exec hands the tests the name too"
+else
+  fail "R22c --exec hands the tests the name too" "$(grep 'docker run' "$log/docker" | tail -1)"
+fi
+
 # --- R18 scratch goes to disk, not to the host's tmpfs /tmp (#1580) ---------
 # On a Linux daemon the container shares the host's /tmp (R11b), and MARS's
 # /tmp is tmpfs: every byte a self-test writes there is memory charged to the
@@ -844,6 +884,89 @@ if [ "$(rc)" != 0 ] && grep -q CI_DOCKER_CACHE_SCOPE "$work/out"; then
 else
   fail "R21i odd scope" "rc=$(rc) $(head -c 300 "$work/out")"
 fi
+
+for gone_after in 1 4; do
+  rm -f "$log/vanish-runs" "$log/vanish-rebuilt"
+  run_script env FAKE_IMAGE=1 FAKE_IMAGE_GONE_AFTER_RUNS="$gone_after" bash "$script" --host "$host" --fast
+  builds="$(grep -c ' docker build ' "$log/docker" || true)"
+  if [ "$(rc)" = 0 ] && [ "$builds" = 1 ] && [ -n "$(gate_line)" ]; then
+    pass "R23 the toolchain image gone after $gone_after container runs is built again and the gate still runs"
+  else
+    fail "R23 image gone after $gone_after runs" "rc=$(rc) builds=$builds $(tail -c 400 "$work/out")"
+  fi
+done
+rm -f "$log/vanish-runs" "$log/vanish-rebuilt"
+run_script env FAKE_IMAGE=1 FAKE_IMAGE_GONE_AFTER_RUNS=99 bash "$script" --host "$host" --fast
+if [ "$(rc)" = 0 ] && ! grep -q ' docker build ' "$log/docker" && [ -n "$(gate_line)" ]; then
+  pass "R23 control: an image that stays is never built again"
+else
+  fail "R23 control: an image that stays" "rc=$(rc) $(tail -c 400 "$work/out")"
+fi
+
+run_script bash "$script" --host "$host" --fast
+r24_name="$(gate_line | grep -oE -- '--name [^ ]+' | head -1 | cut -d' ' -f2)"
+if [ -n "$r24_name" ] && gate_line | grep -F -- "--label retnd.run=$r24_name " >/dev/null \
+   && gate_line | grep -F -- " RETND_RUN_ID=$r24_name " >/dev/null; then
+  pass "R24a a remote gate container carries the run label retnd.run=<its name> and hands the tests RETND_RUN_ID"
+else
+  fail "R24a remote gate container run label" "name=[$r24_name] $(gate_line | head -c 500)"
+fi
+unlabelled="$(grep -F ' docker run ' "$log/docker" | grep -vF -- "--label retnd.run=$r24_name" || true)"
+if [ -n "$r24_name" ] && [ -z "$unlabelled" ] && [ "$(grep -cF ' docker run ' "$log/docker")" -ge 4 ]; then
+  pass "R24b every docker run a remote ci-docker.sh makes (mount check, socket group, prepare, install, gate) carries the run label"
+else
+  fail "R24b a remote docker run without the run label" "$(printf '%s' "$unlabelled" | head -c 500)"
+fi
+run_script env RETND_RUN_ID=e2e-rig-rest-77-1797700000 bash "$script" --host "$host" --fast
+if gate_line | grep -F -- "--label retnd.run=e2e-rig-rest-77-1797700000 " >/dev/null \
+   && gate_line | grep -F -- " RETND_RUN_ID=e2e-rig-rest-77-1797700000 " >/dev/null; then
+  pass "R24c a caller's RETND_RUN_ID is the run label and the id the tests see"
+else
+  fail "R24c caller's RETND_RUN_ID" "$(gate_line | head -c 500)"
+fi
+run_script env "RETND_RUN_ID=a b;c" bash "$script" --host "$host" --fast
+if [ "$(rc)" != 0 ] && [ -z "$(gate_line)" ] && grep -q 'RETND_RUN_ID' "$work/out"; then
+  pass "R24d a RETND_RUN_ID that is no label value is refused before the gate runs"
+else
+  fail "R24d odd RETND_RUN_ID" "rc=$(rc) $(head -c 300 "$work/out")"
+fi
+for r24_rc in 0 1; do
+  run_script env FAKE_GATE_RC="$r24_rc" FAKE_RUN_LEFTOVERS="c1 c2" FAKE_RUN_NETWORKS="n1" bash "$script" --host "$host" --fast
+  r24_name="$(gate_line | grep -oE -- '--name [^ ]+' | head -1 | cut -d' ' -f2)"
+  if [ "$(rc)" = "$r24_rc" ] && grep -F -- "docker ps -aq --filter label=retnd.run=$r24_name" "$log/docker" >/dev/null \
+     && grep -E -- 'docker rm -f c1 c2$' "$log/docker" >/dev/null \
+     && grep -F -- "docker network ls -q --filter label=retnd.run=$r24_name" "$log/docker" >/dev/null \
+     && grep -E -- 'docker network rm n1$' "$log/docker" >/dev/null; then
+    pass "R24e a remote run that ends with exit $r24_rc removes every container and network carrying its run label"
+  else
+    fail "R24e remote cleanup by label after exit $r24_rc" "rc=$(rc) $(grep -E 'ps -aq|rm -f|network' "$log/docker" | head -6)"
+  fi
+done
+run_script env FAKE_RUN_LEFTOVERS="c9" FAKE_RUN_NETWORKS="n9" bash "$script" --fast
+if [ "$(rc)" = 0 ] && gate_line | grep -E -- ' RETND_RUN_ID=ci-docker-[0-9]+-[0-9]+ ' >/dev/null \
+   && ! gate_line | grep -- '--label ' >/dev/null \
+   && grep -E -- 'docker rm -f c9$' "$log/docker" >/dev/null && grep -E -- 'docker network rm n9$' "$log/docker" >/dev/null; then
+  pass "R24f a local run hands the tests a run id and removes what carries it on the way out, its own container still unlabelled"
+else
+  fail "R24f local run cleanup by label" "rc=$(rc) $(gate_line | head -c 300) | $(grep -E 'rm -f|network rm' "$log/docker" | head -4)"
+fi
+for r24_mode in remote local; do
+  : > "$log/docker"; : > "$log/ssh"
+  r24_args=(--fast); [ "$r24_mode" = local ] || r24_args=(--host "$host" --fast)
+  env -u DOCKER_HOST -u CI_DOCKER_HOST -u RETND_RUN_ID FAKE_LOG="$log" PATH="$bin:$PATH" FAKE_GATE_SLEEP=60 FAKE_RUN_LEFTOVERS="c5" \
+    bash "$script" "${r24_args[@]}" > "$work/out" 2>&1 &
+  r24_pid=$!
+  for _ in $(seq 1 100); do grep -q 'bash scripts/ci-local.sh' "$log/docker" 2>/dev/null && break; sleep 0.1; done
+  r24_t0="$(date +%s)"
+  kill -TERM "$r24_pid" 2>/dev/null
+  wait "$r24_pid"; r24_rc=$?
+  r24_took=$(( $(date +%s) - r24_t0 ))
+  if [ "$r24_rc" = 143 ] && [ "$r24_took" -le 15 ] && grep -E -- 'docker rm -f c5$' "$log/docker" >/dev/null; then
+    pass "R24g a $r24_mode run stopped with TERM mid-gate ends at once (143) and removes what carries its run label"
+  else
+    fail "R24g $r24_mode TERM mid-gate" "rc=$r24_rc took=${r24_took}s $(grep -E 'rm -f' "$log/docker" | head -3) $(tail -c 300 "$work/out")"
+  fi
+done
 
 # --- R10 the page documents the knobs ---------------------------------------
 for v in CI_DOCKER_HOST CI_DOCKER_REMOTE_DIR CI_DOCKER_MIN_FREE_MB CI_DOCKER_KEEP_CACHE CI_DOCKER_SYNC CI_DOCKER_SHARE_HOST CI_DOCKER_CACHE_SCOPE --keep-on-failure --cache-snapshot --cache-remove-new; do

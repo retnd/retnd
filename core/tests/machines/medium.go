@@ -124,6 +124,7 @@ func startMedium(t *testing.T, opts mediumOptions) *Medium {
 	args := []string{
 		"run", "-d", "--name", name,
 		dockerlease.LabelFlag, dockerlease.LabelSpec,
+		dockerlease.LabelFlag, dockerlease.RunSpec,
 	}
 	if opts.Network != "" {
 		args = append(args, "--network", opts.Network)

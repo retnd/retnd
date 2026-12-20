@@ -20,6 +20,8 @@ func fakeDocker(t *testing.T, imagePresent bool) (logPath string) {
 	script := "#!/bin/sh\n" +
 		"echo \"$@\" >> " + shellQuote(logPath) + "\n" +
 		"case \"$1 $2\" in\n" +
+		"  'network connect')\n" +
+		"    if [ -n \"$FAKE_DOCKER_KNOWN\" ] && [ \"$4\" != \"$FAKE_DOCKER_KNOWN\" ]; then echo \"Error response from daemon: No such container: $4\" >&2; exit 1; fi ;;\n" +
 		"  'image inspect')\n" +
 		"    if [ " + present + " = 1 ] || [ -e " + shellQuote(filepath.Join(dir, "pulled")) + " ]; then exit 0; fi\n" +
 		"    echo 'Error: No such image' >&2; exit 1 ;;\n" +
@@ -27,7 +29,7 @@ func fakeDocker(t *testing.T, imagePresent bool) (logPath string) {
 		"case \"$1\" in\n" +
 		"  pull) : > " + shellQuote(filepath.Join(dir, "pulled")) + " ;;\n" +
 		"  create) echo \"Unable to find image 'x' locally\" >&2; echo deadbeefcafe ;;\n" +
-		"  inspect) echo 172.30.0.2 ;;\n" +
+		"  inspect) case \"$*\" in *NetworkMode*) echo \"${FAKE_DOCKER_NETMODE:-bridge}\" ;; *) echo 172.30.0.2 ;; esac ;;\n" +
 		"  logs) echo 'the container output' ;;\n" +
 		"esac\n" +
 		"exit 0\n"
@@ -158,5 +160,55 @@ func TestReceiverURLReachesTheReceiverFromASiblingContainer_1659(t *testing.T) {
 	}
 	if firstCall(calls, "network", "rm", network) < 0 {
 		t.Errorf("the network was not removed:\n%s", strings.Join(flatten(calls), "\n"))
+	}
+}
+
+func TestReceiverURLJoinsTheContainerTheGateNamedNotItsHostname_1615(t *testing.T) {
+	name := "ci-docker-4242-1797671008"
+	logPath := fakeDocker(t, true)
+	t.Setenv("RETND_CI_CONTAINER", name)
+	t.Setenv("FAKE_DOCKER_KNOWN", name)
+	var url, network string
+	t.Run("run", func(t *testing.T) {
+		url, network = ReceiverURL(t, 4321)
+	})
+	calls := dockerInvocations(t, logPath)
+	if network == "" || url != "http://172.30.0.2:4321" {
+		t.Fatalf("want a fresh network and the container's address on it, got %q and %q:\n%s", url, network, strings.Join(flatten(calls), "\n"))
+	}
+	connect := firstCall(calls, "network", "connect")
+	if connect < 0 || calls[connect][len(calls[connect])-1] != name {
+		t.Errorf("the network was joined by something other than the container's name %s:\n%s", name, strings.Join(flatten(calls), "\n"))
+	}
+	if firstCall(calls, "network", "disconnect", "--force", network, name) < 0 {
+		t.Errorf("the container was not taken off the network by its name when the test ended:\n%s", strings.Join(flatten(calls), "\n"))
+	}
+}
+
+func TestReceiverURLUsesTheHostGatewayWhenTheGateSharesTheHostNetwork_1615(t *testing.T) {
+	name := "ci-docker-4242-1797671008"
+	logPath := fakeDocker(t, true)
+	t.Setenv("RETND_CI_CONTAINER", name)
+	t.Setenv("FAKE_DOCKER_KNOWN", name)
+	t.Setenv("FAKE_DOCKER_NETMODE", "host")
+	var url, network string
+	t.Run("run", func(t *testing.T) {
+		url, network = ReceiverURL(t, 4321)
+	})
+	calls := dockerInvocations(t, logPath)
+	if url != "http://host.docker.internal:4321" || network != "" {
+		t.Errorf("a container on the host's network cannot join another, so want the host gateway and no network, got %q and %q:\n%s", url, network, strings.Join(flatten(calls), "\n"))
+	}
+	if firstCall(calls, "network", "connect") >= 0 {
+		t.Errorf("a container on the host's network was asked to join a network:\n%s", strings.Join(flatten(calls), "\n"))
+	}
+	asked := false
+	for _, args := range calls {
+		if args[0] == "inspect" && strings.Contains(strings.Join(args, " "), "NetworkMode") && args[len(args)-1] == name {
+			asked = true
+		}
+	}
+	if !asked {
+		t.Errorf("the daemon was never asked how %s is networked:\n%s", name, strings.Join(flatten(calls), "\n"))
 	}
 }

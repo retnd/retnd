@@ -370,7 +370,7 @@ func (m *Machines) Medium(t *testing.T) *Medium {
 func createNetwork(t *testing.T, name string) {
 	t.Helper()
 	if _, errOut, err := dockerRun(dockerNetworkTimeout, "network", "create",
-		dockerlease.LabelFlag, dockerlease.LabelSpec, name); err != nil {
+		dockerlease.LabelFlag, dockerlease.LabelSpec, dockerlease.LabelFlag, dockerlease.RunSpec, name); err != nil {
 		t.Fatalf("machines: could not create the network %s: %v\n%s", name, err, errOut)
 	}
 }

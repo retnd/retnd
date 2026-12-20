@@ -368,7 +368,7 @@ def connection_cap_probe_argv(net: str, label: str, image: str, source_ip: str) 
         f"if nc -w 3 {source_ip} 22 </dev/null >/dev/null 2>&1; then exit 1; fi\n"
         "exit 0\n"
     )
-    return ["docker", "run", "--rm", "--network", net, "--label", label, image, "sh", "-c", probe]
+    return ["docker", "run", "--rm", "--network", net, "--label", label, *harness.run_label(), image, "sh", "-c", probe]
 
 
 class Proof:
@@ -707,7 +707,7 @@ class Proof:
         # Docker-in-docker needs a privileged container, which some hosts
         # and most hardened CI runners refuse. Find that out in two seconds
         # rather than after building an image.
-        if not harness.sh_ok(["docker", "run", "--rm", "--privileged", MACHINE_BASE, "true"]):
+        if not harness.sh_ok(["docker", "run", "--rm", "--privileged", *harness.run_label(), MACHINE_BASE, "true"]):
             cannot_run(
                 "this Docker daemon will not run a privileged container, so docker-in-docker cannot start.",
                 "The manager machine has to be a machine, not a sibling of the containers under test:",
@@ -1027,7 +1027,10 @@ class Proof:
         self.created_case_dirs.append(self.case_dir)
 
         # ------------------------------------------------ the network
-        if harness.sh(["docker", "network", "create", "--label", self.label, net], check=False).returncode != 0:
+        created = harness.sh(
+            ["docker", "network", "create", "--label", self.label, *harness.run_label(), net], check=False
+        )
+        if created.returncode != 0:
             die(f"could not create the temporary network {net}.")
         self.created_networks.append(net)
         note("temporary network " + net)
@@ -1040,6 +1043,7 @@ class Proof:
                 "--network", net,
                 "--network-alias", "manager",
                 "--label", self.label,
+                *harness.run_label(),
                 "--privileged",
                 "-e", "DOCKER_TLS_CERTDIR=",
                 self.machine_image,
@@ -1329,6 +1333,7 @@ class Proof:
                 "--network", net,
                 "--network-alias", "source",
                 "--label", self.label,
+                *harness.run_label(),
                 "--cap-add", "NET_ADMIN",
                 "-v", "{}:/etc/ssh/ssh_host_ed25519_key:ro".format(self.run_dir / "ssh_host_ed25519_key"),
                 "-v", "{}:/etc/ssh/ssh_host_ed25519_key.pub:ro".format(self.run_dir / "ssh_host_ed25519_key.pub"),
