@@ -483,7 +483,7 @@ def suite_c_run(
     memory = os.environ.get("RETND_SUITE_C_MEMORY", "6g")
     name = f"retnd-suite-c-{os.getpid()}-{secrets.token_hex(3)}"
     cmd = [
-        "docker", "run", "--rm", "--init", "--name", name, "--platform", platform,
+        "docker", "run", "--rm", "--init", "--name", name, "--platform", platform, *harness.run_label(),
         "--user", f"{os.getuid()}:{os.getgid()}",
         "--cpus", cpus, "--memory", memory, "--memory-swap", memory, "--shm-size", "1g", "--pids-limit", "4096",
         "-e", "CI=1", "-e", "HOME=/tmp/h", "-e", "GOPATH=/tmp/go", "-e", "GOCACHE=/tmp/gocache",
@@ -711,7 +711,7 @@ def suite_wd_run(
         else []
     )
     cmd = [
-        "docker", "run", "--rm", "--init", "--name", name, "--platform", platform, *user,
+        "docker", "run", "--rm", "--init", "--name", name, "--platform", platform, *user, *harness.run_label(),
         "--cpus", cpus, "--memory", memory, "--memory-swap", memory, "--pids-limit", "4096",
         "-e", "CI=1", "-e", "HOME=/tmp/h", "-e", "GOPATH=/tmp/go", "-e", "GOCACHE=/tmp/gocache",
         "-e", "GOTOOLCHAIN=local", "-e", "GOFLAGS=-v", "-e", "XDG_CACHE_HOME=/tmp/h/.cache",

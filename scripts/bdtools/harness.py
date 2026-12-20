@@ -650,6 +650,11 @@ def repo_root(start: Path) -> Path:
     return here.parents[len(here.parents) - 1]
 
 
+def run_label() -> list[str]:
+    run_id = os.environ.get("RETND_RUN_ID", "")
+    return ["--label", f"retnd.run={run_id}"] if run_id else []
+
+
 def env_flag(name: str, default: str = "0") -> bool:
     """An environment variable read as a 0/1 switch, the way the gate reads them."""
     return os.environ.get(name, default) == "1"

@@ -276,7 +276,7 @@ def body(root: Path, argv: list[str], name: str) -> int:
 
     tree = str(root)
     cmd = [
-        "docker", "run", "--rm", "--init", "--name", name, *plat,
+        "docker", "run", "--rm", "--init", "--name", name, *plat, *harness.run_label(),
         "--cpus", cpus, "--memory", memory, "--memory-swap", memory, "--shm-size", "1g", "--pids-limit", "4096",
         "-e", "CI=1", "-e", "HOME=/tmp/h", "-e", "PYTHONUNBUFFERED=1",
         "-e", f"LANE_PW={version}", "-e", f"LANE_CAP={cap}", "-e", f"LANE_STALL={stall}",
