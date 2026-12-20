@@ -2,6 +2,7 @@
 # ruff: noqa: E501
 from __future__ import annotations
 
+import ast
 import datetime
 import importlib
 import json
@@ -24,6 +25,8 @@ MANIFEST = SCRIPTS / "release" / "e2e-shards.txt"
 TABLE = SCRIPTS / "release" / "e2e-hosts.txt"
 RUNNER = SCRIPTS / "release" / "run-e2e-shard.sh"
 GATE_SHARDS = SCRIPTS / "bdtools" / "release" / "gate_shards.py"
+E2E_DRIVERS = SCRIPTS / "bdtools" / "e2e"
+THREE_MACHINE = SCRIPTS / "e2e" / "three-machine-web-ui.sh"
 SHARDS = [
     "rig-workflow", "rig-rest", "rig-fresh", "two-machine", "core-machines", "suite-a-full", "suite-c", "suite-w", "suite-d",
 ]
@@ -568,6 +571,84 @@ elif args[:2] == ["network", "inspect"]:
 """
 
 
+STAND_IN_DOCKER = r"""#!/usr/bin/env bash
+echo "docker $*" >>"$STUB_DIR/docker-calls"
+case "$*" in
+  *"cat /keys/id_ed25519.pub"*) echo "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA retnd e2e" ;;
+  version*) echo linux/amd64 ;;
+esac
+exit 0
+"""
+
+
+def creates_docker_object(node: ast.List) -> bool:
+    words = [e.value if isinstance(e, ast.Constant) and isinstance(e.value, str) else None for e in node.elts[:3]]
+    if len(words) < 2 or words[0] != "docker":
+        return False
+    return words[1] in ("run", "create") or (words[1] == "network" and len(words) > 2 and words[2] == "create")
+
+
+def carries_run_label(node: ast.List) -> bool:
+    for element in node.elts:
+        if isinstance(element, ast.Starred) and isinstance(element.value, ast.Call):
+            func = element.value.func
+            if isinstance(func, ast.Attribute) and func.attr == "run_label":
+                return True
+    return False
+
+
+def three_machine_calls(root: Path, name: str, env: dict[str, str]) -> tuple[list[str], str]:
+    work = root / name
+    stub = work / "stub"
+    (work / "tmp").mkdir(parents=True)
+    stub.mkdir()
+    bin_dir = work / "bin"
+    bin_dir.mkdir()
+    executable(bin_dir / "docker", STAND_IN_DOCKER)
+    full = {k: v for k, v in os.environ.items() if k != "RETND_RUN_ID"}
+    full.update(STUB_DIR=str(stub), TMPDIR=str(work / "tmp"), PATH=f"{bin_dir}:{full.get('PATH', '')}", **env)
+    text, _status = testkit.run(["bash", str(THREE_MACHINE), "--fresh"], env=full, timeout=120, cwd=REPO)
+    calls = (stub / "docker-calls").read_text().splitlines() if (stub / "docker-calls").is_file() else []
+    return [c for c in calls if c.startswith(("docker run ", "docker create ", "docker network create "))], text
+
+
+def label_cases(suite: testkit.Suite, root: Path) -> None:
+    from bdtools import harness
+
+    run_label = getattr(harness, "run_label", None)
+    previous = os.environ.pop("RETND_RUN_ID", None)
+    try:
+        bare = run_label() if run_label else None
+        os.environ["RETND_RUN_ID"] = "e2e-rig-rest-77-1797700000"
+        labelled = run_label() if run_label else None
+    finally:
+        os.environ.pop("RETND_RUN_ID", None)
+        if previous is not None:
+            os.environ["RETND_RUN_ID"] = previous
+    suite.check(bare == [] and labelled == ["--label", "retnd.run=e2e-rig-rest-77-1797700000"],
+                "L harness.run_label() is the run label argument when the gate handed down RETND_RUN_ID, and nothing when it did not",
+                "L harness.run_label() does not give the run label for RETND_RUN_ID", f"{bare!r} {labelled!r}")
+
+    unlabelled = []
+    for path in sorted(E2E_DRIVERS.glob("*.py")):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.List) and creates_docker_object(node) and not carries_run_label(node):
+                unlabelled.append(f"{path.name}:{node.lineno}")
+    suite.check(not unlabelled,
+                "L every container and network a Python e2e driver creates carries the run label (rig, two-machine, Suites C/W/D, ui-browser, machine tier)",
+                "L a Python e2e driver creates a container or network without the run label", ", ".join(unlabelled))
+
+    calls, text = three_machine_calls(root, "label-on", {"RETND_RUN_ID": "e2e-stand-in-7"})
+    missing = [c[:120] for c in calls if "--label retnd.run=e2e-stand-in-7" not in c]
+    suite.check(len(calls) >= 8 and not missing,
+                f"L the three-machine rig labels all {len(calls)} containers and networks it creates, up to where the stand-in docker stops it",
+                "L the three-machine rig created a container or network without the run label", "\n".join(missing) or text[-500:])
+    calls, text = three_machine_calls(root, "label-off", {})
+    suite.check(len(calls) >= 8 and not any("retnd.run" in c for c in calls),
+                "L with no RETND_RUN_ID the rig invents no run label",
+                "L the rig labelled a run that has no id", "\n".join(c[:120] for c in calls if "retnd.run" in c) or text[-500:])
+
+
 def sweep_cases(suite: testkit.Suite, root: Path) -> None:
     work = root / "sweep"
     (work / "bin").mkdir(parents=True)
@@ -723,6 +804,7 @@ def main() -> int:
         runner_cases(suite, root)
         sandbox_cases(suite, root)
         sweep_cases(suite, root)
+        label_cases(suite, root)
     return suite.finish()
 
 
