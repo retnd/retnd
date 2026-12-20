@@ -670,6 +670,9 @@ def sweep_cases(suite: testkit.Suite, root: Path) -> None:
         {"id": "legacy-running", "state": "running", "created": ago(20), "labels": owner},
         {"id": "gate-exited-old", "state": "exited", "created": ago(9), "labels": {"retnd.ci-docker": "1", "retnd.run": "R5"}},
         {"id": "somebody-else", "state": "exited", "created": ago(30), "labels": {"com.example": "1"}},
+        {"id": "exited-run-old", "state": "exited", "created": ago(7), "labels": {"retnd.run": "R6"}},
+        {"id": "created-run-old", "state": "created", "created": ago(7), "labels": {"retnd.run": "R7"}},
+        {"id": "local-gate-running", "state": "running", "created": ago(9), "labels": {"retnd.run": "go-host-4242-1797700000"}},
     ]
     networks = [
         {"id": "net-empty-old", "created": ago(7), "labels": owner},
@@ -677,6 +680,7 @@ def sweep_cases(suite: testkit.Suite, root: Path) -> None:
         {"id": "net-young", "created": ago(1), "labels": owner},
         {"id": "net-live-run", "created": ago(7), "labels": {"retnd.run": "R1"}},
         {"id": "net-unlabelled", "created": ago(30), "labels": {}},
+        {"id": "net-run-empty-old", "created": ago(7), "labels": {"retnd.run": "R8"}},
     ]
 
     def sweep(*extra: str, env: dict[str, str] | None = None) -> tuple[str, int, list[str]]:
@@ -696,22 +700,23 @@ def sweep_cases(suite: testkit.Suite, root: Path) -> None:
         return text, status, removed
 
     text, status, removed = sweep("--older-than-hours", "6")
-    suite.check(status == 0 and sorted(removed) == sorted(["child-orphan", "exited-old", "created-old", "gate-exited-old", "net-empty-old"]),
-                "L the sweep removes labelled leftovers older than its cutoff that are exited, never started, or orphaned (their run's gate is gone), and their empty networks",
+    suite.check(status == 0 and sorted(removed) == sorted(["exited-run-old", "created-run-old", "gate-exited-old", "net-run-empty-old"]),
+                "L the sweep removes only what carries this tool's retnd.run label, is older than its cutoff and is exited or never started, and the empty networks that carry it",
                 "L the sweep removed the wrong set", text + str(sorted(removed)))
-    suite.check(not {"gate-live", "child-of-live", "legacy-running", "orphan-young", "exited-young", "somebody-else",
-                     "net-in-use", "net-young", "net-live-run", "net-unlabelled"} & set(removed),
-                "L the sweep never touches a running gate, a container whose run is still live, a running container without a run label, anything young, unlabelled or in use",
+    suite.check(not {"gate-live", "child-of-live", "child-orphan", "local-gate-running", "legacy-running", "orphan-young", "exited-young",
+                     "somebody-else", "exited-old", "created-old", "net-empty-old", "net-in-use", "net-young", "net-live-run",
+                     "net-unlabelled"} & set(removed),
+                "L the sweep never touches a running container (a local-mode gate or a bare go test included), another owner's exited retnd-test object, anything young, unlabelled or in use",
                 "L the sweep touched something it must leave alone", str(removed))
-    suite.check("left 1 running container(s) without a run label alone" in text,
-                "L the sweep says how many running containers it could not place and left alone",
+    suite.check("left 4 running container(s) alone" in text,
+                "L the sweep says how many old running containers it left alone",
                 "L the sweep was silent about the running leftovers it left", text)
     text, status, removed = sweep("--older-than-hours", "6", "--max", "2")
     suite.check(status == 0 and len(removed) == 2 and "stopped at 2" in text,
                 "L the sweep is bounded: --max stops it after that many removals and says so",
                 "L --max did not bound the sweep", text + str(removed))
     text, status, removed = sweep("--older-than-hours", "6", "--dry-run")
-    suite.check(status == 0 and not removed and "would remove container child-orphan" in text,
+    suite.check(status == 0 and not removed and "would remove container exited-run-old" in text,
                 "L --dry-run lists what it would remove and removes nothing",
                 "L --dry-run removed something or listed nothing", text + str(removed))
     text, status, removed = sweep("--older-than-hours", "24")
