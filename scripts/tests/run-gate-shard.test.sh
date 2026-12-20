@@ -356,18 +356,18 @@ run_real() {
 }
 run_real bash "$runner" core-docker --host nas --out "$work/out"
 gl="$(grep 'bash scripts/ci-local.sh' "$l2/log/docker" | grep -v 'test -f' | head -1)"
-if [ "$(rc)" = 0 ] && printf '%s' "$gl" | grep -q -- '--platform linux/amd64' && printf '%s' "$gl" | grep -q -- 'scripts/ci-local.sh --shard core-docker' \
+if [ "$(rc)" = 0 ] && grep -q -- '--platform linux/amd64' <<<"$gl" && grep -q -- 'scripts/ci-local.sh --shard core-docker' <<<"$gl" \
    && result_has "status=ok" core-docker; then
   pass "L1 through the real ci-docker.sh the nas shard runs linux/amd64 with --shard core-docker, and reads ok"
 else
   fail "L1 real ci-docker.sh" "rc=$(rc) gl=$gl $(head -c 300 "$work/stdout")"
 fi
-if grep '^DOCKER_HOST=' "$l2/log/docker" | grep -qv '^DOCKER_HOST=ssh://rom@192.168.0.10 '; then
+if [ -n "$(grep '^DOCKER_HOST=' "$l2/log/docker" | grep -v '^DOCKER_HOST=ssh://rom@192.168.0.10 ')" ]; then
   fail "L2 every docker call is against the nas daemon" "$(grep '^DOCKER_HOST=' "$l2/log/docker" | grep -v 'rom@192.168.0.10' | head -2)"
 else
   pass "L2 every docker call is made against the nas daemon, none locally"
 fi
-if grep -q '/home/fake/workspace/nas-work/ci-docker-' "$l2/log/rsync" && ! grep -E 'rsync .* (/home/fake|rom@192.168.0.10:/home/fake)/[a-z]' "$l2/log/rsync" | grep -v 'workspace/nas-work/ci-docker-' | grep -q .; then
+if grep -q '/home/fake/workspace/nas-work/ci-docker-' "$l2/log/rsync" && [ -z "$(grep -E 'rsync .* (/home/fake|rom@192.168.0.10:/home/fake)/[a-z]' "$l2/log/rsync" | grep -v 'workspace/nas-work/ci-docker-')" ]; then
   pass "L3 the tree and the git dir land only under ~/workspace/nas-work/ci-docker-*"
 else
   fail "L3 scratch only" "$(cat "$l2/log/rsync" | head -4)"
@@ -378,7 +378,7 @@ else
   fail "L4 git dir shipping" "$(grep -- '--exclude' "$l2/log/rsync" | head -2)"
 fi
 # Only ssh and docker are ever run on the remote; no ssh command installs, builds or edits anything outside the scratch copy.
-if grep -E '^ssh ' "$l2/log/ssh" | grep -Eqiw 'apt|apt-get|yum|pip|npm|brew|curl|wget|sudo'; then
+if [ -n "$(grep -E '^ssh ' "$l2/log/ssh" | grep -Eiw 'apt|apt-get|yum|pip|npm|brew|curl|wget|sudo')" ]; then
   fail "N2 nothing beyond ssh and docker on the nas" "$(grep -Eiw 'apt|pip|npm|brew|curl|wget|sudo' "$l2/log/ssh" | head -2)"
 else
   pass "N2 nothing beyond ssh, docker and the scratch copy runs on the nas: no package manager, no download, no sudo"
@@ -390,10 +390,9 @@ else
   fail "L5 mars scratch" "rc=$(rc) $(head -3 "$l2/log/ssh")"
 fi
 
-# --- K the run label, and removal by it on every exit ----------------------------
 run_runner env FAKE_VERDICT="==> ci-local: ok (shard core-docker)" bash "$runner" core-docker --host mars --out "$work/out"
 k_id="$(tail -n 1 "$work/log/ci-docker-run")"
-if [ "$(rc)" = 0 ] && printf '%s' "$k_id" | grep -Eq '^gate-core-docker-[0-9]+-[0-9]+$' \
+if [ "$(rc)" = 0 ] && [[ $k_id =~ ^gate-core-docker-[0-9]+-[0-9]+$ ]] \
    && grep -qx "d mars ps -aq --filter label=retnd.run=$k_id" "$work/log/dh-calls" \
    && grep -qx "d mars network ls -q --filter label=retnd.run=$k_id" "$work/log/dh-calls"; then
   pass "K1 a shard on a remote host hands ci-docker.sh its own run id and, when it ends ok, asks the host for what still carries it"

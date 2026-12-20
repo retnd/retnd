@@ -658,7 +658,6 @@ else
   fail "R17c a local gate container is named for this machine ($r17_want)" "$(gate_line)"
 fi
 
-# --- R22 the gate container tells the tests its own name (#1615) -------------
 run_script bash "$script" --host "$host" --fast
 r22_name="$(gate_line | grep -oE -- '--name [^ ]+' | head -1 | cut -d' ' -f2)"
 if [ -n "$r22_name" ] && gate_line | grep -F -- " RETND_CI_CONTAINER=$r22_name " >/dev/null; then
@@ -886,7 +885,6 @@ else
   fail "R21i odd scope" "rc=$(rc) $(head -c 300 "$work/out")"
 fi
 
-# --- R23 an image another session removes mid-run is built again, not fatal ---
 for gone_after in 1 4; do
   rm -f "$log/vanish-runs" "$log/vanish-rebuilt"
   run_script env FAKE_IMAGE=1 FAKE_IMAGE_GONE_AFTER_RUNS="$gone_after" bash "$script" --host "$host" --fast
@@ -905,7 +903,6 @@ else
   fail "R23 control: an image that stays" "rc=$(rc) $(tail -c 400 "$work/out")"
 fi
 
-# --- R24 every container a run makes carries the run's label, and goes with it ---
 run_script bash "$script" --host "$host" --fast
 r24_name="$(gate_line | grep -oE -- '--name [^ ]+' | head -1 | cut -d' ' -f2)"
 if [ -n "$r24_name" ] && gate_line | grep -F -- "--label retnd.run=$r24_name " >/dev/null \
