@@ -678,6 +678,14 @@ if grep -F 'docker run' "$log/docker" | grep -F -- ' RETND_CI_CONTAINER=' | grep
 else
   fail "R22c --exec hands the tests the name too" "$(grep 'docker run' "$log/docker" | tail -1)"
 fi
+run_script bash "$script" --host "$host" --shell
+r22_shell="$(grep 'docker run' "$log/docker" | grep -F -- ' -it ' | tail -1)"
+r22_name="$(printf '%s' "$r22_shell" | grep -oE -- '--name [^ ]+' | head -1 | cut -d' ' -f2)"
+if [ -n "$r22_name" ] && printf '%s' "$r22_shell" | grep -F -- " RETND_CI_CONTAINER=$r22_name " >/dev/null; then
+  pass "R22d --shell hands the tests the name too, so a by-hand run joins the same container"
+else
+  fail "R22d --shell hands the tests the name too" "$r22_shell"
+fi
 
 # --- R18 scratch goes to disk, not to the host's tmpfs /tmp (#1580) ---------
 # On a Linux daemon the container shares the host's /tmp (R11b), and MARS's
