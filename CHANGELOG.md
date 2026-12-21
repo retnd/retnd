@@ -510,8 +510,9 @@ Worth reading before you upgrade:
 - **The site shows the Observability card** (#1615). `docs/site/tools/capture-web-ui.mjs` gains the step #903 left out, a `ui-observability` clip of Settings recorded against the mock API with the clock pinned, and `docs/site/web-ui.html` embeds it with a short section. The clip never mints a scrape token.
 - **A release is refused while EPIC O is open** (#1615). `require-epic-o-closed` in `release.yml` runs
   `scripts/release/check-epic-o-closed.sh` next to the EPIC N, T and U checks, and `publish` needs it. It
-  refuses a moved canonical deployment, any migration, a BLOCKED row of the EPIC O matrix and an
-  unticked box of its Phase 1 exit gate. Nothing about a running deployment changes.
+  refuses a moved canonical deployment, a migration added between EPIC O's base and b800181c or an
+  edit to or removal of any migration, a BLOCKED row of the EPIC O matrix and an unticked box of its
+  Phase 1 exit gate. Nothing about a running deployment changes.
 
 ### Fixed
 
