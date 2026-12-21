@@ -15,9 +15,9 @@
 #      changes how a container is run (matrix row O-15). A release version
 #      bump alone is not a move (contract-unchanged.sh holds that rule for
 #      every closing check);
-#   2. core/migrations/ did not move at all: EPIC O stores nothing in the
-#      journal (the scrape credential is a file), so the directory still ends
-#      at 0022_agent_access.sql and nothing was added, changed or removed
+#   2. core/migrations/ gained nothing between EPIC_O_BASE and EPIC_O_TIP:
+#      EPIC O stores nothing in the journal (the scrape credential is a file),
+#      and no migration that was there before has been edited or removed since
 #      (matrix row O-21);
 #   3. no row of docs/conformance/epic-o-matrix.md is BLOCKED, in any of its
 #      three tables (the detailed O-nn rows, the O1.n exit gate, the OV.n
@@ -44,15 +44,9 @@
 #   EPIC_O_ROOT     repository to check (default: the one this script is in)
 #   EPIC_O_BASE     the commit the epic started from (default: 89af3d93, the
 #                   merge-base the spec records in its exit gate line 12)
-#   EPIC_O_TIP      the commit the epic ended at (default: b800181c, the merge
-#                   of #1557, the last EPIC O implementation on main before
-#                   0023_retired_artifacts.sql (#1528) landed). Check 2 reads
-#                   the migrations moved between EPIC_O_BASE and this commit, so
-#                   a later epic's own migration is that epic's business and not
-#                   a failure here. An edit to or removal of an existing
-#                   migration still fails at any point. WORKTREE reads up to the
-#                   working tree, untracked files included, which is what the
-#                   self-test uses
+#   EPIC_O_TIP      the commit check 2 reads migrations up to (default: b800181c,
+#                   #1557's merge, before 0023 landed). Edits and removals fail
+#                   at any commit. WORKTREE reads the work tree
 #   EPIC_O_SKIP_GO  1 leaves out check 3's Go run (the self-test sets it; the
 #                   Go checker has its own lie table)
 set -uo pipefail
