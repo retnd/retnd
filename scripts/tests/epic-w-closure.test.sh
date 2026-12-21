@@ -68,7 +68,7 @@ make_repo() {
   printf '%s' "$dir"
 }
 
-run_check() { (cd "$1" && EPIC_W_ROOT="$1" EPIC_W_BASE="${BASE_OVERRIDE:-$(cat "$SANDBOX/$(basename "$1").base")}" bash "$CHECK" 2>&1); }
+run_check() { (cd "$1" && EPIC_W_ROOT="$1" EPIC_W_BASE="${BASE_OVERRIDE:-$(cat "$SANDBOX/$(basename "$1").base")}" EPIC_W_TIP="${TIP_OVERRIDE:-WORKTREE}" bash "$CHECK" 2>&1); }
 
 expect_pass() {
   local out rc
@@ -115,6 +115,22 @@ expect_fail "migrations: a new, untracked migration is refused" "$r" "$msg"
 r="$(make_repo g3-edit)"; echo "-- changed" >>"$r/core/migrations/0023_retired_artifacts.sql"; commit "$r"
 expect_fail "migrations: an edit to an earlier migration is refused, and named" "$r" "0023_retired_artifacts.sql"
 
+r="$(make_repo g3-later-epic)"; echo "-- 24" >"$r/core/migrations/0024_maintenance.sql"; commit "$r"
+sha="$(cd "$r" && git rev-parse HEAD~1)"
+out="$(TIP_OVERRIDE="$sha" run_check "$r")"; rc=$?
+if [ "$rc" -eq 0 ] && grep 'epic-w-closed: ok$' <<<"$out" >/dev/null; then pass "migrations: a later epic's migration after EPIC_W_TIP is not this epic's"; else fail "a later epic's migration after EPIC_W_TIP" "exit $rc: $out"; fi
+r="$(make_repo g3-before-tip)"; echo "-- 24" >"$r/core/migrations/0024_maintenance.sql"; commit "$r"
+sha="$(cd "$r" && git rev-parse HEAD)"
+out="$(TIP_OVERRIDE="$sha" run_check "$r")"; rc=$?
+if [ "$rc" -ne 0 ] && grep -F 'core/migrations must not move' <<<"$out" >/dev/null && grep -F '0024_maintenance.sql' <<<"$out" >/dev/null; then pass "migrations: a migration at or before EPIC_W_TIP is refused, and named"; else fail "a migration at or before EPIC_W_TIP" "exit $rc: $out"; fi
+r="$(make_repo g3-edit-after-tip)"; echo "-- changed" >>"$r/core/migrations/0023_retired_artifacts.sql"; commit "$r"
+sha="$(cd "$r" && git rev-parse HEAD~1)"
+out="$(TIP_OVERRIDE="$sha" run_check "$r")"; rc=$?
+if [ "$rc" -eq 0 ] && grep 'epic-w-closed: ok$' <<<"$out" >/dev/null; then pass "migrations: the range ends at EPIC_W_TIP, so an edit after it is read as the next epic's"; else fail "an edit after EPIC_W_TIP" "exit $rc: $out"; fi
+r="$(make_repo g3-missing-tip)"
+out="$(TIP_OVERRIDE=1111111111111111111111111111111111111111 run_check "$r")"; rc=$?
+if [ "$rc" -eq 2 ] && grep 'the tip commit 1111111111111111111111111111111111111111 is not in this checkout' <<<"$out" >/dev/null; then pass "a tip commit that is not in the checkout is refused, not skipped"; else fail "a missing tip is refused" "exit $rc: $out"; fi
+
 r="$(make_repo g4-phase1)"; matrix "BLOCKED (#1707)" PASS PASS >"$r/docs/conformance/epic-w-matrix.md"; commit "$r"
 expect_fail "the matrix: a BLOCKED phase 1 row is refused, and named" "$r" "BLOCKED rows, and this epic does not close with one: W1.1"
 r="$(make_repo g4-phase2)"; matrix PASS "BLOCKED (#1707)" PASS >"$r/docs/conformance/epic-w-matrix.md"; commit "$r"
@@ -138,6 +154,25 @@ r="$(make_repo g5-wording)"; (cd "$r" && wording 'echo "README.md:3: it is off b
 expect_fail "the wording: a document that still says off by default is refused, and quoted" "$r" "README.md:3: it is off by default"
 r="$(make_repo g5-absent)"; rm "$r/scripts/docs/check-engine-default-wording.sh"; commit "$r"
 expect_fail "the wording: a tree with no wording check is refused" "$r" "does not exist, so nothing holds the documents"
+
+r="$(make_repo default-tip)"
+out="$(cd "$r" && env -u EPIC_W_TIP EPIC_W_ROOT="$r" EPIC_W_BASE="$(cat "$SANDBOX/default-tip.base")" bash "$CHECK" 2>&1)"; rc=$?
+if [ "$rc" -eq 2 ] && grep 'the tip commit [0-9a-f]\{40\} is not in this checkout' <<<"$out" >/dev/null; then pass "the tip defaults to a commit that ended EPIC W's implementation, not to the work tree"; else fail "the default tip is a commit" "exit $rc: $out"; fi
+
+default_tip="$(sed -n 's/^tip="${EPIC_W_TIP:-\([0-9a-f]\{40\}\)}"$/\1/p' "$CHECK")"
+default_base="$(sed -n 's/^base="${EPIC_W_BASE:-\([0-9a-f]\{40\}\)}"$/\1/p' "$CHECK")"
+if [ -n "$default_tip" ] && git -C "$REPO_ROOT" cat-file -e "$default_tip^{commit}" 2>/dev/null \
+  && git -C "$REPO_ROOT" merge-base --is-ancestor "$default_base" "$default_tip" \
+  && git -C "$REPO_ROOT" merge-base --is-ancestor "$default_tip" HEAD; then
+  pass "the default tip is a commit of this history, after the base and not after HEAD"
+else
+  fail "the default tip is a commit of this history, after the base and not after HEAD (fetch the full history)" "tip [$default_tip] base [$default_base]"
+fi
+if [ -n "$default_tip" ] && [ -z "$(git -C "$REPO_ROOT" diff --name-status "$default_base" "$default_tip" -- core/migrations)" ]; then
+  pass "core/migrations is the same at the default tip as at the base"
+else
+  fail "core/migrations is the same at the default tip as at the base" "tip [$default_tip] base [$default_base]"
+fi
 
 r="$(make_repo nobase)"
 out="$(BASE_OVERRIDE=0000000000000000000000000000000000000000 run_check "$r")"; rc=$?
