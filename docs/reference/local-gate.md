@@ -38,9 +38,10 @@ where the runner sends those shards when no host is given).
 
 The browser specs in `ui/shared/e2e` are split into the shards `ui-browser-1`
 to `ui-browser-4`, and the assurance UI self-test is the shard
-`ui-browser-selftest`. The lane lists the spec files by name and gives slice
-`i` of `n` the files at positions `i`, `i+n`, `i+2n` and so on
-(`scripts/bdtools/e2e/ui_slices.py`), where `n` is the number of
+`ui-browser-selftest`. The lane lists the spec files by name and gives each file, heaviest
+first (ties by name), to the lightest slice so far, using each file's 2026-12-19 MARS seconds
+(`MARS_SPEC_SECONDS_2026_12_19` in `scripts/bdtools/e2e/ui_slices.py`); a file that table does
+not know costs the mean of the timed ones. `n` slices come from the number of
 `ui-browser-<number>` lines in `scripts/release/gate-shards.txt`. After a
 green slice the lane reads Playwright's report and fails the slice unless the
 spec files that reported a test are exactly its assigned files, so a slice that
@@ -435,10 +436,11 @@ that and exits 0, or 2 with every refusal and its fix printed at once.
 `--drain <h>` (both repeatable), `--hosts <h>[,<h>...]` and `--hosts-table <file>`. The recorder
 hands them to `gate_shards.py run` and to the `targets` call that picks the hosts whose toolchain
 image and caches it snapshots, so a drained host is never snapshotted or cleaned. Without
-`--shards`, and with `--status`, they are refused like `--only`. The preflight does not probe a
-host that `--drain` names or `--hosts` leaves out; it still runs the local Docker, Node and `gh`
-checks unless `--host` names a remote, because the table decides placement and the preflight
-reads no table.
+`--shards`, and with `--status`, they are refused like `--only`. With any of them the preflight asks
+`gate_shards.py place` (it makes no ssh) where every shard would run, refuses with its message when
+it refuses (mercury, a host the table doesn't have, a shard left with no host), probes the remote
+hosts it names, and asks for the local Docker, Node and `gh` only when it places a shard on the Mac. A relative `--hosts-table` is read from the top of the clone, where the
+recorder runs, not from the directory you typed it in.
 
 | check | when |
 | --- | --- |

@@ -115,7 +115,7 @@ GATE_KEY="${RETND_GATE_KEY:-$HOME/.ssh/retnd-release-attest}"
 
 mode=serial
 only="" host="" retry_once="" force="" jobs="" preflight_only="" status_only="" open_pr="" issue=""
-placed="" drained="" hosts_only="" placement_args=()
+placed="" table_args=() placement_args=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --serial) mode=serial ;;
@@ -126,9 +126,9 @@ while [ $# -gt 0 ]; do
     --host) [ $# -ge 2 ] || { echo "local-gate: REFUSED. --host needs a value" >&2; exit 2; }; host="$2"; shift ;;
     --jobs) [ $# -ge 2 ] || { echo "local-gate: REFUSED. --jobs needs a value" >&2; exit 2; }; jobs="$2"; shift ;;
     --place) [ $# -ge 2 ] || { echo "local-gate: REFUSED. --place needs a value" >&2; exit 2; }; placement_args+=(--place "$2"); placed=1; shift ;;
-    --hosts) [ $# -ge 2 ] || { echo "local-gate: REFUSED. --hosts needs a value" >&2; exit 2; }; placement_args+=(--hosts "$2"); hosts_only="$2"; placed=1; shift ;;
-    --drain) [ $# -ge 2 ] || { echo "local-gate: REFUSED. --drain needs a value" >&2; exit 2; }; placement_args+=(--drain "$2"); drained="$drained,$2"; placed=1; shift ;;
-    --hosts-table) [ $# -ge 2 ] || { echo "local-gate: REFUSED. --hosts-table needs a value" >&2; exit 2; }; placement_args+=(--hosts-table "$2"); placed=1; shift ;;
+    --hosts) [ $# -ge 2 ] || { echo "local-gate: REFUSED. --hosts needs a value" >&2; exit 2; }; placement_args+=(--hosts "$2"); placed=1; shift ;;
+    --drain) [ $# -ge 2 ] || { echo "local-gate: REFUSED. --drain needs a value" >&2; exit 2; }; placement_args+=(--drain "$2"); placed=1; shift ;;
+    --hosts-table) [ $# -ge 2 ] || { echo "local-gate: REFUSED. --hosts-table needs a value" >&2; exit 2; }; placement_args+=(--hosts-table "$2"); table_args=(--hosts-table "$2"); placed=1; shift ;;
     --retry-once) retry_once=1 ;;
     --force) force=1 ;;
     --open-pr) open_pr=1 ;;
@@ -515,6 +515,19 @@ if [ "$mode" = shards ]; then
       ;;
   esac
 fi
+if [ "$mode" = shards ] && [ -n "$placed" ]; then
+  if place_out="$(python3 "$SCRIPT_DIR/../bdtools/release/gate_shards.py" place --manifest "$toplevel/scripts/release/gate-shards.txt" ${host:+--host "$host"} "${placement_args[@]}" 2>&1)"; then
+    mac_placed=0 remote_hosts=""
+    for placed_host in $(printf '%s\n' "$place_out" | awk '{n = split($3, h, ","); for (i = 1; i <= n; i++) print h[i]}' | sort -u); do
+      case "$placed_host" in
+        mac) mac_placed=1 ;;
+        *) remote_hosts="$remote_hosts $placed_host" ;;
+      esac
+    done
+  else
+    pf_refuse "the placement options are refused: ${place_out#local-gate: REFUSED. }"
+  fi
+fi
 if [ "$mac_placed" = 1 ] && [ "${RETND_UI_BROWSER_ALLOW_LOCAL:-0}" = 1 ]; then
   if [ "$mode" = serial ]; then
     browser_on_mac=1
@@ -756,12 +769,8 @@ if [ "$mac_placed" = 1 ]; then
 fi
 
 for remote in $remote_hosts; do
-  case "$drained," in *",$remote,"*) continue ;; esac
-  if [ -n "$hosts_only" ]; then
-    case ",$hosts_only," in *",$remote,"*) ;; *) continue ;; esac
-  fi
   if grep -q '"probe"' "$SCRIPT_DIR/../bdtools/release/gate_shards.py" 2>/dev/null; then
-    if probe_out="$(python3 "$SCRIPT_DIR/../bdtools/release/gate_shards.py" probe --manifest "$toplevel/scripts/release/gate-shards.txt" --host "$remote" 2>&1)"; then
+    if probe_out="$(python3 "$SCRIPT_DIR/../bdtools/release/gate_shards.py" probe --manifest "$toplevel/scripts/release/gate-shards.txt" ${table_args[@]+"${table_args[@]}"} --host "$remote" 2>&1)"; then
       pf_ok "$remote: $probe_out"
     else
       pf_refuse "$remote does not answer the probe: $probe_out"
