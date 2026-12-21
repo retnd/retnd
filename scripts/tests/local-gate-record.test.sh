@@ -155,6 +155,13 @@ cat >"$STUB_BIN/npm" <<'STUB'
 echo "npm $* in $PWD" >>"$STUB_SANDBOX/npm-calls"
 mkdir -p node_modules && : >node_modules/.stub-installed
 STUB
+cat >"$STUB_BIN/ssh" <<'STUB'
+#!/usr/bin/env bash
+while [ "${1:-}" = -o ]; do shift 2; done
+echo "$1" >>"$STUB_SANDBOX/ssh-probes"
+shift
+exec bash -c "$*"
+STUB
 chmod +x "$STUB_BIN"/*
 
 for f in "$RECORDER" "$GATE_TREE"; do
@@ -1530,11 +1537,35 @@ case "$OUT" in
   *) fail "--preflight on a sharded run probes mars" "$OUT" ;;
 esac
 RECORDER_ARGS="--preflight --shards --drain mars" run_recorder "$repo"
-expect "--preflight accepts --drain" 0 "preflight: ok"
-case "$OUT" in
-  *"mars: "*) fail "and a drained host is not probed, which is the point of draining it" "$OUT" ;;
-  *) pass "and a drained host is not probed, which is the point of draining it" ;;
-esac
+expect "--preflight with a placement option and no host table is refused, as the run would be" 2 "gate-hosts.txt"
+
+probed() { sort -u "$SANDBOX/ssh-probes" 2>/dev/null | tr '\n' ' ' | sed 's/ $//'; }
+repo="$(new_place_repo pl-pf-hosts)"
+rm -f "$SANDBOX/ssh-probes"
+RECORDER_ARGS="--preflight --shards --hosts nas" run_recorder "$repo"
+expect "--preflight --hosts nas passes" 0 "preflight: ok"
+[ "$(probed)" = t-nas ] && pass "and it probes the nas, where every shard goes, and nothing else" \
+  || fail "and it probes the nas, where every shard goes, and nothing else" "[$(probed)] $OUT"
+rm -f "$SANDBOX/ssh-probes"
+RECORDER_ARGS="--preflight --shards --drain nas" run_recorder "$repo"
+expect "--preflight --drain nas passes" 0 "preflight: ok"
+[ "$(probed)" = t-mars ] && pass "and it probes mars and not the drained nas" \
+  || fail "and it probes mars and not the drained nas" "[$(probed)] $OUT"
+RECORDER_ARGS="--preflight --shards --hosts nas" run_recorder "$repo" STUB_GH=out STUB_NODE_VERSION=v18.0.0
+expect "shards that all go to the nas need no local node or gh, whatever flag put them there" 0 "preflight: ok"
+RECORDER_ARGS="--preflight --shards --drain mercury" run_recorder "$repo"
+expect "--preflight refuses a drain the run would refuse" 2 "mercury"
+RECORDER_ARGS="--preflight --shards --drain nas --drain mars" run_recorder "$repo"
+expect "--preflight refuses a placement that leaves a shard no host" 2 "no host is left"
+RECORDER_ARGS="--preflight --shards --place nosuch=mars" run_recorder "$repo"
+expect "--preflight refuses a --place for a shard that is not in the manifest" 2 "nosuch"
+printf 'host mars t-mars-b slots=2\nhost nas t-nas-b slots=1\nshard static light nas est_min=1\nshard core-a light nas est_min=1\nshard e2e light nas est_min=1\n' \
+  >"$SANDBOX/alt-probe-hosts.txt"
+rm -f "$SANDBOX/ssh-probes"
+RECORDER_ARGS="--preflight --shards --hosts-table $SANDBOX/alt-probe-hosts.txt" run_recorder "$repo"
+expect "--preflight --hosts-table passes" 0 "preflight: ok"
+[ "$(probed)" = t-nas-b ] && pass "and it probes the hosts of that table" \
+  || fail "and it probes the hosts of that table" "[$(probed)] $OUT"
 
 unset RECORDER_ARGS
 
