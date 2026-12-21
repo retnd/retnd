@@ -63,6 +63,7 @@ Worth reading before you upgrade:
   The arm64 half is one run by hand on the Mac at the release tree, recorded in the release PR.
 
 - **A release is refused while EPIC W is open** (#1707). `require-epic-w-closed` in `release.yml` runs `scripts/release/check-epic-w-closed.sh` next to the EPIC N, T and U checks, and `publish` needs it. Nothing about a running deployment changes.
+  Hold: this entry sits under the section the 0.9.0 cut turns into `[0.9.0]`, so when this merges after that publish it moves under the new `[Unreleased]`, and by then it reads "EPIC N, O, T, U and V".
 
 - **The first create can declare the repository domain it names** (#1707). A fresh install
   couldn't take the default engine: a local source defaults to kopia, kopia needs a domain, and
