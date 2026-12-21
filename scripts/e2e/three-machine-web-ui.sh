@@ -474,6 +474,15 @@ fi
 run_id="${E2E_RUN_ID:-$$-$(date +%s)-${RANDOM}}"
 label="retnd-e2e=three-machine-web-ui"
 
+docker() {
+  if [ -z "${RETND_RUN_ID:-}" ]; then command docker "$@"; return; fi
+  case "${1:-}" in
+    run|create) local sub="$1"; shift; command docker "$sub" --label "retnd.run=$RETND_RUN_ID" "$@" ;;
+    network) if [ "${2:-}" = create ]; then shift 2; command docker network create --label "retnd.run=$RETND_RUN_ID" "$@"; else command docker "$@"; fi ;;
+    *) command docker "$@" ;;
+  esac
+}
+
 net_edge="rm-webui-edge-$run_id"
 net_internal="rm-webui-internal-$run_id"
 net_backhaul="rm-webui-backhaul-$run_id"

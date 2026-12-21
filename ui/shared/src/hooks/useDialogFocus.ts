@@ -1,28 +1,14 @@
-/**
- * The keyboard behaviour of the custom-validator dialogs (issue #1203): focus
- * moves into the dialog on open and back to what opened it on close, Escape
- * closes it unless it is busy submitting, and Tab stays inside it (aria-modal
- * says the page behind is inert; this makes Tab honour that).
- *
- * Other dialogs in the app do this by hand today. This hook is where one that
- * wants the same behaviour can pick it up, not a claim that they all have.
- */
 import { useEffect, useRef } from "react";
 import type { RefObject } from "react";
+import { focusQuietly } from "@shared/tooltips/focusQuietly";
 
 export interface DialogFocusOptions {
-  /** Where focus goes on close, when that is not the element that was focused on open. */
   returnFocus?: RefObject<HTMLElement>;
-  /** True while a request is in flight: Escape then does nothing, so a dialog
-   *  cannot be dismissed over an upload it cannot take back. */
   busy?: boolean;
 }
 
 export function useDialogFocus(box: RefObject<HTMLElement>, onClose: () => void, options: DialogFocusOptions = {}) {
   const { returnFocus, busy = false } = options;
-  // The listener below is added once. It reads the newest of these when a key
-  // arrives, so a parent that passes a new closure on every render does not
-  // make the window listener come and go.
   const closeRef = useRef(onClose);
   const busyRef = useRef(busy);
   useEffect(() => {
@@ -33,7 +19,9 @@ export function useDialogFocus(box: RefObject<HTMLElement>, onClose: () => void,
   useEffect(() => {
     const back = returnFocus?.current ?? (document.activeElement as HTMLElement | null);
     box.current?.focus();
-    return () => back?.focus?.();
+    return () => {
+      if (back) focusQuietly(back);
+    };
   }, [box, returnFocus]);
 
   useEffect(() => {

@@ -67,7 +67,7 @@ func StartShipper(t *testing.T, spec ShipperSpec) *Shipper {
 	t.Helper()
 	ensureImageStaged(t, func(string) {}, spec.Image)
 
-	create := []string{"create", dockerlease.LabelFlag, dockerlease.LabelSpec}
+	create := []string{"create", dockerlease.LabelFlag, dockerlease.LabelSpec, dockerlease.LabelFlag, dockerlease.RunSpec}
 	for _, e := range spec.Env {
 		create = append(create, "-e", e)
 	}

@@ -1,0 +1,9 @@
+rig-workflow
+rig-rest
+rig-fresh
+two-machine
+core-machines
+suite-a-full
+suite-c
+suite-w
+suite-d

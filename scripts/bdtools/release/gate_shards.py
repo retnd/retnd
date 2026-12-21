@@ -62,6 +62,7 @@ from typing import Any, Callable, NamedTuple
 
 SHARD_SCHEMA = "retnd.local-gate.shard/1"
 REHEARSAL_SCHEMA = "retnd.local-gate.rehearsal/1"
+UNSIGNED_SCHEMA = "retnd.release-e2e.shard/1"
 AGG_SCHEMA = "retnd.local-gate/2"
 NAMESPACE = "retnd-local-gate"
 PRINCIPAL = "retnd-release"
@@ -324,7 +325,11 @@ def placement(table: Table, names: list[str], args: argparse.Namespace) -> dict[
 
 def load_table(args: argparse.Namespace, names: list[str]) -> Table | None:
     """The table beside the manifest (or --hosts-table), None for a tree without one."""
-    path = Path(args.hosts_table) if args.hosts_table else Path(args.manifest).with_name("gate-hosts.txt")
+    manifest = Path(args.manifest)
+    beside = "gate-hosts.txt"
+    if manifest.name.endswith("-shards.txt"):
+        beside = manifest.name.removesuffix("-shards.txt") + "-hosts.txt"
+    path = Path(args.hosts_table) if args.hosts_table else manifest.with_name(beside)
     if not path.is_file():
         if args.hosts_table:
             raise Refused(f"--hosts-table {path} does not exist")
@@ -555,6 +560,27 @@ def valid_shard(d: Path, shard: str, args: argparse.Namespace, signers: Path) ->
     return None
 
 
+def valid_unsigned(d: Path, shard: str, args: argparse.Namespace, signers: Path) -> str | None:
+    rec_path, log_path = d / f"{shard}.json", d / f"{shard}.log"
+    if not rec_path.is_file() or not log_path.is_file():
+        return "no record"
+    try:
+        rec = json.loads(rec_path.read_text(encoding="utf-8"))
+    except ValueError:
+        return "its record is not JSON"
+    want = {"schema": UNSIGNED_SCHEMA, "shard": shard, "result": "ok", "gate_tree": args.gate_tree,
+            "manifest_sha256": args.manifest_sha, "runner_sha256": runner_sha(args)}
+    for key, value in want.items():
+        if rec.get(key) != value:
+            return f"its {key} is not {value}"
+    if rec.get("log_sha256") != sha256(log_path.read_bytes()):
+        return "its log was edited after it was recorded"
+    held = d / f"{shard}.shard.json"
+    if rec.get("report_sha256") and (not held.is_file() or sha256(held.read_bytes()) != rec["report_sha256"]):
+        return "its report is gone or was edited"
+    return None
+
+
 def run_attempt(
     d: Path, shard: str, host: str, args: argparse.Namespace, attempts: list[dict[str, Any]], d_logs: int = 0
 ) -> tuple[str, dict[str, Any]]:
@@ -662,6 +688,18 @@ def work(shard: str, host: str, info: Host | None, args: argparse.Namespace, sig
         return shard, outcome
     if outcome != "ok":
         return shard, outcome
+    if args.unsigned:
+        log = (d / f"{shard}.log").read_bytes()
+        held = d / f"{shard}.shard.json"
+        record = {
+            "schema": UNSIGNED_SCHEMA, "shard": shard, "gate_tree": args.gate_tree, "head": args.head,
+            "manifest_sha256": args.manifest_sha, "runner_sha256": runner_sha(args), "result": "ok",
+            "host": attempts[-1]["host"], "started_at": attempts[0]["started_at"],
+            "duration_s": sum(a["duration_s"] for a in attempts), "tools": toolchain(log), "attempts": attempts,
+            "log_sha256": sha256(log), "report_sha256": sha256(held.read_bytes()) if held.is_file() else "",
+        }
+        (d / f"{shard}.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+        return shard, "ok"
     log = (d / f"{shard}.log").read_bytes()
     first = attempts[0]["started_at"]
     record = {
@@ -804,15 +842,16 @@ def cmd_run(args: argparse.Namespace) -> int:
                           f"beside it, and {d} is not that")
         d = d.parent.parent / "rehearsal" / args.gate_tree
         args.dir = str(d)
-    elif not args.key:
-        raise Refused("--key is needed to sign the shards (only --rehearse runs without one)")
+    elif not args.key and not args.unsigned:
+        raise Refused("--key is needed to sign the shards (only --rehearse and --unsigned run without one)")
+    check = valid_unsigned if args.unsigned else valid_shard
     d.mkdir(parents=True, exist_ok=True)
     signers = Path(args.signers)
     todo: list[str] = []
     for name in names:
         if args.only and name != args.only:
             continue
-        why = "forced" if (args.force or args.only or args.rehearse) else valid_shard(d, name, args, signers)
+        why = "forced" if (args.force or args.only or args.rehearse) else check(d, name, args, signers)
         if why is None:
             print(f"local-gate: shard {name}: signed and ok for this tree, reused")
         else:
@@ -827,7 +866,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             print(f"local-gate: NOT RECORDED. Shard {shard} {what}; its log is {d}/{shard}.attempt-*.log. "
                   "Rerun the same command to resume: the signed shards are reused.", file=sys.stderr)
         return 1 if any(o != "incomplete" for o in bad.values()) else 3
-    unsigned = [n for n in names if valid_shard(d, n, args, signers) is not None]
+    unsigned = [n for n in names if check(d, n, args, signers) is not None]
     if unsigned:
         print("local-gate: no aggregate yet, these shards are not signed for this tree: " + ", ".join(unsigned))
         return 4
@@ -980,8 +1019,10 @@ def main(argv: list[str]) -> int:
             return 2
     ap = argparse.ArgumentParser()
     ap.add_argument("command", choices=["run", "aggregate"])
-    for opt in ("manifest", "manifest-sha", "dir", "gate-tree", "head", "worktree", "signers"):
+    for opt in ("manifest", "manifest-sha", "dir", "gate-tree", "head", "worktree"):
         ap.add_argument(f"--{opt}", required=True)
+    ap.add_argument("--signers", default="")
+    ap.add_argument("--unsigned", action="store_true")
     ap.add_argument("--runner")
     ap.add_argument("--key")
     add_placement_options(ap)
@@ -993,6 +1034,8 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--out", default="provenance")
     ap.add_argument("--env-json", default="{}")
     args = ap.parse_args(argv)
+    if not args.signers and not (args.command == "run" and args.unsigned):
+        ap.error("--signers is required")
     try:
         return cmd_run(args) if args.command == "run" else cmd_aggregate(args)
     except Refused as exc:

@@ -144,6 +144,20 @@ type UIConfig struct {
 // request).
 const defaultProxyResponseHeaderTimeout = 5 * time.Second
 
+const workflowCheckHeaderTimeoutFactor = 5
+
+type workflowCheckTransport struct {
+	ordinary http.RoundTripper
+	check    http.RoundTripper
+}
+
+func (t workflowCheckTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if strings.HasSuffix(req.URL.Path, "/workflow/validation") {
+		return t.check.RoundTrip(req)
+	}
+	return t.ordinary.RoundTrip(req)
+}
+
 // ProxyErrorHeader names the one fact only this container can state: the
 // refusal a browser is holding was written HERE, because the engine
 // behind this proxy could not be reached, and nothing in it came from the
@@ -224,6 +238,8 @@ func NewUI(cfg UIConfig) http.Handler {
 
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.ResponseHeaderTimeout = timeout
+	checkTransport := transport.Clone()
+	checkTransport.ResponseHeaderTimeout = timeout * workflowCheckHeaderTimeoutFactor
 
 	proxy := &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {
@@ -263,7 +279,7 @@ func NewUI(cfg UIConfig) http.Handler {
 				pr.Out.Header.Set(webhost.CorrelationHeader, id)
 			}
 		},
-		Transport: &debugTransport{base: transport, logger: logger, debug: debug},
+		Transport: &debugTransport{base: workflowCheckTransport{ordinary: transport, check: checkTransport}, logger: logger, debug: debug},
 		// Issue #730: a UGREEN deployment where the browser gets
 		// "TypeError: Failed to fetch" — no HTTP response at all — for
 		// /api/v1/activity while curl to the same route answers 401.

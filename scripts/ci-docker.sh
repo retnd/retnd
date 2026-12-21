@@ -347,11 +347,41 @@ done | tar -cf - -T -'
   fi
 }
 
+remove_run_leftovers() {
+  [ -n "${run_id:-}" ] || return 0
+  local id ids=() nets=() gone=0
+  while IFS= read -r id; do [ -z "$id" ] || ids+=("$id"); done < <(docker ps -aq --filter "label=retnd.run=$run_id" 2>/dev/null)
+  [ "${#ids[@]}" = 0 ] || docker rm -f "${ids[@]}" >/dev/null 2>&1
+  while IFS= read -r id; do [ -z "$id" ] || nets+=("$id"); done < <(docker network ls -q --filter "label=retnd.run=$run_id" 2>/dev/null)
+  for id in ${nets[@]+"${nets[@]}"}; do docker network rm "$id" >/dev/null 2>&1 && gone=$((gone + 1)); done
+  [ "${#ids[@]}" = 0 ] && [ "$gone" = 0 ] || say "removed ${#ids[@]} container(s) and $gone network(s) left by run $run_id"
+}
+
+stop_gate() {
+  [ -n "${gate_pid:-}" ] || return 0
+  kill -TERM "$gate_pid" 2>/dev/null
+  local waited=0
+  while kill -0 "$gate_pid" 2>/dev/null && [ "$waited" -lt "${CI_DOCKER_STOP_GRACE:-10}" ]; do sleep 1; waited=$((waited + 1)); done
+  docker rm -f "$gate_container" >/dev/null 2>&1
+  gate_pid=""
+}
+
+local_cleanup() {
+  local st=$?
+  trap - EXIT INT TERM
+  set +e
+  stop_gate
+  remove_run_leftovers
+  exit "$st"
+}
+
 cleanup() {
   local st=$?
   trap - EXIT INT TERM
   set +e
+  stop_gate
   if [ -n "$target" ] && [ -n "$scratch_name" ]; then
+    remove_run_leftovers
     # The container the command ran in, by name, before its scratch directory
     # goes: a dropped ssh session can leave it running on the host (#1375).
     docker rm -f "$scratch_name" >/dev/null 2>&1
@@ -374,7 +404,7 @@ cleanup() {
     # Not when the daemon saw the copy as empty: a container would then
     # remove the daemon's own phantom and leave the real copy behind.
     if [ "$have_image" = 1 ] && [ "$mount_ok" = 1 ]; then
-      docker run --rm --user 0:0 -v "$scratch_base:/ws" "$image" rm -rf -- "/ws/$scratch_name" >/dev/null 2>&1
+      docker run --rm ${run_label[@]+"${run_label[@]}"} --user 0:0 -v "$scratch_base:/ws" "$image" rm -rf -- "/ws/$scratch_name" >/dev/null 2>&1
     else
       # Nothing has run in a container yet, so the ssh account owns it all.
       "${rsh[@]}" "$target" "rm -rf -- '$scratch_base/$scratch_name'" >/dev/null 2>&1
@@ -511,9 +541,17 @@ if [ -n "$target" ]; then
   fi
 fi
 
-# Replaces `exec` for the final docker run: in remote mode this shell has to
-# stay alive to clean up, and must still hand back the gate's own status.
 launch() {
+  set +e
+  "$@" &
+  gate_pid=$!
+  wait "$gate_pid"
+  local st=$?
+  gate_pid=""
+  exit "$st"
+}
+
+launch_tty() {
   if [ -n "$target" ]; then
     set +e
     "$@"
@@ -568,6 +606,18 @@ xdg_env+=("RETND_GATE_HOST_OS=$gate_host_os" "RETND_CI_CONTAINER=$gate_container
 # back to the host user whatever uid makes them, so the repository stays
 # owned by you.
 as_user=(--user "$ci_uid:$ci_gid")
+run_id="${RETND_RUN_ID:-$gate_container}"
+case "$run_id" in
+  ""|*[!A-Za-z0-9._-]*) die "RETND_RUN_ID [$run_id] is not a docker label value (letters, digits, dot, dash and underscore only)" ;;
+esac
+run_label=(--label "retnd.run=$run_id")
+[ -z "$target" ] || cname+=("${run_label[@]}")
+xdg_env+=("RETND_RUN_ID=$run_id")
+if [ -z "$target" ]; then
+  trap local_cleanup EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+fi
 # The fence (#1373): a memory limit, memory-swap equal to it (so no swap), a
 # CPU quota and a pids limit, on every container that runs as the host user. One
 # runaway gate run then dies on its own instead of taking the host down with it.
@@ -621,7 +671,8 @@ for ws in "${js_workspaces[@]}"; do
   nm_paths+=("$run_repo/$ws/node_modules")
 done
 
-if ! docker image inspect "$image" >/dev/null 2>&1; then
+ensure_image() {
+  docker image inspect "$image" >/dev/null 2>&1 && return 0
   say "building the toolchain image ($image, $platform)"
   docker build --platform "$platform" \
     --build-arg "CI_UID=$ci_uid" --build-arg "CI_GID=$ci_gid" \
@@ -631,8 +682,12 @@ if ! docker image inspect "$image" >/dev/null 2>&1; then
     --build-arg "MYPY_VERSION=$(sed -n 's/^MYPY_VERSION=//p' "$repo/scripts/ci/pins.env" | head -n 1)" \
     -t "$image" "$here/ci"
   built_here=1
-else
+}
+
+if docker image inspect "$image" >/dev/null 2>&1; then
   say "toolchain image $image is already built"
+else
+  ensure_image
 fi
 have_image=1
 
@@ -642,7 +697,8 @@ have_image=1
 # mounts an EMPTY directory instead of failing, and the gate then runs
 # every step against nothing. One file the copy certainly has must be
 # visible from a container before anything else runs.
-if ! docker run --rm --platform "$platform" -v "$run_repo:$run_repo" --user 0:0 "$image" \
+ensure_image
+if ! docker run --rm "${run_label[@]}" --platform "$platform" -v "$run_repo:$run_repo" --user 0:0 "$image" \
      test -f "$run_repo/scripts/ci-local.sh"; then
   die "the Docker daemon${target:+ on $target} sees $run_repo as an empty directory, so every bind mount the gate makes would be empty too. The daemon cannot see that path on its own disk (colima: restart it so dockerd sees the shared home; Docker Desktop: share the path under Settings > Resources > File sharing). Nothing was run."
 fi
@@ -654,7 +710,8 @@ mount_ok=1
 # Linux host (MARS, the NAS) has it as root:docker, and the docker group's
 # id is whatever that machine picked (116 on one, 121 on another), so a
 # hard-coded 0 left every Docker-backed test with "permission denied".
-sock_gid="$(docker run --rm --platform "$platform" -v /var/run/docker.sock:/var/run/docker.sock \
+ensure_image
+sock_gid="$(docker run --rm "${run_label[@]}" --platform "$platform" -v /var/run/docker.sock:/var/run/docker.sock \
   --user 0:0 "$image" stat -c %g /var/run/docker.sock)" || die "could not read the docker socket's group from inside $image"
 case "$sock_gid" in ""|*[!0-9]*) die "the docker socket's group came back as [$sock_gid], not a number" ;; esac
 as_user+=(--group-add "$sock_gid")
@@ -762,10 +819,12 @@ case "${1:-}" in
   --shell)
     shift
     say "a shell in $image ($platform)"
-    launch docker run --rm ${cname[@]+"${cname[@]}"} -it --platform "$platform" "${mounts[@]}" "${fence[@]}" "${as_user[@]}" -w "$run_repo" "$image" bash
+    ensure_image
+    launch_tty docker run --rm ${cname[@]+"${cname[@]}"} -it --platform "$platform" "${mounts[@]}" "${fence[@]}" "${as_user[@]}" -w "$run_repo" "$image" ${xdg_env[@]+"${xdg_env[@]}"} bash
     ;;
   --exec|--deps|--shell)
-    docker run --rm --platform "$platform" "${mounts[@]}" --user 0:0 -w "$run_repo" "$image" \
+    ensure_image
+    docker run --rm "${run_label[@]}" --platform "$platform" "${mounts[@]}" --user 0:0 -w "$run_repo" "$image" \
       bash -c "$prepare"
     ;;&
   --exec)
@@ -776,22 +835,28 @@ case "${1:-}" in
     # --deps when the command does need them.
     shift
     [ "$#" -gt 0 ] || { echo "ci-docker: --exec needs a command" >&2; exit 2; }
+    ensure_image
     launch docker run --rm ${cname[@]+"${cname[@]}"} --platform "$platform" "${mounts[@]}" "${fence[@]}" "${as_user[@]}" -w "$run_repo" "$image" ${xdg_env[@]+"${xdg_env[@]}"} "$@"
     ;;
   --deps)
     shift
     say "installing dependencies if the lockfiles moved"
-    docker run --rm --platform "$platform" "${mounts[@]}" "${fence[@]}" "${as_user[@]}" -w "$run_repo" "$image" bash -c "$bootstrap"
+    ensure_image
+    docker run --rm "${run_label[@]}" --platform "$platform" "${mounts[@]}" "${fence[@]}" "${as_user[@]}" -w "$run_repo" "$image" bash -c "$bootstrap"
     [ "$#" -gt 0 ] || exit 0
+    ensure_image
     launch docker run --rm ${cname[@]+"${cname[@]}"} --platform "$platform" "${mounts[@]}" "${fence[@]}" "${as_user[@]}" -w "$run_repo" "$image" ${xdg_env[@]+"${xdg_env[@]}"} "$@"
     ;;
 esac
 
-docker run --rm --platform "$platform" "${mounts[@]}" --user 0:0 -w "$run_repo" "$image" bash -c "$prepare"
+ensure_image
+docker run --rm "${run_label[@]}" --platform "$platform" "${mounts[@]}" --user 0:0 -w "$run_repo" "$image" bash -c "$prepare"
 
 say "installing dependencies if the lockfiles moved"
-docker run --rm --platform "$platform" "${mounts[@]}" "${fence[@]}" "${as_user[@]}" -w "$run_repo" "$image" bash -c "$bootstrap"
+ensure_image
+docker run --rm "${run_label[@]}" --platform "$platform" "${mounts[@]}" "${fence[@]}" "${as_user[@]}" -w "$run_repo" "$image" bash -c "$bootstrap"
 
 say "running scripts/ci-local.sh in $image ($platform)"
+ensure_image
 launch docker run --rm ${cname[@]+"${cname[@]}"} --platform "$platform" "${mounts[@]}" "${fence[@]}" "${as_user[@]}" -w "$run_repo" "$image" \
   ${xdg_env[@]+"${xdg_env[@]}"} bash scripts/ci-local.sh "$@"

@@ -23,6 +23,7 @@ case "$SANDBOX" in
   *) echo "refusing to use sandbox path [$SANDBOX]" >&2; exit 1 ;;
 esac
 trap 'rm -rf "$SANDBOX"' EXIT
+. "$REPO_ROOT/scripts/tests/lib/closure-to-file.sh"
 
 FIXTURES=core/tests/compat/testdata/configs
 V_PAIR_15="$FIXTURES/15-previous-external-keys.yaml"
@@ -185,6 +186,23 @@ r="$(make_repo g5-nested)"; printf '%s\n' '# spec' '' '### Phase 1 exit gate' ''
 expect_fail "the spec: an unticked box indented under an exit-gate line is refused, and quoted" "$r" "A nested step left open."
 r="$(make_repo g5-no-boxes)"; printf '%s\n' '### Phase 1 exit gate' '' '1. **A claim.**' '' '### Phase 2 exit gate' '' '- [x] **Two.**' > "$r/docs/EPIC-V-encryption-residue.md"; (cd "$r" && git commit -qam x)
 expect_fail "the spec: an exit gate with no checkbox line is refused" "$r" "no checkbox line"
+
+r="$(make_repo default-tip)"
+out="$(cd "$r" && env -u EPIC_V_TIP EPIC_V_ROOT="$r" EPIC_V_BASE="$(cat "$SANDBOX/default-tip.base")" EPIC_V_SKIP_GO=1 bash "$CHECK" 2>&1)"; rc=$?
+if [ "$rc" -eq 2 ] && grep -q 'the tip commit [0-9a-f]\{40\} is not in this checkout' <<<"$out"; then pass "the tip defaults to a commit that closed the epic's implementation, not to the work tree"; else fail "the default tip is a commit" "exit $rc: $out"; fi
+
+default_tip="$(sed -n 's/^tip="${EPIC_V_TIP:-\([0-9a-f]\{40\}\)}"$/\1/p' "$CHECK")"
+default_base="$(sed -n 's/^base="${EPIC_V_BASE:-\([0-9a-f]\{40\}\)}"$/\1/p' "$CHECK")"
+if [ -n "$default_tip" ] && git -C "$REPO_ROOT" cat-file -e "$default_tip^{commit}" 2>/dev/null \
+  && git -C "$REPO_ROOT" merge-base --is-ancestor "$default_base" "$default_tip" \
+  && git -C "$REPO_ROOT" merge-base --is-ancestor "$default_tip" HEAD; then
+  pass "the default tip is a commit of this history, after the base and not after HEAD"
+else
+  fail "the default tip is a commit of this history, after the base and not after HEAD (fetch the full history)" "tip [$default_tip] base [$default_base]"
+fi
+
+r="$(make_repo to-file)"; 
+closure_to_file_case "the Go run: a check whose output goes to a file keeps its earlier lines and gains no NUL byte" "$CHECK" "$r" TestADR0036RecordsTheSevenDispositionsAndWhatHoldsThem_1513 EPIC_V_TIP=WORKTREE
 
 r="$(make_repo nobase)"
 out="$(BASE_OVERRIDE=0000000000000000000000000000000000000000 run_check "$r")"; rc=$?

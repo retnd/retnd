@@ -320,6 +320,17 @@ Worth reading before you upgrade:
 
 ### Changed
 
+- **A gate, shard or machines run takes its containers and networks with it** (#1446). Everything a
+  run makes carries a `retnd.run=<run id>` label next to the worktree one, `ci-docker.sh` and the
+  release e2e shard runner remove by that label on every exit (TERM and the watchdog's kill
+  included), and `release-e2e.sh --sharded` sweeps each host it uses for exited or never-started
+  labelled leftovers older than six hours before it starts, and never anything running. `--sharded` also refuses the scheduler options
+  that would change what runs or what is recorded. Gate tooling only.
+- **Gate shards no longer depend on gh or on the scratch path's name** (#1672). The compat and conformance
+  self-tests run their go tests with a stub `gh` first on the PATH (`scripts/bdtools/selftest_gh/gh`), the
+  gate self-test's U cases really run their fixture's core test, a deploy test no longer trips on a scratch
+  directory called `ci-docker-...`, and the CLOSE control for the site reference now removes every span that
+  names `reencrypt`. Gate tooling only.
 - **Define a repository domain no longer preselects Shared** (#1703). The route has no default for
   isolation and the terminal refuses without `--isolation`, so the page opens with neither
   choice ticked and Create disabled, with the reason as text. An engine that is switched off is
@@ -388,6 +399,7 @@ Worth reading before you upgrade:
 
 ### Fixed
 
+- **Checking a backup set's hooks no longer fails as "could not reach the retnd service" when the check is slow** (#1446). The check reads and hashes every script and opens a connection to the Host Workflow Runner and to the source, and the engine gives it five minutes, but the UI host's proxy cut every route off at five seconds, so a slow check came back as a bare 502. That route gets 25 seconds to start answering now; every other route keeps five.
 - **An incremental set reads as restore points, never as artifacts** (#1707). A set on the
   incremental engine was judged from its artifact journal, which it never writes, so after
   verified snapshots its card still said "no artifact has ever been discovered", Newest known-good
@@ -519,9 +531,10 @@ Worth reading before you upgrade:
 - **The log-pipeline test runs inside `ci-docker.sh`** (#1615). `machines.ReceiverURL` joined the test
   container to a network by its hostname, and `ci-docker.sh` sets that to `ci-docker-<daemon host>`,
   so on MARS it failed in 1.5 s with "No such container" before the Promtail and Alloy assertions ran.
-  The gate container now has a name locally too and hands it to the tests as `RETND_CI_CONTAINER`;
-  `ReceiverURL` joins that one, and uses the host gateway when the container shares the host's
-  network (which is what `ci-docker.sh` does on a Linux daemon, and such a container cannot join another).
+  The gate container has a name locally too and hands it to the tests as `RETND_CI_CONTAINER`, in
+  `--exec`, the gate run and `--shell`; `ReceiverURL` joins that one, and uses the host gateway when
+  the container shares the host's network (which is what `ci-docker.sh` does on a Linux daemon, and
+  such a container cannot join another). Gate tooling only.
 - **`docs/deployment.md` states the right number of metric families** (#1615). The Metrics section
   said 46 plus `retnd_scrape_rejected_total`; a scrape renders 51, because the repository
   maintenance gauges (#1700) and `retnd_backup_set_retired` (#1528) were never counted. A test now
@@ -560,6 +573,8 @@ Worth reading before you upgrade:
   refuses a picture its window would cut off at the bottom, and the 360px window is tall enough for the
   whole Retained-copy encryption card, so the narrow `encryption-30` pictures show its last box and
   both equivalent commands.
+
+- **The closing checks keep their earlier lines when their output goes to a file on Linux** (#1615). `scripts/release/check-epic-n-closed.sh` and the O, T, U and V ones ran their Go half through `tee /dev/stderr`, which on Linux truncates a file the check's output was redirected to, so the ok and FAIL lines printed before it vanished and NUL bytes took their place. They now capture the Go output and print it once. Each self-test redirects its check to a file in a Linux container and asserts nothing is lost. Check 2 of EPIC O's check also says what it compared, instead of claiming the migrations did not move since the base when it only looked up to the tip.
 
 ### Removed
 

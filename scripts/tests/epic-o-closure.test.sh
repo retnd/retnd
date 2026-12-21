@@ -40,6 +40,7 @@ case "$SANDBOX" in
   *) echo "refusing to use sandbox path [$SANDBOX]" >&2; exit 1 ;;
 esac
 trap 'rm -rf "$SANDBOX"' EXIT
+. "$REPO_ROOT/scripts/tests/lib/closure-to-file.sh"
 
 # The matrix has three tables that carry an outcome, in two shapes: the detailed
 # O-nn rows (`# | Outcome | Certifies | Where | Falsification`), and the exit gate
@@ -167,6 +168,7 @@ r="$(make_repo tip-later)"; tip="$(cd "$r" && git rev-parse HEAD)"
 echo "-- 23" > "$r/core/migrations/0023_retired_artifacts.sql"; (cd "$r" && git add -A && git commit -qm "a later epic")
 out="$(TIP_SHA="$tip" run_check "$r")"; rc=$?
 if [ "$rc" -eq 0 ] && grep -q 'epic-o-closed: ok$' <<<"$out"; then pass "tip: a later epic's 0023 after EPIC O's tip passes"; else fail "tip: a later epic's 0023 after EPIC O's tip passes" "exit $rc: $out"; fi
+if grep -qF "did not move between" <<<"$out" && grep -qF "$tip" <<<"$out" && grep -qF "no earlier migration was edited or removed since" <<<"$out"; then pass "tip: the ok line names the tip it compared against"; else fail "tip: the ok line names the tip it compared against" "$out"; fi
 r="$(make_repo tip-inside)"; echo "-- 23" > "$r/core/migrations/0023_scrape_tokens.sql"; (cd "$r" && git add -A && git commit -qm x); tip="$(cd "$r" && git rev-parse HEAD)"
 out="$(TIP_SHA="$tip" run_check "$r")"; rc=$?
 if [ "$rc" -ne 0 ] && grep -qF "0023_scrape_tokens.sql" <<<"$out"; then pass "tip: a migration inside EPIC O's range is refused, and named"; else fail "tip: a migration inside EPIC O's range is refused" "exit $rc: $out"; fi
@@ -204,6 +206,9 @@ r="$(make_repo g4-unticked)"; spec "[ ]" > "$r/docs/EPIC-O-observability-integra
 expect_fail "the spec: an unticked exit-gate box is refused, and quoted" "$r" "A claim."
 r="$(make_repo g4-no-boxes)"; printf '%s\n' '## Phase 1 exit gate' '' '1. **A claim.**' > "$r/docs/EPIC-O-observability-integrations.md"; (cd "$r" && git commit -qam x)
 expect_fail "the spec: an exit gate with no checkbox line is refused" "$r" "no checkbox line"
+
+r="$(make_repo to-file)"; 
+closure_to_file_case "the Go run: a check whose output goes to a file keeps its earlier lines and gains no NUL byte" "$CHECK" "$r" TestEpicOIsClosed EPIC_O_TIP=WORKTREE
 
 # The base commit.
 r="$(make_repo nobase)"

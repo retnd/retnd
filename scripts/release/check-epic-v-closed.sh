@@ -3,7 +3,7 @@ set -uo pipefail
 
 root="${EPIC_V_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}"
 base="${EPIC_V_BASE:-087f6cd1b0089b34bfdb4c3f5b2e9c4fb05b8897}"
-tip="${EPIC_V_TIP:-WORKTREE}"
+tip="${EPIC_V_TIP:-68ed1f286b11cc17da60ec80b57e1d958c880068}"
 here="$(cd "$(dirname "$0")" && pwd)"
 cd "$root" || exit 2
 
@@ -134,7 +134,10 @@ fi
 if [ "${EPIC_V_SKIP_GO:-0}" = "1" ]; then
   echo "epic-v-closed: skipped the ADR 0036 check (EPIC_V_SKIP_GO=1)"
 else
-  if (cd core && GOWORK=off go test -count=1 -run '^TestADR0036RecordsTheSevenDispositionsAndWhatHoldsThem_1513$' ./tests/encryptiongate/ -v 2>&1 | tee /dev/stderr | grep -- '--- PASS: TestADR0036RecordsTheSevenDispositionsAndWhatHoldsThem_1513' >/dev/null); then
+  go_out="$(cd core && GOWORK=off go test -count=1 -run '^TestADR0036RecordsTheSevenDispositionsAndWhatHoldsThem_1513$' ./tests/encryptiongate/ -v 2>&1)"
+  go_rc=$?
+  printf '%s\n' "$go_out" >&2
+  if [ "$go_rc" -eq 0 ] && grep -F -- '--- PASS: TestADR0036RecordsTheSevenDispositionsAndWhatHoldsThem_1513' >/dev/null <<<"$go_out"; then
     ok "ADR 0036 names all seven dispositions and what holds each rejection"
   else
     bad "the ADR 0036 check in core/tests/encryptiongate did not pass (output above)"

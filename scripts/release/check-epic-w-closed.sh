@@ -3,6 +3,7 @@ set -uo pipefail
 
 root="${EPIC_W_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}"
 base="${EPIC_W_BASE:-31e1b86ce1b49bd0c2b5ccaeb870baa4c118b839}"
+tip="${EPIC_W_TIP:-ed69d790604b895c8e0a1b341ab4ebf7f204937b}"
 here="$(cd "$(dirname "$0")" && pwd)"
 cd "$root" || exit 2
 
@@ -12,6 +13,11 @@ ok() { printf 'epic-w-closed: ok   %s\n' "$1"; }
 
 if ! git rev-parse --verify --quiet "$base^{commit}" >/dev/null; then
   echo "epic-w-closed: the base commit $base is not in this checkout, so nothing can be compared to it (fetch the full history)" >&2
+  exit 2
+fi
+
+if [ "$tip" != "WORKTREE" ] && ! git rev-parse --verify --quiet "$tip^{commit}" >/dev/null; then
+  echo "epic-w-closed: the tip commit $tip is not in this checkout, so the epic's own migrations cannot be told from a later epic's (fetch the full history)" >&2
   exit 2
 fi
 
@@ -28,11 +34,17 @@ else
   bad "container/compose.yaml does not pass RETND_INCREMENTAL_ENGINE through to the engine, so the kill switch does not reach it on compose"
 fi
 
-changed="$(git diff --name-status "$base" -- core/migrations; git ls-files --others --exclude-standard -- core/migrations | sed 's/^/??\t/')"
-if [ -z "$changed" ]; then
-  ok "core/migrations did not move since $base (EPIC W adds no migration)"
+if [ "$tip" = "WORKTREE" ]; then
+  changed="$(git diff --name-status "$base" -- core/migrations; git ls-files --others --exclude-standard -- core/migrations | sed 's/^/??\t/')"
+  upto="the work tree"
 else
-  bad "core/migrations must not move for EPIC W, which adds no migration. Moved since $base: [$(printf '%s' "$changed" | tr '\t\n' '  ')]"
+  changed="$(git diff --name-status "$base" "$tip" -- core/migrations)"
+  upto="$tip"
+fi
+if [ -z "$changed" ]; then
+  ok "core/migrations did not move between $base and $upto (EPIC W adds no migration)"
+else
+  bad "core/migrations must not move for EPIC W, which adds no migration. Moved between $base and $upto: [$(printf '%s' "$changed" | tr '\t\n' '  ')]"
 fi
 
 matrix=docs/conformance/epic-w-matrix.md

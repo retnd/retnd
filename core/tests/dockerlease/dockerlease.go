@@ -23,6 +23,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"os"
 	"os/exec"
 	"strings"
@@ -69,6 +70,38 @@ const (
 const LabelFlag = "--label"
 
 var LabelSpec = LabelKey + "=" + ownerID()
+
+const RunKey = "retnd.run"
+
+var RunSpec = RunKey + "=" + runIDFrom(os.Getenv("RETND_RUN_ID"), hostname(), os.Getpid(), time.Now())
+
+func runIDFrom(handed, host string, pid int, at time.Time) string {
+	if labelValue(handed) {
+		return handed
+	}
+	own := fmt.Sprintf("go-%s-%d-%d", host, pid, at.Unix())
+	if labelValue(own) {
+		return own
+	}
+	return fmt.Sprintf("go-%d-%d", pid, at.Unix())
+}
+
+func labelValue(s string) bool {
+	if s == "" || len(s) > 128 {
+		return false
+	}
+	for _, r := range s {
+		if !strings.ContainsRune("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-", r) {
+			return false
+		}
+	}
+	return true
+}
+
+func hostname() string {
+	host, _ := os.Hostname()
+	return host
+}
 
 // The owner is the worktree this test binary runs in, and it is the
 // whole of #1260's item 6. Sweep used to remove any labelled container

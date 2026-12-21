@@ -11,9 +11,11 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/retnd/retnd/core/internal/alert"
+	"github.com/retnd/retnd/core/internal/app"
 	"github.com/retnd/retnd/core/internal/obs"
 )
 
@@ -21,12 +23,9 @@ import (
 // and what a change of channel does to the firing map. The receiver is a
 // local httptest server; nothing here contacts a real webhook.
 
-// webhookReceiver counts the requests its handler sees, and when.
 type webhookReceiver struct {
 	srv  *httptest.Server
 	hits atomic.Int32
-	mu   sync.Mutex
-	at   []time.Time
 }
 
 func newWebhookReceiver(t *testing.T) *webhookReceiver {
@@ -34,9 +33,6 @@ func newWebhookReceiver(t *testing.T) *webhookReceiver {
 	r := &webhookReceiver{}
 	r.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
 		_, _ = io.Copy(io.Discard, q.Body)
-		r.mu.Lock()
-		r.at = append(r.at, time.Now())
-		r.mu.Unlock()
 		r.hits.Add(1)
 	}))
 	t.Cleanup(r.srv.Close)
@@ -399,58 +395,75 @@ func feedMentions(t *testing.T, svc *BackupService, needle string) string {
 	return ""
 }
 
-// #1518 review: the refresh loop has to wake when a re-send is due. A loop
-// that wakes on a coarse tick (it was refresh_interval/4, floored at a
-// second) re-sends up to a quarter interval late, and with a resolve_ttl
-// close above the interval Alertmanager resolves the alert in between and
-// fires it again: the false all-clear O-10 exists for. This runs the real
-// loop on the real clock against a receiver that records arrival times.
-func TestAlertRefresh_TheRealLoopResendsWhenDue(t *testing.T) {
-	const refresh = 400 * time.Millisecond
-	configPath := writeAlertingConfigFile(t, true)
-	r := newWebhookReceiver(t)
-	writeWebhookBlock(t, configPath, r, "webhook")
-	content, err := os.ReadFile(configPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	content = []byte(strings.Replace(string(content), "dialect: generic", "dialect: alertmanager\n      refresh_interval: 400ms\n      resolve_ttl: 31s", 1))
-	if err := os.WriteFile(configPath, content, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	svc, cleanup, err := Open(context.Background(), configPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = cleanup() })
-	if !svc.EnableAlerts(nil) {
-		t.Fatal("alerting did not come on")
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	svc.state.Load().inner.RunCycle(ctx)
-	waitStale()
-	svc.state.Load().inner.AlertTick(ctx)
-	if r.hits.Load() != 1 {
-		t.Fatalf("receiver got %d requests from the alerting pass, want the one delivery", r.hits.Load())
-	}
+type refreshRecorder struct {
+	every     time.Duration
+	coldStart time.Duration
+	mu        sync.Mutex
+	left      []time.Time
+}
 
-	done := make(chan struct{})
-	go func() { defer close(done); svc.runAlertRefreshes(ctx) }()
-	time.Sleep(3*refresh + refresh/2)
-	cancel()
-	<-done
-
+func (r *refreshRecorder) note() int {
 	r.mu.Lock()
-	at := append([]time.Time(nil), r.at...)
-	r.mu.Unlock()
-	if len(at) < 4 {
-		t.Fatalf("receiver got %d requests in %s, want the delivery and three refreshes", len(at), 3*refresh+refresh/2)
+	defer r.mu.Unlock()
+	r.left = append(r.left, time.Now())
+	return len(r.left)
+}
+
+func (r *refreshRecorder) Deliver(context.Context, alert.Alert) error {
+	if r.note() == 1 {
+		time.Sleep(r.coldStart)
 	}
-	const slack = 150 * time.Millisecond
-	for i := 1; i < len(at); i++ {
-		if gap := at[i].Sub(at[i-1]); gap < refresh-20*time.Millisecond || gap > refresh+slack {
-			t.Errorf("request %d came %s after the one before it, want %s (within %s): the loop is not waking when the re-send is due", i, gap, refresh, slack)
+	return nil
+}
+
+func (r *refreshRecorder) RefreshInterval() time.Duration { return r.every }
+
+func (r *refreshRecorder) Refresh(context.Context, alert.Alert, time.Time) error {
+	r.note()
+	return nil
+}
+
+func (r *refreshRecorder) Resolve(context.Context, alert.Alert, time.Time) error { return nil }
+
+func (r *refreshRecorder) sends() []time.Time {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]time.Time(nil), r.left...)
+}
+
+func TestAlertRefresh_TheRealLoopResendsWhenDue(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const (
+			refresh   = 400 * time.Millisecond
+			coldStart = 100 * time.Millisecond
+		)
+		sink := &refreshRecorder{every: refresh, coldStart: coldStart}
+		d := alert.NewDispatcher(sink, obs.New(io.Discard, obs.LevelInfo))
+		svc := &BackupService{}
+		svc.state.Store(&configState{inner: &app.Service{Alerts: d}})
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+
+		start := time.Now()
+		d.Observe(ctx, []alert.Condition{{Kind: alert.StaleBackup, Scope: "production/alpha", Detail: "no good backup"}}, nil, start)
+		if got := sink.sends(); len(got) != 1 {
+			t.Fatalf("the alerting pass sent %d times, want the one delivery", len(got))
 		}
-	}
+
+		done := make(chan struct{})
+		go func() { defer close(done); svc.runAlertRefreshes(ctx) }()
+		time.Sleep(time.Until(start.Add(3*refresh + refresh/2)))
+		cancel()
+		<-done
+
+		got := sink.sends()
+		if len(got) != 4 {
+			t.Fatalf("the sink saw %d sends in %s, want the delivery and three refreshes", len(got), 3*refresh+refresh/2)
+		}
+		for i := 1; i < len(got); i++ {
+			if gap := got[i].Sub(got[i-1]); gap != refresh {
+				t.Errorf("send %d left %s after the one before it, want exactly %s: the loop is not waking when the re-send is due", i, gap, refresh)
+			}
+		}
+	})
 }

@@ -100,12 +100,19 @@ a tracked file `mutant()` cannot find on disk
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 from typing import Callable, Sequence
+
+GH_STUB_DIR = Path(__file__).resolve().parent / "selftest_gh"
+
+
+def with_gh_stub(env: dict[str, str]) -> dict[str, str]:
+    return {**env, "PATH": f"{GH_STUB_DIR}{os.pathsep}{env.get('PATH', '')}"}
 
 
 def parse_selftest_args(argv: Sequence[str], program: str) -> bool:
