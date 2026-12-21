@@ -115,6 +115,7 @@ GATE_KEY="${RETND_GATE_KEY:-$HOME/.ssh/retnd-release-attest}"
 
 mode=serial
 only="" host="" retry_once="" force="" jobs="" preflight_only="" status_only="" open_pr="" issue=""
+placed="" drained="" hosts_only="" placement_args=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --serial) mode=serial ;;
@@ -124,6 +125,10 @@ while [ $# -gt 0 ]; do
     --only) [ $# -ge 2 ] || { echo "local-gate: REFUSED. --only needs a value" >&2; exit 2; }; only="$2"; shift ;;
     --host) [ $# -ge 2 ] || { echo "local-gate: REFUSED. --host needs a value" >&2; exit 2; }; host="$2"; shift ;;
     --jobs) [ $# -ge 2 ] || { echo "local-gate: REFUSED. --jobs needs a value" >&2; exit 2; }; jobs="$2"; shift ;;
+    --place) [ $# -ge 2 ] || { echo "local-gate: REFUSED. --place needs a value" >&2; exit 2; }; placement_args+=(--place "$2"); placed=1; shift ;;
+    --hosts) [ $# -ge 2 ] || { echo "local-gate: REFUSED. --hosts needs a value" >&2; exit 2; }; placement_args+=(--hosts "$2"); hosts_only="$2"; placed=1; shift ;;
+    --drain) [ $# -ge 2 ] || { echo "local-gate: REFUSED. --drain needs a value" >&2; exit 2; }; placement_args+=(--drain "$2"); drained="$drained,$2"; placed=1; shift ;;
+    --hosts-table) [ $# -ge 2 ] || { echo "local-gate: REFUSED. --hosts-table needs a value" >&2; exit 2; }; placement_args+=(--hosts-table "$2"); placed=1; shift ;;
     --retry-once) retry_once=1 ;;
     --force) force=1 ;;
     --open-pr) open_pr=1 ;;
@@ -140,10 +145,10 @@ refuse() { # <lines...>
   exit 2
 }
 
-if [ "$mode" != shards ] && [ -n "$only$host$jobs$retry_once$force" ]; then
-  refuse "--only, --host, --jobs, --retry-once and --force only mean something with --shards."
+if [ "$mode" != shards ] && [ -n "$only$host$jobs$retry_once$force$placed" ]; then
+  refuse "--only, --host, --place, --hosts, --hosts-table, --drain, --jobs, --retry-once and --force only mean something with --shards."
 fi
-if [ -n "$status_only" ] && [ -n "$only$host$jobs$retry_once$force$preflight_only$open_pr$issue" ]; then
+if [ -n "$status_only" ] && [ -n "$only$host$jobs$retry_once$force$preflight_only$open_pr$issue$placed" ]; then
   refuse "--status takes no other option: it reports on HEAD and changes nothing."
 fi
 [ -z "$issue" ] || [ -n "$open_pr" ] || refuse "--issue only means something with --open-pr."
@@ -751,6 +756,10 @@ if [ "$mac_placed" = 1 ]; then
 fi
 
 for remote in $remote_hosts; do
+  case "$drained," in *",$remote,"*) continue ;; esac
+  if [ -n "$hosts_only" ]; then
+    case ",$hosts_only," in *",$remote,"*) ;; *) continue ;; esac
+  fi
   if grep -q '"probe"' "$SCRIPT_DIR/../bdtools/release/gate_shards.py" 2>/dev/null; then
     if probe_out="$(python3 "$SCRIPT_DIR/../bdtools/release/gate_shards.py" probe --manifest "$toplevel/scripts/release/gate-shards.txt" --host "$remote" 2>&1)"; then
       pf_ok "$remote: $probe_out"
@@ -922,7 +931,7 @@ if [ "$mode" = shards ]; then
   if [ "$mac_placed" = 1 ]; then
     install_js_workspaces "$worktree"
   fi
-  remote_targets="$(python3 "$SCRIPT_DIR/../bdtools/release/gate_shards.py" targets --manifest "$manifest" ${host:+--host "$host"} 2>/dev/null || true)"
+  remote_targets="$(python3 "$SCRIPT_DIR/../bdtools/release/gate_shards.py" targets --manifest "$manifest" ${host:+--host "$host"} ${placement_args[@]+"${placement_args[@]}"} 2>/dev/null || true)"
   if [ -n "$remote_targets" ]; then
     mkdir -p "$cache_dir"
     snapshots_ok=1
@@ -944,7 +953,7 @@ if [ "$mode" = shards ]; then
   fi
   set +e
   python3 "$SCRIPT_DIR/../bdtools/release/gate_shards.py" run "${shard_args[@]}" --runner "$runner" --key "$GATE_KEY" \
-    ${host:+--host "$host"} ${only:+--only "$only"} ${force:+--force} ${retry_once:+--retry-once} ${jobs:+--jobs "$jobs"} &
+    ${host:+--host "$host"} ${placement_args[@]+"${placement_args[@]}"} ${only:+--only "$only"} ${force:+--force} ${retry_once:+--retry-once} ${jobs:+--jobs "$jobs"} &
   run_pid=$!
   wait "$run_pid"
   run_status=$?

@@ -430,6 +430,16 @@ worktree (#1672). Every record run does it first; `--preflight` does only
 that and exits 0, or 2 with every refusal and its fix printed at once.
 `--preflight --shards --host mars` checks for that placement.
 
+`--shards` also takes the scheduler's placement options, unchanged and in the same words as
+`gate_shards.py` has them (`docs/reference/gate-scheduler.md`): `--place <shard>=<h>[,<h>...]` and
+`--drain <h>` (both repeatable), `--hosts <h>[,<h>...]` and `--hosts-table <file>`. The recorder
+hands them to `gate_shards.py run` and to the `targets` call that picks the hosts whose toolchain
+image and caches it snapshots, so a drained host is never snapshotted or cleaned. Without
+`--shards`, and with `--status`, they are refused like `--only`. The preflight does not probe a
+host that `--drain` names or `--hosts` leaves out; it still runs the local Docker, Node and `gh`
+checks unless `--host` names a remote, because the table decides placement and the preflight
+reads no table.
+
 | check | when |
 | --- | --- |
 | the guards above: a clean tree, `core.hooksPath`, no `CI_LOCAL_*`, no narrowing `GOFLAGS`, no non-amd64 `DOCKER_DEFAULT_PLATFORM`, `python3`, `ssh-keygen`, the key file | always |

@@ -1516,7 +1516,7 @@ for opt in "--drain nas" "--place static=mars" "--hosts mars" "--hosts-table x";
   run_shards pl-none "$opt" CI_DOCKER_SH="$STUB_CI_DOCKER"
   expect "${opt%% *} without --shards is refused" 2 "only mean something with --shards"
 done
-run_shards pl-none "--status --drain nas" CI_DOCKER_SH="$STUB_CI_DOCKER"
+run_shards pl-none "--status --shards --drain nas" CI_DOCKER_SH="$STUB_CI_DOCKER"
 expect "--status takes no placement option" 2 "--status takes no other option"
 
 repo="$(new_shard_repo pl-pf)"
