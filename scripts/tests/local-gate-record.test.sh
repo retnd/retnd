@@ -1443,6 +1443,99 @@ rm -f "$SANDBOX/npm-calls"
 run_shards sh-js-remote "--shards --jobs 1 --host mars"
 [ ! -e "$SANDBOX/npm-calls" ] && pass "a sharded run that ships every shard to mars installs nothing on the Mac" \
   || fail "a sharded run that ships every shard to mars installs nothing on the Mac" "$(cat "$SANDBOX/npm-calls")"
+new_place_repo() {
+  local repo
+  repo="$(new_shard_repo "$1")"
+  printf 'host mars t-mars slots=2\nhost nas t-nas slots=1\nhost mac - slots=1\nshard static light nas,mars est_min=1\nshard core-a light nas,mars est_min=1\nshard e2e light mars,nas est_min=1\n' \
+    >"$repo/scripts/release/gate-hosts.txt"
+  git_in "$repo" add -A
+  git_in "$repo" commit -qm "host table"
+  git_in "$repo" update-ref refs/remotes/origin/main HEAD
+  printf '%s\n' "$repo"
+}
+placed_on() { sed -n "s/^$2 //p" "$SANDBOX/stub-$1/calls" 2>/dev/null | tr '\n' ' ' | sed 's/ $//'; }
+snapshots_of() { events_of "$1" | sed -n 's/^ci-docker --host \([^ ]*\) --cache-snapshot.*/\1/p' | sort | tr '\n' ' ' | sed 's/ $//'; }
+
+repo="$(new_place_repo pl-control)"
+run_shards pl-control "--shards --jobs 1" CI_DOCKER_SH="$STUB_CI_DOCKER"
+expect "a sharded run with no placement option follows the host table" 0 "local-gate: recorded"
+[ "$(placed_on pl-control static)" = nas ] && [ "$(placed_on pl-control core-a)" = nas ] && [ "$(placed_on pl-control e2e)" = mars ] \
+  && pass "and static and core-a go to the nas, e2e to mars" \
+  || fail "and static and core-a go to the nas, e2e to mars" "$(cat "$SANDBOX/stub-pl-control/calls" 2>/dev/null)"
+
+repo="$(new_place_repo pl-drain)"
+run_shards pl-drain "--shards --jobs 1 --drain nas" CI_DOCKER_SH="$STUB_CI_DOCKER"
+expect "--drain nas is passed through and the run records" 0 "local-gate: recorded"
+[ "$(placed_on pl-drain static)" = mars ] && [ "$(placed_on pl-drain core-a)" = mars ] && [ "$(placed_on pl-drain e2e)" = mars ] \
+  && pass "every shard ran on mars, none on the nas" \
+  || fail "every shard ran on mars, none on the nas" "$(cat "$SANDBOX/stub-pl-drain/calls" 2>/dev/null)"
+[ "$(snapshots_of pl-drain)" = t-mars ] \
+  && pass "and only mars is snapshotted and cleaned: the drained host is never touched" \
+  || fail "and only mars is snapshotted and cleaned: the drained host is never touched" "$(events_of pl-drain)"
+
+repo="$(new_place_repo pl-place)"
+run_shards pl-place "--shards --jobs 1 --place static=mars --place e2e=nas" CI_DOCKER_SH="$STUB_CI_DOCKER"
+expect "--place is repeatable and is passed through" 0 "local-gate: recorded"
+[ "$(placed_on pl-place static)" = mars ] && [ "$(placed_on pl-place core-a)" = nas ] && [ "$(placed_on pl-place e2e)" = nas ] \
+  && pass "each placed shard runs where it was put, the rest follow the table" \
+  || fail "each placed shard runs where it was put, the rest follow the table" "$(cat "$SANDBOX/stub-pl-place/calls" 2>/dev/null)"
+
+repo="$(new_place_repo pl-hosts)"
+run_shards pl-hosts "--shards --jobs 1 --hosts nas" CI_DOCKER_SH="$STUB_CI_DOCKER"
+expect "--hosts is passed through" 0 "local-gate: recorded"
+[ "$(placed_on pl-hosts static)" = nas ] && [ "$(placed_on pl-hosts core-a)" = nas ] && [ "$(placed_on pl-hosts e2e)" = nas ] \
+  && pass "every shard ran on the one host named" \
+  || fail "every shard ran on the one host named" "$(cat "$SANDBOX/stub-pl-hosts/calls" 2>/dev/null)"
+[ "$(snapshots_of pl-hosts)" = t-nas ] \
+  && pass "and only that host is snapshotted" \
+  || fail "and only that host is snapshotted" "$(events_of pl-hosts)"
+
+repo="$(new_place_repo pl-table)"
+printf 'host mars t-mars slots=2\nhost nas t-nas slots=1\nshard static light mars est_min=1\nshard core-a light mars est_min=1\nshard e2e light mars est_min=1\n' \
+  >"$SANDBOX/alt-hosts.txt"
+run_shards pl-table "--shards --jobs 1 --hosts-table $SANDBOX/alt-hosts.txt" CI_DOCKER_SH="$STUB_CI_DOCKER"
+expect "--hosts-table is passed through" 0 "local-gate: recorded"
+[ "$(placed_on pl-table static)" = mars ] && [ "$(placed_on pl-table core-a)" = mars ] \
+  && pass "and the shards follow that table instead of the committed one" \
+  || fail "and the shards follow that table instead of the committed one" "$(cat "$SANDBOX/stub-pl-table/calls" 2>/dev/null)"
+
+repo="$(new_place_repo pl-none)"
+run_shards pl-none "--shards --jobs 1 --drain nas --drain mars" CI_DOCKER_SH="$STUB_CI_DOCKER"
+expect "draining every host a shard may use is refused" 2 "no host is left"
+[ ! -e "$SANDBOX/stub-pl-none/calls" ] && no_record "and no shard ran and nothing is written" "$repo" \
+  || fail "and no shard ran and nothing is written" "$(cat "$SANDBOX/stub-pl-none/calls" 2>/dev/null)"
+run_shards pl-none "--shards --jobs 1 --drain mercury" CI_DOCKER_SH="$STUB_CI_DOCKER"
+expect "draining mercury is refused by the scheduler's own rule" 2 "mercury"
+run_shards pl-none "--shards --jobs 1 --place nosuch=mars" CI_DOCKER_SH="$STUB_CI_DOCKER"
+expect "--place for a shard the manifest does not have is refused" 2 "nosuch"
+for opt in --drain --place --hosts --hosts-table; do
+  run_shards pl-none "--shards $opt" CI_DOCKER_SH="$STUB_CI_DOCKER"
+  expect "$opt without a value is refused" 2 "$opt needs a value"
+done
+for opt in "--drain nas" "--place static=mars" "--hosts mars" "--hosts-table x"; do
+  run_shards pl-none "$opt" CI_DOCKER_SH="$STUB_CI_DOCKER"
+  expect "${opt%% *} without --shards is refused" 2 "only mean something with --shards"
+done
+run_shards pl-none "--status --drain nas" CI_DOCKER_SH="$STUB_CI_DOCKER"
+expect "--status takes no placement option" 2 "--status takes no other option"
+
+repo="$(new_shard_repo pl-pf)"
+printf 'static\nui-browser-1\nui-browser-2\n' >"$repo/scripts/release/gate-shards.txt"
+git_in "$repo" add -A
+git_in "$repo" commit -qm "browser slices"
+git_in "$repo" update-ref refs/remotes/origin/main HEAD
+RECORDER_ARGS="--preflight --shards" run_recorder "$repo"
+case "$OUT" in
+  *"mars: "*) pass "--preflight on a sharded run probes mars" ;;
+  *) fail "--preflight on a sharded run probes mars" "$OUT" ;;
+esac
+RECORDER_ARGS="--preflight --shards --drain mars" run_recorder "$repo"
+expect "--preflight accepts --drain" 0 "preflight: ok"
+case "$OUT" in
+  *"mars: "*) fail "and a drained host is not probed, which is the point of draining it" "$OUT" ;;
+  *) pass "and a drained host is not probed, which is the point of draining it" ;;
+esac
+
 unset RECORDER_ARGS
 
 echo
