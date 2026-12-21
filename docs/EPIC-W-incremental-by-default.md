@@ -267,7 +267,7 @@ Dependency order: this specification, then #1698, then {#1699, #1700, #1701}, th
 
 ### Phase 2 exit gate
 
-- [ ] A fresh install reaches a verified restore point from the wizard's defaults, and each of four points restores byte for byte.
+- [x] A fresh install reaches a verified restore point from the wizard's defaults, and each of four points restores byte for byte.
 - [x] Every new control has a CLI twin and every new verb has a way to do it in the browser, checked in both directions.
 - [x] A twin leaves the artifact set's configuration and journal byte for byte, and an SFTP set is refused on both routes.
 - [ ] A bucket-backed domain takes a run, reconciles after a cut network, and restores.
