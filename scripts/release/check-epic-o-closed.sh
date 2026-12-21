@@ -15,9 +15,9 @@
 #      changes how a container is run (matrix row O-15). A release version
 #      bump alone is not a move (contract-unchanged.sh holds that rule for
 #      every closing check);
-#   2. core/migrations/ did not move at all: EPIC O stores nothing in the
-#      journal (the scrape credential is a file), so the directory still ends
-#      at 0022_agent_access.sql and nothing was added, changed or removed
+#   2. core/migrations/ gained nothing between EPIC_O_BASE and EPIC_O_TIP:
+#      EPIC O stores nothing in the journal (the scrape credential is a file),
+#      and no migration that was there before has been edited or removed since
 #      (matrix row O-21);
 #   3. no row of docs/conformance/epic-o-matrix.md is BLOCKED, in any of its
 #      three tables (the detailed O-nn rows, the O1.n exit gate, the OV.n
@@ -44,17 +44,16 @@
 #   EPIC_O_ROOT     repository to check (default: the one this script is in)
 #   EPIC_O_BASE     the commit the epic started from (default: 89af3d93, the
 #                   merge-base the spec records in its exit gate line 12)
-#   EPIC_O_TIP      the commit to compare the migrations at (default: the work
-#                   tree). Once EPIC O is closed, a later epic's own migration
-#                   is that epic's business: set this to the merge that closed
-#                   EPIC O, the way EPIC_N_TIP does for EPIC N
+#   EPIC_O_TIP      the commit check 2 reads migrations up to (default: b800181c,
+#                   #1557's merge, before 0023 landed). Edits and removals fail
+#                   at any commit. WORKTREE reads the work tree
 #   EPIC_O_SKIP_GO  1 leaves out check 3's Go run (the self-test sets it; the
 #                   Go checker has its own lie table)
 set -uo pipefail
 
 root="${EPIC_O_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}"
 base="${EPIC_O_BASE:-89af3d935a8b7667600cf52cbdbbea4f4fee9961}"
-tip="${EPIC_O_TIP:-}"
+tip="${EPIC_O_TIP:-b800181ca96723026dc13befa655ca0887bcfecb}"
 here="$(cd "$(dirname "$0")" && pwd)"
 cd "$root" || exit 2
 
@@ -67,6 +66,11 @@ if ! git rev-parse --verify --quiet "$base^{commit}" >/dev/null; then
   exit 2
 fi
 
+if [ "$tip" != "WORKTREE" ] && ! git rev-parse --verify --quiet "$tip^{commit}" >/dev/null; then
+  echo "epic-o-closed: the tip commit $tip is not in this checkout, so the epic's own migrations cannot be told from a later epic's (fetch the full history)" >&2
+  exit 2
+fi
+
 # 1. The canonical container contract.
 moved="$(bash "$here/contract-unchanged.sh" "$base")"
 if [ -n "$moved" ]; then
@@ -75,17 +79,17 @@ else
   ok "the canonical container contract is an empty diff against $base, apart from the release version"
 fi
 
-# 2. No migration, added, changed or removed.
-if [ -n "$tip" ]; then
-  changed="$(git diff --name-status "$base" "$tip" -- core/migrations)"
-else
+if [ "$tip" = "WORKTREE" ]; then
   changed="$(git diff --name-status "$base" -- core/migrations; git ls-files --others --exclude-standard -- core/migrations | sed 's/^/??\t/')"
+else
+  changed="$(git diff --name-status "$base" "$tip" -- core/migrations; git diff --name-status --diff-filter=MDRT "$base" -- core/migrations)"
+  changed="$(printf '%s\n' "$changed" | grep -v '^$' | sort -u)"
 fi
 if [ -z "$changed" ]; then
-  if [ -n "$tip" ]; then
-    ok "core/migrations did not move between $base and $tip (EPIC O stores nothing in the journal)"
-  else
+  if [ "$tip" = "WORKTREE" ]; then
     ok "core/migrations did not move since $base in history or in the work tree (EPIC O stores nothing in the journal)"
+  else
+    ok "core/migrations did not move between $base and $tip, and no earlier migration was edited or removed since (EPIC O stores nothing in the journal)"
   fi
 else
   bad "core/migrations must not move for EPIC O, which stores nothing in the journal. Moved since $base: [$(printf '%s' "$changed" | tr '\t\n' '  ')]"

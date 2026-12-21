@@ -524,6 +524,13 @@ Worth reading before you upgrade:
   and `keep_previous` on the API already did it. Replacing a set's own external reference now shows the
   same "Keep the current reference" box the deployment dialog has, ticked when a key has copies, and
   the command beside it carries `--keep-previous` when it is. Nothing changed on the wire.
+- **The log-pipeline test runs inside `ci-docker.sh`** (#1615). `machines.ReceiverURL` joined the test
+  container to a network by its hostname, and `ci-docker.sh` sets that to `ci-docker-<daemon host>`,
+  so on MARS it failed in 1.5 s with "No such container" before the Promtail and Alloy assertions ran.
+  The gate container has a name locally too and hands it to the tests as `RETND_CI_CONTAINER`, in
+  `--exec`, the gate run and `--shell`; `ReceiverURL` joins that one, and uses the host gateway when
+  the container shares the host's network (which is what `ci-docker.sh` does on a Linux daemon, and
+  such a container cannot join another). Gate tooling only.
 - **`docs/deployment.md` states the right number of metric families** (#1615). The Metrics section
   said 46 plus `retnd_scrape_rejected_total`; a scrape renders 51, because the repository
   maintenance gauges (#1700) and `retnd_backup_set_retired` (#1528) were never counted. A test now
