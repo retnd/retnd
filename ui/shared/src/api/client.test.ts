@@ -589,6 +589,62 @@ describe("httpApi issue #146 (B2.7) endpoints", () => {
     vi.unstubAllGlobals();
   });
 
+  it("#1707 completeFirstRun sends a kopia set's repository_domain_declaration in snake_case and no completion_strategy", async () => {
+    const fetchMock = mockFetchOk(
+      {
+        backup_set: {
+          id: "photos/photos",
+          source_name: "photos",
+          name: "photos",
+          host: "",
+          port: 0,
+          user: "",
+          remote_path: "/srv/photos",
+          local_path: "",
+          include: [],
+          disabled: false
+        },
+        restart_required: false
+      },
+      201
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await httpApi.completeFirstRun({
+      name: "photos",
+      remoteType: "local",
+      host: "",
+      port: 0,
+      user: "",
+      sshKeyId: "",
+      knownHostsLine: "",
+      remotePath: "/srv/photos",
+      localPath: "",
+      include: [],
+      engine: "kopia",
+      repositoryDomain: "home",
+      repositoryDomainDeclaration: {
+        isolation: "shared",
+        passphrase: { file: "/srv/exported/home.passphrase" },
+        location: "/data/backups",
+        maintenanceOwner: "another-instance"
+      }
+    });
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("/api/v1/system/first-run");
+    const sentBody = JSON.parse(init.body as string);
+    expect(sentBody.repository_domain).toBe("home");
+    expect(sentBody.repository_domain_declaration).toEqual({
+      isolation: "shared",
+      passphrase: { file: "/srv/exported/home.passphrase" },
+      location: "/data/backups",
+      maintenance_owner: "another-instance"
+    });
+    expect("completion_strategy" in sentBody).toBe(false);
+    expect(sentBody.include).toEqual([]);
+  });
+
   it("createBackupSet posts snake_case fields to POST /backup-sets and maps the response back to camelCase", async () => {
     const fetchMock = mockFetchOk(
       {
@@ -2107,6 +2163,30 @@ describe("listSets joins the per-set health report (issue #245)", () => {
     expect(sets[0].newestKnownGoodAt).toBe("2026-08-30T09:40:00Z");
   });
 
+  it("reads the last run of an incremental set from the time its newest run came to rest, and leaves an artifact set's unrecorded (1707)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      routedFetch(
+        [
+          { ...wireSet("production/uploads", "uploads"), engine: "kopia" },
+          wireSet("production/postgres", "postgres")
+        ],
+        [
+          wireHealth("production/uploads", {
+            newest_good_backup_at: "2026-08-30T09:40:00Z",
+            last_completed_backup_at: "2026-08-30T09:41:00Z"
+          }),
+          wireHealth("production/postgres", { last_completed_backup_at: "2026-08-30T09:41:00Z" })
+        ]
+      )
+    );
+
+    const sets = await httpApi.listSets();
+
+    expect(sets.find((s) => s.id === "production/uploads")?.lastRunAt).toBe("2026-08-30T09:41:00Z");
+    expect(sets.find((s) => s.id === "production/postgres")?.lastRunAt).toBeNull();
+  });
+
   it("still reports no known-good backup when the report genuinely carries none", async () => {
     // The negative control, and it is the reason the field above is read
     // rather than defaulted. A set that really has never produced a
@@ -2587,6 +2667,23 @@ describe("the incremental wire boundary", () => {
       passphrase: { file: "/etc/retnd/offsite-b2.passphrase", env: "", command: [] },
       maintenance_owner: "another-instance"
     });
+  });
+
+  it("1703: declares a domain on a storage medium as the contract spells it", async () => {
+    const body = await createdDomainBody({
+      domain: "offsite-s3",
+      isolation: "shared",
+      generatePassphrase: true,
+      medium: "offsite_s3"
+    });
+
+    expect(body).toEqual({ id: "offsite-s3", isolation: "shared", generate_passphrase: true, medium: "offsite_s3" });
+  });
+
+  it("1703: a domain with no medium sends none, and an empty medium is dropped", async () => {
+    const body = await createdDomainBody({ domain: "local-one", isolation: "shared", generatePassphrase: true, medium: "" });
+
+    expect(body).not.toHaveProperty("medium");
   });
 
   it("declares an env-referenced domain with the variable NAME and nothing else", async () => {

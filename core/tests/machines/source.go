@@ -52,7 +52,12 @@ import (
 // User is the fixed username created inside the container.
 const User = "backupuser"
 
-const containerUID = "1001"
+var containerUID, containerGID = func() (string, string) {
+	if runtime.GOOS == "linux" && os.Getuid() > 0 && os.Getgid() > 0 {
+		return strconv.Itoa(os.Getuid()), strconv.Itoa(os.Getgid())
+	}
+	return "1001", "1001"
+}()
 
 // serverImage is the SFTP server this fixture runs. Every place that names
 // the image reads it from here, so the presence check, the pull and the
@@ -431,6 +436,7 @@ func startSourceOn(t *testing.T, f *Source, opts sourceOptions) *Source {
 	args := []string{
 		"run", "-d", "--name", name,
 		dockerlease.LabelFlag, dockerlease.LabelSpec,
+		dockerlease.LabelFlag, dockerlease.RunSpec,
 	}
 	if opts.Network != "" {
 		args = append(args, "--network", opts.Network)
@@ -453,7 +459,7 @@ func startSourceOn(t *testing.T, f *Source, opts sourceOptions) *Source {
 		"-v", authorizedDir+":/home/"+User+"/.ssh/keys:ro",
 		"-v", uploadDir+":/home/"+User+"/upload",
 		image,
-		User+"::"+containerUID+":"+containerUID+":upload",
+		User+"::"+containerUID+":"+containerGID+":upload",
 	)
 	f.setStage("docker run " + image)
 	containerID, err := dockerCapture(t, dockerRunTimeout, args...)
@@ -1232,7 +1238,7 @@ func waitForPublishedPort(t *testing.T, containerID string) int {
 // server for a key type that was never captured.
 func keyscan(t *testing.T, host string, port int, outPath string) {
 	t.Helper()
-	deadline := time.Now().Add(15 * time.Second)
+	deadline := time.Now().Add(60 * time.Second)
 	var lastOut []byte
 	var lastErr error
 	for time.Now().Before(deadline) {
@@ -1606,7 +1612,7 @@ func (f *Source) probeCap(t *testing.T, n int) (held int, acceptedOneMore bool) 
 	// killed run's probe is swept rather than left behind.
 	baseline := f.EstablishedConnections(t)
 	id, errOut, err := dockerRun(dockerRunTimeout, "run", "-d",
-		"--network", f.network, dockerlease.LabelFlag, dockerlease.LabelSpec,
+		"--network", f.network, dockerlease.LabelFlag, dockerlease.LabelSpec, dockerlease.LabelFlag, dockerlease.RunSpec,
 		f.image, "sh", "-c", script)
 	if err != nil {
 		t.Fatalf("machines: the connection-cap probe could not be started against %s: %v\n%s", f.probeTarget(), err, errOut)
@@ -1773,7 +1779,7 @@ func (f *Source) AuthorizeKey(t *testing.T, authorizedKeyLine string) {
 	// file is the writable surface and the mount is not.
 	home := "/home/" + User
 	script := fmt.Sprintf("mkdir -p %s/.ssh && printf '%%s\\n' '%s' >> %s/.ssh/authorized_keys && chown %s:%s %s/.ssh/authorized_keys && chmod 600 %s/.ssh/authorized_keys",
-		home, line, home, containerUID, containerUID, home, home)
+		home, line, home, containerUID, containerGID, home, home)
 	if _, errOut, err := dockerRun(dockerExecTimeout, "exec", f.ContainerID(), "sh", "-c", script); err != nil {
 		t.Fatalf("machines: authorizing an extra key on %s: %v\n%s", f.ContainerID(), err, errOut)
 	}

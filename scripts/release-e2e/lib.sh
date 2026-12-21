@@ -6,7 +6,7 @@
 # docs/release-branch.md both point here. It is the repo's own e2e step from
 # scripts/ci-local.sh ("browser e2e + CLI smoke, from retnd-tests at the
 # pinned sha"), not a new suite.
-RELEASE_E2E_CMD_DEFAULT='bash scripts/e2e/run-tests-repo-gate.sh'
+RELEASE_E2E_CMD_DEFAULT='bash scripts/e2e/run-tests-repo-gate.sh --full'
 RELEASE_BRANCH=release
 # retnd's existing override convention (docs/release-branch.md, release.yml):
 # a trailer with a reason of at least 12 characters.

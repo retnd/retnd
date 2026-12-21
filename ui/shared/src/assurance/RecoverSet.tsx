@@ -58,6 +58,7 @@ import { useRecoveryTarget } from "./useRecoveryTarget";
 import type { RecoveryPlace } from "./recoveryPlaces";
 import { recoverSetCommand, recoverSetPreflightCommand, snapshotRestoreCommand } from "./assuranceCommands";
 import { useSourceRecovery } from "./useSourceRecovery";
+import { focusQuietly } from "@shared/tooltips/focusQuietly";
 
 type Narrow = "all" | "newest" | "since";
 
@@ -120,7 +121,9 @@ export function RecoverSetDialog({
   useEffect(() => {
     const back = returnFocus?.current ?? (document.activeElement as HTMLElement | null);
     box.current?.focus();
-    return () => back?.focus?.();
+    return () => {
+      if (back) focusQuietly(back);
+    };
   }, [returnFocus]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

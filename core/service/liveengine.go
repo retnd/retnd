@@ -643,7 +643,9 @@ func (g *ConfigWriteGuard) Release() error {
 	if g == nil {
 		return nil
 	}
-	return g.lock.release()
+	lock := g.lock
+	g.lock = nil
+	return lock.release()
 }
 
 // journalNamedBy resolves configPath and reads the journal path out of

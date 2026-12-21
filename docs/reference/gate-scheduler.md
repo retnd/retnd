@@ -15,7 +15,7 @@ format. In short:
 ```
 host  mars devshell@192.168.0.100
 shard core-rest   exclusive  mars,nas      est_min=18
-shard ui-browser* light      mars,nas      est_min=17
+shard ui-browser* light      mars          est_min=17
 ```
 
 - A shard line lists the hosts the shard may run on, in the order it prefers
@@ -57,7 +57,7 @@ It prints `<shard> <class> <hosts in order> est_min=<n>` per shard.
 
 ## Slots, order and the wait
 
-Each host line has `slots=<n>` (default 1): MARS 3, the NAS 1, the Mac 1.
+Each host line has `slots=<n>` (default 1): MARS 2, the NAS 1, the Mac 1.
 `gate_shards.py run` starts the shards longest first (by `est_min`), each on
 the first host of its line with a free slot, and never runs two `exclusive`
 shards on one host at once. `--jobs N` caps the whole run on top of that; it

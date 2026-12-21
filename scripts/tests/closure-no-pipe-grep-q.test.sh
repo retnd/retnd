@@ -12,7 +12,7 @@ cd "$REPO_ROOT" || exit 2
 echo "==> the closure checks do not pipe into grep -q under pipefail (#1482)"
 
 bad=0
-for e in n t u o; do
+for e in n t u o v; do
   for f in "scripts/release/check-epic-$e-closed.sh" "scripts/tests/epic-$e-closure.test.sh"; do
     if [ ! -f "$f" ]; then echo "    FAIL $f is missing"; bad=$((bad + 1)); continue; fi
     hits="$(grep -nE '\| *grep -[a-zA-Z]*q' "$f" || true)"

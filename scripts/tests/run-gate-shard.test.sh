@@ -55,6 +55,7 @@ git -C "$t" tag v0.0.1
 cat > "$work/ci-docker-stub.sh" <<'SH'
 #!/usr/bin/env bash
 echo "ci-docker $*" >> "$FAKE_LOG/ci-docker"
+echo "${RETND_RUN_ID:-unset}" >> "$FAKE_LOG/ci-docker-run"
 echo "platform=${RCM_CI_PLATFORM:-unset} memory=${CI_DOCKER_MEMORY:-unset} cpus=${CI_DOCKER_CPUS:-unset} dockerplat=${DOCKER_DEFAULT_PLATFORM:-unset}" >> "$FAKE_LOG/ci-docker-env"
 echo "some shard output"
 [ -z "${FAKE_KILL_PARENT:-}" ] || kill -9 "$PPID"
@@ -66,11 +67,21 @@ SH
 for b in ssh rsync tar docker; do
   printf '#!/usr/bin/env bash\necho "%s $*" >> "$FAKE_LOG/%s-direct"\nexit 0\n' "$b" "$b" > "$work/bin/$b"
 done
-chmod +x "$work/bin"/* "$work/ci-docker-stub.sh"
+cat > "$work/dh-stub.sh" <<'SH'
+#!/usr/bin/env bash
+echo "$*" >> "$FAKE_LOG/dh-calls"
+case "$1 ${3:-} ${4:-}" in
+  "d ps -aq") printf '%s\n' ${FAKE_LEFTOVERS:-}; exit 0 ;;
+  "d network ls") printf '%s\n' ${FAKE_LEFTOVER_NETS:-}; exit 0 ;;
+esac
+exit 0
+SH
+chmod +x "$work/bin"/* "$work/ci-docker-stub.sh" "$work/dh-stub.sh"
+export DH_SH="$work/dh-stub.sh"
 
 run_runner() {
   rm -rf "$work/out"; mkdir -p "$work/out"
-  : > "$work/log/ci-docker"; : > "$work/log/ci-docker-env"; : > "$work/log/ci-local"
+  : > "$work/log/ci-docker"; : > "$work/log/ci-docker-env"; : > "$work/log/ci-local"; : > "$work/log/ci-docker-run"; : > "$work/log/dh-calls"
   for b in ssh rsync tar docker; do : > "$work/log/$b-direct"; done
   ( cd "$t" && env -u RCM_CI_PLATFORM -u DOCKER_DEFAULT_PLATFORM -u CI_DOCKER_HOST -u DOCKER_HOST \
       FAKE_LOG="$work/log" PATH="$work/bin:$PATH" CI_DOCKER_SH="$work/ci-docker-stub.sh" \
@@ -345,18 +356,18 @@ run_real() {
 }
 run_real bash "$runner" core-docker --host nas --out "$work/out"
 gl="$(grep 'bash scripts/ci-local.sh' "$l2/log/docker" | grep -v 'test -f' | head -1)"
-if [ "$(rc)" = 0 ] && printf '%s' "$gl" | grep -q -- '--platform linux/amd64' && printf '%s' "$gl" | grep -q -- 'scripts/ci-local.sh --shard core-docker' \
+if [ "$(rc)" = 0 ] && grep -q -- '--platform linux/amd64' <<<"$gl" && grep -q -- 'scripts/ci-local.sh --shard core-docker' <<<"$gl" \
    && result_has "status=ok" core-docker; then
   pass "L1 through the real ci-docker.sh the nas shard runs linux/amd64 with --shard core-docker, and reads ok"
 else
   fail "L1 real ci-docker.sh" "rc=$(rc) gl=$gl $(head -c 300 "$work/stdout")"
 fi
-if grep '^DOCKER_HOST=' "$l2/log/docker" | grep -qv '^DOCKER_HOST=ssh://rom@192.168.0.10 '; then
+if [ -n "$(grep '^DOCKER_HOST=' "$l2/log/docker" | grep -v '^DOCKER_HOST=ssh://rom@192.168.0.10 ')" ]; then
   fail "L2 every docker call is against the nas daemon" "$(grep '^DOCKER_HOST=' "$l2/log/docker" | grep -v 'rom@192.168.0.10' | head -2)"
 else
   pass "L2 every docker call is made against the nas daemon, none locally"
 fi
-if grep -q '/home/fake/workspace/nas-work/ci-docker-' "$l2/log/rsync" && ! grep -E 'rsync .* (/home/fake|rom@192.168.0.10:/home/fake)/[a-z]' "$l2/log/rsync" | grep -v 'workspace/nas-work/ci-docker-' | grep -q .; then
+if grep -q '/home/fake/workspace/nas-work/ci-docker-' "$l2/log/rsync" && [ -z "$(grep -E 'rsync .* (/home/fake|rom@192.168.0.10:/home/fake)/[a-z]' "$l2/log/rsync" | grep -v 'workspace/nas-work/ci-docker-')" ]; then
   pass "L3 the tree and the git dir land only under ~/workspace/nas-work/ci-docker-*"
 else
   fail "L3 scratch only" "$(cat "$l2/log/rsync" | head -4)"
@@ -367,7 +378,7 @@ else
   fail "L4 git dir shipping" "$(grep -- '--exclude' "$l2/log/rsync" | head -2)"
 fi
 # Only ssh and docker are ever run on the remote; no ssh command installs, builds or edits anything outside the scratch copy.
-if grep -E '^ssh ' "$l2/log/ssh" | grep -Eqiw 'apt|apt-get|yum|pip|npm|brew|curl|wget|sudo'; then
+if [ -n "$(grep -E '^ssh ' "$l2/log/ssh" | grep -Eiw 'apt|apt-get|yum|pip|npm|brew|curl|wget|sudo')" ]; then
   fail "N2 nothing beyond ssh and docker on the nas" "$(grep -Eiw 'apt|pip|npm|brew|curl|wget|sudo' "$l2/log/ssh" | head -2)"
 else
   pass "N2 nothing beyond ssh, docker and the scratch copy runs on the nas: no package manager, no download, no sudo"
@@ -377,6 +388,57 @@ if [ "$(rc)" = 0 ] && grep -q 'devshell@192.168.0.100' "$l2/log/ssh" && grep -q 
   pass "L5 mars uses the devshell account and its /work/nas-work scratch parent"
 else
   fail "L5 mars scratch" "rc=$(rc) $(head -3 "$l2/log/ssh")"
+fi
+
+run_runner env FAKE_VERDICT="==> ci-local: ok (shard core-docker)" bash "$runner" core-docker --host mars --out "$work/out"
+k_id="$(tail -n 1 "$work/log/ci-docker-run")"
+if [ "$(rc)" = 0 ] && [[ $k_id =~ ^gate-core-docker-[0-9]+-[0-9]+$ ]] \
+   && grep -qx "d mars ps -aq --filter label=retnd.run=$k_id" "$work/log/dh-calls" \
+   && grep -qx "d mars network ls -q --filter label=retnd.run=$k_id" "$work/log/dh-calls"; then
+  pass "K1 a shard on a remote host hands ci-docker.sh its own run id and, when it ends ok, asks the host for what still carries it"
+else
+  fail "K1 run id and sweep on ok" "rc=$(rc) id=$k_id $(cat "$work/log/dh-calls")"
+fi
+run_runner env FAKE_RC=1 FAKE_VERDICT="==> ci-local: FAILED (shard core-docker)" FAKE_LEFTOVERS="c1 c2" FAKE_LEFTOVER_NETS="n1" \
+  bash "$runner" core-docker --host mars --out "$work/out"
+if [ "$(rc)" = 1 ] && grep -qx "d mars rm -f c1 c2" "$work/log/dh-calls" && grep -qx "d mars network rm n1" "$work/log/dh-calls" \
+   && grep -q 'removed 2 container(s) and 1 network(s)' "$work/stdout" && result_has "status=failed" core-docker; then
+  pass "K2 a shard that fails removes every container and network its run left, by label, and still reports failed"
+else
+  fail "K2 removal after a failed shard" "rc=$(rc) $(cat "$work/log/dh-calls") $(tail -4 "$work/stdout")"
+fi
+run_runner env FAKE_RC=3 FAKE_LEFTOVERS="c3" bash "$runner" core-docker --host nas --out "$work/out"
+if [ "$(rc)" = 3 ] && grep -qx "d nas rm -f c3" "$work/log/dh-calls"; then
+  pass "K3 an INCOMPLETE shard on the nas is swept on the nas, not on mars"
+else
+  fail "K3 removal after an incomplete shard" "rc=$(rc) $(cat "$work/log/dh-calls")"
+fi
+: > "$work/log/stub-pid"
+rm -rf "$work/out"; mkdir -p "$work/out"; : > "$work/log/dh-calls"
+( cd "$t" && env -u RCM_CI_PLATFORM FAKE_LOG="$work/log" PATH="$work/bin:$PATH" CI_DOCKER_SH="$work/ci-docker-stub.sh" FAKE_SLEEP=30 FAKE_LEFTOVERS="c9" FAKE_LEFTOVER_NETS="n9" \
+    bash "$runner" static --host mars --out "$work/out" ) > "$work/stdout" 2>&1 &
+runner_pid=$!
+for _ in $(seq 1 50); do [ -s "$work/log/stub-pid" ] && break; sleep 0.1; done
+kill -TERM "$runner_pid" 2>/dev/null
+wait "$runner_pid"; term_rc=$?
+stub_pid="$(cat "$work/log/stub-pid")"
+kill "$stub_pid" 2>/dev/null
+if [ "$term_rc" = 3 ] && grep -qx "d mars rm -f c9" "$work/log/dh-calls" && grep -qx "d mars network rm n9" "$work/log/dh-calls"; then
+  pass "K4 a TERM removes the run's containers and networks by label before the runner exits INCOMPLETE"
+else
+  fail "K4 removal after TERM" "rc=$term_rc $(cat "$work/log/dh-calls") $(tail -4 "$work/stdout")"
+fi
+run_runner env RCM_CI_PLATFORM=linux/arm64 bash "$runner" core-docker --host mars --out "$work/out"
+if [ "$(rc)" = 3 ] && [ ! -s "$work/log/dh-calls" ]; then
+  pass "K5 a run refused before anything shipped has no run id and sweeps nothing"
+else
+  fail "K5 refused run sweeps" "rc=$(rc) $(cat "$work/log/dh-calls")"
+fi
+run_runner env FAKE_VERDICT="==> ci-local: ok (shard static)" bash "$runner" static --host mac --out "$work/out"
+if [ "$(rc)" = 0 ] && [ ! -s "$work/log/dh-calls" ] && [ ! -s "$work/log/ci-docker-run" ]; then
+  pass "K6 a shard on this machine takes no run id and asks no remote host for anything"
+else
+  fail "K6 mac shard sweeps" "rc=$(rc) $(cat "$work/log/dh-calls")"
 fi
 
 # --- S placement and scheduling (#1497) ----------------------------------------

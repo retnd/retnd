@@ -359,8 +359,21 @@ func TestEveryEventConstantIsPinnedByName(t *testing.T) {
 			return true
 		})
 	}
-	if len(declared) != 60 {
-		t.Errorf("events.go and assurance_events.go declare %d Event* constants, docs/observability.md says 60; update both together", len(declared))
+	if len(declared) != 66 {
+		t.Errorf("events.go and assurance_events.go declare %d Event* constants, docs/observability.md says 66; update both together", len(declared))
+	}
+	doc, err := os.ReadFile(observabilityDoc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	counts := regexp.MustCompile(`(\d+) event(?: names|s)\b`).FindAllStringSubmatch(string(doc), -1)
+	if len(counts) == 0 {
+		t.Errorf("%s names no event count", observabilityDoc)
+	}
+	for _, m := range counts {
+		if m[1] != strconv.Itoa(len(declared)) {
+			t.Errorf("%s says %q, and the package declares %d event names", observabilityDoc, m[0], len(declared))
+		}
 	}
 	for name, v := range declared {
 		want, ok := pinned[name]

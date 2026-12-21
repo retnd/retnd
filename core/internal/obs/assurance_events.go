@@ -260,3 +260,108 @@ func cleanReason(s string) string {
 	}
 	return string(out)
 }
+
+const (
+	EventReencryptStart   = "reencrypt_start"
+	EventReencryptRefused = "reencrypt_refused"
+	EventReencryptEnd     = "reencrypt_end"
+
+	EventEncryptExistingStart   = "encrypt_existing_start"
+	EventEncryptExistingRefused = "encrypt_existing_refused"
+	EventEncryptExistingEnd     = "encrypt_existing_end"
+)
+
+const (
+	ActionReencrypt       = "reencrypt"
+	ActionEncryptExisting = "encrypt_existing"
+)
+
+type CopyRun struct {
+	action, start, refused, end string
+	starting, refusal, finished string
+}
+
+var (
+	ReencryptRun = CopyRun{
+		action: ActionReencrypt, start: EventReencryptStart, refused: EventReencryptRefused, end: EventReencryptEnd,
+		starting: "re-encryption starting", refusal: "re-encryption refused a copy: ", finished: "re-encryption finished",
+	}
+	EncryptExistingRun = CopyRun{
+		action: ActionEncryptExisting, start: EventEncryptExistingStart, refused: EventEncryptExistingRefused, end: EventEncryptExistingEnd,
+		starting: "encrypting existing copies starting", refusal: "encrypting an existing copy was refused: ", finished: "encrypting existing copies finished",
+	}
+)
+
+type CopyRunCounts struct {
+	OpID      string
+	Set       string
+	Selected  int
+	Planned   int
+	Resumed   int
+	Completed int
+	Abandoned int
+	Refused   int
+	Left      int
+	Cancelled bool
+	Failed    bool
+	Reason    string
+	Duration  time.Duration
+}
+
+func (c CopyRunCounts) result() Result {
+	switch {
+	case c.Failed:
+		return ResultError
+	case c.Cancelled || c.Refused > 0 || c.Abandoned > 0 || c.Left > 0 || c.Completed < c.Selected:
+		return ResultWarn
+	}
+	return ResultSuccess
+}
+
+func copyRunIdentity(opID, set string) []slog.Attr {
+	attrs := []slog.Attr{slog.String("op_id", opID)}
+	if set != "" {
+		attrs = append(attrs, slog.String("backup_set", set))
+	}
+	return attrs
+}
+
+func (l *Logger) CopyRunStart(ctx context.Context, run CopyRun, opID, set string, selected int) {
+	l.emitMarked(ctx, LevelInfo, mark{action: run.action, actionID: opID},
+		run.start, run.starting,
+		append(copyRunIdentity(opID, set), slog.Int("selected", selected))...,
+	)
+}
+
+func (l *Logger) CopyRunRefused(ctx context.Context, run CopyRun, opID, set, artifact, refusal, reason string) {
+	l.emitMarked(ctx, LevelWarn, mark{},
+		run.refused, run.refusal+cleanReason(reason),
+		append(copyRunIdentity(opID, set),
+			slog.String("artifact", cleanReason(artifact)),
+			slog.String("refusal", refusal),
+			slog.String("reason", cleanReason(reason)),
+		)...,
+	)
+}
+
+func (l *Logger) CopyRunEnd(ctx context.Context, run CopyRun, c CopyRunCounts) {
+	result := c.result()
+	attrs := append(copyRunIdentity(c.OpID, c.Set),
+		slog.Int("selected", c.Selected),
+		slog.Int("planned", c.Planned),
+		slog.Int("resumed", c.Resumed),
+		slog.Int("completed", c.Completed),
+		slog.Int("abandoned", c.Abandoned),
+		slog.Int("refused", c.Refused),
+		slog.Int("left", c.Left),
+		slog.Duration("duration", c.Duration),
+	)
+	if c.Reason != "" {
+		attrs = append(attrs, slog.String("reason", cleanReason(c.Reason)))
+	}
+	if c.Cancelled {
+		attrs = append(attrs, slog.Bool("cancelled", true))
+	}
+	l.emitMarked(ctx, result.Level(), mark{result: result, action: run.action, actionID: c.OpID},
+		run.end, run.finished, attrs...)
+}

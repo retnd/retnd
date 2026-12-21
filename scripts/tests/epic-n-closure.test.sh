@@ -38,6 +38,7 @@ case "$SANDBOX" in
   *) echo "refusing to use sandbox path [$SANDBOX]" >&2; exit 1 ;;
 esac
 trap 'rm -rf "$SANDBOX"' EXIT
+. "$REPO_ROOT/scripts/tests/lib/closure-to-file.sh"
 
 # A repository with every guarded place present, committed as the base.
 # $1 names it. Prints its path; the base commit is in $BASE_SHA.
@@ -141,6 +142,19 @@ r="$(make_cut_repo cut-registry)"; sed -i.bak 's#"registry": "ghcr.io"#"registry
 expect_fail "canonical.json: a cut that also changes the registry is refused" "$r" "distribution/packaging/canonical.json"
 r="$(make_cut_repo cut-field)"; sed -i.bak 's/"listenPort": 8080/"listenPort": 8081/' "$r/distribution/packaging/canonical.json" && rm -f "$r/distribution/packaging/canonical.json.bak"; (cd "$r" && git commit -qam x)
 expect_fail "canonical.json: a cut that also changes a field outside the release record is refused" "$r" "distribution/packaging/canonical.json"
+make_retained_repo() { # name -> a base whose canonical.json still carries retainedBinaries and its comment (#1714), removed in the working tree
+  local r
+  r="$(make_repo "$1")"
+  printf '{\n  "_retainedBinaries_comment": ["kept for one release"],\n  "listenPort": 8080,\n  "retainedBinaries": {"/old": "/new"}\n}\n' > "$r/distribution/packaging/canonical.json"
+  (cd "$r" && git add distribution/packaging/canonical.json && git commit -q -m "retained" && git rev-parse HEAD > "$SANDBOX/$1.base")
+  printf '%s' "$r"
+}
+r="$(make_retained_repo retained-removed)"; add_0015 "$r"; printf '{\n  "listenPort": 8080\n}\n' > "$r/distribution/packaging/canonical.json"; (cd "$r" && git commit -qam x)
+expect_pass "canonical.json: dropping retainedBinaries and its comment (#1714) is not a move" "$r"
+r="$(make_retained_repo retained-other)"; add_0015 "$r"; printf '{\n  "retainedBinaries": {"/old": "/new"}\n}\n' > "$r/distribution/packaging/canonical.json"; (cd "$r" && git commit -qam x)
+expect_fail "canonical.json: dropping retainedBinaries together with another key is still refused, and the file named" "$r" "distribution/packaging/canonical.json"
+r="$(make_retained_repo retained-changed)"; add_0015 "$r"; printf '{\n  "_retainedBinaries_comment": ["kept for one release"],\n  "listenPort": 9090,\n  "retainedBinaries": {"/old": "/new"}\n}\n' > "$r/distribution/packaging/canonical.json"; (cd "$r" && git commit -qam x)
+expect_fail "canonical.json: changing a key other than the retained pair is still refused, and the file named" "$r" "distribution/packaging/canonical.json"
 r="$(make_cut_repo cut-other-image)"; printf 'IMAGE=ghcr.io/someone/else:0.8.0\n' > "$r/apps/b/compose/.env"; (cd "$r" && git commit -qam x)
 expect_fail "a cut that points an image at another repository is refused" "$r" "apps/b/compose/.env"
 r="$(make_cut_repo cut-removed)"; (cd "$r" && git rm -qf apps/unraid/template/retnd.xml && git commit -qam x)
@@ -195,6 +209,9 @@ make_stub_go TestEpicNIsClosed
 r="$(make_repo go-slow-ok)"; add_0015 "$r"; mkdir -p "$r/core"
 out="$(SKIP_GO=0 STUB_BIN="$SANDBOX/stubbin" run_check "$r")"; rc=$?
 if [ "$rc" -eq 0 ] && grep -q 'epic-n-closed: ok$' <<<"$out"; then pass "the Go run: a passing test whose ok line comes after a delay passes (#1407)"; else fail "the Go run: a slow ok line passes" "exit $rc: $out"; fi
+
+r="$(make_repo to-file)"; add_0015 "$r"
+closure_to_file_case "the Go run: a check whose output goes to a file keeps its earlier lines and gains no NUL byte" "$CHECK" "$r" TestEpicNIsClosed EPIC_N_TIP=WORKTREE
 
 # The base commit.
 r="$(make_repo nobase)"; BASE_SHA=0000000000000000000000000000000000000000

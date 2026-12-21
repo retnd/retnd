@@ -260,6 +260,8 @@ type ReconcileRequest struct {
 	// already holds the path to it; and because a reconciliation pass must
 	// not fail a backup set over an unreadable maintenance note.
 	Maintenance *backupengine.MaintenanceOwnership
+
+	VerificationLevel model.VerificationLevel
 }
 
 // Reconciler resolves what a crash left behind, for one backup set at a
@@ -318,6 +320,15 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ReconcileRequest) (Recon
 		return ReconcileReport{}, err
 	}
 
+	here, elsewhere, err := r.repositoryPoints(ctx, req)
+	if err != nil {
+		return ReconcileReport{}, err
+	}
+
+	for _, info := range here {
+		present[string(info.ID)] = info
+	}
+
 	// Which manifests in this domain the catalog already accounts for,
 	// read ONCE for the pass and used by both the passes that ask.
 	//
@@ -348,6 +359,13 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ReconcileRequest) (Recon
 		}
 
 		report.Verdicts = append(report.Verdicts, verdicts...)
+	}
+
+	adopted, err := r.adoptRepositoryPoints(ctx, req, here, elsewhere, present, owned)
+	report.Verdicts = append(report.Verdicts, adopted...)
+
+	if err != nil {
+		return report, err
 	}
 
 	finished, err := r.Catalog.ListSnapshotRuns(ctx, req.SetUUID, r.historyLimit())
@@ -470,6 +488,10 @@ func (r *Reconciler) resolveUnfinished(
 	present map[string]backupengine.SnapshotInfo,
 	owned map[string]string,
 ) ([]Verdict, error) {
+	if IsRepositoryAdoption(run) && (run.Phase == state.PhasePending || run.Phase == state.PhaseSourceScan || run.Phase == state.PhaseSnapshotWrite) {
+		return r.resumeRepositoryAdoption(ctx, req, run, present, owned)
+	}
+
 	switch run.Phase {
 	case state.PhasePending, state.PhaseSourceScan:
 		// Nothing was asked of the engine, so nothing can exist to
@@ -590,27 +612,40 @@ func (r *Reconciler) resolveUnverified(
 		return append(verdicts, v...), err
 	}
 
-	if err := r.move(ctx, &run, state.PhaseCatalogCommit, state.SnapshotRunUpdate{
-		VerificationStatus:        new(verificationPassed),
-		VerificationLevelAchieved: new(string(achieved)),
-	}); err != nil {
-		return verdicts, err
-	}
-
-	if err := r.move(ctx, &run, state.PhaseSuccess, state.SnapshotRunUpdate{}); err != nil {
-		return verdicts, err
-	}
-
-	_ = plan.discardDrillOutput() //nolint:errcheck // a leftover scratch directory is housekeeping, not a reason to un-prove a snapshot; see discardDrillOutput.
-
-	return append(verdicts, Verdict{
+	verified := Verdict{
 		Kind:       VerdictVerified,
 		RunID:      run.RunID,
 		SnapshotID: run.SnapshotID,
 		From:       state.PhaseManifestCommitted,
 		To:         state.PhaseSuccess,
 		Reason:     "this run's snapshot was verified after an interrupted pass and is now a restore point",
-	}), nil
+	}
+
+	proven := state.SnapshotRunUpdate{
+		VerificationStatus:        new(verificationPassed),
+		VerificationLevelAchieved: new(string(achieved)),
+	}
+
+	if CompletenessNotOnRecord(run) {
+		verified.Kind, verified.To, verified.Reason = VerdictSourceIncomplete, state.PhaseFailed, completenessNotOnRecordReason
+		proven.Reason = &verified.Reason
+
+		if err := r.move(ctx, &run, state.PhaseFailed, proven); err != nil {
+			return verdicts, err
+		}
+	} else {
+		if err := r.move(ctx, &run, state.PhaseCatalogCommit, proven); err != nil {
+			return verdicts, err
+		}
+
+		if err := r.move(ctx, &run, state.PhaseSuccess, state.SnapshotRunUpdate{}); err != nil {
+			return verdicts, err
+		}
+	}
+
+	_ = plan.discardDrillOutput() //nolint:errcheck // a leftover scratch directory is housekeeping, not a reason to un-prove a snapshot; see discardDrillOutput.
+
+	return append(verdicts, verified), nil
 }
 
 // recoveryVerification is what a reconciliation pass proves about one
@@ -677,6 +712,10 @@ func (r *Reconciler) completeCommit(
 		// promotion, and the rule is that nothing gets promoted without
 		// the verdict, not that most things do.
 		return r.finish(ctx, run, state.PhaseFailed, VerdictSourceIncomplete, reason)
+	}
+
+	if CompletenessNotOnRecord(run) {
+		return r.finish(ctx, run, state.PhaseFailed, VerdictSourceIncomplete, completenessNotOnRecordReason)
 	}
 
 	if err := r.move(ctx, &run, state.PhaseSuccess, state.SnapshotRunUpdate{}); err != nil {
@@ -799,6 +838,13 @@ func (r *Reconciler) quarantineUnattributed(
 // reconciliation loop would write a new quarantine row per cycle for
 // ever, which is a disk-filling bug dressed up as diligence.
 func (r *Reconciler) quarantine(ctx context.Context, req ReconcileRequest, info backupengine.SnapshotInfo) (*Verdict, error) {
+	return r.quarantineBecause(ctx, req, info, fmt.Sprintf(
+		"this snapshot is in repository %s under backup set %s's source identity, and no catalog row accounts for it; "+
+			"it has been quarantined rather than deleted, because a snapshot this manager cannot explain may still be somebody's only copy",
+		req.Domain, req.Set))
+}
+
+func (r *Reconciler) quarantineBecause(ctx context.Context, req ReconcileRequest, info backupengine.SnapshotInfo, reason string) (*Verdict, error) {
 	id := quarantineRunID(req.Domain, string(info.ID))
 
 	outcome, err := r.Catalog.BeginSnapshotRun(ctx, state.SnapshotRunRequest{
@@ -827,10 +873,6 @@ func (r *Reconciler) quarantine(ctx context.Context, req ReconcileRequest, info 
 	}
 
 	run := outcome.Run
-	reason := fmt.Sprintf(
-		"this snapshot is in repository %s under backup set %s's source identity, and no catalog row accounts for it; "+
-			"it has been quarantined rather than deleted, because a snapshot this manager cannot explain may still be somebody's only copy",
-		req.Domain, req.Set)
 
 	if err := r.move(ctx, &run, state.PhaseQuarantined, state.SnapshotRunUpdate{
 		SnapshotID: new(string(info.ID)),
@@ -1073,20 +1115,13 @@ func (r *Reconciler) adopt(
 	}}, nil
 }
 
-// sourceIncompleteReason is the one place reconciliation asks whether a
-// row may become a restore point, and the operator sentence for when it
-// may not.
-//
-// Three states, two answers. A recorded true is the only one that permits
-// promotion. A recorded false is a pass that said outright it did not
-// cover the source. NULL is a row nobody ever wrote a verdict on, which
-// is what a crash before the manifest was recorded and an adopted
-// manifest both leave behind, and it is not the same claim -- but it is
-// the same answer, because the question a restore point has to survive is
-// "does this manager know the snapshot covers the source", and "no idea"
-// fails it.
 func sourceIncompleteReason(run state.SnapshotRun) (string, bool) {
 	switch {
+	case CompletenessNotOnRecord(run):
+		return "", false
+	case IsRepositoryAdoption(run) && !*run.SourceComplete:
+		return "this point was adopted from the repository and its manifest says the source pass behind it did not cover every entry it was asked to, " +
+			"so it is kept and listed but never a restore point by itself; restore it by naming it with --snapshot", true
 	case run.SourceComplete == nil:
 		return "nothing durably recorded whether the source pass behind this snapshot covered the source, " +
 			"so it is kept and attributed but never advertised as a restore point: a verification proves a snapshot is intact, never that it is complete", true
@@ -1097,6 +1132,10 @@ func sourceIncompleteReason(run state.SnapshotRun) (string, bool) {
 		return "", false
 	}
 }
+
+const completenessNotOnRecordReason = "completeness not on record: this point was adopted from the repository and passed its own verification, " +
+	"but its manifest was written before manifests said whether their source pass covered the whole source, " +
+	"so it is never a restore point by itself; restore it by naming it with --snapshot"
 
 // finish records a terminal phase and returns the verdict for it.
 func (r *Reconciler) finish(

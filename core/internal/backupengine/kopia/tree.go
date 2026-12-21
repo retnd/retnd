@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -223,6 +224,10 @@ func (r *repository) SnapshotTree(
 			return bad
 		}
 
+		if req.SourceComplete != nil {
+			tags[backupengine.TagKeySourceComplete] = strconv.FormatBool(req.SourceComplete())
+		}
+
 		m.Description = req.Description
 		m.Tags = tags
 
@@ -300,6 +305,8 @@ func treeSnapshotTags(req backupengine.TreeSnapshotRequest) map[string]string {
 	}
 
 	tags[backupengine.TagKeyRun] = req.RunID
+
+	delete(tags, backupengine.TagKeySourceComplete)
 
 	return tags
 }

@@ -29,7 +29,7 @@ import { usePlatform } from "@shared/platform/PlatformContext";
 import { useApi } from "@shared/api/ApiContext";
 import { useAsync } from "@shared/hooks/useAsync";
 import { RetndError } from "@shared/api/contracts";
-import type { ConnectionTestOutcome, SSHKeyListing, ValidatorCatalogEntry } from "@shared/api/contracts";
+import type { ConnectionTestOutcome, RepositoryDomainDeclaration, SSHKeyListing, ValidatorCatalogEntry } from "@shared/api/contracts";
 import { describeFailure } from "@shared/api/failure";
 import { PageHeader } from "@shared/components/PageHeader";
 import { WarningBanner } from "@shared/components/WarningBanner";
@@ -109,6 +109,14 @@ const STEPS = [
  *  this deployment does not declare yet. A sentinel rather than a second
  *  boolean, so "which domain" has exactly one answer at all times. */
 const NEW_DOMAIN = "\u0000new";
+
+const DECLARATION_REFUSAL_TITLES: Record<string, string> = {
+  INVALID_REQUEST: "The engine needs another answer before it creates this set",
+  REPOSITORY_DOMAIN_EXISTS: "That domain is already declared",
+  REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE: "Another instance maintains this repository",
+  REPOSITORY_SECRETS_DIRECTORY_UNSAFE: "The passphrase could not be kept safely, so nothing was generated",
+  REPOSITORY_PASSPHRASE_EXISTS: "A passphrase for this domain id is already on this machine"
+};
 
 /** Both closed vocabularies in the order they are offered, which is
  *  weakest first: the choice is a ladder, and an operator reading it
@@ -241,8 +249,14 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
   const [pickedEngine, setEngine] = useState<BackupEngine | null>(null);
   const engine: BackupEngine | null = pickedEngine ?? suggestion?.engine ?? null;
   const incremental = engine === "kopia";
-  const [domainChoice, setDomainChoice] = useState("");
+  const [pickedDomain, setDomainChoice] = useState("");
   const [newDomain, setNewDomain] = useState("");
+  const [isolationAnswer, setIsolation] = useState<"isolated" | "shared">("isolated");
+  const [passphraseSource, setPassphraseSource] = useState<"generate" | "file" | "env">("generate");
+  const [passphraseRef, setPassphraseRef] = useState("");
+  const [repositoryLocation, setRepositoryLocation] = useState(() => bridge.deployment.storageMount.replace(/\/$/, ""));
+  const [maintainedElsewhere, setMaintainedElsewhere] = useState(false);
+  const [declarationRefusal, setDeclarationRefusal] = useState<{ code: string; message: string } | null>(null);
   const [pickedConsistency, setConsistency] = useState<SourceConsistency | null>(null);
   const consistency = pickedConsistency ?? suggestion?.sourceConsistency ?? null;
   const [pickedLevel, setVerificationLevel] = useState<VerificationLevel | null>(null);
@@ -261,18 +275,57 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
   // could not read them" is a fault, and only one of them means the
   // operator should stop and look.
   const domains = useAsync(() => api.listRepositories(), [api]);
-  // The deployment's retention chain, which step 7 REPORTS rather than
-  // offers to change: retention is one global policy (#111), configured
-  // on the Settings page, and a second editor for it here is the
-  // decorative per-set chain #299 removed from this wizard.
-  const retention = useAsync(() => api.getSettings().then((s) => s.retention), [api]);
+  const deploymentSettings = useAsync(() => api.getSettings(), [api]);
+  const retention = { data: deploymentSettings.data?.retention ?? null, error: deploymentSettings.error };
   const inheritedNote = retention.data ? selectionNote(retention.data.selection, retention.data.tiers) : null;
 
-  // The domain this set will actually be created in: whichever existing
-  // one was picked, or the name being typed for a new one. Empty means
-  // "the deployment's default", which is what the service does with an
-  // absent repository_domain.
+  const domainChoice =
+    pickedDomain === "" && (firstRun || domains.data?.repositories.length === 0) ? NEW_DOMAIN : pickedDomain;
   const repositoryDomain = domainChoice === NEW_DOMAIN ? newDomain.trim() : domainChoice;
+  const declaring = incremental && domainChoice === NEW_DOMAIN;
+  const backupRoot = firstRun ? "" : (deploymentSettings.data?.capacity.backupRoot ?? "");
+  const askLocation = firstRun || backupRoot === "";
+  const passphraseRefLabel = passphraseSource === "file" ? "Passphrase file on this machine" : "Passphrase environment variable";
+  const declarationMissing = [
+    newDomain.trim() === "" ? "New domain id" : null,
+    passphraseSource !== "generate" && passphraseRef.trim() === "" ? passphraseRefLabel : null,
+    askLocation && repositoryLocation.trim() === "" ? "Where the repository is stored" : null,
+    maintainedElsewhere && passphraseSource === "generate" ? "the passphrase that repository already has, since a generated one can't open it" : null
+  ].filter((label): label is string => label !== null);
+  const declaration: RepositoryDomainDeclaration | undefined = declaring
+    ? {
+        isolation: isolationAnswer,
+        ...(passphraseSource === "generate"
+          ? { generatePassphrase: true }
+          : { passphrase: passphraseSource === "file" ? { file: passphraseRef.trim() } : { env: passphraseRef.trim() } }),
+        location: askLocation && repositoryLocation.trim() !== "" ? repositoryLocation.trim() : undefined,
+        maintenanceOwner: maintainedElsewhere ? "another-instance" : undefined
+      }
+    : undefined;
+  const declaredWhere = declaration?.location ?? (backupRoot || "this deployment's backup root");
+  const reviewDomainSentence = !declaring
+    ? repositoryDomain
+      ? "This set joins " + repositoryDomain + ", which this deployment already declares."
+      : "This set is stored in this deployment's default repository domain."
+    : "This create declares the repository domain " +
+      repositoryDomain +
+      ", " +
+      isolationAnswer +
+      (isolationAnswer === "isolated" ? " (this set only)" : " (other sets may join it)") +
+      ", stored under " +
+      declaredWhere +
+      ". " +
+      (passphraseSource === "generate"
+        ? "Its passphrase is generated on this machine and is never shown, here or anywhere else, so " +
+          repositoryDomain +
+          " reads DEGRADED until the passphrase is exported and the export confirmed (repository passphrase export, then repository passphrase confirm-export)."
+        : "Its passphrase is read from the " +
+          (passphraseSource === "file" ? "file " : "environment variable ") +
+          passphraseRef.trim() +
+          ", and keeping it is yours.") +
+      (maintainedElsewhere
+        ? " Maintenance stays where it is: another instance keeps its maintenance, and this one declares the domain without claiming it."
+        : "");
 
   // Host trust is local too, but it needs to remember WHICH host/port it
   // was granted for, not just whether it was granted: editing the
@@ -461,7 +514,7 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
 
   const saveDisabled =
     !canSave ||
-    (!acknowledged && !readOnlyEffective) ||
+    (!incremental && !acknowledged && !readOnlyEffective) ||
     (!local && (keySource === "generate" || !importedKeyId || !trustedKnownHostsLine)) ||
     (!local && !connectionProven);
 
@@ -528,10 +581,7 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
     // the moment the step exists; what the step is for is making sure
     // the default was read, and a rail cannot check reading.
     true,
-    // 4 Repository domain. An existing domain, or a named new one.
-    // Incremental only: an artifact set stores no snapshots and has no
-    // domain to put them in.
-    !incremental || (domainChoice !== "" && repositoryDomain !== ""),
+    !incremental || (domainChoice !== "" && repositoryDomain !== "" && (!declaring || declarationMissing.length === 0)),
     // 5 Source consistency. Incremental only, and a default answer,
     // same as the engine.
     true,
@@ -541,12 +591,7 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
     // the floor and silently inherit instead (see its own doc).
     !incremental ||
       (isBudgetField(samplePercent) && isBudgetField(fullEveryDays) && isBudgetField(drillEveryDays)),
-    // 7 Storage, retention and holds. Somewhere to put the copy, and —
-    // when this set will delete the remote original — the
-    // acknowledgement saveDisabled already requires, waived by a
-    // read-only source on exactly the same reasoning: there is nothing
-    // to acknowledge deleting.
-    localDestination.trim() !== "" && (acknowledged || readOnlyEffective),
+    incremental || (localDestination.trim() !== "" && (acknowledged || readOnlyEffective)),
     // 8 Review. Nothing is typed here; what makes it finished is that
     // the flow can actually be committed, which is the same question the
     // Save buttons answer.
@@ -724,6 +769,7 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
   // resource.ts's fetchResource, exactly as that module's own doc
   // describes for a mutation elsewhere).
   async function handleSave(disabled: boolean, runImmediately: boolean, acknowledgeRepoint = false) {
+    setDeclarationRefusal(null);
     if (!local && (keySource === "generate" || !importedKeyId)) {
       setSaveError(
         keySource === "generate"
@@ -754,12 +800,14 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
         sshKeyId: local ? "" : (importedKeyId ?? ""),
         knownHostsLine: local ? "" : (trustedKnownHostsLine ?? ""),
         remotePath: remoteFolder,
-        localPath: localDestination,
-        include: includePatterns
-          .split(",")
-          .map((p) => p.trim())
-          .filter(Boolean),
-        completionStrategy: completionStrategyFor(completion),
+        localPath: incremental ? "" : localDestination,
+        include: incremental
+          ? []
+          : includePatterns
+              .split(",")
+              .map((p) => p.trim())
+              .filter(Boolean),
+        completionStrategy: incremental ? undefined : completionStrategyFor(completion),
         // Omitted, never sent as "", when no validator was chosen: the
         // backend reads an empty id as "no validator", but leaving the
         // key out says the same thing without asking it to.
@@ -779,10 +827,8 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
         engine: engine ?? undefined,
         ...(incremental
           ? {
-              // Omitted when empty, which is the "use this deployment's
-              // default domain" request rather than a domain with no
-              // name.
               repositoryDomain: repositoryDomain || undefined,
+              repositoryDomainDeclaration: declaration,
               sourceConsistency: consistency ?? undefined,
               verificationLevel: verificationLevel ?? undefined,
               // Each parsed once, here, and omitted when the field was
@@ -835,6 +881,10 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
         setEngineOffReason(e.api.message);
         return;
       }
+      if (e instanceof RetndError && incremental && e.api.code in DECLARATION_REFUSAL_TITLES) {
+        setDeclarationRefusal({ code: e.api.code, message: e.api.message });
+        return;
+      }
       setSaveError(message);
     } finally {
       if (mountedRef.current) setSaving(false);
@@ -862,7 +912,7 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
           : "Import an SSH key on the Connection test step before saving.";
   } else if (!local && !trustedKnownHostsLine) {
     saveHint = "Trust the host's fingerprint on the Connection test step before saving.";
-  } else if (!acknowledged && !readOnlyEffective && !readOnly) {
+  } else if (!incremental && !acknowledged && !readOnlyEffective && !readOnly) {
     // The acknowledgement comes before the connection test, and the
     // condition is now that precondition rather than the catch-all
     // saveDisabled it used to be. Both matter.
@@ -924,7 +974,7 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
               lede={
                 local
                   ? "A directory on this machine. retnd reads it in place, over no connection."
-                  : "The remote server that produces the backup artifacts. retnd pulls — it is never given write access to your data."
+                  : "The remote server that holds the files to back up. retnd pulls — it is never given write access to your data."
               }
             >
               <div style={{ marginBottom: 16 }}>
@@ -984,23 +1034,16 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
                   label="Directory to back up" value={remoteFolder} onChange={setRemoteFolder} mono span
                   help={FIELD_HELP.wizardRemoteFolder}
                 />
-                {/* Issue #927: this said "Ignore paths matching" while
-                    being, in every other respect, an INCLUDE list — the
-                    state, the `include` it is sent as, its own field help
-                    and the two other surfaces that draw the same data
-                    ("Include patterns" on the edit form, "Include" on the
-                    detail page) all agree. An operator who believed the
-                    label and typed `*.tmp` here got a set that backs up
-                    only `*.tmp`: discovery drops a non-matching basename
-                    with a bare `continue`, so nothing refuses the save and
-                    no run reports an error — the symptom is empty backups,
-                    noticed days later. The wording is editSetInclude's own
-                    ("filename patterns to back up"), which also keeps it
-                    parallel to the directory field above it. */}
-                <Field
-                  label="Filename patterns to back up" value={includePatterns} onChange={setIncludePatterns} mono
-                  help={FIELD_HELP.wizardIncludePatterns}
-                />
+                {incremental ? (
+                  <p data-testid="source-include-incremental" style={{ margin: 0, fontSize: "var(--text-sm)", color: "var(--text-2)", maxWidth: "78ch" }}>
+                    {"An incremental set snapshots everything under this directory, so it takes no filename patterns. Patterns are the artifact engine's answer, and the field comes back here if you pick that engine on the Engine step."}
+                  </p>
+                ) : (
+                  <Field
+                    label="Filename patterns to back up" value={includePatterns} onChange={setIncludePatterns} mono
+                    help={FIELD_HELP.wizardIncludePatterns}
+                  />
+                )}
               </div>
             </StepBody>
           ) : null}
@@ -1568,10 +1611,15 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
             >
               {incremental ? (
                 <>
-                  {domains.data !== null && domains.data.repositories.length === 0 ? (
+                  {firstRun ? (
+                    <p data-testid="domain-first-run" style={{ margin: "0 0 14px", fontSize: "var(--text-sm)", color: "var(--text-2)", maxWidth: "78ch" }}>
+                      {"This deployment has no configuration yet, so there is no domain to join: this set declares the first one, with the answers below."}
+                    </p>
+                  ) : null}
+                  {!firstRun && domains.data !== null && domains.data.repositories.length === 0 ? (
                     <div data-testid="domain-none" style={{ marginBottom: 14, fontSize: "var(--text-sm)", color: "var(--text-2)" }}>
                       <p style={{ margin: "0 0 8px" }}>
-                        {"No repository domain is declared yet, so there is nothing to pick from. Define one in a new tab, then read the list again here: this page keeps what you have answered, and a trip away from it would lose them."}
+                        {"No repository domain is declared yet, so there is nothing to join: define a new one below and this set declares it, or define one in a new tab and read the list again here."}
                       </p>
                       <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
                         <a href="/repositories/new" target="_blank" rel="noreferrer">Define a repository domain</a>
@@ -1607,36 +1655,135 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
                     />
                   </div>
 
-                  {/* The read is reported as a read: a deployment whose
-                      repositories could not be listed must not look like
-                      a deployment with none, because the second one is a
-                      perfectly ordinary first-run state and the first is
-                      a fault. */}
-                  {domains.error ? (
+                  {domains.error && !firstRun ? (
                     <div style={{ marginTop: 14 }}>
                       <WarningBanner tone="warn" eyebrow="The declared domains could not be read">
                         {describeFailure(domains.error, "The repository domains could not be read.").message}
-                        {" You can still name a domain below; a name nothing declares yet is created" +
-                          " with this deployment's own defaults."}
+                        {" You can still define a new domain, with its own answers."}
                       </WarningBanner>
                     </div>
                   ) : null}
 
                   {domainChoice === NEW_DOMAIN ? (
-                    <div style={{ marginTop: 16 }}>
+                    <div data-testid="domain-declaration" style={{ marginTop: 16 }}>
                       <Field
                         label="New domain id"
                         value={newDomain}
                         onChange={setNewDomain}
                         mono
                       />
-                      <p style={{ margin: "10px 0 0", fontSize: "var(--text-sm)", color: "var(--text-2)", maxWidth: "78ch" }}>
-                        A domain nothing declares yet is created when this set first runs, with this
-                        deployment&rsquo;s own storage location and passphrase reference. Where it
-                        lives, and whether other sets may join it, are declared in the
-                        deployment&rsquo;s configuration rather than here: they are properties of a
-                        security boundary several sets share, not of this one set.
+                      <div style={{ marginTop: 18 }}>
+                        <InfoTooltip id="wizard.incremental.isolation">
+                          <div className="eyebrow" style={{ fontSize: "var(--text-xs)", marginBottom: 8 }}>Isolation</div>
+                        </InfoTooltip>
+                      </div>
+                      <div
+                        role="radiogroup"
+                        aria-label="Isolation"
+                        style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 10 }}
+                      >
+                        <Choice
+                          name="wizard-isolation"
+                          title="Isolated"
+                          wire="isolation=isolated"
+                          detail="This set only: its own key, its own content and its own maintenance."
+                          checked={isolationAnswer === "isolated"}
+                          onChange={() => setIsolation("isolated")}
+                        />
+                        <Choice
+                          name="wizard-isolation"
+                          title="Shared"
+                          wire="isolation=shared"
+                          detail="Other sets may join it later, and every set in it shares its content and its key."
+                          checked={isolationAnswer === "shared"}
+                          onChange={() => setIsolation("shared")}
+                        />
+                      </div>
+                      <p data-testid="isolation-why" style={{ margin: "8px 0 0", fontSize: "var(--text-sm)", color: "var(--text-2)", maxWidth: "78ch" }}>
+                        {"Isolated is ticked to start with because a domain you share hands its key and its content to every set that joins it, and that can't be taken back once a second set is in. Pick Shared if other sets should join this one."}
                       </p>
+                      <div style={{ marginTop: 18 }}>
+                        <InfoTooltip id="wizard.incremental.passphrase">
+                          <div className="eyebrow" style={{ fontSize: "var(--text-xs)", marginBottom: 8 }}>Passphrase</div>
+                        </InfoTooltip>
+                      </div>
+                      <div
+                        role="radiogroup"
+                        aria-label="Passphrase"
+                        style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 10 }}
+                      >
+                        <Choice
+                          name="wizard-passphrase"
+                          title="Generate one for me"
+                          wire="generate_passphrase=true"
+                          detail="32 random bytes, written once beside config.yaml, never shown."
+                          checked={passphraseSource === "generate"}
+                          onChange={() => setPassphraseSource("generate")}
+                        />
+                        <Choice
+                          name="wizard-passphrase"
+                          title="A file on this machine"
+                          wire="passphrase.file"
+                          detail="A file you already keep, read each time the repository is opened."
+                          checked={passphraseSource === "file"}
+                          onChange={() => setPassphraseSource("file")}
+                        />
+                        <Choice
+                          name="wizard-passphrase"
+                          title="An environment variable"
+                          wire="passphrase.env"
+                          detail="A variable the engine's process is started with."
+                          checked={passphraseSource === "env"}
+                          onChange={() => setPassphraseSource("env")}
+                        />
+                      </div>
+                      {passphraseSource === "generate" ? (
+                        <p data-testid="passphrase-generated-note" style={{ margin: "8px 0 0", fontSize: "var(--text-sm)", color: "var(--text-2)", maxWidth: "78ch" }}>
+                          {"The engine generates 32 random bytes and writes them once, as a file only its own account can read, in a directory beside config.yaml and never under the backup root. The passphrase is never shown, here or anywhere else, and the domain reads DEGRADED until it has been exported and the export confirmed."}
+                        </p>
+                      ) : (
+                        <div style={{ marginTop: 12 }}>
+                          <Field label={passphraseRefLabel} value={passphraseRef} onChange={setPassphraseRef} mono span />
+                        </div>
+                      )}
+                      {maintainedElsewhere ? (
+                        <p data-testid="declaration-elsewhere" style={{ margin: "8px 0 0", fontSize: "var(--text-sm)", color: "var(--text-2)", maxWidth: "78ch" }}>
+                          {"This create declares the domain without claiming it: another instance keeps its maintenance, and its repository already exists, so the passphrase is the one that repository was made with, such as the copy repository passphrase export wrote."}
+                        </p>
+                      ) : null}
+                      <p style={{ margin: "8px 0 0", fontSize: "var(--text-sm)", color: "var(--text-2)", maxWidth: "78ch" }}>
+                        {"A passphrase printed by a command is declared from a terminal, with "}
+                        <span className="mono">--repository-passphrase-command</span>
+                        {": no page here has a field for naming a command."}
+                      </p>
+                      <div style={{ marginTop: 18 }}>
+                        <InfoTooltip id="wizard.incremental.location">
+                          <div className="eyebrow" style={{ fontSize: "var(--text-xs)", marginBottom: 8 }}>Storage location</div>
+                        </InfoTooltip>
+                      </div>
+                      {askLocation ? (
+                        <>
+                          <Field
+                            label="Where the repository is stored"
+                            value={repositoryLocation}
+                            onChange={setRepositoryLocation}
+                            mono
+                            span
+                          />
+                          <p style={{ margin: "8px 0 0", fontSize: "var(--text-sm)", color: "var(--text-2)", maxWidth: "78ch" }}>
+                            {"An absolute directory on this machine. This deployment has no backup root yet, so it becomes the backup root, where every domain's repository is kept."}
+                          </p>
+                        </>
+                      ) : (
+                        <p data-testid="declaration-location" style={{ margin: "8px 0 0", fontSize: "var(--text-sm)", color: "var(--text-2)", maxWidth: "78ch" }}>
+                          {"It is stored under this deployment's backup root, " + backupRoot + ", like every other domain here."}
+                        </p>
+                      )}
+                      {declarationMissing.length > 0 ? (
+                        <p data-testid="declaration-missing" style={{ ...{ margin: "8px 0 0", fontSize: "var(--text-sm)", color: "var(--text-2)", maxWidth: "78ch" }, color: "var(--text)" }}>
+                          {"Still to answer on this step: " + declarationMissing.join(", ") + "."}
+                        </p>
+                      ) : null}
                     </div>
                   ) : (
                     <div style={{ marginTop: 16 }}>
@@ -1824,11 +1971,24 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
           {step === 7 ? (
             <StepBody
               title="Storage, retention and holds"
-              lede="Where the copy on this NAS lives, how long backups are kept, and whether retnd may free space on the server."
+              lede={
+                incremental
+                  ? "Where its restore points live, how long they are kept, and what holds them."
+                  : "Where the copy on this NAS lives, how long backups are kept, and whether retnd may free space on the server."
+              }
             >
               <div className="eyebrow" style={{ fontSize: "var(--text-xs)", marginBottom: 10 }}>
                 Storage
               </div>
+              {incremental ? (
+                <p data-testid="incremental-storage" style={{ margin: 0, fontSize: 13, color: "var(--text-2)", maxWidth: "78ch" }}>
+                  {"An incremental set keeps its snapshots in its repository domain, " +
+                    (repositoryDomain || "this deployment's default") +
+                    ", stored under " +
+                    declaredWhere +
+                    ", so there is no NAS destination to choose for it."}
+                </p>
+              ) : (
               <HelpField
                 label="NAS destination" help={FIELD_HELP.wizardNasDestination}
                 labelStyle={{ maxWidth: 560 }}
@@ -1856,6 +2016,7 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
                   </>
                 )}
               </HelpField>
+              )}
 
               <div className="eyebrow" style={{ fontSize: "var(--text-xs)", margin: "22px 0 10px" }}>
                 Retention
@@ -1898,138 +2059,150 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
                 expired, by any tier, until the hold is released.
               </p>
 
-              <div className="eyebrow" style={{ fontSize: "var(--text-xs)", margin: "22px 0 10px" }}>
-                Remote source handling
-              </div>
-              <div style={{ border: "1.5px solid var(--warn)", borderRadius: 9, overflow: "hidden", marginTop: 18 }}>
-                <div
-                  style={{
-                    padding: "12px 16px", background: "var(--warn-quiet)",
-                    borderBottom: "1px solid var(--warn)", display: "flex", alignItems: "center", gap: 9
-                  }}
+              {incremental ? (
+                <p
+                  data-testid="retention-source-untouched"
+                  style={{ margin: "22px 0 0", fontSize: "var(--text-sm)", color: "var(--text-2)", maxWidth: "78ch" }}
                 >
-                  <span aria-hidden="true" style={{ color: "var(--warn)" }}>▲</span>
-                  <InfoTooltip id="wizard.set.remote-handling">
-                    <span className="eyebrow" style={{ fontSize: "var(--text-xs)", color: "var(--text)", fontWeight: 600 }}>
-                      Remote source handling
-                    </span>
-                  </InfoTooltip>
-                </div>
-                <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 14 }}>
-                  {/* Issue #316: declared here, at the point this page
-                      already explains what deleting the remote source
-                      means, rather than as an unexplained toggle earlier
-                      in the flow. Checking it changes what the rest of
-                      this box says, because there is no deletion left to
-                      walk through or acknowledge once it is checked. */}
-                  <label
-                    style={{
-                      display: "flex", gap: 10, padding: "13px 14px",
-                      border: "1px solid var(--border-strong)", borderRadius: "var(--radius-lg)",
-                      background: "var(--surface-2)", fontSize: 13,
-                      cursor: sourceNotWritable ? "not-allowed" : "pointer"
-                    }}
-                  >
-                    {/* Issue #852: forced on and DISABLED when the write
-                        probe proved this source non-writable. Disabled
-                        rather than hidden, and checked rather than
-                        cleared, because the state it is in is the answer:
-                        this set will not delete from the source, and an
-                        operator has to be able to see that is the case
-                        and read why. The tooltip beside it is the why. */}
-                    <input
-                      type="checkbox"
-                      checked={readOnlyEffective}
-                      disabled={sourceNotWritable}
-                      aria-describedby={sourceNotWritable ? readOnlyForcedNoteId : undefined}
-                      onChange={(e) => setReadOnlySource(e.target.checked)}
-                      style={{ marginTop: 2, accentColor: "var(--accent)" }}
-                    />
-                    <span>
-                      This source is read-only — pull backups from here, but never delete
-                      the remote original.
-                    </span>
-                  </label>
-
-                  {sourceNotWritable ? (
-                    <p
-                      id={readOnlyForcedNoteId}
-                      style={{ margin: 0, fontSize: 13.5, maxWidth: "78ch", display: "flex", gap: 8, alignItems: "baseline" }}
+                  An incremental set never deletes from its source. It reads the tree and keeps its restore points in its repository,
+                  so there is no remote copy to acknowledge here.
+                </p>
+              ) : (
+                <>
+                  <div className="eyebrow" style={{ fontSize: "var(--text-xs)", margin: "22px 0 10px" }}>
+                    Remote source handling
+                  </div>
+                  <div style={{ border: "1.5px solid var(--warn)", borderRadius: 9, overflow: "hidden", marginTop: 18 }}>
+                    <div
+                      style={{
+                        padding: "12px 16px", background: "var(--warn-quiet)",
+                        borderBottom: "1px solid var(--warn)", display: "flex", alignItems: "center", gap: 9
+                      }}
                     >
-                      <InfoTooltip id="source.read-only-credentials">
-                        <span style={{ fontWeight: 600 }}>These SSH credentials are read-only on the source.</span>
+                      <span aria-hidden="true" style={{ color: "var(--warn)" }}>▲</span>
+                      <InfoTooltip id="wizard.set.remote-handling">
+                        <span className="eyebrow" style={{ fontSize: "var(--text-xs)", color: "var(--text)", fontWeight: 600 }}>
+                          Remote source handling
+                        </span>
                       </InfoTooltip>
-                      <span>
-                        The connection test could not create a file under this remote path, so
-                        retnd cannot delete there. Deleting the original after backup is
-                        unavailable until the account is granted write permission on the source.
-                      </span>
-                    </p>
-                  ) : null}
-
-                  {readOnlyEffective ? (
-                    <p style={{ margin: 0, fontSize: 13.5, maxWidth: "78ch" }}>
-                      retnd will keep every backup from this source's remote
-                      copy for good, however completely it passes transfer, verification
-                      and commit. Releasing that storage, if it is ever wanted, is a
-                      decision made outside this manager.
-                    </p>
-                  ) : (
-                    <>
-                      <p style={{ margin: 0, fontSize: 13.5, maxWidth: "78ch" }}>
-                        After a backup has been successfully transferred, verified, durably
-                        committed to this NAS, and recorded as safe, retnd will
-                        delete the original backup artifact from the remote server.
-                      </p>
-                      <ol
-                        className="mono"
+                    </div>
+                    <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 14 }}>
+                      {/* Issue #316: declared here, at the point this page
+                          already explains what deleting the remote source
+                          means, rather than as an unexplained toggle earlier
+                          in the flow. Checking it changes what the rest of
+                          this box says, because there is no deletion left to
+                          walk through or acknowledge once it is checked. */}
+                      <label
                         style={{
-                          margin: 0, padding: 0, listStyle: "none", display: "flex",
-                          flexWrap: "wrap", alignItems: "center", gap: 8,
-                          fontSize: "var(--text-xs)", color: "var(--text-2)"
+                          display: "flex", gap: 10, padding: "13px 14px",
+                          border: "1px solid var(--border-strong)", borderRadius: "var(--radius-lg)",
+                          background: "var(--surface-2)", fontSize: 13,
+                          cursor: sourceNotWritable ? "not-allowed" : "pointer"
                         }}
                       >
-                        {["Discovered", "Transferred", "Verified", "Committed", "Safe state persisted"].map((p) => (
-                          <li key={p} style={{ display: "flex", gap: 8 }}>
-                            <span>{p}</span>
-                            <span aria-hidden="true">→</span>
-                          </li>
-                        ))}
-                        <li style={{ color: "var(--warn)", fontWeight: 600 }}>Remote artifact deleted</li>
-                      </ol>
-                      <FieldHelp label="Acknowledgement" help={FIELD_HELP.wizardAcknowledge}>
-                        {(helpId) => (
-                          <label
+                        {/* Issue #852: forced on and DISABLED when the write
+                            probe proved this source non-writable. Disabled
+                            rather than hidden, and checked rather than
+                            cleared, because the state it is in is the answer:
+                            this set will not delete from the source, and an
+                            operator has to be able to see that is the case
+                            and read why. The tooltip beside it is the why. */}
+                        <input
+                          type="checkbox"
+                          checked={readOnlyEffective}
+                          disabled={sourceNotWritable}
+                          aria-describedby={sourceNotWritable ? readOnlyForcedNoteId : undefined}
+                          onChange={(e) => setReadOnlySource(e.target.checked)}
+                          style={{ marginTop: 2, accentColor: "var(--accent)" }}
+                        />
+                        <span>
+                          This source is read-only — pull backups from here, but never delete
+                          the remote original.
+                        </span>
+                      </label>
+
+                      {sourceNotWritable ? (
+                        <p
+                          id={readOnlyForcedNoteId}
+                          style={{ margin: 0, fontSize: 13.5, maxWidth: "78ch", display: "flex", gap: 8, alignItems: "baseline" }}
+                        >
+                          <InfoTooltip id="source.read-only-credentials">
+                            <span style={{ fontWeight: 600 }}>These SSH credentials are read-only on the source.</span>
+                          </InfoTooltip>
+                          <span>
+                            The connection test could not create a file under this remote path, so
+                            retnd cannot delete there. Deleting the original after backup is
+                            unavailable until the account is granted write permission on the source.
+                          </span>
+                        </p>
+                      ) : null}
+
+                      {readOnlyEffective ? (
+                        <p style={{ margin: 0, fontSize: 13.5, maxWidth: "78ch" }}>
+                          retnd will keep every backup from this source's remote
+                          copy for good, however completely it passes transfer, verification
+                          and commit. Releasing that storage, if it is ever wanted, is a
+                          decision made outside this manager.
+                        </p>
+                      ) : (
+                        <>
+                          <p style={{ margin: 0, fontSize: 13.5, maxWidth: "78ch" }}>
+                            After a backup has been successfully transferred, verified, durably
+                            committed to this NAS, and recorded as safe, retnd will
+                            delete the original backup artifact from the remote server.
+                          </p>
+                          <ol
+                            className="mono"
                             style={{
-                              display: "flex", gap: 10, padding: "13px 14px",
-                              border: "1px solid var(--border-strong)", borderRadius: "var(--radius-lg)",
-                              background: "var(--surface-2)", fontSize: 13, cursor: "pointer"
+                              margin: 0, padding: 0, listStyle: "none", display: "flex",
+                              flexWrap: "wrap", alignItems: "center", gap: 8,
+                              fontSize: "var(--text-xs)", color: "var(--text-2)"
                             }}
                           >
-                            <input
-                              type="checkbox"
-                              aria-describedby={helpId}
-                              checked={acknowledged}
-                              onChange={(e) => setAcknowledged(e.target.checked)}
-                              style={{ marginTop: 2, accentColor: "var(--accent)" }}
-                            />
-                            <span>
-                              I understand the remote backup will be removed only after the NAS
-                              copy has been safely committed.
-                            </span>
-                          </label>
-                        )}
-                      </FieldHelp>
-                    </>
-                  )}
-                </div>
-              </div>
+                            {["Discovered", "Transferred", "Verified", "Committed", "Safe state persisted"].map((p) => (
+                              <li key={p} style={{ display: "flex", gap: 8 }}>
+                                <span>{p}</span>
+                                <span aria-hidden="true">→</span>
+                              </li>
+                            ))}
+                            <li style={{ color: "var(--warn)", fontWeight: 600 }}>Remote artifact deleted</li>
+                          </ol>
+                          <FieldHelp label="Acknowledgement" help={FIELD_HELP.wizardAcknowledge}>
+                            {(helpId) => (
+                              <label
+                                style={{
+                                  display: "flex", gap: 10, padding: "13px 14px",
+                                  border: "1px solid var(--border-strong)", borderRadius: "var(--radius-lg)",
+                                  background: "var(--surface-2)", fontSize: 13, cursor: "pointer"
+                                }}
+                              >
+                                <input
+                                  type="checkbox"
+                                  aria-describedby={helpId}
+                                  checked={acknowledged}
+                                  onChange={(e) => setAcknowledged(e.target.checked)}
+                                  style={{ marginTop: 2, accentColor: "var(--accent)" }}
+                                />
+                                <span>
+                                  I understand the remote backup will be removed only after the NAS
+                                  copy has been safely committed.
+                                </span>
+                              </label>
+                            )}
+                          </FieldHelp>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </>
+              )}
 
             </StepBody>
           ) : null}
 
           {step === 8 ? (
-            <StepBody title="Review" lede="Confirm the configuration and the remote-source handling policy.">
+            <StepBody title="Review" lede={incremental ? "Confirm the configuration." : "Confirm the configuration and the remote-source handling policy."}>
               <div
                 style={{
                   display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(224px, 1fr))",
@@ -2038,7 +2211,11 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
                 }}
               >
                 <Summary label="Source" tip="wizard.set.review.source" lines={[local ? "This machine" : source.host, remoteFolder]} />
-                <Summary label="Destination" tip="wizard.set.review.destination" lines={[localDestination]} />
+                <Summary
+                  label="Destination"
+                  tip="wizard.set.review.destination"
+                  lines={incremental ? [repositoryDomain || "this deployment's default domain", declaredWhere] : [localDestination]}
+                />
                 {/* Issue #299: this card used to show a hardcoded
                     "7 daily" / "13 weekly" / "12 monthly" that summarized
                     fields removed above — retention is one global policy
@@ -2062,9 +2239,11 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
                   label="Repository domain"
                   tip="wizard.incremental.domain"
                   lines={
-                    incremental
-                      ? [repositoryDomain || "this deployment's default", "fixed after creation"]
-                      : ["not applicable"]
+                    !incremental
+                      ? ["not applicable"]
+                      : declaring
+                        ? [repositoryDomain, isolationAnswer, "declared by this create", "fixed after creation"]
+                        : [repositoryDomain || "this deployment's default", "fixed after creation"]
                   }
                 />
                 <Summary
@@ -2119,13 +2298,16 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
                     not broken. */}
                 <Summary
                   label="Delete from source"
-                  tip={sourceNotWritable ? "sets.source-delete.read-only" : "sets.source-delete"}
+                  testId="review-source-delete"
+                  tip={incremental ? "sets.source-delete.incremental" : sourceNotWritable ? "sets.source-delete.read-only" : "sets.source-delete"}
                   lines={[
-                    sourceNotWritable
-                      ? "unavailable — read-only source"
-                      : readOnlySource
-                        ? "no — this source is read-only by choice"
-                        : "yes, after a verified backup"
+                    incremental
+                      ? "never, an incremental set only reads its source"
+                      : sourceNotWritable
+                        ? "unavailable — read-only source"
+                        : readOnlySource
+                          ? "no — this source is read-only by choice"
+                          : "yes, after a verified backup"
                   ]}
                 />
               </div>
@@ -2137,7 +2319,71 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
                     : ", chosen by you on the Engine step, and fixed once saved.")}
               </p>
 
+              {incremental ? (
+                <p data-testid="review-domain" style={{ margin: "8px 0 0", fontSize: "var(--text-sm)", color: "var(--text-2)", maxWidth: "78ch" }}>
+                  {reviewDomainSentence}
+                </p>
+              ) : null}
+
               {engineOffReason === null ? null : <EngineOffNotice reason={engineOffReason} />}
+
+              {declarationRefusal === null ? null : (
+                <div data-testid="declaration-refusal" data-code={declarationRefusal.code} style={{ marginTop: 14 }}>
+                  <WarningBanner
+                    tone="danger"
+                    eyebrow={DECLARATION_REFUSAL_TITLES[declarationRefusal.code]}
+                    dismissible={false}
+                    actions={
+                      <>
+                        {declarationRefusal.code === "REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE" && passphraseSource === "generate" ? (
+                          <InfoTooltip id="wizard.incremental.existing-passphrase">
+                            <button
+                              className="btn btn--primary"
+                              onClick={() => {
+                                setMaintainedElsewhere(true);
+                                setPassphraseSource("file");
+                                setDeclarationRefusal(null);
+                                setStep(4);
+                              }}
+                            >
+                              Name its existing passphrase
+                            </button>
+                          </InfoTooltip>
+                        ) : null}
+                        {declarationRefusal.code === "REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE" && passphraseSource !== "generate" ? (
+                          <InfoTooltip id="wizard.incremental.declare-elsewhere">
+                            <button
+                              className="btn btn--primary"
+                              onClick={() => {
+                                setMaintainedElsewhere(true);
+                                setDeclarationRefusal(null);
+                              }}
+                            >
+                              Declare it without claiming maintenance
+                            </button>
+                          </InfoTooltip>
+                        ) : null}
+                        <InfoTooltip id="wizard.incremental.back-to-domain">
+                          <button
+                            className="btn"
+                            onClick={() => {
+                              setDeclarationRefusal(null);
+                              setStep(4);
+                            }}
+                          >
+                            Back to Repository
+                          </button>
+                        </InfoTooltip>
+                      </>
+                    }
+                  >
+                    {declarationRefusal.message}
+                    {declarationRefusal.code === "REPOSITORY_DOMAIN_MAINTAINED_ELSEWHERE" && passphraseSource === "generate"
+                      ? " That repository already exists, encrypted with the passphrase it was made with, so a passphrase generated here can't open it: name that passphrase instead, such as the copy repository passphrase export wrote."
+                      : null}
+                  </WarningBanner>
+                </div>
+              )}
 
               <div style={{ marginTop: 14 }}>
                 <CommandEcho
@@ -2147,16 +2393,17 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
                       name: source.name,
                       remoteType: sourceKind,
                       remotePath: remoteFolder,
-                      localPath: localDestination,
+                      localPath: incremental ? "" : localDestination,
                       host: local ? undefined : source.host,
                       port: local ? undefined : Number(source.port) || 22,
                       user: local ? undefined : source.username,
                       sshKeyId: local ? undefined : (importedKeyId ?? undefined),
                       knownHostsLine: local ? undefined : (trustedKnownHostsLine ?? undefined),
-                      completionStrategy: completionStrategyFor(completion),
-                      include: includePatterns.split(",").map((p) => p.trim()).filter(Boolean),
+                      completionStrategy: incremental ? undefined : completionStrategyFor(completion),
+                      include: incremental ? undefined : includePatterns.split(",").map((p) => p.trim()).filter(Boolean),
                       engine: engine ?? undefined,
                       repositoryDomain: incremental ? repositoryDomain || undefined : undefined,
+                      repositoryDomainDeclaration: declaration,
                       sourceConsistency: incremental ? (consistency ?? undefined) : undefined,
                       verificationLevel: incremental ? (verificationLevel ?? undefined) : undefined,
                       verificationSamplePercent: incremental ? optionalCount(samplePercent) : undefined,
@@ -2375,9 +2622,9 @@ function SuggestedChip() {
   );
 }
 
-function Summary({ label, tip, lines }: { label: string; tip: TooltipId; lines: string[] }) {
+function Summary({ label, tip, lines, testId }: { label: string; tip: TooltipId; lines: string[]; testId?: string }) {
   return (
-    <div style={{ background: "var(--surface)", padding: "14px 16px" }}>
+    <div data-testid={testId} style={{ background: "var(--surface)", padding: "14px 16px" }}>
       {/* The tile's own label is wrapped rather than given an icon
           beside it: a host inside this div would become part of the
           label's text, and the label is what a reader looks the tile up

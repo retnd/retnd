@@ -361,8 +361,8 @@ If `release` does not exist yet, create it once from the default branch:
 `gh api repos/retnd/retnd/git/refs -f ref=refs/heads/release -f sha=$(git rev-parse origin/main)`,
 then append a line saying why the gate was skipped to
 `$(git rev-parse --git-common-dir)/release-e2e/overrides.log`. What "full e2e" means
-here is the repo's own step from `scripts/ci-local.sh`: the retnd-tests browser
-suite plus the CLI smoke slice at the pinned sha, `bash scripts/e2e/run-tests-repo-gate.sh`.
+here is the repo's own step from `scripts/ci-local.sh` run with `--full`: the retnd-tests
+browser suite, all of Suite A and Suite C at the pinned sha, `bash scripts/e2e/run-tests-repo-gate.sh --full`.
 That command lives in exactly one place, `RELEASE_E2E_CMD_DEFAULT` in
 `scripts/release-e2e/lib.sh`; the runner and this page both refer to it. The
 two-machine privileged proof is not part of it (it stays in the full gate).

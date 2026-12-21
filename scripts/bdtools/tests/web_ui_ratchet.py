@@ -136,6 +136,11 @@ def judged(
     return web_ui_ratchet.judge(report(cases, skipped_stat=skipped_stat), known, pin, TODAY)
 
 
+def lane_functions(source: str) -> str:
+    names = ("browser_half", "run_rig", "judge_browser_report")
+    return "".join(source.split(f"def {n}")[1].split("\ndef ")[0] for n in names if f"def {n}" in source)
+
+
 def main() -> int:
     suite = testkit.Suite("web-ui ratchet")
     empty = web_ui_ratchet.parse_known_red(listing([]))
@@ -323,6 +328,18 @@ def main() -> int:
         suite.check("scripts/bdtools/e2e/web_ui_ratchet.py" in header and "scripts/e2e/tests-repo.pin" in header
                     and "scripts/bdtools/web_ui_ratchet.py" not in header and "scripts/tests-repo.pin" not in header,
                     "L the header names the judge and the pin by their real paths", "L the header names a path that does not exist")
+        suite.check(real.entries == () and real.cap == 0,
+                    "L the real list is empty and its cap is 0",
+                    f"L the real list still holds {len(real.entries)} entries under a cap of {real.cap}")
+        lane = web_ui_ratchet.judge(
+            report([("lane.spec.ts", f"p{i}", "expected") for i in range(255)] + [("lane.spec.ts", f"s{i}", "skipped") for i in range(94)]),
+            real,
+            real.pin,
+            dt.date(2026, 12, 19),
+        )
+        suite.check(lane.ok and (lane.passed, lane.failed, lane.skipped, lane.listed_failures) == (257, 0, 94, 0),
+                    "L a lane of 257 passed, 0 failed and 94 skipped is judged green against the real, empty list",
+                    "L the real list does not judge a 257/0/94 lane green", str(lane))
     gate = GATE.read_text(encoding="utf-8")
     suite.check("web_ui_ratchet.judge(" in gate and '"--reporter=list,json,blob"' in gate,
                 "L control: the gate judges the lane's report, and asks the rig for the JSON reporter",
@@ -330,7 +347,7 @@ def main() -> int:
     suite.check("web-ui-lane.json" in gate and "web-ui-lane.json" in RECORDER.read_text(encoding="utf-8"),
                 "L control: the gate writes .e2e-gate/web-ui-lane.json and the recorder reads it into the record",
                 "L control: the lane result does not travel from the gate to the record")
-    half = gate.split("def browser_half")[1].split("\ndef ")[0] if "def browser_half" in gate else ""
+    half = lane_functions(gate)
     # read_the_pin hands the gate {"url", "sha"}, not the file's own keys. A
     # KeyError here is found after the suite's 27 minutes, which is how it
     # was found once.
@@ -390,9 +407,9 @@ def main() -> int:
         suite.check(record is not None and not destination.exists(),
                     "N a list that fails leaves no stale baseline and does not raise",
                     "N a list that fails leaves the old baseline in place, or raises")
-    half_text = gate.split("def browser_half")[1].split("\ndef ")[0] if "def browser_half" in gate else ""
+    half_text = lane_functions(gate)
     suite.check("record_id_baseline(" in half_text and "web-ui-ids.txt" in half_text
-                and half_text.index("record_id_baseline(") < half_text.index("rig = root /"),
+                and half_text.index("record_id_baseline(") < half_text.index("run_rig(root, web_ui"),
                 "N browser_half records the baseline before it drives the rig",
                 "N browser_half does not record the baseline before it drives the rig")
 

@@ -29,6 +29,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"sort"
 	"sync"
@@ -162,7 +163,8 @@ func (r *repository) Snapshot(ctx context.Context, req backupengine.SnapshotRequ
 			}
 
 			m.Description = req.Description
-			m.Tags = req.Tags
+			m.Tags = maps.Clone(req.Tags)
+			delete(m.Tags, backupengine.TagKeySourceComplete)
 
 			// Pinned before it is saved: no retention policy in this
 			// repository, global or otherwise, may expire a manifest
@@ -201,6 +203,29 @@ func (r *repository) ListSnapshots(ctx context.Context, src backupengine.Source)
 	// Kopia does not promise an order here, and the boundary does: oldest
 	// first, because retention reads this list and an order that holds by
 	// accident is an order that stops holding during an upgrade.
+	sort.SliceStable(mans, func(i, j int) bool {
+		return mans[i].StartTime.Before(mans[j].StartTime)
+	})
+
+	out := make([]backupengine.SnapshotInfo, 0, len(mans))
+	for _, m := range mans {
+		out = append(out, snapshotInfo(m))
+	}
+
+	return out, nil
+}
+
+func (r *repository) ListRepositorySnapshots(ctx context.Context, tags map[string]string) ([]backupengine.SnapshotInfo, error) {
+	ids, err := snapshot.ListSnapshotManifests(ctx, r.rep, nil, tags)
+	if err != nil {
+		return nil, fmt.Errorf("listing repository snapshots: %w", err)
+	}
+
+	mans, err := snapshot.LoadSnapshots(ctx, r.rep, ids)
+	if err != nil {
+		return nil, fmt.Errorf("loading repository snapshots: %w", err)
+	}
+
 	sort.SliceStable(mans, func(i, j int) bool {
 		return mans[i].StartTime.Before(mans[j].StartTime)
 	})

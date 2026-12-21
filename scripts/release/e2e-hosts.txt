@@ -1,0 +1,12 @@
+host mars devshell@192.168.0.100 slots=2 max_load=20 min_free_gib=20 scratch=/work
+host nas  rom@192.168.0.10       slots=1 max_load=5  min_free_gib=6  scratch=~/workspace
+
+shard rig-workflow  exclusive  mars,nas  est_min=4
+shard rig-rest      exclusive  mars,nas  est_min=5
+shard rig-fresh     exclusive  mars,nas  est_min=2
+shard two-machine   exclusive  mars,nas  est_min=7
+shard core-machines exclusive  mars,nas  est_min=4
+shard suite-a-full  light      mars,nas  est_min=2
+shard suite-c       light      mars,nas  est_min=13
+shard suite-w       light      mars,nas  est_min=4
+shard suite-d       light      mars,nas  est_min=10
