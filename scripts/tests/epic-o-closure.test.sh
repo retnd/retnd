@@ -90,7 +90,7 @@ make_repo() {
   printf '%s' "$dir"
 }
 
-run_check() { (cd "$1" && EPIC_O_ROOT="$1" EPIC_O_BASE="${BASE_OVERRIDE:-$(cat "$SANDBOX/$(basename "$1").base")}" EPIC_O_TIP="${TIP_SHA:-}" EPIC_O_SKIP_GO=1 bash "$CHECK" 2>&1); }
+run_check() { (cd "$1" && EPIC_O_ROOT="$1" EPIC_O_BASE="${BASE_OVERRIDE:-$(cat "$SANDBOX/$(basename "$1").base")}" EPIC_O_TIP="${TIP_SHA:-WORKTREE}" EPIC_O_SKIP_GO=1 bash "$CHECK" 2>&1); }
 
 expect_pass() { # name repo
   local out rc
@@ -208,7 +208,7 @@ r="$(make_repo g4-no-boxes)"; printf '%s\n' '## Phase 1 exit gate' '' '1. **A cl
 expect_fail "the spec: an exit gate with no checkbox line is refused" "$r" "no checkbox line"
 
 r="$(make_repo to-file)"; 
-closure_to_file_case "the Go run: a check whose output goes to a file keeps its earlier lines and gains no NUL byte" "$CHECK" "$r" TestEpicOIsClosed
+closure_to_file_case "the Go run: a check whose output goes to a file keeps its earlier lines and gains no NUL byte" "$CHECK" "$r" TestEpicOIsClosed EPIC_O_TIP=WORKTREE
 
 # The base commit.
 r="$(make_repo nobase)"
