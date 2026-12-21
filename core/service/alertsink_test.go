@@ -407,8 +407,20 @@ func feedMentions(t *testing.T, svc *BackupService, needle string) string {
 // loop on the real clock against a receiver that records arrival times.
 func TestAlertRefresh_TheRealLoopResendsWhenDue(t *testing.T) {
 	const refresh = 400 * time.Millisecond
+	const coldStart = 100 * time.Millisecond
 	configPath := writeAlertingConfigFile(t, true)
-	r := newWebhookReceiver(t)
+	r := &webhookReceiver{}
+	r.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		_, _ = io.Copy(io.Discard, q.Body)
+		if r.hits.Load() == 0 {
+			time.Sleep(coldStart)
+		}
+		r.mu.Lock()
+		r.at = append(r.at, time.Now())
+		r.mu.Unlock()
+		r.hits.Add(1)
+	}))
+	t.Cleanup(r.srv.Close)
 	writeWebhookBlock(t, configPath, r, "webhook")
 	content, err := os.ReadFile(configPath)
 	if err != nil {

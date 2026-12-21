@@ -273,7 +273,12 @@ func TestClassify_ConnectTimeoutRcloneImposedIsTransient(t *testing.T) {
 		},
 		{
 			name: "caller deadline that genuinely fires mid-copy",
-			run:  callerDeadlineFiresMidCopy,
+			run:  func(t *testing.T) (context.Context, []error) { return callerDeadlineFiresMidCopy(t, 0) },
+			want: transport.Cancelled,
+		},
+		{
+			name: "caller deadline that fires mid-copy after a slow start",
+			run:  func(t *testing.T) (context.Context, []error) { return callerDeadlineFiresMidCopy(t, 500*time.Millisecond) },
 			want: transport.Cancelled,
 		},
 	}
@@ -516,7 +521,7 @@ func callerCancelledBeforeTheCall(t *testing.T) (context.Context, []error) {
 // slow small transfer proves an interruption as well as a fast big one, and
 // the accounting group below is what proves bytes had actually started
 // moving rather than the deadline having fired before the copy began.
-func callerDeadlineFiresMidCopy(t *testing.T) (context.Context, []error) {
+func callerDeadlineFiresMidCopy(t *testing.T, slowStart time.Duration) (context.Context, []error) {
 	t.Helper()
 
 	const (
@@ -542,6 +547,7 @@ func callerDeadlineFiresMidCopy(t *testing.T) (context.Context, []error) {
 	group := fmt.Sprintf("cls-388-mid-copy-%d", time.Now().UnixNano())
 	ctx, cancel := context.WithTimeout(accounting.WithStatsGroup(context.Background(), group), deadline)
 	t.Cleanup(cancel)
+	time.Sleep(slowStart)
 
 	start := time.Now()
 	_, err := New().CopyToLocal(ctx,
