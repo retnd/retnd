@@ -602,7 +602,7 @@ make_full_tree() {
   # gate's own self-test step reported that. Same stubs, same reason as
   # every block above: this fixture measures which steps the gate runs,
   # not what they do.
-  for guard in first-run-report pin-on-main published-provenance-guards record-published-release web-ui-ratchet ui-browser-lane ui-slices step-clock core-provider-readers ui-soak ui-burn-in rig-parallel release-full-suites; do
+  for guard in first-run-report pin-on-main published-provenance-guards record-published-release web-ui-ratchet ui-browser-lane ui-slices step-clock core-provider-readers ui-soak ui-burn-in rig-parallel release-full-suites sharded-release-e2e; do
     printf '#!/usr/bin/env bash\nexit 0\n' >"$tree/scripts/tests/$guard.test.sh"
   done
   mkdir -p "$tree/scripts/release"

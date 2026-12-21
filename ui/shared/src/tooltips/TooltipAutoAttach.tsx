@@ -89,6 +89,7 @@ import { lookupTooltip } from "@shared/tooltips/tooltips";
 import type { TooltipEntry } from "@shared/tooltips/tooltips";
 import { TooltipPopover } from "@shared/tooltips/TooltipPopover";
 import { behindModal, useCloseOnModal } from "@shared/tooltips/closeOnModal";
+import { isQuietFocus } from "@shared/tooltips/focusQuietly";
 
 /** The opt-in attribute. Exported because it is the feature's public
  *  surface — markup is what uses it, and a selector is what finds it. */
@@ -150,10 +151,7 @@ export function TooltipAutoAttach({ children }: { children?: ReactNode }) {
 
     const onFocusIn = (event: Event) => {
       const next = resolve(event.target);
-      // Focus landing on something unexplained does not close a pop-up a
-      // resting pointer is holding open; focus LEAVING the trigger does,
-      // below.
-      if (next && !behindModal(next.trigger)) setActive((prev) => (prev && prev.trigger === next.trigger ? prev : next));
+      if (next && !isQuietFocus() && !behindModal(next.trigger)) setActive((prev) => (prev && prev.trigger === next.trigger ? prev : next));
     };
 
     const onFocusOut = (event: Event) => {

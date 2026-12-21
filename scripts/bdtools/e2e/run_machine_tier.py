@@ -425,7 +425,7 @@ def stand_up_the_machines(root: Path, run: Run) -> None:
 
     harness.step("creating the dedicated network")
     created = harness.sh(
-        ["docker", "network", "create", "--label", run.label, run.net], check=False
+        ["docker", "network", "create", "--label", run.label, *harness.run_label(), run.net], check=False
     )
     if created.returncode != 0:
         harness.cannot_run(
@@ -446,6 +446,7 @@ def stand_up_the_machines(root: Path, run: Run) -> None:
             "docker",
             "run",
             "--rm",
+            *harness.run_label(),
             "--platform",
             run.platform,
             "-v",
@@ -484,6 +485,7 @@ def stand_up_the_machines(root: Path, run: Run) -> None:
             run.platform,
             "--label",
             run.label,
+            *harness.run_label(),
             "--network",
             run.net,
             "--network-alias",
