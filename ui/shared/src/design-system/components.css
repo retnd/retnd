@@ -113,7 +113,7 @@ input, select, textarea, button {
 .table td { padding: 11px 12px; border-bottom: 1px solid var(--border); }
 .table tbody tr:hover { background: var(--surface-2); }
 /* Tables must never clip a column in a small app window (§31). */
-.table-scroll { overflow-x: auto; }
+.table-scroll { overflow-x: auto; position: relative; }
 
 .banner {
   display: flex; gap: var(--space-3);
