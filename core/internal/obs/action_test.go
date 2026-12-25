@@ -112,8 +112,8 @@ func TestCycleEndStatesHowItWentRatherThanLeavingItToBeInferred(t *testing.T) {
 	l := New(&out, LevelDebug).WithSink(sink)
 	ctx := context.Background()
 
-	l.CycleEnd(ctx, "cycle-42", 0, nil)
-	l.CycleEnd(ctx, "cycle-43", 0, errors.New("discovery blew up"))
+	l.CycleEnd(ctx, "cycle-42", 0, nil, nil)
+	l.CycleEnd(ctx, "cycle-43", 0, nil, errors.New("discovery blew up"))
 
 	got := sink.all()
 	if len(got) != 2 {
@@ -146,7 +146,7 @@ func TestCycleStartAndCycleEndArePairedByMoreThanHabit(t *testing.T) {
 	ctx := context.Background()
 
 	l.CycleStart(ctx, "cycle-42")
-	l.CycleEnd(ctx, "cycle-42", 0, nil)
+	l.CycleEnd(ctx, "cycle-42", 0, nil, nil)
 
 	got := sink.all()
 	if len(got) != 2 {
@@ -504,7 +504,7 @@ func TestAMarksOwnAttributesDoNotAlsoArriveAsFields(t *testing.T) {
 	sink := &recordingSink{}
 	l := New(nil, LevelDebug).WithSink(sink)
 
-	l.CycleEnd(context.Background(), "cycle-42", 0, nil)
+	l.CycleEnd(context.Background(), "cycle-42", 0, nil, nil)
 
 	got := sink.all()[0]
 	for _, key := range []string{fieldResult, fieldAction, fieldActionID} {

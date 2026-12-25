@@ -1,15 +1,14 @@
 package reconcile
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
+	"context"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"strings"
 
+	"github.com/retnd/retnd/core/internal/localread"
 	"github.com/retnd/retnd/core/internal/state"
 	"github.com/retnd/retnd/core/internal/transport"
 )
@@ -119,7 +118,7 @@ func (v localValidity) recordFault() bool {
 // "invalid final" for these states, with no third option, and a final copy
 // that is not even there any more cannot honestly be called anything but
 // invalid.
-func checkLocalFinal(rec state.Record) localValidity {
+func checkLocalFinal(ctx context.Context, reads *localread.Reader, rec state.Record) localValidity {
 	// Asked of the artifact's ACTIVE local placement (EPIC E, FR-29)
 	// rather than of rec.LocalPath directly. The two are the same value
 	// for every artifact that has one in Phase 1; the difference is what
@@ -158,7 +157,7 @@ func checkLocalFinal(rec state.Record) localValidity {
 
 	expected, source, contradiction := expectedLocalSize(rec)
 	if contradiction != nil {
-		return settleRecordContradiction(rec, localPath, info.Size(), contradiction)
+		return settleRecordContradiction(ctx, reads, rec, localPath, info.Size(), contradiction)
 	}
 	if source != "" && info.Size() != expected {
 		return invalid(fmt.Sprintf(
@@ -169,7 +168,7 @@ func checkLocalFinal(rec state.Record) localValidity {
 		if !strings.EqualFold(rec.LocalHashAlg, string(transport.SHA256)) {
 			return invalid(fmt.Sprintf("cannot verify local identity: unsupported recorded hash algorithm %q", rec.LocalHashAlg))
 		}
-		sum, err := sha256File(localPath)
+		sum, _, err := reads.SHA256(ctx, localread.OpReconcile, localPath)
 		if err != nil {
 			return invalid(fmt.Sprintf("hashing %s: %v", localPath, err))
 		}
@@ -242,7 +241,7 @@ func checkLocalFinal(rec state.Record) localValidity {
 // names the digest this function measured. A reason built only out of
 // record fields cannot tell an operator whether the file was inspected or
 // only the bookkeeping was, and in the field it was only the bookkeeping.
-func settleRecordContradiction(rec state.Record, localPath string, onDisk int64, contradiction error) localValidity {
+func settleRecordContradiction(ctx context.Context, reads *localread.Reader, rec state.Record, localPath string, onDisk int64, contradiction error) localValidity {
 	if rec.Remote.Size == nil {
 		// Unreachable through expectedLocalSize, which only contradicts
 		// itself when both sizes are recorded. Stated rather than assumed,
@@ -253,7 +252,7 @@ func settleRecordContradiction(rec state.Record, localPath string, onDisk int64,
 	remote := *rec.Remote.Size
 
 	if onDisk != remote {
-		sum, err := sha256File(localPath)
+		sum, _, err := reads.SHA256(ctx, localread.OpReconcile, localPath)
 		if err != nil {
 			return invalid(fmt.Sprintf(
 				"this artifact's own records contradict each other (%v) and hashing %s to settle it failed: %v",
@@ -284,7 +283,7 @@ func settleRecordContradiction(rec state.Record, localPath string, onDisk int64,
 			settled, sizeCheck, rec.Remote.HashAlg, degradedNote)}
 	}
 
-	sum, err := sha256File(localPath)
+	sum, _, err := reads.SHA256(ctx, localread.OpReconcile, localPath)
 	if err != nil {
 		return localValidity{Verdict: localValid, Reason: fmt.Sprintf(
 			"%s; %s, but hashing it to check content against the remote digest failed (%v), so this copy is size-checked only and has not been "+
@@ -356,18 +355,4 @@ func expectedLocalSize(rec state.Record) (size int64, source string, err error) 
 	default:
 		return 0, "", nil
 	}
-}
-
-func sha256File(path string) (string, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
-
-	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(h.Sum(nil)), nil
 }

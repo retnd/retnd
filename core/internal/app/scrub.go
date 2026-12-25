@@ -202,6 +202,7 @@ func (s *Service) Scrub(ctx context.Context, req ScrubRequest) (ScrubSummary, er
 			return holds != nil && holds.Held(set.String())
 		},
 		Limits: s.scrubLimitsShared(),
+		Reads:  s.Reads,
 		Holder: fmt.Sprintf("%s:%d:%d", req.Trigger, os.Getpid(), scrubSeq.Add(1)),
 	}
 	if s.MediumStore != nil {

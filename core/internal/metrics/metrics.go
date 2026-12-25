@@ -385,7 +385,46 @@ func render(report health.Report) string {
 
 	writeRepositoryMaintenance(&b, report.RepositoryMaintenance)
 
+	writeReads(&b, sets, report.Reads)
+
 	return b.String()
+}
+
+func writeReads(b *strings.Builder, sets []health.BackupSetHealth, r health.ReadsHealth) {
+	bytesRead := namePrefix + "bytes_read_total"
+	writeHelp(b, bytesRead, "Bytes retnd has read from local backup files since it started, by what asked for them. The validator op counts only the built-in structure check: a validator script is another process and its reads are not counted, so the total is not complete. Container BlockIO counts every layer of a RAID or LVM volume, so it reads several times higher than this; this is the number to trust.")
+	writeType(b, bytesRead, "counter")
+	ops := make([]string, 0, len(r.BytesRead))
+	for op := range r.BytesRead {
+		ops = append(ops, op)
+	}
+	sort.Strings(ops)
+	for _, op := range ops {
+		fmt.Fprintf(b, "%s{op=%s} %d\n", bytesRead, quoteLabel(op), r.BytesRead[op])
+	}
+
+	limit := namePrefix + "read_rate_limit_bytes_per_second"
+	writeHelp(b, limit, "The shared read rate for verification reads (reconcile, scrub, recovery tests, validators), in bytes per second. 0 means unlimited.")
+	writeType(b, limit, "gauge")
+	if r.RateLimit != nil {
+		fmt.Fprintf(b, "%s %d\n", limit, *r.RateLimit)
+	}
+
+	last := namePrefix + "last_full_coverage_timestamp_seconds"
+	writeHelp(b, last, "Unix time at which every local copy had last been content-verified at least once since the previous full pass began. Absent until a full pass has completed.")
+	writeType(b, last, "gauge")
+	if r.LastFullCoverage != nil {
+		fmt.Fprintf(b, "%s %d\n", last, r.LastFullCoverage.Unix())
+	}
+
+	age := namePrefix + "scrub_coverage_age_seconds"
+	writeHelp(b, age, "Age of the oldest content check of any local copy in this backup set, in seconds. Absent while nothing in the set has been content-checked.")
+	writeType(b, age, "gauge")
+	for _, s := range sets {
+		if s.ScrubCoverageAge != nil {
+			fmt.Fprintf(b, "%s{backup_set=%s} %s\n", age, quoteLabel(s.Set.String()), formatFloat(s.ScrubCoverageAge.Seconds()))
+		}
+	}
 }
 
 func writeRepositoryMaintenance(b *strings.Builder, repos []health.RepositoryMaintenanceHealth) {

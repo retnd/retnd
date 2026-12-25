@@ -20,7 +20,7 @@ func TestRecomputeLocalHashOnAFifoReturnsInsteadOfBlocking_C11(t *testing.T) {
 	}
 	done := make(chan error, 1)
 	go func() {
-		_, _, err := recomputeLocalHash(context.Background(), p)
+		_, _, err := recomputeLocalHash(context.Background(), nil, p)
 		done <- err
 	}()
 	select {
