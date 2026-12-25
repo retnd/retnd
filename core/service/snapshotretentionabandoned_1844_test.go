@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -49,8 +50,12 @@ func TestSnapshotRetention_AnApplyWhileAnAbandonedReadIsStillRunningSaysSo_1844(
 	req := snapshotApplyRequest(plan)
 	req.Detach = true
 	_, err = svc.ApplySnapshotRetentionPlan(ctx, req)
+	again, perr := svc.SnapshotRetention(ctx, snapshotSetID)
+	if perr != nil || !strings.Contains(again.RestorePointRead, "still running") {
+		t.Errorf("the plan says %q (%v), want it to say an earlier read is still running", again.RestorePointRead, perr)
+	}
 
-	if err == nil || !strings.Contains(err.Error(), "still running") {
+	if !errors.Is(err, ErrSnapshotReadStillRunning) || !strings.Contains(err.Error(), "still running") {
 		t.Errorf("the second apply returned %v, want it to say an earlier read is still running", err)
 	}
 	if got := reads.Load(); got != 1 {

@@ -3,6 +3,7 @@ package snapshotretention_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -56,5 +57,62 @@ func TestANewReadIsRefusedWhileAnAbandonedOneIsStillRunning_1844(t *testing.T) {
 			t.Fatalf("read after the abandoned one ended: %v, want it to run again", err)
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestAnAbandonedReadDoesNotBlockTheSameSetOnOtherStorage_1859(t *testing.T) {
+	ctx := context.Background()
+	j, bs := fiveDaily(t, "uuid-1859-moved")
+	repo := newFakeRepository()
+	p, _ := pruner1844(j, repo)
+	p.IdleLimit = 30 * time.Millisecond
+	release := make(chan struct{})
+	defer close(release)
+	repo.verify = func(c context.Context, _ backupengine.SnapshotID, _ backupengine.VerifyRequest) (backupengine.VerifyReport, error) {
+		<-release
+		return backupengine.VerifyReport{}, c.Err()
+	}
+	plan, err := p.Decide(ctx, pruneNow, bs)
+	if err != nil {
+		t.Fatalf("Decide: %v", err)
+	}
+	if _, err := p.ReadRestorePoint(ctx, pruneNow, bs, plan); err != nil {
+		t.Fatalf("first read: %v", err)
+	}
+
+	moved := bs
+	moved.Repository.Domain = "healthy-storage"
+	other, _ := pruner1844(j, newFakeRepository())
+	_, err = other.ReadRestorePoint(ctx, pruneNow, moved, plan)
+
+	if errors.Is(err, snapshotretention.ErrReadStillRunning) {
+		t.Errorf("a set pointed at other storage is refused because of a read on the old one: %v", err)
+	}
+}
+
+func TestThePlanSaysWhenAnAbandonedReadIsStillRunning_1859(t *testing.T) {
+	ctx := context.Background()
+	j, bs := fiveDaily(t, "uuid-1859-plan")
+	repo := newFakeRepository()
+	p, _ := pruner1844(j, repo)
+	p.IdleLimit = 30 * time.Millisecond
+	release := make(chan struct{})
+	defer close(release)
+	repo.verify = func(c context.Context, _ backupengine.SnapshotID, _ backupengine.VerifyRequest) (backupengine.VerifyReport, error) {
+		<-release
+		return backupengine.VerifyReport{}, c.Err()
+	}
+	plan, err := p.Decide(ctx, pruneNow, bs)
+	if err != nil {
+		t.Fatalf("Decide: %v", err)
+	}
+	if _, err := p.ReadRestorePoint(ctx, pruneNow, bs, plan); err != nil {
+		t.Fatalf("first read: %v", err)
+	}
+
+	sentence, err := p.RestorePointRead(ctx, pruneNow, bs, plan)
+
+	if err != nil || !strings.Contains(sentence, "still running") {
+		t.Errorf("plan sentence %q (%v), want it to say an earlier read is still running", sentence, err)
 	}
 }
