@@ -16,7 +16,7 @@ export const API_BASE_PATH = "/api/v1";
  *  A contract edited without regenerating changes this value, so the
  *  change is visible in review as well as to
  *  scripts/api/check-contract-drift.sh. */
-export const CONTRACT_SHA256 = "452327512d4e69d41f8f6fca8d151712b2f5900ffc5e5bd3120061c4bd362ab3";
+export const CONTRACT_SHA256 = "9d8904c1d03a0ed1cf3c3a0aebb53c796b54a4468acd733f7a86b700785d4a1c";
 
 /** Codes a server may actually put on the wire. */
 export const WIRE_ERROR_CODES = [
@@ -4926,6 +4926,7 @@ export interface WireDrive {
   health?: "passed" | "failing" | "unknown";
   id?: string;
   kind?: "nvme" | "ssd" | "hdd" | "virtual" | "network" | "unknown";
+  last_good_read_at?: string | null;
   missing?: WireDriveMissing[];
   model?: string;
   path?: string;

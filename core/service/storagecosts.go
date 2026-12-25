@@ -79,8 +79,16 @@ func storageCostsResponse(set string, resolved config.ResolvedStorageCosts, file
 	if problem != "" {
 		out.PriceFile.Problem = &problem
 	}
+	ownCurrency := map[string]string{}
+	for _, d := range drives {
+		ownCurrency[d.ID] = d.Currency
+	}
 	for _, r := range rows {
-		out.Columns = append(out.Columns, storageCostColumn(r))
+		col := storageCostColumn(r)
+		if own, ok := ownCurrency[r.ID]; ok && r.Kind == "drive" && own != resolved.Currency && (resolved.PowerPricePerKWh != nil || resolved.HostSharePerMonth != nil) {
+			col.Caveats = append(col.Caveats, "The price of power and the share of the machine are in "+resolved.Currency+" and this drive is priced in "+own+", so they are left out here; currencies are never added.")
+		}
+		out.Columns = append(out.Columns, col)
 	}
 	return out
 }

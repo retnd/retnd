@@ -118,11 +118,24 @@ func buildRow(in rowInput) apicontract.Drive {
 		v := int64(*r.TemperatureC)
 		d.TemperatureC = &v
 	}
+	taken := in.takenAt.UTC().Format(time.RFC3339)
+	d.LastGoodReadAt = &taken
+	stale := in.readEvery > 0 && in.now.Sub(in.takenAt) > 2*in.readEvery
 	if r.HealthPassed != nil {
 		d.Health = "failing"
 		if *r.HealthPassed {
 			d.Health = "passed"
 		}
+		if stale && d.Health == "passed" {
+			d.Health = "unknown"
+		}
+	}
+	if why, failed := in.failed[in.setting.Path]; failed {
+		d.Missing = append(d.Missing, apicontract.DriveMissing{
+			What:  "smartctl",
+			Why:   "The last attempt to read this drive failed (" + why + "), so what is shown is the reading taken at " + taken + ".",
+			Allow: strp(failedReadingAllow(in.setting.Path)),
+		})
 	}
 	if d.Health == "failing" {
 		d.Warnings = append(d.Warnings, apicontract.DriveWarning{Code: WarningHealthFailing, Message: "The drive's own health check says it is failing."})
@@ -142,9 +155,13 @@ func missingReading(in rowInput) apicontract.DriveMissing {
 	var allow *string
 	if why, ok := in.failed[in.setting.Path]; ok {
 		reason = why
-		allow = strp("Pass " + in.setting.Path + " into the container with devices: and give it the SYS_RAWIO capability (SYS_ADMIN for NVMe), or have the host write smartctl --json output into drives.report_file.")
+		allow = strp(failedReadingAllow(in.setting.Path))
 	}
 	return apicontract.DriveMissing{What: what, Why: reason, Allow: allow}
+}
+
+func failedReadingAllow(path string) string {
+	return "Pass " + path + " into the container with devices: and give it the SYS_RAWIO capability (SYS_ADMIN for NVMe), or have the host write smartctl --json output into drives.report_file."
 }
 
 func fillFlash(d *apicontract.Drive, in rowInput) {

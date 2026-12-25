@@ -39,7 +39,10 @@ func (b *BackupService) UpdateDrivesSettings(ctx context.Context, req apicontrac
 	if b.configPath == "" {
 		return apicontract.DrivesSettings{}, ErrConfigNotFileBacked
 	}
-	if req.Enabled == nil && req.ReadEverySeconds == nil && req.ReportFile == nil && req.Smartctl == nil && req.Devices == nil {
+	if req.Smartctl != nil {
+		return apicontract.DrivesSettings{}, fmt.Errorf("%w: the program that reads the drives can only be named in the configuration file (drives.smartctl), not through the API", ErrInvalidRequest)
+	}
+	if req.Enabled == nil && req.ReadEverySeconds == nil && req.ReportFile == nil && req.Devices == nil {
 		return apicontract.DrivesSettings{}, fmt.Errorf("%w: this patch changes nothing; name at least one setting of the drives block", ErrInvalidRequest)
 	}
 
@@ -64,9 +67,6 @@ func (b *BackupService) UpdateDrivesSettings(ctx context.Context, req apicontrac
 		}
 		if req.ReportFile != nil {
 			blk.ReportFile = *req.ReportFile
-		}
-		if req.Smartctl != nil {
-			blk.Smartctl = *req.Smartctl
 		}
 		if req.Devices != nil {
 			blk.Devices = make([]config.DriveDevice, 0, len(*req.Devices))

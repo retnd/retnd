@@ -127,7 +127,7 @@ func (t *Table) Match(model string, sizeBytes uint64) (TableEntry, bool) {
 			best, bestGap = e, gap
 		}
 	}
-	if best == nil {
+	if best == nil || sizeBytes > 0 && bestGap*20 > sizeBytes {
 		return TableEntry{}, false
 	}
 	return *best, true

@@ -18,7 +18,7 @@ type family struct {
 }
 
 func quoteLabel(v string) string {
-	r := strings.NewReplacer(`\\`, `\\\\`, `"`, `\"`, "\n", `\n`)
+	r := strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`)
 	return r.Replace(v)
 }
 
