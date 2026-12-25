@@ -28,6 +28,30 @@ type snapshotApplyEngine struct {
 	deleted []backupengine.SnapshotID
 
 	onDelete func()
+
+	verifyHook func(ctx context.Context, id backupengine.SnapshotID) (backupengine.VerifyReport, error)
+	verified   []backupengine.SnapshotID
+}
+
+func (e *snapshotApplyEngine) verifiedIDs() []string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	out := make([]string, 0, len(e.verified))
+	for _, id := range e.verified {
+		out = append(out, string(id))
+	}
+	return out
+}
+
+func (r snapshotApplyRepository) Verify(ctx context.Context, id backupengine.SnapshotID, _ backupengine.VerifyRequest) (backupengine.VerifyReport, error) {
+	r.e.mu.Lock()
+	r.e.verified = append(r.e.verified, id)
+	hook := r.e.verifyHook
+	r.e.mu.Unlock()
+	if hook != nil {
+		return hook(ctx, id)
+	}
+	return backupengine.VerifyReport{Level: model.LevelContentFull, FilesVerified: 3, BytesVerified: 3 << 20}, nil
 }
 
 func (e *snapshotApplyEngine) OpenRepository(context.Context, backupengine.RepositoryLocation) (backupengine.Repository, error) {
