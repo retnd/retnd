@@ -47,6 +47,8 @@ type Monitor struct {
 	readAt  time.Time
 	failed  map[string]string
 	keys    map[string]string
+
+	attempted map[string]bool
 }
 
 type Attributed struct {
@@ -113,6 +115,20 @@ func (m *Monitor) Configure(sources []Source, readerName string) {
 	m.Sources, m.ReaderName = sources, readerName
 }
 
+func (m *Monitor) Due(settings []Setting, every time.Duration) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.readAt.IsZero() || m.Now().Sub(m.readAt) >= every {
+		return true
+	}
+	for _, s := range settings {
+		if !m.attempted[s.Path] {
+			return true
+		}
+	}
+	return false
+}
+
 func (m *Monitor) ReadAt() time.Time {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -148,6 +164,10 @@ func (m *Monitor) Read(ctx context.Context, settings []Setting) error {
 	}
 	m.mu.Lock()
 	m.failed = failed
+	m.attempted = make(map[string]bool, len(settings))
+	for _, s := range settings {
+		m.attempted[s.Path] = true
+	}
 	m.readAt = now
 	m.mu.Unlock()
 	return firstErr
@@ -188,7 +208,7 @@ func toRecord(path, source string, r Reading, taken time.Time) state.DriveReadin
 		v := int64(*r.TemperatureC)
 		rec.TemperatureC = &v
 	}
-	if r.CriticalWarning != nil && *r.CriticalWarning != 0 {
+	if DiskFailing(r) || (r.CriticalWarning != nil && *r.CriticalWarning != 0) {
 		failing := false
 		rec.HealthPassed = &failing
 	}

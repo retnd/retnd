@@ -68,9 +68,15 @@ type smartctlOutput struct {
 		Type     string `json:"type"`
 		Protocol string `json:"protocol"`
 	} `json:"device"`
-	ModelName        string `json:"model_name"`
-	Vendor           string `json:"vendor"`
-	Product          string `json:"product"`
+	ModelName     string `json:"model_name"`
+	Vendor        string `json:"vendor"`
+	Product       string `json:"product"`
+	SCSIVendor    string `json:"scsi_vendor"`
+	SCSIProduct   string `json:"scsi_product"`
+	SCSIModelName string `json:"scsi_model_name"`
+	SCSITransport *struct {
+		Name string `json:"name"`
+	} `json:"scsi_transport_protocol"`
 	SerialNumber     string `json:"serial_number"`
 	FirmwareVersion  string `json:"firmware_version"`
 	Revision         string `json:"revision"`
@@ -152,6 +158,12 @@ func ParseSmartctl(raw []byte) (Reading, error) {
 	if r.Model == "" {
 		r.Model = strings.TrimSpace(out.Vendor + " " + out.Product)
 	}
+	if r.Model == "" {
+		r.Model = strings.TrimSpace(out.SCSIModelName)
+	}
+	if r.Model == "" {
+		r.Model = strings.TrimSpace(out.SCSIVendor + " " + out.SCSIProduct)
+	}
 	if r.Firmware == "" {
 		r.Firmware = out.Revision
 	}
@@ -182,10 +194,17 @@ func ParseSmartctl(raw []byte) (Reading, error) {
 	}
 
 	r.Unavailable = unavailableReason(r, out)
-	if IsVirtualIdentity(out.Vendor, r.Model) {
+	if IsVirtualIdentity(out.Vendor+out.SCSIVendor, r.Model) {
 		r.Kind = KindVirtual
 		if r.Unavailable == "" {
 			r.Unavailable = "virtual disk"
+		}
+	}
+	if out.SCSITransport != nil && strings.EqualFold(out.SCSITransport.Name, "iSCSI") {
+		r = Reading{
+			Device: r.Device, DeviceType: r.DeviceType, Kind: KindVirtual, Model: r.Model, Serial: r.Serial,
+			Firmware: r.Firmware, SizeBytes: r.SizeBytes, ExitStatus: r.ExitStatus,
+			Unavailable: "virtual disk: an iSCSI LUN is presented by the target, so it has no health, wear or endurance log of its own",
 		}
 	}
 	return r, nil

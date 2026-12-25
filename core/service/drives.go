@@ -115,16 +115,14 @@ func (b *BackupService) runDriveReads(ctx context.Context) {
 			b.logger.Error(context.Background(), "drive-reads-panic", fmt.Errorf("recovered panic: %v", r))
 		}
 	}()
-	lastRead := time.Time{}
 	for {
 		mon, settings, every, ok := b.configureDriveSources()
 		if ok {
 			mon.SampleStats()
-			if time.Since(lastRead) >= every {
+			if mon.Due(settings, every) {
 				if err := mon.Read(ctx, settings); err != nil {
 					b.logger.Error(ctx, "drive-readings-failed", err)
 				}
-				lastRead = time.Now()
 			}
 		}
 		timer := time.NewTimer(driveSampleEvery)
