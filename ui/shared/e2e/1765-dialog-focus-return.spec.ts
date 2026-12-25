@@ -223,14 +223,13 @@ for (const c of cases) {
       await expect(opener).toBeFocused();
     });
 
-    test("Escape gives focus back to the control that opened it", async ({ page }) => {
-      test.skip(c.closesOnEscape === false, "this dialog has no Escape handler");
+    if (c.closesOnEscape !== false) test("Escape gives focus back to the control that opened it", async ({ page }) => {
       const opener = await c.prepare(page);
       await opener.click();
       const dlg = page.getByRole("dialog", { name: c.dialog });
       await expect(dlg).toBeVisible();
       await page.mouse.move(1, 1);
-      expect(await page.locator(".tooltip__pop:not([hidden])").count(), "a pop-up is still up when Escape is pressed, and it takes that Escape").toBe(0);
+      await expect(page.locator(".tooltip__pop:not([hidden])")).toHaveCount(0);
       await page.keyboard.press("Escape");
       await expect(dlg).toBeHidden();
       await expect(opener).toBeFocused();
