@@ -220,6 +220,10 @@ func TestScheduledCycle_OverrunReadsBoundedByCounter(t *testing.T) {
 	f := newOverrunFixture1822(t)
 	journal := f.journal.Journal
 	seedHashedArtifact1822(t, ctx, journal, f.set, "big.dump", bytes.Repeat([]byte("0123456789abcdef"), 1<<18))
+	f.svc.Config.Sources[0].BackupSets[0].AssuranceConfig = &config.AssuranceOverride{Priority: config.PriorityIntegrity}
+	if err := f.svc.Config.ResolveAssurance(); err != nil {
+		t.Fatal(err)
+	}
 
 	manual := context.Background()
 	f.svc.RunCycle(manual)

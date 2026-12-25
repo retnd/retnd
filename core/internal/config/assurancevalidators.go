@@ -413,6 +413,6 @@ func (b *AssuranceBlock) DropCustomValidatorsFor(set string) []string {
 // IsZero reports whether the block names nothing at all, so a writer can
 // remove it rather than write an empty one.
 func (b AssuranceBlock) IsZero() bool {
-	return len(b.Validators) == 0 && b.Scrub == (AssuranceScrub{}) && b.RecoveryTest == (AssuranceRecoveryTest{}) &&
+	return len(b.Validators) == 0 && b.Priority == "" && b.Scrub == (AssuranceScrub{}) && b.RecoveryTest == (AssuranceRecoveryTest{}) &&
 		b.StagingRoot == "" && b.StagingTTL == 0 && b.MaxConcurrentFullReads == 0 && b.MaxPerDestination == 0
 }

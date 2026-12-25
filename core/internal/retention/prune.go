@@ -928,7 +928,7 @@ func PruneDecide(now time.Time, cfg config.Retention, bs config.BackupSet, recor
 		}
 		out = append(out, pruneEvaluate(bs, rec, v, lkg, where))
 	}
-	pruneHoldEveryDelete(out, pruneLastKnownGoodUnconfirmed(bs, recByArtifact, lkg, where))
+	HoldEveryDelete(out, pruneLastKnownGoodUnconfirmed(bs, recByArtifact, lkg, where))
 	sortPruneVerdicts(out)
 	return out, nil
 }
@@ -1104,7 +1104,7 @@ func pruneLastKnownGoodUnconfirmed(bs config.BackupSet, recByArtifact map[model.
 	return ""
 }
 
-// pruneHoldEveryDelete turns every PruneDelete in verdicts into a
+// HoldEveryDelete turns every PruneDelete in verdicts into a
 // PruneRefuse naming why, or does nothing at all when why is empty.
 //
 // Every delete, not the ones that look related. The fact that stops a
@@ -1126,7 +1126,7 @@ func pruneLastKnownGoodUnconfirmed(bs config.BackupSet, recByArtifact map[model.
 // resolution-failure branch: KEEP asserts a tier selected this artifact,
 // and this asserts that nothing was decided about it safely. Collapsing
 // the two would report a data-loss risk as an ordinary retention outcome.
-func pruneHoldEveryDelete(verdicts []PruneVerdict, why string) {
+func HoldEveryDelete(verdicts []PruneVerdict, why string) {
 	if why == "" {
 		return
 	}
@@ -1269,7 +1269,7 @@ func PruneApplyWithCurrent(ctx context.Context, now time.Time, cfg config.Retent
 		// the pass here instead of rewriting deletes it has already
 		// carried out. See pruneLastKnownGoodUnconfirmed (issue #602).
 		if why := pruneLastKnownGoodUnconfirmed(bs, recByArtifact, lkg, where); why != "" {
-			pruneHoldEveryDelete(verdicts[i:], why)
+			HoldEveryDelete(verdicts[i:], why)
 			continue
 		}
 
@@ -1342,7 +1342,7 @@ func PruneApplyWithCurrent(ctx context.Context, now time.Time, cfg config.Retent
 	}
 
 	// A delete this pass refused keeps no DisplacedBy, for the reason
-	// pruneHoldEveryDelete gives: there is no delete for the note to be
+	// HoldEveryDelete gives: there is no delete for the note to be
 	// about. The refusal's own reason names the slot holder when it matters.
 	for i := range verdicts {
 		if verdicts[i].Action != PruneDelete {
