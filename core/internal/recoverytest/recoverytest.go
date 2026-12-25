@@ -477,7 +477,7 @@ func Run(ctx context.Context, deps Deps, set model.BackupSetID, cfg Config, req 
 	// The gate passed. Only now does the validator mean anything.
 	deps.stage("validating")
 	if useBuiltin {
-		rep := checker.Check(ctx, BuiltinInput{File: staged.Path, Name: rec.Artifact.Name})
+		rep := checker.Check(ctx, BuiltinInput{File: staged.Path, Name: rec.Artifact.Name, Reads: deps.Reads})
 		cleanup()
 		if ctx.Err() != nil {
 			return res, fmt.Errorf("recoverytest: cancelled: %w", ctx.Err())

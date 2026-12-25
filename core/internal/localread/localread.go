@@ -8,6 +8,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"runtime"
 	"sort"
 	"sync"
 	"time"
@@ -90,11 +91,11 @@ func (osFS) Stat(path string) (fs.FileInfo, error) { return os.Stat(path) }
 
 func (o Op) regularOnly() bool { return o == OpScrub || o == OpRecoveryTest }
 
-func (r *Reader) fsFor(op Op) FS {
+func (r *Reader) fsFor(regular bool) FS {
 	if r != nil && r.custom {
 		return r.fs
 	}
-	return osFS{regularOnly: op.regularOnly()}
+	return osFS{regularOnly: regular}
 }
 
 func New(opts Options) *Reader {
@@ -108,16 +109,20 @@ func New(opts Options) *Reader {
 }
 
 func (r *Reader) Open(ctx context.Context, op Op, path string) (io.ReadSeekCloser, error) {
-	if r == nil {
-		f, err := r.fsFor(op).Open(path)
-		if err != nil {
-			return nil, err
-		}
-		return f, nil
-	}
-	f, err := r.fsFor(op).Open(path)
+	return r.open(ctx, op, path, op.regularOnly())
+}
+
+func (r *Reader) OpenRegular(ctx context.Context, op Op, path string) (io.ReadSeekCloser, error) {
+	return r.open(ctx, op, path, true)
+}
+
+func (r *Reader) open(ctx context.Context, op Op, path string, regular bool) (io.ReadSeekCloser, error) {
+	f, err := r.fsFor(regular).Open(path)
 	if err != nil {
 		return nil, err
+	}
+	if r == nil {
+		return f, nil
 	}
 	return &countedFile{ctx: ctx, op: op, f: f, r: r}, nil
 }
@@ -129,7 +134,33 @@ func (r *Reader) Stat(path string) (fs.FileInfo, error) {
 	return r.fs.Stat(path)
 }
 
+func (o Op) idleIO() bool { return o == OpReconcile || o == OpScrub }
+
+type hashed struct {
+	sum string
+	n   int64
+	err error
+}
+
 func (r *Reader) SHA256(ctx context.Context, op Op, path string) (sum string, n int64, err error) {
+	if !idleIOSupported || !op.idleIO() {
+		return r.sha256(ctx, op, path)
+	}
+	done := make(chan hashed, 1)
+	go func() {
+		runtime.LockOSThread()
+		if !setIdleIOPriority() {
+			runtime.UnlockOSThread()
+		}
+		var h hashed
+		h.sum, h.n, h.err = r.sha256(ctx, op, path)
+		done <- h
+	}()
+	h := <-done
+	return h.sum, h.n, h.err
+}
+
+func (r *Reader) sha256(ctx context.Context, op Op, path string) (sum string, n int64, err error) {
 	f, err := r.Open(ctx, op, path)
 	if err != nil {
 		return "", 0, err

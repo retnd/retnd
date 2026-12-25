@@ -392,7 +392,7 @@ func render(report health.Report) string {
 
 func writeReads(b *strings.Builder, sets []health.BackupSetHealth, r health.ReadsHealth) {
 	bytesRead := namePrefix + "bytes_read_total"
-	writeHelp(b, bytesRead, "Bytes retnd has read from local backup files since it started, by what asked for them. Container BlockIO counts every layer of a RAID or LVM volume, so it reads several times higher than this; this is the number to trust.")
+	writeHelp(b, bytesRead, "Bytes retnd has read from local backup files since it started, by what asked for them. The validator op counts only the built-in structure check: a validator script is another process and its reads are not counted, so the total is not complete. Container BlockIO counts every layer of a RAID or LVM volume, so it reads several times higher than this; this is the number to trust.")
 	writeType(b, bytesRead, "counter")
 	ops := make([]string, 0, len(r.BytesRead))
 	for op := range r.BytesRead {
