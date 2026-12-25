@@ -13,7 +13,7 @@ EPIC V is mostly a record of what I decided not to build. Five of EPIC N's seven
 
 | Outcome | Means |
 | --- | --- |
-| `PASS` | The check exists, runs in `scripts/ci-local.sh`, and has been shown to go red against a real planted violation. |
+| `PASS` | The check exists, runs in `scripts/ci-local.sh` (V-23's end-to-end suite runs in the release e2e instead, as its row says), and has been shown to go red against a real planted violation. |
 | `PARTIAL` | Part of the claim is checked and shown to fire, and the rest waits on an unlanded issue or cannot be run here. The row says which. |
 | `BLOCKED` | The check is specified here and cannot conclude today because the code it certifies is not merged. Not a pass and not a fail. The row names the issue. |
 | `BY HAND` | There is no automated check and there will not be one, because the question is about a person reading a screen or a page. The row says who checked, against what, and when. |
