@@ -176,12 +176,12 @@ Each line names every `docs/epic-checklist.md` section the sub-issue must satisf
 
 ### Phase 1 entry gate
 
-- [ ] The letter `V` is held by nothing else. Checked 2026-11-19 against `docs/EPIC-*.md`, every `epic-*` label, every issue title and every branch name.
-- [ ] FR-105 through FR-107 collide with nothing; the next free number was FR-105 on `origin/main` at `37711f3c`.
-- [ ] `docs/adr/` has no `0036`; `core/migrations/` ends at `0023_retired_artifacts.sql` (0.8.1's), and this epic adds none.
-- [ ] The adversarial review is done and its fourteen findings are release requirements (section 4).
-- [ ] This specification and `docs/conformance/epic-v-matrix.md` are merged with every row `BLOCKED`, each naming its sub-issue and its falsification. That is #1511.
-- [ ] `main` green.
+- [x] The letter `V` is held by nothing else. Checked 2026-11-19 against `docs/EPIC-*.md`, every `epic-*` label, every issue title and every branch name. Re-checked 2026-12-25 with git and gh against the history: at 37711f3c5, the main the spec was written on, `docs/EPIC-*.md` had the letters B, E, L, N, O, Q, R, T and U and no V; no issue titled "EPIC V" existed before #1512 (2026-11-19T07:13Z), which is also the first use of the `epic-v` and `V:phase-1` labels; no pull request opened before then has a branch that names an EPIC V. Labels and branches were read through the issues and pull requests that used them, since neither keeps a creation record of its own.
+- [x] FR-105 through FR-107 collide with nothing; the next free number was FR-105 on `origin/main` at `37711f3c`. Re-checked 2026-12-25 with `git grep` at 37711f3c5: the highest FR number written outside EPIC V's own files is FR-104, and FR-105 to FR-107 appear only in `docs/epic-checklist.md:38`, as the next free number.
+- [x] `docs/adr/` has no `0036`; `core/migrations/` ends at `0023_retired_artifacts.sql` (0.8.1's), and this epic adds none. Re-checked 2026-12-25 at 087f6cd1b, the main before V1.1 merged (2026-12-18): `docs/adr/` has 0034, 0035 and 0037 and no 0036, and `core/migrations/` ends at `0023_retired_artifacts.sql`. `git diff --name-status 087f6cd1b 68ed1f286 -- core/migrations` is empty, so this epic added none; the 0024 to 0027 on main today belong to #1821, #1823, #1826 and #1833.
+- [x] The adversarial review is done and its fourteen findings are release requirements (section 4). Re-checked 2026-12-25 at e9151570a: section 4 records the five lenses and VC-01 to VC-14, and has said fourteen since b821eb222 (2026-11-20); bc5f0ed5f, the first version, said twelve. The matrix names the findings by their content and not by VC id, and I did not trace each of the fourteen to a row, so the ticked claim is what section 4 records.
+- [x] This specification and `docs/conformance/epic-v-matrix.md` are merged with every row `BLOCKED`, each naming its sub-issue and its falsification. That is #1511. Re-checked 2026-12-25: #1519 merged 2026-11-21T04:22:29Z as 1c3e33499, and its matrix had 27 rows, every one BLOCKED, each citing an issue and each with a Falsification cell of at least 44 characters.
+- [ ] `main` green. Not ticked, 2026-12-25: nothing in the history records a green main at the entry. 37711f3c5 and 087f6cd1b are merge commits with no gate trailer, and GitHub shows no check run and a pending status for 087f6cd1b, since CI is off here. It needs a gate run at an entry sha, or the owner accepting the commit hook's own records, which is theirs to decide.
 
 ### Phase 1 exit gate
 
@@ -204,15 +204,15 @@ Each line names every `docs/epic-checklist.md` section the sub-issue must satisf
 
 ### Phase 2 entry gate
 
-- [ ] Phase 1 is exit-gated: every Phase 1 row of `docs/conformance/epic-v-matrix.md` is `PASS`, or `PARTIAL` with the reason written in the row.
-- [ ] The design note is in `docs/design/` with its `.html` and `.png`, because no web implementation starts before it.
-- [ ] `scripts/e2e/tests-repo.pin` is at a `retnd-tests` commit that contains the Phase 1 CLI cases.
+- [x] Phase 1 is exit-gated: every Phase 1 row of `docs/conformance/epic-v-matrix.md` is `PASS`, or `PARTIAL` with the reason written in the row. Checked 2026-12-25 at e9151570a: `docs/conformance/epic-v-matrix.md` has V1.1 to V1.11 all PASS (2026-12-18), and every box under Phase 1's exit gate is ticked.
+- [x] The design note is in `docs/design/` with its `.html` and `.png`, because no web implementation starts before it. Checked 2026-12-25: `docs/design/1516-external-rotation-and-backlog.html` and its `.png` merged with #1723 (5ea7d674b, 2026-12-18 04:34 -07:00), before the red specs (b1ac9a360, 13:56) and the first change to the keys card (bcd1ddcef, 15:04) the same day.
+- [x] `scripts/e2e/tests-repo.pin` is at a `retnd-tests` commit that contains the Phase 1 CLI cases. Checked 2026-12-25: the pin on main is retnd-tests a8172365a, whose `suites/encryption` holds `lifecycle_test.go`, `managed_test.go`, `interrupted_test.go` and `refusals_test.go`. It was not true when Phase 2 started on 2026-12-18: the pin stayed at f660746f9 (2026-11-22) until 67bd0396a (2026-12-19 01:00 -07:00, d1ecf8bb with #113), so it has held from then, not from the entry.
 - [x] The local-copy run mode (#1545) exists and shipped as `reencrypt --from-local` (PR #1634), so V2.2's documentation points at it rather than promises it.
 
 ### Phase 2 exit gate
 
 - [x] The design note and its `.png` exist with the reasoning and the date, in light, dark and narrow; every new text and background pair meets WCAG AA in both themes, with the measured ratios for the key pairs recorded in the pull request that adds the surface.
-- [ ] The keys card draws Superseded and Retired as different words, shows the holder, and carries supersede, keep, forget and re-encrypt by key; the frontend gate is green; every explained control has a registry tooltip and a three-part help entry, and the controls refused one are listed with their reasons; the captures are re-recorded in the same pull request.
+- [ ] The keys card draws Superseded and Retired as different words, shows the holder, and carries supersede, keep, forget and re-encrypt by key; the frontend gate is green; every explained control has a registry tooltip and a three-part help entry, and the controls refused one are listed with their reasons; the captures are re-recorded in the same pull request. Not ticked, 2026-12-25: V-19, the read of these screens against a running engine, is BY HAND and not done; `docs/conformance/epic-v-matrix.md` has V2.2 PARTIAL on it, and a person has to walk it.
 - [x] A suite in `retnd/retnd-tests` runs the external lifecycle and the managed rotate, `reencrypt --key`, retire; each external case fails against `main` before the change, the managed case fails only on the retire hint and the dry-run bytes, and all pass after; CLI and web agree on at least one refusal and one success.
 - [x] No key material appears on the new surfaces, with a planted canary turning its own row red and a permanent negative control.
 - [ ] ADR 0036, the CHANGELOG entry naming the issue, what an existing deployment sees and the one-way door sentence for `previous_external_keys`, README, the site pages the change touches, `index.html#honest`, the prose docs, the two procedures and the two sentences in `docs/encrypted-copies.md` have all landed, and the documentation states what re-encryption does not do.
