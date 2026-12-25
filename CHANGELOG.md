@@ -121,11 +121,13 @@ Worth reading before you upgrade:
   "database schema is newer than this binary's migrations", whatever `config.yaml` says. The way back is
   the `pre-migration-<UTC time>-schema23/` copy of the journal that the first start of the daemon keeps
   beside `state.db`: stop everything, put its `state.db` back (and its `state.db-wal` if it has one),
-  take out the config keys named above, and start 0.8.1 (runbook 6 has the steps). Three things to know
-  first. Only the daemon's own start keeps the copy, so a command such as `retnd check` run on the new
-  build before the daemon migrates the journal and keeps nothing: take an archive (`docs/install.md`)
-  when you can't be sure the daemon came first. The copy is the journal as it was before the upgrade, so
-  it doesn't list the snapshots taken since. 0.8.1 still restores any of them with
+  take out the config keys named above, and start 0.8.1 (runbook 6 has the steps). Every start that
+  migrates an existing journal keeps that copy first, the daemon and every command alike, and refuses to
+  migrate (leaving the journal as it was) when the copy can't be made, for lack of room or because the
+  directory can't be written. Before this, the copy was a courtesy that a full disk skipped, and
+  `retnd check` migrated without one. `retnd check` now leaves a journal that needs a migration alone
+  and says so, so the first start that migrates is the one that keeps the copy. Two things to know first.
+  The copy is the journal as it was before the upgrade, so it doesn't list the snapshots taken since. 0.8.1 still restores any of them with
   `snapshot restore --snapshot <id>`, because the repository format didn't move, and the new build lists
   them again once it starts on that journal. Nothing else is rewritten: no backup, hash or manifest
   changes.

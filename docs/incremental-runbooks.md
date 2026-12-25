@@ -1048,11 +1048,12 @@ what 0.8.1 holds). `docs/install.md` describes the copies and how many are kept.
 
 1. Stop the daemon, so nothing writes the journal.
 2. Find the copy: `ls -d <state dir>/pre-migration-*-schema23`. Take the newest,
-   and check its `MANIFEST` says schema 23. No such directory means the journal
-   was migrated by something other than the daemon's own start (a command such
-   as `retnd check` run first on the new build migrates and keeps nothing) or
-   there was no room to write one (`retnd status` says which). Then only an
-   archive you took yourself is a way back, and without one there isn't one.
+   and check its `MANIFEST` says schema 23. Every start that migrates an
+   existing journal writes one first and refuses to migrate when it can't, so
+   a journal at a newer schema with no such directory was migrated by a build
+   older than this change, or the copy was moved or pruned (the five newest are
+   kept). Then only an archive you took yourself is a way back, and without
+   one there isn't one.
 3. Move `state.db`, `state.db-wal` and `state.db-shm` out of the way (rename them,
    keep them: they hold what this build recorded since the upgrade) and copy
    the copy's `state.db`, and its `state.db-wal` if it has one, into their place.

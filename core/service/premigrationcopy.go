@@ -117,8 +117,24 @@ func retainPreMigrationCopy(ctx context.Context, dbPath string, schemaBefore int
 	slog.InfoContext(ctx, "kept a copy of the journal as it was before the migration",
 		"path", final, "schema_before", schemaBefore, "bytes", total)
 
-	pruneRetainedCopies(ctx, dir, filepath.Base(final))
 	return migrationCopy{Path: final}
+}
+
+func (c migrationCopy) pruneOthers(ctx context.Context) {
+	if c.Path != "" {
+		pruneRetainedCopies(ctx, filepath.Dir(c.Path), filepath.Base(c.Path))
+	}
+}
+
+func (c migrationCopy) discard(ctx context.Context) {
+	if c.Path == "" {
+		return
+	}
+	if err := os.RemoveAll(c.Path); err != nil {
+		slog.WarnContext(ctx, "the pre-migration copy of a migration that did not happen could not be removed", "path", c.Path, "error", err)
+		return
+	}
+	slog.InfoContext(ctx, "removed the pre-migration copy of a migration that did not happen", "path", c.Path)
 }
 
 var partialCopyPattern = regexp.MustCompile(`^\.pre-migration-\d+$`)

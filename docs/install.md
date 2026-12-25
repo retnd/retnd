@@ -571,11 +571,12 @@ worth knowing:
   It holds no key material and no password (those live in `config/` and `local-auth.json`), and
   agent tokens appear only as SHA-256 digests, but it is a complete record of what the deployment
   backs up and from where, so treat it as you treat `state.db`.
-- It's a courtesy, not a promise. If the state directory's filesystem hasn't got room for it
-  (room for the copy twice over, and at least 1 MiB) or the write fails, the engine logs a warning and the
-  migration goes ahead without one. `retnd status` says so with a `pre-migration copy of the
-  journal: not kept, ...` line (and `kept at <path>` when it was), and `GET /api/v1/system/health` carries it as
-  `pre_migration_copy_problem` or `pre_migration_copy_path`. It's the running engine's own record of its last
+- It's a condition of migrating. The copy is written before the migration, by every start that
+  migrates an existing journal (the daemon and every command alike; `retnd check` leaves a journal that
+  needs a migration alone and says so). If the state directory's filesystem hasn't got room for it
+  (room for the copy twice over, and at least 1 MiB) or the write fails, the engine logs a warning and
+  refuses to migrate, and the journal stays as it was. `retnd status` shows `kept at <path>` for the last
+  start's copy, and `GET /api/v1/system/health` carries it as `pre_migration_copy_path`. It's the running engine's own record of its last
   start, so it's gone after a restart that migrates nothing; the log line `pre-migration copy of the
   journal` stays.
 - It keeps the five newest. The sixth removes the oldest, by the time in the name, and logs

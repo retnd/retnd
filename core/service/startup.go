@@ -228,13 +228,21 @@ func migrateUnderExclusiveLock(ctx context.Context, dbPath string, copied *migra
 	// ("unknown").
 	schemaBefore, _ := state.AppliedSchemaVersion(ctx, dbPath)
 
+	kept := retainPreMigrationCopy(ctx, dbPath, schemaBefore, snap)
+	if kept.Problem != "" {
+		_ = lock.release()
+		return nil, nil, fmt.Errorf("service: not migrating the journal at %s, because the copy that would let you go back could not be kept: %s", dbPath, kept.Problem)
+	}
+
 	journal, err := state.Open(ctx, dbPath)
 	if err != nil {
 		_ = lock.release()
+		kept.discard(ctx)
 		return nil, nil, migrationFailure(snap, err)
 	}
 
-	*copied = retainPreMigrationCopy(ctx, dbPath, schemaBefore, snap)
+	kept.pruneOthers(ctx)
+	*copied = kept
 
 	if err := lock.downgradeToShared(); err != nil {
 		_ = journal.Close()

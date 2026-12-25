@@ -1232,15 +1232,16 @@ Stated as limitations rather than left to be discovered:
   owner's (#1706), on the benchmark host, and nothing in this document quotes
   a number from it. The enumeration figures in ADR 0008 were taken on a
   laptop and are not a NAS-class answer.
-- **Going back to 0.8.1 needs the journal copy, and only the daemon keeps one.**
+- **Going back to 0.8.1 needs the journal copy.**
   0.8.1 refuses a `state.db` this build has migrated (migrations 0024 to
-  0027). The daemon's own start keeps a `pre-migration-<time>-schema23` copy
-  of the journal beside it, and putting that copy back is the way back
+  0027). Every start that migrates an existing journal keeps a
+  `pre-migration-<time>-schema23` copy of it beside it first, and refuses to
+  migrate when it can't, so putting that copy back is the way back
   ([runbook 6](incremental-runbooks.md#runbook-6-upgrading-from-081-and-rolling-back)).
-  A command-line command such as `retnd check` run on this build before the
-  daemon migrates the journal and keeps no copy, and the copy does not list
-  the snapshots taken since (0.8.1 restores them with `--snapshot <id>`). The
-  proof is the EPIC W upgrade case on amd64 only, with a read-only artifact set.
+  `retnd check` leaves a journal that needs a migration alone. The copy does
+  not list the snapshots taken since (0.8.1 restores them with `--snapshot
+  <id>`). The proof is the EPIC W upgrade case on amd64 only, with a read-only
+  artifact set, and it starts with a command and then the daemon.
 - **No provider fleet.** Of the eleven apps, only the CasaOS, Portainer and
   ZimaOS stacks carry the one change EPIC W makes to the canonical deployment
   (the `RETND_INCREMENTAL_ENGINE` passthrough), Dockge and Generic Docker run

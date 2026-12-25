@@ -223,15 +223,16 @@ func TestIssue1584_NothingMigratedMeansNothingKept(t *testing.T) {
 	})
 }
 
-func TestIssue1584_ADiskTooSmallForTheCopyNeverFailsTheMigration(t *testing.T) {
+func TestIssue1584_ADiskTooSmallForTheCopyRefusesTheMigration(t *testing.T) {
 	dir := t.TempDir()
 	dbPath := seedJournalBeforeMigration23(t, dir)
 	defer func(prev func(string) (uint64, bool)) { premigrationFreeBytes = prev }(premigrationFreeBytes)
 	premigrationFreeBytes = func(string) (uint64, bool) { return 1, true }
 	logs := captureLog(t)
 
-	if err := startAndClose(t, dir, dbPath); err != nil {
-		t.Fatalf("a full disk failed the migration: %v", err)
+	err := startAndClose(t, dir, dbPath)
+	if err == nil || !strings.Contains(err.Error(), "not migrating") {
+		t.Fatalf("a disk with no room for the copy let the migration go ahead, or failed another way: %v", err)
 	}
 	if c := retainedCopies(t, dir); len(c) != 0 {
 		t.Errorf("left %v behind on a disk that had no room (a half copy is worse than none)", c)
@@ -245,8 +246,8 @@ func TestIssue1584_ADiskTooSmallForTheCopyNeverFailsTheMigration(t *testing.T) {
 	}
 	defer db.Close()
 	var v int
-	if err := db.QueryRow("SELECT MAX(version) FROM schema_migrations").Scan(&v); err != nil || v < 23 {
-		t.Errorf("journal max schema = %d (err %v), want the migration applied", v, err)
+	if err := db.QueryRow("SELECT MAX(version) FROM schema_migrations").Scan(&v); err != nil || v >= 23 {
+		t.Errorf("journal max schema = %d (err %v), want it left where it was", v, err)
 	}
 }
 
@@ -465,7 +466,7 @@ func TestIssue1584_AJournalWithAnUncheckpointedWALIsCopiedFaithfully(t *testing.
 	}
 }
 
-func TestIssue1584_RoomForTheCopyButNotForTwiceItIsSkippedAndLogged(t *testing.T) {
+func TestIssue1584_RoomForTheCopyButNotForTwiceRefusesTheMigrationAndLogsIt(t *testing.T) {
 	dir := t.TempDir()
 	dbPath := seedJournalBeforeMigration23(t, dir)
 	// A journal well over the 1 MiB floor, so "twice over" and "plus 1 MiB"
@@ -491,8 +492,8 @@ func TestIssue1584_RoomForTheCopyButNotForTwiceItIsSkippedAndLogged(t *testing.T
 	premigrationFreeBytes = func(string) (uint64, bool) { return uint64(fi.Size())*2 - 1, true }
 	logs := captureLog(t)
 
-	if err := startAndClose(t, dir, dbPath); err != nil {
-		t.Fatalf("a tight disk failed the migration: %v", err)
+	if err := startAndClose(t, dir, dbPath); err == nil || !strings.Contains(err.Error(), "not migrating") {
+		t.Fatalf("a tight disk let the migration go ahead, or failed another way: %v", err)
 	}
 	if c := retainedCopies(t, dir); len(c) != 0 {
 		t.Errorf("kept %v on a disk without room for the copy twice over", c)
