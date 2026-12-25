@@ -24,7 +24,9 @@
   that fails the restore point during the read, or while the apply waits, stops the deletes as well:
   one rule on the placement (`BadNews`) says whether any check of a copy, scrub or recovery test,
   has reported bad news, and the staleness check and the guard before the deletes both use it. Good
-  news never stops an apply.
+  news never stops an apply. The hold for a restore point that only lives on a medium uses the same
+  rule: a recovery test that failed or could not complete holds the deletes until a newer full read
+  of that copy is on record.
 
 - The retention preview now says, in one sentence, which backup is read in full before the first delete
   of an apply, and the apply result lists any backup that read turned up as changed or unreadable and
