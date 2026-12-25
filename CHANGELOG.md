@@ -9,7 +9,9 @@ Worth reading before you upgrade:
   never did is untouched; to roll back, delete the key by hand. This release also adds a
   migration (`0026_scrub_budget_ledger.sql`) that an older build does not know about, so roll back
   from a copy of the state directory, as you would for any migration.
-
+- The same goes for `assurance.priority` and `assurance.scrub.max_read_rate`, and for `priority`
+  under a backup set's own assurance block. Only a save that sets one of them writes it; to roll
+  back, delete them by hand.
 - A config that carries the new `retained_copy_encryption.previous_external_keys` key is refused by
   0.8.1 and older as an unknown key. Only `--keep-previous` (or `keep_previous` on the API) writes
   it, so a deployment that never used it is untouched; to roll back, delete the key by hand.
@@ -66,6 +68,15 @@ Worth reading before you upgrade:
   that jumps back does not hand out a second one. A copy flagged as changed goes first. If the
   budget cannot cover the sets within their cadence there is one `scrub_budget_short` line a
   day, and `retnd_scrub_budget_remaining_bytes` shows what is left.
+- **Settings chooses priority, read rate and budget, and the Assurance page shows what was read**
+  (#1825). The Assurance card, and a backup set's own policy, get a priority (`drive_life` or
+  `integrity`), a read rate limit and a daily read budget. Before you save, it spells out the bytes
+  read per day under each priority, how long a flipped bit can go unnoticed, and the share of the
+  drive's yearly workload when the drive's rating is known. A new card shows bytes read today by
+  operation, the budget left, the age of the oldest content check per set, and a warning when the
+  budget cannot cover the cadence. The keys are only written when you set them. To roll back to 0.8.1,
+  take `priority`, `max_read_rate` and `read_budget_per_day` out of `assurance` by hand, because it
+  refuses unknown keys.
 
 - **The release e2e runs suite-w and suite-d** (#1707, #1517). `run-tests-repo-gate.sh --full`
   runs retnd-tests' `make suite-w` (EPIC W's incremental story and the 0.8.1 upgrade and

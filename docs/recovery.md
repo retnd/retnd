@@ -979,6 +979,32 @@ closed with a message naming the key. That is deliberate, and it is the one thin
 before you reach for this feature in the middle of an incident: add the block while
 things are calm.
 
+### Priority, read rate and budget: what checking costs
+
+Settings has three controls for how hard retnd reads your local backups to check them, on the
+Assurance card for the whole deployment and in a backup set's own policy for that set alone. A set's
+own priority wins over the deployment's, and a change counts from the next cycle with no restart.
+
+- **Priority.** `drive_life` is the default. Every cycle checks metadata only, and the scrub reads
+  at most a daily budget. `integrity` re-reads and hashes every local copy every cycle, with no
+  daily budget.
+- **Read rate limit.** The most bytes per second the checks may read together. Empty keeps the
+  default (40MB under `drive_life`, no limit under `integrity`), and 0 means no limit.
+- **Daily read budget.** The most the scrub reads in a day. Empty uses the size of the enabled sets
+  over the cadence, times 1.5, and 0 means no budget. It is not used under `integrity`.
+
+Before you save, the card works out what each priority would read in a day for your enabled sets,
+how long a flipped bit can go unnoticed under each (any write, truncation or replacement is found
+on the next cycle either way), and, when the drive and its rating are known, how that compares
+with the drive's yearly workload. A hard disk is rated for a yearly workload that counts reads and
+writes together, so `integrity` can use up that rating. Flash wears from writes, so on an SSD the
+checks cost bandwidth and heat, not rated life. When the budget over the cadence is smaller than
+the enabled sets, the card and the Assurance page warn that some copies will wait past the cadence.
+
+The Assurance page also shows the bytes retnd read today by operation, what is left of the budget
+and how old the oldest content check is for each set. These come from retnd's own counters, not from
+the container's block I/O, which can count one read at every layer of a RAID or LVM stack.
+
 ### Cost: a scheduled pass never thaws
 
 Every read that bills is a refusal at the moment of spend, not a note in a document. An

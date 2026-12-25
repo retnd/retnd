@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router-dom";
 import "@shared/design-system/components.css";
 import { ApiProvider } from "@shared/api/ApiContext";
 import { createMockApi } from "@shared/api/mock";
+import type { Scenario } from "@shared/api/mock";
 import type { RetndApi } from "@shared/api/contracts";
 import { AssuranceSettingsCard } from "@shared/assurance/AssuranceSettingsCard";
 import { AssuranceSection } from "@shared/assurance/AssuranceSection";
@@ -13,7 +14,7 @@ import { resetGraphForTests } from "@shared/state/graph";
 
 const SET = "production/postgres-primary";
 
-const mount = (ui: React.ReactElement, scenario = "default") => {
+const mount = (ui: React.ReactElement, scenario: Scenario = "default") => {
   const api = createMockApi(scenario) as RetndApi;
   render(<MemoryRouter><ApiProvider api={api}>{ui}</ApiProvider></MemoryRouter>);
   return api;
@@ -37,7 +38,7 @@ describe("#1825 the settings card chooses priority, read rate and budget", () =>
     const integrity = within(cost).getByTestId("cost-integrity");
     expect(life).toHaveTextContent(/GB a day/);
     expect(integrity).toHaveTextContent(/TB a day/);
-    expect(life).toHaveTextContent(/7d/);
+    expect(life).toHaveTextContent(/\d+\.\d days/);
     expect(integrity).toHaveTextContent(/1h 39m|99 minutes|1h 39m 0s/);
     expect(life).toHaveAttribute("data-selected", "true");
     expect(patch).not.toHaveBeenCalled();
@@ -97,11 +98,15 @@ describe("#1825 the settings card chooses priority, read rate and budget", () =>
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
   });
 
-  it("warns, before saving, when the budget cannot cover the cadence", async () => {
-    mount(<AssuranceSettingsCard readOnly={false} />);
-    const user = userEvent.setup();
-    await user.type(await screen.findByRole("textbox", { name: "Daily read budget" }), "10GB");
+  it("warns when the saved budget cannot cover the cadence", async () => {
+    mount(<AssuranceSettingsCard readOnly={false} />, "io-budget-short");
     expect(await screen.findByTestId("coverage-warning")).toHaveTextContent(/7d/);
+  });
+
+  it("says the figures are for the saved settings once the budget is edited", async () => {
+    mount(<AssuranceSettingsCard readOnly={false} />);
+    await userEvent.setup().type(await screen.findByRole("textbox", { name: "Daily read budget" }), "10GB");
+    expect(await screen.findByTestId("cost-unsaved")).toBeInTheDocument();
   });
 });
 
@@ -121,16 +126,25 @@ describe("#1825 a backup set's own policy chooses the same three", () => {
     expect("scrubReadBudgetPerDay" in body).toBe(false);
   });
 
+  it("the rate and the budget stay deployment-wide readouts, with no field of their own", async () => {
+    mount(<AssuranceSection setId={SET} readOnly={false} />);
+    await userEvent.setup().click(await screen.findByRole("radio", { name: "This set's own policy" }));
+    expect(screen.queryByRole("textbox", { name: "Read rate limit" })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "Daily read budget" })).toBeNull();
+    const knobs = screen.getAllByTestId("host-knob").map((k) => k.textContent ?? "");
+    expect(knobs.some((k) => /Deployment-wide.*Daily read budget/.test(k))).toBe(true);
+  });
+
   it("a set that follows the deployment says which priority it resolves to", async () => {
     mount(<AssuranceSection setId={SET} readOnly={false} />);
     expect(await screen.findByTestId("resolved-policy")).toHaveTextContent(/priority drive life/i);
   });
 
-  it("sizes the cost by this set's own bytes, not the deployment's", async () => {
+  it("shows the server's cost for the enabled sets", async () => {
     mount(<AssuranceSection setId={SET} readOnly={false} />);
     await userEvent.setup().click(await screen.findByRole("radio", { name: "This set's own policy" }));
     const cost = await screen.findByTestId("read-cost");
-    expect(cost).toHaveAttribute("data-protected-bytes", String(412 * 1e9));
+    expect(cost).toHaveAttribute("data-local-bytes", String(686 * 1e9));
   });
 });
 

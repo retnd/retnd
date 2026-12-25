@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { open } from "./helpers";
 
-const SETTINGS = "/settings#assurance";
+const SETTINGS = "/settings";
 
 test.describe("#1825 what was read, on the Assurance page", () => {
   test("bytes read today by operation, the budget and the coverage age", async ({ page }) => {

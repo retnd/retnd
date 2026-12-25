@@ -46,6 +46,7 @@ import type {
   WorkflowEnvVariableInput,
   WorkflowRecoveryHold,
   WorkflowRun,
+  AssurancePriority,
   AssuranceSettings,
   ObservabilitySettings,
   BackupSetAssurance,
@@ -378,6 +379,10 @@ export const SCENARIOS = [
   "medium-none",
   "medium-refused",
   "medium-read-fails",
+  "io-ssd",
+  "io-no-drive",
+  "io-no-budget",
+  "io-budget-short",
 ] as const;
 
 export type Scenario = (typeof SCENARIOS)[number];
@@ -3583,9 +3588,16 @@ function defaultObservabilitySettings(): ObservabilitySettings {
   };
 }
 
+const MOCK_READ_SETS: Array<[string, number]> = [
+  ["production/postgres-primary", 412 * 1e9],
+  ["production/billing-mysql", 150 * 1e9],
+  ["production/gitea", 124 * 1e9]
+];
+
 function defaultAssuranceSettings(): AssuranceSettings {
   return {
     configured: false,
+    priority: "drive_life",
     scrub: { cadenceSeconds: 7 * 24 * 3600, strategy: "auto" },
     recoveryTest: { mode: "off", cadenceSeconds: 30 * 24 * 3600, validatorId: "", builtinCheck: "structure" },
     stagingRoot: "/var/lib/retnd/recovery-staging",
@@ -5101,6 +5113,8 @@ export function createMockApi(
     workflowSettings.afterDir = "";
   }
   const assuranceSettings = defaultAssuranceSettings();
+  if (scenario === "io-budget-short") assuranceSettings.scrub.readBudgetPerDay = 20 * 1024 ** 3;
+  if (scenario === "io-no-budget") assuranceSettings.scrub.readBudgetPerDay = 0;
   const observabilitySettings = defaultObservabilitySettings();
   const webhookURLStatus = webhookURLStatusFromLocation();
   if (scenario === "backups-many-ceiling-2") assuranceSettings.maxDownloadStreams = 2;
@@ -5229,6 +5243,17 @@ export function createMockApi(
   // pin, so a global patch moves it.
   const assuranceOverrides = new Map<string, Record<string, number | string>>();
   const resolveAssurance = (key: string): BackupSetAssurance => {
+    const base = resolveAssuranceBase(key);
+    const own = assuranceOverrides.get(key) ?? {};
+    const maxReadRate = (own.scrubMaxReadRate as number | undefined) ?? assuranceSettings.scrub.maxReadRate;
+    const readBudgetPerDay = (own.scrubReadBudgetPerDay as number | undefined) ?? assuranceSettings.scrub.readBudgetPerDay;
+    return {
+      ...base,
+      priority: ((own.priority as AssurancePriority | undefined) ?? assuranceSettings.priority ?? "drive_life") as AssurancePriority,
+      scrub: { ...base.scrub, ...(maxReadRate !== undefined ? { maxReadRate } : {}), ...(readBudgetPerDay !== undefined ? { readBudgetPerDay } : {}) }
+    };
+  };
+  const resolveAssuranceBase = (key: string): BackupSetAssurance => {
     const o = assuranceOverrides.get(key) ?? {};
     // assurance-no-validator: no set names a validator and the mode is off.
     if (scenario === "assurance-no-validator" && !assuranceOverrides.has(key)) {
@@ -7070,7 +7095,55 @@ export function createMockApi(
       if (patch.recoveryTestBuiltinCheck !== undefined) {
         assuranceSettings.recoveryTest.builtinCheck = (patch.recoveryTestBuiltinCheck || "structure") as "structure" | "off";
       }
+      if (patch.priority !== undefined) assuranceSettings.priority = patch.priority ?? "drive_life";
+      if (patch.scrubMaxReadRate !== undefined) {
+        if (patch.scrubMaxReadRate === null) delete assuranceSettings.scrub.maxReadRate;
+        else assuranceSettings.scrub.maxReadRate = patch.scrubMaxReadRate;
+      }
+      if (patch.scrubReadBudgetPerDay !== undefined) {
+        if (patch.scrubReadBudgetPerDay === null) delete assuranceSettings.scrub.readBudgetPerDay;
+        else assuranceSettings.scrub.readBudgetPerDay = patch.scrubReadBudgetPerDay;
+      }
       return delay(structuredClone(assuranceSettings));
+    },
+    getAssuranceReads: () => {
+      const cadence = assuranceSettings.scrub.cadenceSeconds;
+      const sets = MOCK_READ_SETS.map(([backupSetId, localBytes]) => {
+        const own = assuranceOverrides.get(backupSetId);
+        return {
+          backupSetId,
+          priority: ((own?.priority as AssurancePriority) || assuranceSettings.priority || "drive_life") as AssurancePriority,
+          localBytes,
+          coverageAgeSeconds: scenario === "io-budget-short" ? cadence + 2 * 86_400 : 3 * 86_400
+        };
+      });
+      const total = sets.reduce((n, s) => n + s.localBytes, 0);
+      const poll = 5940;
+      const written = assuranceSettings.scrub.readBudgetPerDay;
+      const rate = assuranceSettings.scrub.maxReadRate ?? 0;
+      const budget = written === 0 ? 0 : written ?? Math.round((total / cadence) * 86_400 * 1.5);
+      const lifePerDay = budget > 0 ? budget : Math.round((total / cadence) * 86_400);
+      const bytesToday = [
+        ["reconcile", 0], ["scrub", 31_400_000_000], ["recovery_test", 2_100_000_000], ["validator", 0], ["transfer", 5_000_000_000], ["delete_gate", 0]
+      ].map(([op, n]) => ({ op: op as string, bytes: n as number }));
+      const spent = bytesToday.filter((r) => r.op !== "transfer" && r.op !== "delete_gate").reduce((n, r) => n + r.bytes, 0);
+      const drive = scenario === "io-no-drive" ? undefined : scenario === "io-ssd" ? { kind: "ssd" as const } : { kind: "hdd" as const, ratedWorkloadTbPerYear: 180 };
+      return delay({
+        generatedAt: new Date().toISOString(),
+        bytesToday,
+        budget: { bytesPerDay: budget > 0 ? budget : null, remainingBytes: budget > 0 ? Math.max(0, budget - spent) : null },
+        readRateLimit: rate > 0 ? rate : null,
+        pollIntervalSeconds: poll,
+        scrubCadenceSeconds: cadence,
+        localBytes: total,
+        lastFullCoverageAt: new Date(Date.now() - 3 * 86_400_000).toISOString(),
+        sets,
+        modes: [
+          { priority: "drive_life" as const, bytesPerDay: lifePerDay, bytesPerDayIsUpperBound: false, mostBytesPerDay: budget, longestUndetectedSeconds: Math.round((total / lifePerDay) * 86_400) + poll, longestUndetectedIsLowerBound: false, metadataChangeFoundWithinSeconds: poll },
+          { priority: "integrity" as const, bytesPerDay: Math.round((total * 86_400) / poll), bytesPerDayIsUpperBound: true, mostBytesPerDay: rate > 0 ? rate * 86_400 : 0, longestUndetectedSeconds: poll + (rate > 0 ? Math.round(total / rate) : 0), longestUndetectedIsLowerBound: rate === 0, metadataChangeFoundWithinSeconds: poll }
+        ],
+        ...(drive ? { drive } : {})
+      });
     },
     getBackupSetAssurance: async (source, set) => {
       // #1141: a spec holds the policy read open (or fails it) to look at what
@@ -7088,7 +7161,8 @@ export function createMockApi(
       const next = { ...(assuranceOverrides.get(key) ?? {}) };
       for (const [k, v] of Object.entries(patch)) {
         if (v === undefined) continue;
-        if (v === 0 || v === "") delete next[k];
+        const keepsZero = k === "scrubMaxReadRate" || k === "scrubReadBudgetPerDay";
+        if (v === null || v === "" || (v === 0 && !keepsZero)) delete next[k];
         else next[k] = v as number | string;
       }
       if (Object.keys(next).length === 0) assuranceOverrides.delete(key);

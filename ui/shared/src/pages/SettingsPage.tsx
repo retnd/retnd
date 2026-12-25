@@ -41,6 +41,7 @@ import { CapacityCard } from "@shared/pages/CapacityCard";
 import { ServiceBehaviourCard } from "@shared/pages/ServiceBehaviourCard";
 import { StorageDestinationsCard } from "@shared/pages/StorageDestinationsCard";
 import { AssuranceSettingsCard } from "@shared/assurance/AssuranceSettingsCard";
+import { AssuranceReadsCard } from "@shared/assurance/AssuranceReadsCard";
 import { CustomValidatorsCard } from "@shared/assurance/CustomValidatorsCard";
 import { WorkflowSettingsCard } from "@shared/pages/WorkflowSettingsCard";
 import { EncryptionCard } from "@shared/encryption/EncryptionCard";
@@ -209,6 +210,7 @@ export function SettingsPage({ readOnly }: { readOnly: boolean }) {
               host-scoped knobs shown as readouts. Additive: nothing above
               or below it moved. */}
           <Anchored section="assurance"><AssuranceSettingsCard readOnly={readOnly} /></Anchored>
+          <AssuranceReadsCard />
 
           {/* Issue #1203: the validators beside the assurance block they refine.
               A validator is attached to a kind of artifact; the block above

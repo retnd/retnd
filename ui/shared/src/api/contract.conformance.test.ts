@@ -529,6 +529,7 @@ describe("every request the shared client makes is a declared operation", () => 
       ["getAssuranceOperation", () => httpApi.getAssuranceOperation("op-1")],
       // EPIC Q's assurance surface (Q1.4, #982).
       ["getAssuranceSettings", () => httpApi.getAssuranceSettings()],
+      ["getAssuranceReads", () => httpApi.getAssuranceReads()],
       ["listStagingDirectories", () => httpApi.listStagingDirectories("daily/2026 10")],
       ["patchAssuranceSettings", () => httpApi.patchAssuranceSettings({ scrubCadenceSeconds: 43_200 })],
       ["getBackupSetAssurance", () => httpApi.getBackupSetAssurance("src", "set-1")],

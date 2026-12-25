@@ -64,6 +64,7 @@ import { API_VERSION } from "./generated/contract";
 import type {
   WireActivityEvent,
   WireAssuranceDueResponse,
+  WireAssuranceReadsResponse,
   WireAssuranceSettingsResponse,
   WireMintedScrapeToken,
   WireObservabilitySettingsResponse,
@@ -231,6 +232,8 @@ import type {
   AssuranceDue,
   AssuranceOperationRecord,
   RecoveryTestOutput,
+  AssurancePriority,
+  AssuranceReads,
   AssuranceSettings,
   AssuranceSettingsPatch,
   ObservabilitySettings,
@@ -3257,12 +3260,20 @@ function fromWireWorkflowSettings(s: WireWorkflowSettingsResponse): WorkflowSett
   };
 }
 
-function fromWireAssurancePolicy(s: {
-  scrub?: { cadence_seconds?: number; strategy?: string };
+const asPriority = (p: string | undefined): AssurancePriority | undefined => (p === "drive_life" || p === "integrity" ? p : undefined);
+
+function fromWireAssurancePolicy(s: Pick<WireAssuranceSettingsResponse, "priority" | "scrub"> & {
   recovery_test?: { mode?: string; cadence_seconds?: number; validator_id?: string; validator_declared?: boolean; builtin_check?: "structure" | "off"; effective_check?: "validator" | "builtin" | "none"; effective_check_reason?: string };
-}): Pick<AssuranceSettings, "scrub" | "recoveryTest"> {
+}): Pick<AssuranceSettings, "scrub" | "recoveryTest" | "priority"> {
+  const priority = asPriority(s.priority);
   return {
-    scrub: { cadenceSeconds: s.scrub?.cadence_seconds ?? 0, strategy: s.scrub?.strategy ?? "" },
+    ...(priority ? { priority } : {}),
+    scrub: {
+      cadenceSeconds: s.scrub?.cadence_seconds ?? 0,
+      strategy: s.scrub?.strategy ?? "",
+      ...(s.scrub?.max_read_rate_written ? { maxReadRate: s.scrub.max_read_rate_bytes_per_second ?? 0 } : {}),
+      ...(s.scrub?.read_budget_per_day_written ? { readBudgetPerDay: s.scrub.read_budget_per_day_bytes ?? 0 } : {})
+    },
     recoveryTest: {
       mode: s.recovery_test?.mode ?? "",
       cadenceSeconds: s.recovery_test?.cadence_seconds ?? 0,
@@ -3278,6 +3289,42 @@ function fromWireAssurancePolicy(s: {
         ? { effectiveCheck: s.recovery_test.effective_check } : {}),
       ...(s.recovery_test?.effective_check_reason ? { effectiveCheckReason: s.recovery_test.effective_check_reason } : {})
     }
+  };
+}
+
+function fromWireAssuranceReads(r: WireAssuranceReadsResponse): AssuranceReads {
+  return {
+    generatedAt: r.generated_at ?? "",
+    bytesToday: (r.bytes_today ?? []).map((x) => ({ op: x.op ?? "", bytes: x.bytes ?? 0 })),
+    budget: {
+      bytesPerDay: r.read_budget_per_day_bytes ? r.read_budget_per_day_bytes : null,
+      remainingBytes: r.read_budget_per_day_bytes && r.read_budget_remaining_bytes !== undefined ? r.read_budget_remaining_bytes : null
+    },
+    readRateLimit: r.read_rate_limit_bytes_per_second ? r.read_rate_limit_bytes_per_second : null,
+    pollIntervalSeconds: r.poll_interval_seconds ?? 0,
+    scrubCadenceSeconds: r.scrub_cadence_seconds ?? 0,
+    localBytes: r.local_bytes ?? 0,
+    lastFullCoverageAt: r.last_full_coverage_at ?? null,
+    sets: (r.sets ?? []).map((x) => ({
+      backupSetId: x.backup_set_id ?? "",
+      priority: asPriority(x.priority) ?? "drive_life",
+      localBytes: x.local_bytes ?? 0,
+      coverageAgeSeconds: x.coverage_age_seconds ?? null
+    })),
+    modes: (r.modes ?? []).flatMap((m) => {
+      const priority = asPriority(m.priority);
+      return priority
+        ? [{
+            priority,
+            bytesPerDay: m.bytes_per_day ?? 0,
+            bytesPerDayIsUpperBound: m.bytes_per_day_is_upper_bound === true,
+            mostBytesPerDay: m.most_bytes_per_day ?? 0,
+            longestUndetectedSeconds: m.longest_undetected_seconds ?? 0,
+            longestUndetectedIsLowerBound: m.longest_undetected_is_lower_bound === true,
+            metadataChangeFoundWithinSeconds: m.metadata_change_found_within_seconds ?? 0
+          }]
+        : [];
+    })
   };
 }
 
@@ -3438,6 +3485,9 @@ function wireAssurancePatch(
 ): WireUpdateAssuranceSettingsRequest & WireUpdateBackupSetAssuranceRequest {
   const p = patch as AssuranceSettingsPatch;
   const body: WireUpdateAssuranceSettingsRequest = {};
+  if (p.priority !== undefined) body.priority = p.priority ?? "";
+  if (p.scrubMaxReadRate !== undefined) body.scrub_max_read_rate_bytes_per_second = p.scrubMaxReadRate ?? -1;
+  if (p.scrubReadBudgetPerDay !== undefined) body.scrub_read_budget_per_day_bytes = p.scrubReadBudgetPerDay ?? -1;
   if (p.scrubCadenceSeconds !== undefined) body.scrub_cadence_seconds = p.scrubCadenceSeconds;
   if (p.scrubStrategy !== undefined) body.scrub_strategy = p.scrubStrategy;
   if (p.recoveryTestMode !== undefined) body.recovery_test_mode = p.recoveryTestMode;
@@ -4775,6 +4825,8 @@ export const httpApi: RetndApi = {
 
   getAssuranceSettings: () =>
     request<WireAssuranceSettingsResponse>("/settings/assurance").then(fromWireAssuranceSettings),
+
+  getAssuranceReads: () => request<WireAssuranceReadsResponse>("/assurance/reads").then(fromWireAssuranceReads),
   // Issue #1179. The path is relative to the staging root and may be empty
   // (the root itself, which sends no query at all); it is escaped, so a folder
   // named with a space, an ampersand or a hash travels intact.

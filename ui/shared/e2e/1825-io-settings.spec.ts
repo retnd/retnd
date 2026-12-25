@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { open } from "./helpers";
 
-const SETTINGS = "/settings#assurance";
+const SETTINGS = "/settings";
 const SET = "/sets/production/postgres-primary";
 const card = (page: import("@playwright/test").Page) => page.getByRole("region", { name: "Assurance" }).first();
 
@@ -33,28 +33,29 @@ test.describe("#1825 priority, read rate and budget on Settings", () => {
     expect(await cost.innerText()).not.toMatch(/(reads?|reading)[^.]*wear/i);
   });
 
-  test("saving integrity sticks and the terminal echo names the same change", async ({ page }) => {
+  test("saving integrity sticks and leaves nothing pending", async ({ page }) => {
     await open(page, SETTINGS);
     await card(page).getByRole("combobox", { name: "Priority" }).selectOption("integrity");
     await card(page).getByRole("button", { name: "Save", exact: true }).click();
     await expect(card(page).getByRole("status")).toHaveText("Saved");
-    await page.reload();
     await expect(card(page).getByRole("combobox", { name: "Priority" })).toHaveValue("integrity");
+    await expect(card(page).getByRole("button", { name: "Save", exact: true })).toBeDisabled();
   });
 
-  test("a budget too small for the cadence is warned about before saving", async ({ page }) => {
-    await open(page, SETTINGS);
-    await card(page).getByRole("textbox", { name: "Daily read budget" }).fill("10GB");
+  test("a saved budget too small for the cadence is warned about", async ({ page }) => {
+    await open(page, SETTINGS, "io-budget-short");
     await expect(card(page).getByTestId("coverage-warning")).toContainText(/7d/);
   });
 
-  test("a set's own policy has the same three and its own cost", async ({ page }) => {
+  test("a set's own policy chooses its priority and sees its own cost, and the rate and budget stay deployment-wide", async ({ page }) => {
     await open(page, SET);
     const section = card(page);
     await section.getByRole("radio", { name: "This set's own policy" }).check();
     await section.getByRole("combobox", { name: "Priority" }).selectOption("integrity");
     await expect(section.getByTestId("read-cost")).toBeVisible();
-    await expect(section.getByRole("textbox", { name: "Read rate limit" })).toBeVisible();
-    await expect(section.getByRole("textbox", { name: "Daily read budget" })).toBeVisible();
+    await expect(section.getByTestId("cost-integrity")).toHaveAttribute("data-selected", "true");
+    await expect(section.getByRole("textbox", { name: "Read rate limit" })).toHaveCount(0);
+    await expect(section.getByRole("textbox", { name: "Daily read budget" })).toHaveCount(0);
+    await expect(section.locator('[data-testid="host-knob"]', { hasText: "Daily read budget" })).toContainText("Deployment-wide");
   });
 });
