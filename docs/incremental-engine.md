@@ -244,6 +244,42 @@ network link rather than the space the copies occupy, this engine does not
 solve that problem, and the honest answer is a smaller source root, an
 exclude list, or a longer interval.
 
+### What the default costs, measured
+
+These cells are copied from [`docs/perf/epic-w-incremental.md`](perf/epic-w-incremental.md),
+which holds the method and the medians of five, with the lowest and highest in
+brackets, recorded on MERCURY (an arm64 Mac, 8 CPUs, its Docker disk on an
+external drive) at commit `a1f6eee1e` (#1706). A test fails if a cell here says
+anything the baseline page does not. Nothing is gated, and the run may be
+repeated.
+
+| metric | `wide-100k` | `wide-1m` | `mostly-directories-1m` |
+|---|---|---|---|
+| first full run, seconds | 6.2 (5.4 to 6.8) | 117.6 (106.6 to 156.9) | 87.2 (66.3 to 164.7) |
+| steady-state run, seconds | 3.4 (3.3 to 4.7) | 137.3 (112.8 to 146.7) | 51.9 (31.4 to 67.3) |
+| source bytes read, steady-state run | 405504000 | 4055040000 | 409600000 |
+| repository bytes written, steady-state run | 6417743 | 64165001 (64160904 to 64193685) | 9187493 (9187425 to 9191589) |
+| peak resident memory, bytes | 312741888 (286490624 to 316784640) | 867348480 (849915904 to 892547072) | 942690304 (916393984 to 954798080) |
+| full maintenance window, seconds | 0.26 (0.25 to 0.26) | 3.16 (3.08 to 3.18) | 7.71 (7.68 to 8.07) |
+| retention apply, seconds | 0.54 (0.50 to 0.56) | 19.08 (17.20 to 21.45) | 7.11 (6.72 to 7.31) |
+| restore throughput, MB/s | 96.5 (91.1 to 103.9) | 28.8 (25.0 to 33.1) | 3.5 (3.0 to 4.2) |
+
+**Memory grows with the number of files.** Peak resident memory went from 298 MiB at
+99,000 files to 827 MiB at 990,000, 2.8 times, where the aim was within 1.5 times,
+and a tree of 100,000 files in 900,000 directories peaked at 899 MiB. So the
+whole process does not stay flat as the tree grows, whatever the walk does on its
+own. The cause is not known yet. Size a container's memory limit for the
+largest tree the set will see, and expect about 0.9 GiB at a million entries on
+the host above.
+
+Nothing here was measured on a NAS-class disk, which reads a large tree more
+slowly than the external drive these figures come from.
+
+The shape is what the table shows: the first run reads the whole tree and stores
+all of it, and every later run reads the whole tree again and stores what
+changed. How long that takes on a NAS-class disk is the part nobody has
+measured, and the enumeration figures below were taken on a laptop.
+
 `source_bytes_read` is therefore close to `logical_bytes` on every run,
 and the gap that matters is between `source_bytes_read` and
 `repository_bytes_written`. `content_reused_bytes` is that gap, stated
@@ -253,11 +289,11 @@ The walk itself is not avoided either, and a source large enough for the
 enumeration alone to exceed the backup window is a source this design
 does not rescue.
 
-The walk is **bounded in memory**, which is the property that makes the
-engine usable on a NAS at all. It streams entries and holds resumable
-directory frames rather than a slice of everything or a stack of pending
-paths, so peak memory does not grow with entry count. ADR 0008's measured
-figures, on an Apple M5 with APFS:
+The walk on its own is bounded in memory. It streams entries and holds
+resumable directory frames rather than a slice of everything or a stack of
+pending paths, so the walk's peak memory does not grow with entry count. That is
+the walk, measured alone: the whole backup process does grow, as the table above
+shows. ADR 0008's measured figures for the walk, on an Apple M5 with APFS:
 
 | entries in one flat directory | peak heap | time to first entry |
 | --- | --- | --- |

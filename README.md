@@ -350,11 +350,13 @@ Three costs, scaling with three different things:
 | **Read** — pull bytes off the source | the size of the tree | yes, all of it |
 | **Store** — write into the repository | content the repository does not already hold | rarely, often almost nothing |
 
-The walk is bounded in memory, which is what makes it usable on a NAS: a
+The walk on its own is bounded in memory: a
 million entries in one flat directory cost 4.2 MiB of peak heap streaming,
 against 493.4 MiB for the slice-shaped listing this product used to build, and
 the first entry arrives in 12 ms rather than after 102 seconds. Ten times the
-entries is roughly 1.2× the memory.
+entries is roughly 1.2× the memory for the walk. The whole backup process is not
+flat: 298 MiB at 99,000 files and 827 MiB at 990,000 on the benchmark host
+([the measured costs](docs/incremental-engine.md#what-the-default-costs-measured)).
 
 So a run reports **five separate measurements and deliberately no total** —
 entries scanned, logical size, read from source, written to repository,

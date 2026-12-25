@@ -1,9 +1,10 @@
 # EPIC W: what the incremental engine costs by default
 
-Status: **harness merged, nothing measured yet.** Every number below is marked
-`not yet measured` on purpose. The harness and its smoke mode landed under
-#1706, and the recorded run is the owner's to start on MERCURY through the
-bench-queue. The PR that commits the numbers is the one that closes #1706.
+Status: **recorded once, on MERCURY, at commit a1f6eee1e. One criterion is not met, and
+nothing is gated.** Peak resident memory grows with the number of files: 298 MiB at
+99,000 files, 827 MiB at 990,000, which is 2.8 times where the criterion allowed 1.5. The
+cause is being looked for, and the run may be repeated if the harness turns out to be at
+fault, so these figures are what was measured and not yet what the engine costs.
 
 This engine reads the whole source on every run and stores only what changed.
 That trade is the right one, and it is also the thing most likely to surprise
@@ -60,35 +61,53 @@ each workload runs in a process of its own.
 
 | metric | `wide-100k` | `wide-1m` | `mostly-directories-1m` | gated |
 |---|---|---|---|---|
-| first full run, seconds | not yet measured | not yet measured | not yet measured | not yet decided |
-| steady-state run, seconds | not yet measured | not yet measured | not yet measured | not yet decided |
-| source bytes read, steady-state run | not yet measured | not yet measured | not yet measured | not yet decided |
-| repository bytes written, steady-state run | not yet measured | not yet measured | not yet measured | not yet decided |
-| peak resident memory, bytes | not yet measured | not yet measured | not yet measured | not yet decided |
-| full maintenance window, seconds | not yet measured | not yet measured | not yet measured | not yet decided |
-| retention apply, seconds | not yet measured | not yet measured | not yet measured | not yet decided |
-| restore throughput, MB/s | not yet measured | not yet measured | not yet measured | not yet decided |
+| first full run, seconds | 6.2 (5.4 to 6.8) | 117.6 (106.6 to 156.9) | 87.2 (66.3 to 164.7) | not gated |
+| steady-state run, seconds | 3.4 (3.3 to 4.7) | 137.3 (112.8 to 146.7) | 51.9 (31.4 to 67.3) | not gated |
+| source bytes read, steady-state run | 405504000 | 4055040000 | 409600000 | not gated |
+| repository bytes written, steady-state run | 6417743 | 64165001 (64160904 to 64193685) | 9187493 (9187425 to 9191589) | not gated |
+| peak resident memory, bytes | 312741888 (286490624 to 316784640) | 867348480 (849915904 to 892547072) | 942690304 (916393984 to 954798080) | not gated |
+| full maintenance window, seconds | 0.26 (0.25 to 0.26) | 3.16 (3.08 to 3.18) | 7.71 (7.68 to 8.07) | not gated |
+| retention apply, seconds | 0.54 (0.50 to 0.56) | 19.08 (17.20 to 21.45) | 7.11 (6.72 to 7.31) | not gated |
+| restore throughput, MB/s | 96.5 (91.1 to 103.9) | 28.8 (25.0 to 33.1) | 3.5 (3.0 to 4.2) | not gated |
 
-Peak resident memory has to stay flat between `wide-100k` and `wide-1m`, within
-1.5 times. That is a pass or fail the recorded run states, not a number to quote.
+Each cell is the median of five, with the lowest and highest in brackets, and the
+byte counters are exact. Restore throughput is the restored bytes over the restore
+phase's wall seconds. `mostly-directories-1m` holds 100,000 files in 900,001
+directories, so its source reads are about those of `wide-100k` and its entry count is a
+million.
+
+**The memory criterion is not met.** Peak resident memory was to stay flat between
+`wide-100k` and `wide-1m`, within 1.5 times. It went from 312,741,888 bytes (298 MiB) to
+867,348,480 bytes (827 MiB), 2.8 times, and the five runs of each do not overlap
+(286 to 317 MB against 850 to 893 MB). `mostly-directories-1m` peaked at
+942,690,304 bytes (899 MiB) with a tenth of the files, so file count alone does not
+explain it: the figures fit memory growing with the number of entries, files and
+directories together, and that is all they say.
+The live Go heap peaked lower (about 169 MB, 429 MB and 430 MB), and the process's
+resident set is what an operator's container limit sees. Nothing here says why.
+ADR 0008's claim that the walk's memory does not grow with entry count is about the
+walk, and this run measures the whole process.
 
 ## What is gated, and what is not
 
-Nothing, until there is a recorded run. `docs/perf/gate.json` carries no
-`epic_w` entry today, and a test fails if one appears before this page has
-numbers. The rule when the numbers exist is the one `docs/perf/README.md`
+Nothing. `docs/perf/gate.json` carries no `epic_w` entry, and a test fails if one
+appears. A recorded run exists now, but the memory result is open and the run may
+have to be repeated, so no metric is gated until it is settled. The rule when the numbers exist is the one `docs/perf/README.md`
 states: a metric is gated only if five-run medians taken back to back on an
 unchanged tree move less than the threshold would allow. Byte counters
 (`source_bytes_read`, `repository_bytes_written`) are expected to qualify,
 because they do not depend on machine load. Wall seconds are expected not to,
 and will be recorded without a gate, with the reason written next to them.
 
-## Where the numbers will come from
+## Where the numbers come from
 
-They will come from MERCURY (an arm64 Mac running colima, six CPUs), in a
-container that `dh.sh run` fences to its default share of the host, with the
-working directory on a Docker volume on that host. The page will name the disk
-behind that volume when the run is recorded. **No NAS-class disk has been
+They come from MERCURY (an arm64 Mac running colima, 8 CPUs as the records say), at
+commit `a1f6eee1e`, in a container that `dh.sh run` fences to its default share of
+the host, with the working directory on a Docker volume whose disk is an external
+drive. Nothing else ran beside it, and every record has
+`workloads_before_in_process` at 0, so each resident-memory figure is of a process
+that ran one workload. The raw records are the `records-<workload>.jsonl` files of
+that run. **No NAS-class disk has been
 measured**, and a NAS with spinning disks will read a large tree more slowly
 than anything here. The operator-facing text that quotes these numbers has to
 say so unless a NAS-class run is added.
@@ -114,7 +133,7 @@ heap sampler or the process's resident size. All measurement lives in
 
 ## Running it (the owner starts this)
 
-Nothing here has been run. MERCURY is reserved for benchmarks, so every command
+This ran once, and a repeat is the owner's to start. MERCURY is reserved for benchmarks, so every command
 below that touches it is part of the queued turn and nothing runs there outside
 the queue. The tree push and the volume cleanup take a short turn of their
 own, so no docker command reaches MERCURY outside the queue. Disk
