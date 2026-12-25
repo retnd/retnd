@@ -39,7 +39,8 @@ async function switchTo(page: Page, c: Locator, source: "File" | "Environment va
   const dlg = page.getByRole("dialog", { name: "Use an external key reference" });
   await dlg.getByRole("radio", { name: source, exact: true }).check();
   await dlg.getByRole("textbox", { name: field }).fill(text);
-  expect(await page.locator(".fieldhelp__pop:not([hidden]), .tooltip__pop:not([hidden])").count(), "a help pop-up is up over the dialog when Save is clicked").toBe(0);
+  await page.mouse.move(1, 1);
+  await expect(page.locator(".fieldhelp__pop:not([hidden]), .tooltip__pop:not([hidden])")).toHaveCount(0);
   await dlg.getByRole("button", { name: "Save reference" }).click();
   await expect(dlg).toBeHidden();
 }
