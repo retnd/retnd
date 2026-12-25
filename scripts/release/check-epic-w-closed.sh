@@ -81,6 +81,33 @@ else
   fi
 fi
 
+epic=docs/EPIC-W-incremental-by-default.md
+if [ ! -f "$epic" ]; then
+  bad "$epic does not exist, so the exit gate cannot be read"
+elif ! grep -q '^### Phase 2 exit gate' "$epic"; then
+  bad "$epic has no '### Phase 2 exit gate' section to read"
+else
+  unticked="$(awk '/^### Phase 2 exit gate/ { on = 1; next } on && /^(#|---)/ { on = 0 } on && /^- \[ \]/ { print "         " $0 }' "$epic")"
+  if [ -n "$unticked" ]; then
+    bad "the Phase 2 exit gate in $epic has boxes that are not ticked:
+$unticked"
+  else
+    ok "every box of the Phase 2 exit gate in $epic is ticked"
+  fi
+  if [ "${open:--}" != "-" ]; then
+    limits="$(awk '/^### Known limits at the close/ { on = 1; next } on && /^(#|---)/ { on = 0 } on && /^- / { print }' "$epic")"
+    unnamed=""
+    for id in $(printf '%s' "${open%,}" | tr ',' ' '); do
+      grep -E "^- \\*{0,2}$id\\b" <<<"$limits" >/dev/null || unnamed="$unnamed $id"
+    done
+    if [ -n "$unnamed" ]; then
+      bad "rows that close PARTIAL or BY HAND must each be named under '### Known limits at the close' in $epic, with what was not proven. Not named:$unnamed"
+    else
+      ok "every PARTIAL or BY HAND row is named as a known limit in $epic"
+    fi
+  fi
+fi
+
 if [ -f scripts/docs/check-engine-default-wording.sh ]; then
   if bash scripts/docs/check-engine-default-wording.sh >/dev/null 2>"${TMPDIR:-/tmp}/epic-w-wording.$$"; then
     ok "no document says the incremental engine is off by default outside ADR 0018 and the records that quote it"
