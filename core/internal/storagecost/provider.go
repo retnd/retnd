@@ -62,7 +62,7 @@ func Provider(p Price, u Usage) Row {
 	if label == "" {
 		label = p.ID
 	}
-	row := Row{ID: p.ID, Label: label, Kind: "provider", Currency: p.Currency, Copies: p.Copies, Places: p.Places,
+	row := Row{ID: p.ID, Label: label, Kind: "provider", Currency: p.Currency, Copies: p.Copies, Places: p.Places, Redundancy: p.Redundancy,
 		PricesFrom: p.ValidFrom, Source: p.SourceURL, MinDays: p.MinStorageDays, EarlyFee: p.MinStorageDays != nil && *p.MinStorageDays > 0}
 
 	l := newLedger()

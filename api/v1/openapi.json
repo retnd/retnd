@@ -1001,6 +1001,178 @@
           "level"
         ]
       },
+      "StorageCostSettings": {
+        "type": "object",
+        "description": "GET and PATCH /settings/storage-costs. The storage_costs block as the engine reads it. A key the operator never set shows its default, or null where there is none.",
+        "additionalProperties": false,
+        "properties": {
+          "power_price_per_kwh": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "What a kilowatt hour costs, in the currency below. Null means it is not entered, so a drive's power is left out and said so."
+          },
+          "currency": {
+            "type": "string",
+            "description": "The currency of the operator's own costs, as a three letter code. USD when never set."
+          },
+          "host_share_per_month": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "The monthly share of the machine the drives sit in, in the currency above. Null means it is not entered."
+          },
+          "compare": {
+            "type": "array",
+            "description": "The provider classes in the table, by price file id. The default three when never set.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "price_file": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A price file of the operator's own. Null means the one that ships with the engine."
+          },
+          "available_providers": {
+            "type": "array",
+            "description": "Every provider class in the price file in use, to pick compare from.",
+            "items": {
+              "$ref": "#/components/schemas/StorageCostProvider"
+            }
+          }
+        },
+        "required": [
+          "power_price_per_kwh",
+          "currency",
+          "host_share_per_month",
+          "compare",
+          "price_file",
+          "available_providers"
+        ]
+      },
+      "StorageCostProvider": {
+        "type": "object",
+        "description": "One provider class the price file offers.",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The id to put in compare, such as aws/standard/us-east-1."
+          },
+          "label": {
+            "type": "string",
+            "description": "The provider and class as a person reads them."
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ]
+      },
+      "UpdateStorageCostSettingsRequest": {
+        "type": "object",
+        "description": "PATCH the storage_costs block. Every field is optional: omitted leaves the setting alone, and a negative power price or host share, an empty currency or price file, or an empty compare list clears it back to its default. A body that names nothing is refused.",
+        "additionalProperties": false,
+        "properties": {
+          "power_price_per_kwh": {
+            "type": "number",
+            "description": "What a kilowatt hour costs. Negative clears it.",
+            "x-go-pointer": true
+          },
+          "currency": {
+            "type": "string",
+            "description": "A three letter code. Empty clears it back to USD.",
+            "x-go-pointer": true
+          },
+          "host_share_per_month": {
+            "type": "number",
+            "description": "The monthly share of the host. Negative clears it.",
+            "x-go-pointer": true
+          },
+          "compare": {
+            "type": "array",
+            "description": "The provider classes to compare, by id. An empty list clears it back to the default three.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "price_file": {
+            "type": "string",
+            "description": "The path of a price file. Empty clears it back to the shipped one.",
+            "x-go-pointer": true
+          }
+        }
+      },
+      "StorageCostRedundancy": {
+        "type": "object",
+        "description": "What the provider's own documentation says about how many copies it keeps and where, quoted. Every field is null when the documentation does not say. The numbers are only filled where the quote states them.",
+        "additionalProperties": false,
+        "properties": {
+          "copies_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the number of copies is null, such as not stated by the provider. Null when copies is a number."
+          },
+          "scheme": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The redundancy in words, such as copies across three zones or erasure coding."
+          },
+          "places_at_least": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "True when the number of places is a lower bound, such as at least three."
+          },
+          "places_kind": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What a place is: zone, data center, region or the like."
+          },
+          "designed_durability": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The durability the provider states, as it states it."
+          },
+          "quote": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The sentence of the documentation the rest rests on."
+          },
+          "source_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the quote was read."
+          }
+        },
+        "required": [
+          "copies_reason",
+          "scheme",
+          "places_at_least",
+          "places_kind",
+          "designed_durability",
+          "quote",
+          "source_url"
+        ]
+      },
       "StorageCostsResponse": {
         "type": "object",
         "description": "GET /storage-costs. What it costs to keep these backups on the operator's own drives and on the providers they picked, per month and for one full restore. An estimate: it leaves out taxes and discounts, and a drive at home is one copy in one place where a provider keeps several.",
@@ -1080,6 +1252,9 @@
             ],
             "description": "In how many separate places, or null when the source does not say."
           },
+          "redundancy": {
+            "$ref": "#/components/schemas/StorageCostRedundancy"
+          },
           "minimum_storage_days": {
             "type": [
               "integer",
@@ -1149,6 +1324,7 @@
           "currency",
           "copies",
           "places",
+          "redundancy",
           "minimum_storage_days",
           "early_delete_charged",
           "limited_by",
@@ -24239,6 +24415,183 @@
         "x-destructive-gate-target-kinds": [
           "source"
         ]
+      }
+    },
+    "/settings/storage-costs": {
+      "get": {
+        "operationId": "getStorageCostSettings",
+        "summary": "The storage_costs block as the engine reads it: the price of power, the operator's currency, the share of the host, the providers compared, the price file, and the providers the price file offers.",
+        "tags": [
+          "assurance"
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageCostSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Refused: UNAUTHENTICATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "UNAUTHENTICATED"
+            ]
+          },
+          "500": {
+            "description": "Refused: INTERNAL.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "INTERNAL"
+            ]
+          },
+          "503": {
+            "description": "Refused: NOT_CONFIGURED. This deployment has no configuration yet and is serving the first-run setup flow instead of the application. Every operation outside that flow answers this until setup completes, so a client can send the operator to setup rather than interpret a bare 404.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "NOT_CONFIGURED"
+            ]
+          }
+        },
+        "x-destructive-gate": false,
+        "x-idempotency-key": "none",
+        "x-optimistic-concurrency": null,
+        "x-csrf-required": false,
+        "x-authenticated": true
+      },
+      "patch": {
+        "operationId": "updateStorageCostSettings",
+        "summary": "Patch the storage_costs block. The patch is validated, written and hot-reloaded in one step. Only the keys the operator set reach the file.",
+        "tags": [
+          "assurance"
+        ],
+        "security": [
+          {
+            "session": [],
+            "csrf": [],
+            "csrfCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateStorageCostSettingsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success. The whole block as it now stands, rather than an echo of the patch.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageCostSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Refused: INVALID_REQUEST. The configuration validator refused the resulting block, or the patch named nothing. Nothing is written when it does.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "INVALID_REQUEST"
+            ]
+          },
+          "401": {
+            "description": "Refused: UNAUTHENTICATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "UNAUTHENTICATED"
+            ]
+          },
+          "403": {
+            "description": "Refused: CSRF_TOKEN_MISSING, CSRF_TOKEN_MISMATCH.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "CSRF_TOKEN_MISSING",
+              "CSRF_TOKEN_MISMATCH"
+            ]
+          },
+          "500": {
+            "description": "Refused: INTERNAL.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "INTERNAL"
+            ]
+          },
+          "503": {
+            "description": "Refused: NOT_CONFIGURED. This deployment has no configuration yet and is serving the first-run setup flow instead of the application. Every operation outside that flow answers this until setup completes, so a client can send the operator to setup rather than interpret a bare 404.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "NOT_CONFIGURED"
+            ]
+          }
+        },
+        "x-destructive-gate": false,
+        "x-idempotency-key": "none",
+        "x-optimistic-concurrency": null,
+        "x-csrf-required": true,
+        "x-authenticated": true
       }
     },
     "/settings/assurance": {

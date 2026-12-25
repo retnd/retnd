@@ -479,7 +479,8 @@ var destructiveGateExemptRoutes = map[string]bool{
 	// PATCH /settings already settles for turning FR-19's protection off:
 	// the posture is visible in the response and on the feed, and nothing
 	// here can cause an unattended deletion.
-	"PATCH /api/v1/settings/assurance": true,
+	"PATCH /api/v1/settings/assurance":     true,
+	"PATCH /api/v1/settings/storage-costs": true,
 	// EPIC O (#898): the observability block is one block of config.yaml,
 	// rewritten and hot-reloaded like the two above it. A scrape endpoint, a
 	// log floor and an alert channel reach no backup datum, and the mint

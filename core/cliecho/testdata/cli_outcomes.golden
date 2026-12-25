@@ -224,6 +224,9 @@ GET /settings/assurance
 GET /settings/observability
 	example: command
 
+GET /settings/storage-costs
+	no command: there is no verb that reads the storage_costs block, and the config file holds it
+
 GET /settings/workflow
 	example: command
 
@@ -360,6 +363,9 @@ PATCH /settings/observability
 	example {"alerts_delivery":"webhook","webhook_dialect":"alertmanager","webhook_allow_insecure_http":true}: command
 	example {"webhook_refresh_interval_seconds":180,"webhook_resolve_ttl_seconds":540}: command
 	body that isn't JSON: malformed: there is no verb that patches the deployment's observability block from a request body
+
+PATCH /settings/storage-costs
+	no command: there is no verb that patches the storage_costs block from a request body
 
 PATCH /settings/workflow
 	corpus: command

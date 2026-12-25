@@ -59,7 +59,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 3,
+   "redundancy": {
+    "scheme": "objects stored redundantly on multiple devices across a minimum of three Availability Zones",
+    "places_at_least": true,
+    "places_kind": "zone",
+    "designed_durability": "99.999999999%",
+    "quote": "\"redundantly store objects on multiple devices across a minimum of three Availability Zones in an AWS Region\" (DataDurability page); comparison table row: durability 99.999999999%, Availability Zones \">= 3\" (storage-class-intro page)",
+    "source_url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/DataDurability.html"
+   },
    "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/us-east-1/index.json"
   },
   {
@@ -111,7 +119,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 3,
+   "redundancy": {
+    "scheme": "objects stored redundantly on multiple devices across a minimum of three Availability Zones",
+    "places_at_least": true,
+    "places_kind": "zone",
+    "designed_durability": "99.999999999%",
+    "quote": "\"redundantly store objects on multiple devices across a minimum of three Availability Zones in an AWS Region\" (DataDurability page); comparison table row: durability 99.999999999%, Availability Zones \">= 3\" (storage-class-intro page)",
+    "source_url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/DataDurability.html"
+   },
    "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/us-east-1/index.json"
   },
   {
@@ -163,7 +179,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 1,
+   "redundancy": {
+    "scheme": "objects stored redundantly across multiple devices within a single Availability Zone",
+    "places_at_least": false,
+    "places_kind": "zone",
+    "designed_durability": "99.999999999%",
+    "quote": "\"The S3 One Zone-IA storage class stores data redundantly across multiple devices within a single Availability Zone.\" (DataDurability page); comparison table row: durability 99.999999999%, Availability Zones 1",
+    "source_url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/DataDurability.html"
+   },
    "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/us-east-1/index.json"
   },
   {
@@ -223,7 +247,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 3,
+   "redundancy": {
+    "scheme": "objects stored redundantly on multiple devices across a minimum of three Availability Zones",
+    "places_at_least": true,
+    "places_kind": "zone",
+    "designed_durability": "99.999999999%",
+    "quote": "\"redundantly store objects on multiple devices across a minimum of three Availability Zones in an AWS Region\" (DataDurability page); comparison table row: durability 99.999999999%, Availability Zones \">= 3\" (storage-class-intro page)",
+    "source_url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/DataDurability.html"
+   },
    "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/us-east-1/index.json"
   },
   {
@@ -275,7 +307,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 1,
+   "redundancy": {
+    "scheme": "data redundantly stored on multiple devices within a single Availability Zone",
+    "places_at_least": false,
+    "places_kind": "zone",
+    "designed_durability": "99.999999999%",
+    "quote": "\"With S3 Express One Zone, your data is redundantly stored on multiple devices within a single Availability Zone.\" (S3 Express One Zone page); comparison table row: durability 99.999999999%, Availability Zones 1 (storage-class-intro page)",
+    "source_url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/directory-bucket-high-performance.html"
+   },
    "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/us-east-1/index.json"
   },
   {
@@ -327,7 +367,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 3,
+   "redundancy": {
+    "scheme": "objects stored redundantly on multiple devices across a minimum of three Availability Zones",
+    "places_at_least": true,
+    "places_kind": "zone",
+    "designed_durability": "99.999999999%",
+    "quote": "\"redundantly store objects on multiple devices across a minimum of three Availability Zones in an AWS Region\" (DataDurability page); comparison table row: durability 99.999999999%, Availability Zones \">= 3\" (storage-class-intro page)",
+    "source_url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/DataDurability.html"
+   },
    "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/us-east-1/index.json"
   },
   {
@@ -379,7 +427,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 3,
+   "redundancy": {
+    "scheme": "objects stored redundantly on multiple devices across a minimum of three Availability Zones",
+    "places_at_least": true,
+    "places_kind": "zone",
+    "designed_durability": "99.999999999%",
+    "quote": "\"redundantly store objects on multiple devices across a minimum of three Availability Zones in an AWS Region\" (DataDurability page); comparison table row: durability 99.999999999%, Availability Zones \">= 3\" (storage-class-intro page)",
+    "source_url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/DataDurability.html"
+   },
    "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/us-east-1/index.json"
   },
   {
@@ -431,7 +487,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 3,
+   "redundancy": {
+    "scheme": "objects stored redundantly on multiple devices across a minimum of three Availability Zones",
+    "places_at_least": true,
+    "places_kind": "zone",
+    "designed_durability": "99.999999999%",
+    "quote": "\"redundantly store objects on multiple devices across a minimum of three Availability Zones in an AWS Region\" (DataDurability page); comparison table row: durability 99.999999999%, Availability Zones \">= 3\" (storage-class-intro page)",
+    "source_url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/DataDurability.html"
+   },
    "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3GlacierDeepArchive/current/us-east-1/index.json"
   },
   {
@@ -491,7 +555,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 3,
+   "redundancy": {
+    "scheme": "objects stored redundantly on multiple devices across a minimum of three Availability Zones",
+    "places_at_least": true,
+    "places_kind": "zone",
+    "designed_durability": "99.999999999%",
+    "quote": "\"redundantly store objects on multiple devices across a minimum of three Availability Zones in an AWS Region\" (DataDurability page); comparison table row: durability 99.999999999%, Availability Zones \">= 3\" (storage-class-intro page)",
+    "source_url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/DataDurability.html"
+   },
    "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/eu-west-1/index.json"
   },
   {
@@ -543,7 +615,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 3,
+   "redundancy": {
+    "scheme": "objects stored redundantly on multiple devices across a minimum of three Availability Zones",
+    "places_at_least": true,
+    "places_kind": "zone",
+    "designed_durability": "99.999999999%",
+    "quote": "\"redundantly store objects on multiple devices across a minimum of three Availability Zones in an AWS Region\" (DataDurability page); comparison table row: durability 99.999999999%, Availability Zones \">= 3\" (storage-class-intro page)",
+    "source_url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/DataDurability.html"
+   },
    "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/eu-west-1/index.json"
   },
   {
@@ -595,7 +675,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 1,
+   "redundancy": {
+    "scheme": "objects stored redundantly across multiple devices within a single Availability Zone",
+    "places_at_least": false,
+    "places_kind": "zone",
+    "designed_durability": "99.999999999%",
+    "quote": "\"The S3 One Zone-IA storage class stores data redundantly across multiple devices within a single Availability Zone.\" (DataDurability page); comparison table row: durability 99.999999999%, Availability Zones 1",
+    "source_url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/DataDurability.html"
+   },
    "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/eu-west-1/index.json"
   },
   {
@@ -655,7 +743,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 3,
+   "redundancy": {
+    "scheme": "objects stored redundantly on multiple devices across a minimum of three Availability Zones",
+    "places_at_least": true,
+    "places_kind": "zone",
+    "designed_durability": "99.999999999%",
+    "quote": "\"redundantly store objects on multiple devices across a minimum of three Availability Zones in an AWS Region\" (DataDurability page); comparison table row: durability 99.999999999%, Availability Zones \">= 3\" (storage-class-intro page)",
+    "source_url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/DataDurability.html"
+   },
    "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/eu-west-1/index.json"
   },
   {
@@ -707,7 +803,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 1,
+   "redundancy": {
+    "scheme": "data redundantly stored on multiple devices within a single Availability Zone",
+    "places_at_least": false,
+    "places_kind": "zone",
+    "designed_durability": "99.999999999%",
+    "quote": "\"With S3 Express One Zone, your data is redundantly stored on multiple devices within a single Availability Zone.\" (S3 Express One Zone page); comparison table row: durability 99.999999999%, Availability Zones 1 (storage-class-intro page)",
+    "source_url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/directory-bucket-high-performance.html"
+   },
    "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/eu-west-1/index.json"
   },
   {
@@ -759,7 +863,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 3,
+   "redundancy": {
+    "scheme": "objects stored redundantly on multiple devices across a minimum of three Availability Zones",
+    "places_at_least": true,
+    "places_kind": "zone",
+    "designed_durability": "99.999999999%",
+    "quote": "\"redundantly store objects on multiple devices across a minimum of three Availability Zones in an AWS Region\" (DataDurability page); comparison table row: durability 99.999999999%, Availability Zones \">= 3\" (storage-class-intro page)",
+    "source_url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/DataDurability.html"
+   },
    "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/eu-west-1/index.json"
   },
   {
@@ -811,7 +923,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 3,
+   "redundancy": {
+    "scheme": "objects stored redundantly on multiple devices across a minimum of three Availability Zones",
+    "places_at_least": true,
+    "places_kind": "zone",
+    "designed_durability": "99.999999999%",
+    "quote": "\"redundantly store objects on multiple devices across a minimum of three Availability Zones in an AWS Region\" (DataDurability page); comparison table row: durability 99.999999999%, Availability Zones \">= 3\" (storage-class-intro page)",
+    "source_url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/DataDurability.html"
+   },
    "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/eu-west-1/index.json"
   },
   {
@@ -863,7 +983,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 3,
+   "redundancy": {
+    "scheme": "objects stored redundantly on multiple devices across a minimum of three Availability Zones",
+    "places_at_least": true,
+    "places_kind": "zone",
+    "designed_durability": "99.999999999%",
+    "quote": "\"redundantly store objects on multiple devices across a minimum of three Availability Zones in an AWS Region\" (DataDurability page); comparison table row: durability 99.999999999%, Availability Zones \">= 3\" (storage-class-intro page)",
+    "source_url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/DataDurability.html"
+   },
    "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3GlacierDeepArchive/current/eu-west-1/index.json"
   },
   {
@@ -923,7 +1051,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 3,
+   "redundancy": {
+    "scheme": "objects stored redundantly on multiple devices across a minimum of three Availability Zones",
+    "places_at_least": true,
+    "places_kind": "zone",
+    "designed_durability": "99.999999999%",
+    "quote": "\"redundantly store objects on multiple devices across a minimum of three Availability Zones in an AWS Region\" (DataDurability page); comparison table row: durability 99.999999999%, Availability Zones \">= 3\" (storage-class-intro page)",
+    "source_url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/DataDurability.html"
+   },
    "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/ca-central-1/index.json"
   },
   {
@@ -975,7 +1111,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 3,
+   "redundancy": {
+    "scheme": "objects stored redundantly on multiple devices across a minimum of three Availability Zones",
+    "places_at_least": true,
+    "places_kind": "zone",
+    "designed_durability": "99.999999999%",
+    "quote": "\"redundantly store objects on multiple devices across a minimum of three Availability Zones in an AWS Region\" (DataDurability page); comparison table row: durability 99.999999999%, Availability Zones \">= 3\" (storage-class-intro page)",
+    "source_url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/DataDurability.html"
+   },
    "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/ca-central-1/index.json"
   },
   {
@@ -1027,7 +1171,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 1,
+   "redundancy": {
+    "scheme": "objects stored redundantly across multiple devices within a single Availability Zone",
+    "places_at_least": false,
+    "places_kind": "zone",
+    "designed_durability": "99.999999999%",
+    "quote": "\"The S3 One Zone-IA storage class stores data redundantly across multiple devices within a single Availability Zone.\" (DataDurability page); comparison table row: durability 99.999999999%, Availability Zones 1",
+    "source_url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/DataDurability.html"
+   },
    "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/ca-central-1/index.json"
   },
   {
@@ -1087,7 +1239,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 3,
+   "redundancy": {
+    "scheme": "objects stored redundantly on multiple devices across a minimum of three Availability Zones",
+    "places_at_least": true,
+    "places_kind": "zone",
+    "designed_durability": "99.999999999%",
+    "quote": "\"redundantly store objects on multiple devices across a minimum of three Availability Zones in an AWS Region\" (DataDurability page); comparison table row: durability 99.999999999%, Availability Zones \">= 3\" (storage-class-intro page)",
+    "source_url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/DataDurability.html"
+   },
    "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/ca-central-1/index.json"
   },
   {
@@ -1139,7 +1299,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 1,
+   "redundancy": {
+    "scheme": "data redundantly stored on multiple devices within a single Availability Zone",
+    "places_at_least": false,
+    "places_kind": "zone",
+    "designed_durability": "99.999999999%",
+    "quote": "\"With S3 Express One Zone, your data is redundantly stored on multiple devices within a single Availability Zone.\" (S3 Express One Zone page); comparison table row: durability 99.999999999%, Availability Zones 1 (storage-class-intro page)",
+    "source_url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/directory-bucket-high-performance.html"
+   },
    "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/ca-central-1/index.json"
   },
   {
@@ -1191,7 +1359,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 3,
+   "redundancy": {
+    "scheme": "objects stored redundantly on multiple devices across a minimum of three Availability Zones",
+    "places_at_least": true,
+    "places_kind": "zone",
+    "designed_durability": "99.999999999%",
+    "quote": "\"redundantly store objects on multiple devices across a minimum of three Availability Zones in an AWS Region\" (DataDurability page); comparison table row: durability 99.999999999%, Availability Zones \">= 3\" (storage-class-intro page)",
+    "source_url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/DataDurability.html"
+   },
    "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/ca-central-1/index.json"
   },
   {
@@ -1243,7 +1419,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 3,
+   "redundancy": {
+    "scheme": "objects stored redundantly on multiple devices across a minimum of three Availability Zones",
+    "places_at_least": true,
+    "places_kind": "zone",
+    "designed_durability": "99.999999999%",
+    "quote": "\"redundantly store objects on multiple devices across a minimum of three Availability Zones in an AWS Region\" (DataDurability page); comparison table row: durability 99.999999999%, Availability Zones \">= 3\" (storage-class-intro page)",
+    "source_url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/DataDurability.html"
+   },
    "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/ca-central-1/index.json"
   },
   {
@@ -1295,7 +1479,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 3,
+   "redundancy": {
+    "scheme": "objects stored redundantly on multiple devices across a minimum of three Availability Zones",
+    "places_at_least": true,
+    "places_kind": "zone",
+    "designed_durability": "99.999999999%",
+    "quote": "\"redundantly store objects on multiple devices across a minimum of three Availability Zones in an AWS Region\" (DataDurability page); comparison table row: durability 99.999999999%, Availability Zones \">= 3\" (storage-class-intro page)",
+    "source_url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/DataDurability.html"
+   },
    "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3GlacierDeepArchive/current/ca-central-1/index.json"
   },
   {
@@ -1359,7 +1551,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 1,
+   "redundancy": {
+    "scheme": "locally redundant storage (LRS): data replicated within a single physical datacenter in the primary region",
+    "places_at_least": false,
+    "places_kind": "building",
+    "designed_durability": "at least 99.999999999% (11 9s) over a given year",
+    "quote": "\"Locally redundant storage (LRS) replicates the data within your storage accounts to a single physical datacenter in the primary region of your choice.\" and \"LRS provides at least 99.999999999% (11 9s) durability of objects over a given year.\"",
+    "source_url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-redundancy"
+   },
    "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'eastus' and productName eq 'General Block Blob v2'"
   },
   {
@@ -1423,7 +1623,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 3,
+   "redundancy": {
+    "scheme": "zone-redundant storage (ZRS): data copied synchronously across three or more availability zones in the primary region",
+    "places_at_least": true,
+    "places_kind": "zone",
+    "designed_durability": "at least 99.9999999999% (12 9s) over a given year",
+    "quote": "\"ZRS offers durability for storage resources of at least 99.9999999999% (12 9s) over a given year.\" and \"Zone-redundant storage (ZRS) replicates the data within your storage accounts to three or more Azure availability zones located in the primary region of your choice.\"",
+    "source_url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-redundancy"
+   },
    "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'eastus' and productName eq 'General Block Blob v2'"
   },
   {
@@ -1487,7 +1695,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 2,
+   "redundancy": {
+    "scheme": "geo-redundant storage (GRS): LRS in the primary region, then copied asynchronously to a secondary region hundreds of miles away, where it is again replicated with LRS",
+    "places_at_least": false,
+    "places_kind": "region",
+    "designed_durability": "at least 99.99999999999999% (16 9s) over a given year",
+    "quote": "\"GRS offers durability for storage resources of at least 99.99999999999999% (16 9s) over a given year.\" and \"It then copies your data asynchronously to a secondary region that is hundreds of miles away from the primary region.\"",
+    "source_url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-redundancy"
+   },
    "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'eastus' and productName eq 'General Block Blob v2'"
   },
   {
@@ -1543,7 +1759,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 1,
+   "redundancy": {
+    "scheme": "locally redundant storage (LRS): data replicated within a single physical datacenter in the primary region",
+    "places_at_least": false,
+    "places_kind": "building",
+    "designed_durability": "at least 99.999999999% (11 9s) over a given year",
+    "quote": "\"Locally redundant storage (LRS) replicates the data within your storage accounts to a single physical datacenter in the primary region of your choice.\" and \"LRS provides at least 99.999999999% (11 9s) durability of objects over a given year.\"",
+    "source_url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-redundancy"
+   },
    "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'eastus' and productName eq 'General Block Blob v2'"
   },
   {
@@ -1599,7 +1823,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 3,
+   "redundancy": {
+    "scheme": "zone-redundant storage (ZRS): data copied synchronously across three or more availability zones in the primary region",
+    "places_at_least": true,
+    "places_kind": "zone",
+    "designed_durability": "at least 99.9999999999% (12 9s) over a given year",
+    "quote": "\"ZRS offers durability for storage resources of at least 99.9999999999% (12 9s) over a given year.\" and \"Zone-redundant storage (ZRS) replicates the data within your storage accounts to three or more Azure availability zones located in the primary region of your choice.\"",
+    "source_url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-redundancy"
+   },
    "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'eastus' and productName eq 'General Block Blob v2'"
   },
   {
@@ -1655,7 +1887,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 2,
+   "redundancy": {
+    "scheme": "geo-redundant storage (GRS): LRS in the primary region, then copied asynchronously to a secondary region hundreds of miles away, where it is again replicated with LRS",
+    "places_at_least": false,
+    "places_kind": "region",
+    "designed_durability": "at least 99.99999999999999% (16 9s) over a given year",
+    "quote": "\"GRS offers durability for storage resources of at least 99.99999999999999% (16 9s) over a given year.\" and \"It then copies your data asynchronously to a secondary region that is hundreds of miles away from the primary region.\"",
+    "source_url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-redundancy"
+   },
    "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'eastus' and productName eq 'General Block Blob v2'"
   },
   {
@@ -1711,7 +1951,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 1,
+   "redundancy": {
+    "scheme": "locally redundant storage (LRS): data replicated within a single physical datacenter in the primary region",
+    "places_at_least": false,
+    "places_kind": "building",
+    "designed_durability": "at least 99.999999999% (11 9s) over a given year",
+    "quote": "\"Locally redundant storage (LRS) replicates the data within your storage accounts to a single physical datacenter in the primary region of your choice.\" and \"LRS provides at least 99.999999999% (11 9s) durability of objects over a given year.\"",
+    "source_url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-redundancy"
+   },
    "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'eastus' and productName eq 'General Block Blob v2'"
   },
   {
@@ -1767,7 +2015,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 3,
+   "redundancy": {
+    "scheme": "zone-redundant storage (ZRS): data copied synchronously across three or more availability zones in the primary region",
+    "places_at_least": true,
+    "places_kind": "zone",
+    "designed_durability": "at least 99.9999999999% (12 9s) over a given year",
+    "quote": "\"ZRS offers durability for storage resources of at least 99.9999999999% (12 9s) over a given year.\" and \"Zone-redundant storage (ZRS) replicates the data within your storage accounts to three or more Azure availability zones located in the primary region of your choice.\"",
+    "source_url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-redundancy"
+   },
    "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'eastus' and productName eq 'General Block Blob v2'"
   },
   {
@@ -1823,7 +2079,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 2,
+   "redundancy": {
+    "scheme": "geo-redundant storage (GRS): LRS in the primary region, then copied asynchronously to a secondary region hundreds of miles away, where it is again replicated with LRS",
+    "places_at_least": false,
+    "places_kind": "region",
+    "designed_durability": "at least 99.99999999999999% (16 9s) over a given year",
+    "quote": "\"GRS offers durability for storage resources of at least 99.99999999999999% (16 9s) over a given year.\" and \"It then copies your data asynchronously to a secondary region that is hundreds of miles away from the primary region.\"",
+    "source_url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-redundancy"
+   },
    "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'eastus' and productName eq 'General Block Blob v2'"
   },
   {
@@ -1879,7 +2143,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 1,
+   "redundancy": {
+    "scheme": "locally redundant storage (LRS): data replicated within a single physical datacenter in the primary region",
+    "places_at_least": false,
+    "places_kind": "building",
+    "designed_durability": "at least 99.999999999% (11 9s) over a given year",
+    "quote": "\"Locally redundant storage (LRS) replicates the data within your storage accounts to a single physical datacenter in the primary region of your choice.\" and \"LRS provides at least 99.999999999% (11 9s) durability of objects over a given year.\"",
+    "source_url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-redundancy"
+   },
    "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'eastus' and productName eq 'General Block Blob v2'"
   },
   {
@@ -1935,7 +2207,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 2,
+   "redundancy": {
+    "scheme": "geo-redundant storage (GRS): LRS in the primary region, then copied asynchronously to a secondary region hundreds of miles away, where it is again replicated with LRS",
+    "places_at_least": false,
+    "places_kind": "region",
+    "designed_durability": "at least 99.99999999999999% (16 9s) over a given year",
+    "quote": "\"GRS offers durability for storage resources of at least 99.99999999999999% (16 9s) over a given year.\" and \"It then copies your data asynchronously to a secondary region that is hundreds of miles away from the primary region.\"",
+    "source_url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-redundancy"
+   },
    "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'eastus' and productName eq 'General Block Blob v2'"
   },
   {
@@ -1999,7 +2279,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 1,
+   "redundancy": {
+    "scheme": "locally redundant storage (LRS): data replicated within a single physical datacenter in the primary region",
+    "places_at_least": false,
+    "places_kind": "building",
+    "designed_durability": "at least 99.999999999% (11 9s) over a given year",
+    "quote": "\"Locally redundant storage (LRS) replicates the data within your storage accounts to a single physical datacenter in the primary region of your choice.\" and \"LRS provides at least 99.999999999% (11 9s) durability of objects over a given year.\"",
+    "source_url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-redundancy"
+   },
    "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'westeurope' and productName eq 'General Block Blob v2'"
   },
   {
@@ -2063,7 +2351,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 3,
+   "redundancy": {
+    "scheme": "zone-redundant storage (ZRS): data copied synchronously across three or more availability zones in the primary region",
+    "places_at_least": true,
+    "places_kind": "zone",
+    "designed_durability": "at least 99.9999999999% (12 9s) over a given year",
+    "quote": "\"ZRS offers durability for storage resources of at least 99.9999999999% (12 9s) over a given year.\" and \"Zone-redundant storage (ZRS) replicates the data within your storage accounts to three or more Azure availability zones located in the primary region of your choice.\"",
+    "source_url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-redundancy"
+   },
    "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'westeurope' and productName eq 'General Block Blob v2'"
   },
   {
@@ -2127,7 +2423,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 2,
+   "redundancy": {
+    "scheme": "geo-redundant storage (GRS): LRS in the primary region, then copied asynchronously to a secondary region hundreds of miles away, where it is again replicated with LRS",
+    "places_at_least": false,
+    "places_kind": "region",
+    "designed_durability": "at least 99.99999999999999% (16 9s) over a given year",
+    "quote": "\"GRS offers durability for storage resources of at least 99.99999999999999% (16 9s) over a given year.\" and \"It then copies your data asynchronously to a secondary region that is hundreds of miles away from the primary region.\"",
+    "source_url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-redundancy"
+   },
    "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'westeurope' and productName eq 'General Block Blob v2'"
   },
   {
@@ -2183,7 +2487,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 1,
+   "redundancy": {
+    "scheme": "locally redundant storage (LRS): data replicated within a single physical datacenter in the primary region",
+    "places_at_least": false,
+    "places_kind": "building",
+    "designed_durability": "at least 99.999999999% (11 9s) over a given year",
+    "quote": "\"Locally redundant storage (LRS) replicates the data within your storage accounts to a single physical datacenter in the primary region of your choice.\" and \"LRS provides at least 99.999999999% (11 9s) durability of objects over a given year.\"",
+    "source_url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-redundancy"
+   },
    "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'westeurope' and productName eq 'General Block Blob v2'"
   },
   {
@@ -2239,7 +2551,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 3,
+   "redundancy": {
+    "scheme": "zone-redundant storage (ZRS): data copied synchronously across three or more availability zones in the primary region",
+    "places_at_least": true,
+    "places_kind": "zone",
+    "designed_durability": "at least 99.9999999999% (12 9s) over a given year",
+    "quote": "\"ZRS offers durability for storage resources of at least 99.9999999999% (12 9s) over a given year.\" and \"Zone-redundant storage (ZRS) replicates the data within your storage accounts to three or more Azure availability zones located in the primary region of your choice.\"",
+    "source_url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-redundancy"
+   },
    "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'westeurope' and productName eq 'General Block Blob v2'"
   },
   {
@@ -2295,7 +2615,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 2,
+   "redundancy": {
+    "scheme": "geo-redundant storage (GRS): LRS in the primary region, then copied asynchronously to a secondary region hundreds of miles away, where it is again replicated with LRS",
+    "places_at_least": false,
+    "places_kind": "region",
+    "designed_durability": "at least 99.99999999999999% (16 9s) over a given year",
+    "quote": "\"GRS offers durability for storage resources of at least 99.99999999999999% (16 9s) over a given year.\" and \"It then copies your data asynchronously to a secondary region that is hundreds of miles away from the primary region.\"",
+    "source_url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-redundancy"
+   },
    "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'westeurope' and productName eq 'General Block Blob v2'"
   },
   {
@@ -2351,7 +2679,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 1,
+   "redundancy": {
+    "scheme": "locally redundant storage (LRS): data replicated within a single physical datacenter in the primary region",
+    "places_at_least": false,
+    "places_kind": "building",
+    "designed_durability": "at least 99.999999999% (11 9s) over a given year",
+    "quote": "\"Locally redundant storage (LRS) replicates the data within your storage accounts to a single physical datacenter in the primary region of your choice.\" and \"LRS provides at least 99.999999999% (11 9s) durability of objects over a given year.\"",
+    "source_url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-redundancy"
+   },
    "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'westeurope' and productName eq 'General Block Blob v2'"
   },
   {
@@ -2407,7 +2743,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 3,
+   "redundancy": {
+    "scheme": "zone-redundant storage (ZRS): data copied synchronously across three or more availability zones in the primary region",
+    "places_at_least": true,
+    "places_kind": "zone",
+    "designed_durability": "at least 99.9999999999% (12 9s) over a given year",
+    "quote": "\"ZRS offers durability for storage resources of at least 99.9999999999% (12 9s) over a given year.\" and \"Zone-redundant storage (ZRS) replicates the data within your storage accounts to three or more Azure availability zones located in the primary region of your choice.\"",
+    "source_url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-redundancy"
+   },
    "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'westeurope' and productName eq 'General Block Blob v2'"
   },
   {
@@ -2463,7 +2807,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 2,
+   "redundancy": {
+    "scheme": "geo-redundant storage (GRS): LRS in the primary region, then copied asynchronously to a secondary region hundreds of miles away, where it is again replicated with LRS",
+    "places_at_least": false,
+    "places_kind": "region",
+    "designed_durability": "at least 99.99999999999999% (16 9s) over a given year",
+    "quote": "\"GRS offers durability for storage resources of at least 99.99999999999999% (16 9s) over a given year.\" and \"It then copies your data asynchronously to a secondary region that is hundreds of miles away from the primary region.\"",
+    "source_url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-redundancy"
+   },
    "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'westeurope' and productName eq 'General Block Blob v2'"
   },
   {
@@ -2519,7 +2871,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 1,
+   "redundancy": {
+    "scheme": "locally redundant storage (LRS): data replicated within a single physical datacenter in the primary region",
+    "places_at_least": false,
+    "places_kind": "building",
+    "designed_durability": "at least 99.999999999% (11 9s) over a given year",
+    "quote": "\"Locally redundant storage (LRS) replicates the data within your storage accounts to a single physical datacenter in the primary region of your choice.\" and \"LRS provides at least 99.999999999% (11 9s) durability of objects over a given year.\"",
+    "source_url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-redundancy"
+   },
    "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'westeurope' and productName eq 'General Block Blob v2'"
   },
   {
@@ -2575,7 +2935,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 2,
+   "redundancy": {
+    "scheme": "geo-redundant storage (GRS): LRS in the primary region, then copied asynchronously to a secondary region hundreds of miles away, where it is again replicated with LRS",
+    "places_at_least": false,
+    "places_kind": "region",
+    "designed_durability": "at least 99.99999999999999% (16 9s) over a given year",
+    "quote": "\"GRS offers durability for storage resources of at least 99.99999999999999% (16 9s) over a given year.\" and \"It then copies your data asynchronously to a secondary region that is hundreds of miles away from the primary region.\"",
+    "source_url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-redundancy"
+   },
    "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'westeurope' and productName eq 'General Block Blob v2'"
   },
   {
@@ -2639,7 +3007,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 1,
+   "redundancy": {
+    "scheme": "locally redundant storage (LRS): data replicated within a single physical datacenter in the primary region",
+    "places_at_least": false,
+    "places_kind": "building",
+    "designed_durability": "at least 99.999999999% (11 9s) over a given year",
+    "quote": "\"Locally redundant storage (LRS) replicates the data within your storage accounts to a single physical datacenter in the primary region of your choice.\" and \"LRS provides at least 99.999999999% (11 9s) durability of objects over a given year.\"",
+    "source_url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-redundancy"
+   },
    "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'canadacentral' and productName eq 'General Block Blob v2'"
   },
   {
@@ -2703,7 +3079,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 3,
+   "redundancy": {
+    "scheme": "zone-redundant storage (ZRS): data copied synchronously across three or more availability zones in the primary region",
+    "places_at_least": true,
+    "places_kind": "zone",
+    "designed_durability": "at least 99.9999999999% (12 9s) over a given year",
+    "quote": "\"ZRS offers durability for storage resources of at least 99.9999999999% (12 9s) over a given year.\" and \"Zone-redundant storage (ZRS) replicates the data within your storage accounts to three or more Azure availability zones located in the primary region of your choice.\"",
+    "source_url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-redundancy"
+   },
    "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'canadacentral' and productName eq 'General Block Blob v2'"
   },
   {
@@ -2767,7 +3151,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 2,
+   "redundancy": {
+    "scheme": "geo-redundant storage (GRS): LRS in the primary region, then copied asynchronously to a secondary region hundreds of miles away, where it is again replicated with LRS",
+    "places_at_least": false,
+    "places_kind": "region",
+    "designed_durability": "at least 99.99999999999999% (16 9s) over a given year",
+    "quote": "\"GRS offers durability for storage resources of at least 99.99999999999999% (16 9s) over a given year.\" and \"It then copies your data asynchronously to a secondary region that is hundreds of miles away from the primary region.\"",
+    "source_url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-redundancy"
+   },
    "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'canadacentral' and productName eq 'General Block Blob v2'"
   },
   {
@@ -2823,7 +3215,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 1,
+   "redundancy": {
+    "scheme": "locally redundant storage (LRS): data replicated within a single physical datacenter in the primary region",
+    "places_at_least": false,
+    "places_kind": "building",
+    "designed_durability": "at least 99.999999999% (11 9s) over a given year",
+    "quote": "\"Locally redundant storage (LRS) replicates the data within your storage accounts to a single physical datacenter in the primary region of your choice.\" and \"LRS provides at least 99.999999999% (11 9s) durability of objects over a given year.\"",
+    "source_url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-redundancy"
+   },
    "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'canadacentral' and productName eq 'General Block Blob v2'"
   },
   {
@@ -2879,7 +3279,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 3,
+   "redundancy": {
+    "scheme": "zone-redundant storage (ZRS): data copied synchronously across three or more availability zones in the primary region",
+    "places_at_least": true,
+    "places_kind": "zone",
+    "designed_durability": "at least 99.9999999999% (12 9s) over a given year",
+    "quote": "\"ZRS offers durability for storage resources of at least 99.9999999999% (12 9s) over a given year.\" and \"Zone-redundant storage (ZRS) replicates the data within your storage accounts to three or more Azure availability zones located in the primary region of your choice.\"",
+    "source_url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-redundancy"
+   },
    "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'canadacentral' and productName eq 'General Block Blob v2'"
   },
   {
@@ -2935,7 +3343,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 2,
+   "redundancy": {
+    "scheme": "geo-redundant storage (GRS): LRS in the primary region, then copied asynchronously to a secondary region hundreds of miles away, where it is again replicated with LRS",
+    "places_at_least": false,
+    "places_kind": "region",
+    "designed_durability": "at least 99.99999999999999% (16 9s) over a given year",
+    "quote": "\"GRS offers durability for storage resources of at least 99.99999999999999% (16 9s) over a given year.\" and \"It then copies your data asynchronously to a secondary region that is hundreds of miles away from the primary region.\"",
+    "source_url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-redundancy"
+   },
    "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'canadacentral' and productName eq 'General Block Blob v2'"
   },
   {
@@ -2991,7 +3407,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 1,
+   "redundancy": {
+    "scheme": "locally redundant storage (LRS): data replicated within a single physical datacenter in the primary region",
+    "places_at_least": false,
+    "places_kind": "building",
+    "designed_durability": "at least 99.999999999% (11 9s) over a given year",
+    "quote": "\"Locally redundant storage (LRS) replicates the data within your storage accounts to a single physical datacenter in the primary region of your choice.\" and \"LRS provides at least 99.999999999% (11 9s) durability of objects over a given year.\"",
+    "source_url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-redundancy"
+   },
    "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'canadacentral' and productName eq 'General Block Blob v2'"
   },
   {
@@ -3047,7 +3471,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 3,
+   "redundancy": {
+    "scheme": "zone-redundant storage (ZRS): data copied synchronously across three or more availability zones in the primary region",
+    "places_at_least": true,
+    "places_kind": "zone",
+    "designed_durability": "at least 99.9999999999% (12 9s) over a given year",
+    "quote": "\"ZRS offers durability for storage resources of at least 99.9999999999% (12 9s) over a given year.\" and \"Zone-redundant storage (ZRS) replicates the data within your storage accounts to three or more Azure availability zones located in the primary region of your choice.\"",
+    "source_url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-redundancy"
+   },
    "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'canadacentral' and productName eq 'General Block Blob v2'"
   },
   {
@@ -3103,7 +3535,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 2,
+   "redundancy": {
+    "scheme": "geo-redundant storage (GRS): LRS in the primary region, then copied asynchronously to a secondary region hundreds of miles away, where it is again replicated with LRS",
+    "places_at_least": false,
+    "places_kind": "region",
+    "designed_durability": "at least 99.99999999999999% (16 9s) over a given year",
+    "quote": "\"GRS offers durability for storage resources of at least 99.99999999999999% (16 9s) over a given year.\" and \"It then copies your data asynchronously to a secondary region that is hundreds of miles away from the primary region.\"",
+    "source_url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-redundancy"
+   },
    "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'canadacentral' and productName eq 'General Block Blob v2'"
   },
   {
@@ -3159,7 +3599,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 1,
+   "redundancy": {
+    "scheme": "locally redundant storage (LRS): data replicated within a single physical datacenter in the primary region",
+    "places_at_least": false,
+    "places_kind": "building",
+    "designed_durability": "at least 99.999999999% (11 9s) over a given year",
+    "quote": "\"Locally redundant storage (LRS) replicates the data within your storage accounts to a single physical datacenter in the primary region of your choice.\" and \"LRS provides at least 99.999999999% (11 9s) durability of objects over a given year.\"",
+    "source_url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-redundancy"
+   },
    "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'canadacentral' and productName eq 'General Block Blob v2'"
   },
   {
@@ -3215,7 +3663,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 2,
+   "redundancy": {
+    "scheme": "geo-redundant storage (GRS): LRS in the primary region, then copied asynchronously to a secondary region hundreds of miles away, where it is again replicated with LRS",
+    "places_at_least": false,
+    "places_kind": "region",
+    "designed_durability": "at least 99.99999999999999% (16 9s) over a given year",
+    "quote": "\"GRS offers durability for storage resources of at least 99.99999999999999% (16 9s) over a given year.\" and \"It then copies your data asynchronously to a secondary region that is hundreds of miles away from the primary region.\"",
+    "source_url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-redundancy"
+   },
    "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'canadacentral' and productName eq 'General Block Blob v2'"
   },
   {
@@ -3263,7 +3719,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 2,
+   "redundancy": {
+    "scheme": "erasure coding, data pieces stored redundantly across multiple devices; regional buckets redundant across availability zones",
+    "places_at_least": true,
+    "places_kind": "zone",
+    "designed_durability": "99.999999999%",
+    "quote": "\"designed for at least 99.999999999% (11 9's) annual durability, regardless of storage class and location type\"; regional buckets \"store data redundantly in at least two availability zones in the region you select\"",
+    "source_url": "https://docs.cloud.google.com/storage/docs/availability-durability"
+   },
    "source_url": "https://cloud.google.com/storage/pricing"
   },
   {
@@ -3307,7 +3771,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 2,
+   "redundancy": {
+    "scheme": "erasure coding, data pieces stored redundantly across multiple devices; regional buckets redundant across availability zones",
+    "places_at_least": true,
+    "places_kind": "zone",
+    "designed_durability": "99.999999999%",
+    "quote": "\"designed for at least 99.999999999% (11 9's) annual durability, regardless of storage class and location type\"; regional buckets \"store data redundantly in at least two availability zones in the region you select\"",
+    "source_url": "https://docs.cloud.google.com/storage/docs/availability-durability"
+   },
    "source_url": "https://cloud.google.com/storage/pricing"
   },
   {
@@ -3351,7 +3823,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 2,
+   "redundancy": {
+    "scheme": "erasure coding, data pieces stored redundantly across multiple devices; regional buckets redundant across availability zones",
+    "places_at_least": true,
+    "places_kind": "zone",
+    "designed_durability": "99.999999999%",
+    "quote": "\"designed for at least 99.999999999% (11 9's) annual durability, regardless of storage class and location type\"; regional buckets \"store data redundantly in at least two availability zones in the region you select\"",
+    "source_url": "https://docs.cloud.google.com/storage/docs/availability-durability"
+   },
    "source_url": "https://cloud.google.com/storage/pricing"
   },
   {
@@ -3395,7 +3875,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 2,
+   "redundancy": {
+    "scheme": "erasure coding, data pieces stored redundantly across multiple devices; regional buckets redundant across availability zones",
+    "places_at_least": true,
+    "places_kind": "zone",
+    "designed_durability": "99.999999999%",
+    "quote": "\"designed for at least 99.999999999% (11 9's) annual durability, regardless of storage class and location type\"; regional buckets \"store data redundantly in at least two availability zones in the region you select\"",
+    "source_url": "https://docs.cloud.google.com/storage/docs/availability-durability"
+   },
    "source_url": "https://cloud.google.com/storage/pricing"
   },
   {
@@ -3439,7 +3927,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 2,
+   "redundancy": {
+    "scheme": "erasure coding, data pieces stored redundantly across multiple devices; regional buckets redundant across availability zones",
+    "places_at_least": true,
+    "places_kind": "zone",
+    "designed_durability": "99.999999999%",
+    "quote": "\"designed for at least 99.999999999% (11 9's) annual durability, regardless of storage class and location type\"; regional buckets \"store data redundantly in at least two availability zones in the region you select\"",
+    "source_url": "https://docs.cloud.google.com/storage/docs/availability-durability"
+   },
    "source_url": "https://cloud.google.com/storage/pricing"
   },
   {
@@ -3483,7 +3979,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 2,
+   "redundancy": {
+    "scheme": "erasure coding, data pieces stored redundantly across multiple devices; regional buckets redundant across availability zones",
+    "places_at_least": true,
+    "places_kind": "zone",
+    "designed_durability": "99.999999999%",
+    "quote": "\"designed for at least 99.999999999% (11 9's) annual durability, regardless of storage class and location type\"; regional buckets \"store data redundantly in at least two availability zones in the region you select\"",
+    "source_url": "https://docs.cloud.google.com/storage/docs/availability-durability"
+   },
    "source_url": "https://cloud.google.com/storage/pricing"
   },
   {
@@ -3527,7 +4031,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 2,
+   "redundancy": {
+    "scheme": "erasure coding, data pieces stored redundantly across multiple devices; regional buckets redundant across availability zones",
+    "places_at_least": true,
+    "places_kind": "zone",
+    "designed_durability": "99.999999999%",
+    "quote": "\"designed for at least 99.999999999% (11 9's) annual durability, regardless of storage class and location type\"; regional buckets \"store data redundantly in at least two availability zones in the region you select\"",
+    "source_url": "https://docs.cloud.google.com/storage/docs/availability-durability"
+   },
    "source_url": "https://cloud.google.com/storage/pricing"
   },
   {
@@ -3571,7 +4083,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 2,
+   "redundancy": {
+    "scheme": "erasure coding, data pieces stored redundantly across multiple devices; regional buckets redundant across availability zones",
+    "places_at_least": true,
+    "places_kind": "zone",
+    "designed_durability": "99.999999999%",
+    "quote": "\"designed for at least 99.999999999% (11 9's) annual durability, regardless of storage class and location type\"; regional buckets \"store data redundantly in at least two availability zones in the region you select\"",
+    "source_url": "https://docs.cloud.google.com/storage/docs/availability-durability"
+   },
    "source_url": "https://cloud.google.com/storage/pricing"
   },
   {
@@ -3615,7 +4135,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 2,
+   "redundancy": {
+    "scheme": "erasure coding, data pieces stored redundantly across multiple devices; regional buckets redundant across availability zones",
+    "places_at_least": true,
+    "places_kind": "zone",
+    "designed_durability": "99.999999999%",
+    "quote": "\"designed for at least 99.999999999% (11 9's) annual durability, regardless of storage class and location type\"; regional buckets \"store data redundantly in at least two availability zones in the region you select\"",
+    "source_url": "https://docs.cloud.google.com/storage/docs/availability-durability"
+   },
    "source_url": "https://cloud.google.com/storage/pricing"
   },
   {
@@ -3659,7 +4187,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 2,
+   "redundancy": {
+    "scheme": "erasure coding, data pieces stored redundantly across multiple devices; regional buckets redundant across availability zones",
+    "places_at_least": true,
+    "places_kind": "zone",
+    "designed_durability": "99.999999999%",
+    "quote": "\"designed for at least 99.999999999% (11 9's) annual durability, regardless of storage class and location type\"; regional buckets \"store data redundantly in at least two availability zones in the region you select\"",
+    "source_url": "https://docs.cloud.google.com/storage/docs/availability-durability"
+   },
    "source_url": "https://cloud.google.com/storage/pricing"
   },
   {
@@ -3703,7 +4239,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 2,
+   "redundancy": {
+    "scheme": "erasure coding, data pieces stored redundantly across multiple devices; regional buckets redundant across availability zones",
+    "places_at_least": true,
+    "places_kind": "zone",
+    "designed_durability": "99.999999999%",
+    "quote": "\"designed for at least 99.999999999% (11 9's) annual durability, regardless of storage class and location type\"; regional buckets \"store data redundantly in at least two availability zones in the region you select\"",
+    "source_url": "https://docs.cloud.google.com/storage/docs/availability-durability"
+   },
    "source_url": "https://cloud.google.com/storage/pricing"
   },
   {
@@ -3747,7 +4291,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 2,
+   "redundancy": {
+    "scheme": "erasure coding, data pieces stored redundantly across multiple devices; regional buckets redundant across availability zones",
+    "places_at_least": true,
+    "places_kind": "zone",
+    "designed_durability": "99.999999999%",
+    "quote": "\"designed for at least 99.999999999% (11 9's) annual durability, regardless of storage class and location type\"; regional buckets \"store data redundantly in at least two availability zones in the region you select\"",
+    "source_url": "https://docs.cloud.google.com/storage/docs/availability-durability"
+   },
    "source_url": "https://cloud.google.com/storage/pricing"
   },
   {
@@ -3789,6 +4341,14 @@
    "gb_definition": "GB",
    "copies": null,
    "places": null,
+   "redundancy": {
+    "scheme": "erasure coding 17+3 (any 17 of 20 pieces rebuild the file, pieces on 20 different drives)",
+    "places_at_least": null,
+    "places_kind": null,
+    "designed_durability": "11 nines (99.999999999%)",
+    "quote": "\"The shards overlap so that the original file can be reconstructed from any combination of any 17 of the original 20 pieces.\" and \"the technical answer is “11 nines.” That’s 99.999999999%.\"",
+    "source_url": "https://www.backblaze.com/blog/cloud-storage-durability/"
+   },
    "source_url": "https://www.backblaze.com/cloud-storage/pricing"
   },
   {
@@ -3832,6 +4392,14 @@
    "gb_definition": "GB",
    "copies": null,
    "places": null,
+   "redundancy": {
+    "scheme": "full replication and/or erasure coding, stored across several data centers within a geographic region",
+    "places_at_least": null,
+    "places_kind": null,
+    "designed_durability": "99.999999999% (eleven 9s)",
+    "quote": "\"R2 stores multiple “copies” of that object through either full replication and/or erasure coding.\" and \"R2 is designed to provide 99.999999999% (eleven 9s) of annual durability.\"",
+    "source_url": "https://developers.cloudflare.com/r2/reference/durability/"
+   },
    "source_url": "https://developers.cloudflare.com/r2/pricing/"
   },
   {
@@ -3875,6 +4443,14 @@
    "gb_definition": "GB",
    "copies": null,
    "places": null,
+   "redundancy": {
+    "scheme": "full replication and/or erasure coding, stored across several data centers within a geographic region",
+    "places_at_least": null,
+    "places_kind": null,
+    "designed_durability": "99.999999999% (eleven 9s)",
+    "quote": "\"R2 stores multiple “copies” of that object through either full replication and/or erasure coding.\" and \"R2 is designed to provide 99.999999999% (eleven 9s) of annual durability.\"",
+    "source_url": "https://developers.cloudflare.com/r2/reference/durability/"
+   },
    "source_url": "https://developers.cloudflare.com/r2/pricing/"
   },
   {
@@ -3911,6 +4487,14 @@
    "gb_definition": "GB",
    "copies": null,
    "places": null,
+   "redundancy": {
+    "scheme": null,
+    "places_at_least": null,
+    "places_kind": null,
+    "designed_durability": "99.999999999% (eleven 9s)",
+    "quote": "\"All storage classes share the following characteristics:\" ... \"99.999999999% (eleven 9s) of annual durability.\"",
+    "source_url": "https://developers.cloudflare.com/r2/buckets/storage-classes/"
+   },
    "source_url": "https://developers.cloudflare.com/r2/pricing/"
   },
   {
@@ -3948,6 +4532,14 @@
    "gb_definition": "GiB",
    "copies": null,
    "places": null,
+   "redundancy": {
+    "scheme": null,
+    "places_at_least": null,
+    "places_kind": null,
+    "designed_durability": "99.999999999%",
+    "quote": "\"Wasabi offers data center redundancy and eleven 9s of data durability (99.999999999%).\"",
+    "source_url": "https://wasabi.com/hot-cloud-storage/"
+   },
    "source_url": "https://wasabi.com/pricing/faq"
   },
   {
@@ -3985,6 +4577,14 @@
    "gb_definition": "GiB",
    "copies": null,
    "places": null,
+   "redundancy": {
+    "scheme": null,
+    "places_at_least": null,
+    "places_kind": null,
+    "designed_durability": "99.999999999%",
+    "quote": "\"Wasabi offers data center redundancy and eleven 9s of data durability (99.999999999%).\"",
+    "source_url": "https://wasabi.com/hot-cloud-storage/"
+   },
    "source_url": "https://wasabi.com/pricing/faq"
   },
   {
@@ -4022,6 +4622,14 @@
    "gb_definition": "GiB",
    "copies": null,
    "places": null,
+   "redundancy": {
+    "scheme": null,
+    "places_at_least": null,
+    "places_kind": null,
+    "designed_durability": "99.999999999%",
+    "quote": "\"Wasabi offers data center redundancy and eleven 9s of data durability (99.999999999%).\"",
+    "source_url": "https://wasabi.com/hot-cloud-storage/"
+   },
    "source_url": "https://wasabi.com/pricing/faq"
   },
   {
@@ -4066,7 +4674,15 @@
    "monthly_minimum_kind": "base",
    "gb_definition": "GB",
    "copies": null,
-   "places": null,
+   "places": 1,
+   "redundancy": {
+    "scheme": "erasure coding; objects divided into chunks distributed across multiple servers in one cluster (tolerates up to three storage servers failing)",
+    "places_at_least": false,
+    "places_kind": "building",
+    "designed_durability": null,
+    "quote": "\"All data in a Bucket is stored exclusively in a single data center at the location you selected.\" and \"Using erasure coding, the system can ensure data integrity even if up to three storage servers fail.\"",
+    "source_url": "https://docs.hetzner.com/storage/object-storage/faq/general"
+   },
    "source_url": "https://www.hetzner.com/storage/object-storage/"
   },
   {
@@ -4102,7 +4718,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 1,
+   "redundancy": {
+    "scheme": "data split across multiple disks and servers within a single availability zone",
+    "places_at_least": false,
+    "places_kind": "zone",
+    "designed_durability": "99.999999999% (11 nines)",
+    "quote": "\"single availability zone covering multiple data centers within the same region\" and \"splitting data across multiple disks and servers within the availability zone\" (1-AZ region page); \"Whatever you choose, your data benefits from a durability of 99.999999999% (11 nines)\" (product page)",
+    "source_url": "https://docs.ovhcloud.com/en/guides/storage-and-backup/object-storage/s3-regions-comparison"
+   },
    "source_url": "https://api.ovh.com/1.0/order/catalog/public/cloud?ovhSubsidiary=IE"
   },
   {
@@ -4147,6 +4771,14 @@
    "gb_definition": "GiB",
    "copies": null,
    "places": null,
+   "redundancy": {
+    "scheme": null,
+    "places_at_least": null,
+    "places_kind": null,
+    "designed_durability": "99.999999999% (11 nines)",
+    "quote": "\"Whatever you choose, your data benefits from a durability of 99.999999999% (11 nines)\" (product page); 3-AZ region \"consist of three independent availability zones\" (region comparison page)",
+    "source_url": "https://www.ovhcloud.com/en/public-cloud/object-storage/"
+   },
    "source_url": "https://api.ovh.com/1.0/order/catalog/public/cloud?ovhSubsidiary=IE"
   },
   {
@@ -4182,7 +4814,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 1,
+   "redundancy": {
+    "scheme": "data split across multiple disks and servers within a single availability zone",
+    "places_at_least": false,
+    "places_kind": "zone",
+    "designed_durability": "99.999999999% (11 nines)",
+    "quote": "\"single availability zone covering multiple data centers within the same region\" and \"splitting data across multiple disks and servers within the availability zone\" (1-AZ region page); \"Whatever you choose, your data benefits from a durability of 99.999999999% (11 nines)\" (product page)",
+    "source_url": "https://docs.ovhcloud.com/en/guides/storage-and-backup/object-storage/s3-regions-comparison"
+   },
    "source_url": "https://api.ovh.com/1.0/order/catalog/public/cloud?ovhSubsidiary=IE"
   },
   {
@@ -4219,6 +4859,14 @@
    "gb_definition": "GiB",
    "copies": null,
    "places": null,
+   "redundancy": {
+    "scheme": null,
+    "places_at_least": null,
+    "places_kind": null,
+    "designed_durability": "99.999999999% (11 nines)",
+    "quote": "\"Whatever you choose, your data benefits from a durability of 99.999999999% (11 nines)\" (product page); 3-AZ region \"consist of three independent availability zones\" (region comparison page)",
+    "source_url": "https://www.ovhcloud.com/en/public-cloud/object-storage/"
+   },
    "source_url": "https://api.ovh.com/1.0/order/catalog/public/cloud?ovhSubsidiary=IE"
   },
   {
@@ -4254,7 +4902,15 @@
    "monthly_minimum": null,
    "gb_definition": "GiB",
    "copies": null,
-   "places": null,
+   "places": 1,
+   "redundancy": {
+    "scheme": "data split across multiple disks and servers within a single availability zone",
+    "places_at_least": false,
+    "places_kind": "zone",
+    "designed_durability": "99.999999999% (11 nines)",
+    "quote": "\"single availability zone covering multiple data centers within the same region\" and \"splitting data across multiple disks and servers within the availability zone\" (1-AZ region page); \"Whatever you choose, your data benefits from a durability of 99.999999999% (11 nines)\" (product page); class page lists supported regions \"1-AZ\" only",
+    "source_url": "https://docs.ovhcloud.com/en/guides/storage-and-backup/object-storage/s3-regions-comparison"
+   },
    "source_url": "https://api.ovh.com/1.0/order/catalog/public/cloud?ovhSubsidiary=IE"
   },
   {
@@ -4291,6 +4947,14 @@
    "gb_definition": "GiB",
    "copies": null,
    "places": null,
+   "redundancy": {
+    "scheme": null,
+    "places_at_least": null,
+    "places_kind": null,
+    "designed_durability": "99.999%",
+    "quote": "\"Durability (99.999%)\" and \"Within a highly resilient architecture of multiple data centers\"",
+    "source_url": "https://docs.ovhcloud.com/en/guides/storage-and-backup/object-storage/cold-archive-overview"
+   },
    "source_url": "https://api.ovh.com/1.0/order/catalog/public/cloud?ovhSubsidiary=IE"
   },
   {
@@ -4322,6 +4986,14 @@
    "gb_definition": "GB",
    "copies": null,
    "places": null,
+   "redundancy": {
+    "scheme": null,
+    "places_at_least": null,
+    "places_kind": null,
+    "designed_durability": null,
+    "quote": null,
+    "source_url": "https://www.scaleway.com/en/object-storage/"
+   },
    "source_url": "https://api.scaleway.com/product-catalog/v2alpha1/public-catalog/products?product_types=object_storage"
   },
   {
@@ -4353,6 +5025,14 @@
    "gb_definition": "GB",
    "copies": null,
    "places": null,
+   "redundancy": {
+    "scheme": null,
+    "places_at_least": null,
+    "places_kind": null,
+    "designed_durability": null,
+    "quote": null,
+    "source_url": "https://www.scaleway.com/en/object-storage/"
+   },
    "source_url": "https://api.scaleway.com/product-catalog/v2alpha1/public-catalog/products?product_types=object_storage"
   },
   {
@@ -4384,6 +5064,14 @@
    "gb_definition": "GB",
    "copies": null,
    "places": null,
+   "redundancy": {
+    "scheme": null,
+    "places_at_least": null,
+    "places_kind": null,
+    "designed_durability": null,
+    "quote": null,
+    "source_url": "https://www.scaleway.com/en/object-storage/"
+   },
    "source_url": "https://api.scaleway.com/product-catalog/v2alpha1/public-catalog/products?product_types=object_storage"
   },
   {
@@ -4415,6 +5103,14 @@
    "gb_definition": "GB",
    "copies": null,
    "places": null,
+   "redundancy": {
+    "scheme": null,
+    "places_at_least": null,
+    "places_kind": null,
+    "designed_durability": null,
+    "quote": null,
+    "source_url": "https://www.scaleway.com/en/object-storage/"
+   },
    "source_url": "https://api.scaleway.com/product-catalog/v2alpha1/public-catalog/products?product_types=object_storage"
   },
   {
@@ -4446,6 +5142,14 @@
    "gb_definition": "GB",
    "copies": null,
    "places": null,
+   "redundancy": {
+    "scheme": null,
+    "places_at_least": null,
+    "places_kind": null,
+    "designed_durability": null,
+    "quote": null,
+    "source_url": "https://www.scaleway.com/en/object-storage/"
+   },
    "source_url": "https://api.scaleway.com/product-catalog/v2alpha1/public-catalog/products?product_types=object_storage"
   },
   {
@@ -4477,6 +5181,14 @@
    "gb_definition": "GB",
    "copies": null,
    "places": null,
+   "redundancy": {
+    "scheme": null,
+    "places_at_least": null,
+    "places_kind": null,
+    "designed_durability": null,
+    "quote": null,
+    "source_url": "https://www.scaleway.com/en/object-storage/"
+   },
    "source_url": "https://api.scaleway.com/product-catalog/v2alpha1/public-catalog/products?product_types=object_storage"
   },
   {
@@ -4514,6 +5226,14 @@
    "gb_definition": "GB",
    "copies": null,
    "places": null,
+   "redundancy": {
+    "scheme": null,
+    "places_at_least": null,
+    "places_kind": null,
+    "designed_durability": "eleven 9s",
+    "quote": "\"delivers eleven 9s of data durability\"",
+    "source_url": "https://www.idrive.com/object-storage-e2/faq"
+   },
    "source_url": "https://www.idrive.com/s3-storage-e2/pricing"
   },
   {
@@ -4559,6 +5279,14 @@
    "gb_definition": "GiB",
    "copies": null,
    "places": null,
+   "redundancy": {
+    "scheme": null,
+    "places_at_least": null,
+    "places_kind": null,
+    "designed_durability": null,
+    "quote": "\"Spaces runs on Ceph, which provides redundancy and fault tolerance to protect your data from hardware failures.\"",
+    "source_url": "https://docs.digitalocean.com/products/spaces/details/features/"
+   },
    "source_url": "https://docs.digitalocean.com/products/spaces/details/pricing/"
   },
   {
@@ -4599,6 +5327,14 @@
    "gb_definition": "GiB",
    "copies": null,
    "places": null,
+   "redundancy": {
+    "scheme": null,
+    "places_at_least": null,
+    "places_kind": null,
+    "designed_durability": null,
+    "quote": "\"offering the same durability as Spaces Standard Storage\"",
+    "source_url": "https://docs.digitalocean.com/products/spaces/details/features/"
+   },
    "source_url": "https://docs.digitalocean.com/products/spaces/details/pricing/"
   },
   {
@@ -4636,6 +5372,14 @@
    "gb_definition": "GB",
    "copies": null,
    "places": null,
+   "redundancy": {
+    "scheme": "erasure coding: 29 pieces required to recreate a segment (k=29), at most 80 pieces stored per segment (o=80)",
+    "places_at_least": null,
+    "places_kind": null,
+    "designed_durability": "99.999999999% (11 nines)",
+    "quote": "\"All tiers are designed for 11 nines (99.999999999%) durability via erasure coding and distributed architecture.\" and \"Distributed globally across tens of thousands of storage locations.\" k = 29: \"This is the number of pieces required to recreate a Segment.\" o = 80: \"The maximum number of pieces stored for a Segment\"",
+    "source_url": "https://www.storj.io/pricing"
+   },
    "source_url": "https://storj.dev/dcs/pricing/simplified"
   },
   {
@@ -4673,6 +5417,14 @@
    "gb_definition": "GB",
    "copies": null,
    "places": null,
+   "redundancy": {
+    "scheme": "erasure coding: 29 pieces required to recreate a segment (k=29), at most 80 pieces stored per segment (o=80)",
+    "places_at_least": null,
+    "places_kind": null,
+    "designed_durability": "99.999999999% (11 nines)",
+    "quote": "\"All tiers are designed for 11 nines (99.999999999%) durability via erasure coding and distributed architecture.\" and \"Distributed across U.S. SOC2 type 2 compliant data centers.\" k = 29: \"This is the number of pieces required to recreate a Segment.\" o = 80: \"The maximum number of pieces stored for a Segment\"",
+    "source_url": "https://www.storj.io/pricing"
+   },
    "source_url": "https://storj.dev/dcs/pricing/simplified"
   }
  ]

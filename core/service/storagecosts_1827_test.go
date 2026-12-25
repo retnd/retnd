@@ -96,3 +96,16 @@ func TestArtifactUsageCountsWhatIsStoredAndWhatArrivedThisMonth_1827(t *testing.
 		t.Fatalf("%+v", got)
 	}
 }
+
+func TestRedundancyOfASaysNotStatedForTheProviderAndNothingGuessedForTheDrive_1827(t *testing.T) {
+	yes := true
+	provider := redundancyOf(storagecost.Row{Kind: "provider", Redundancy: &storagecost.Redundancy{Scheme: "three zones", PlacesAtLeast: &yes, PlacesKind: "zone", SourceURL: "https://example.org"}})
+	if provider.CopiesReason == nil || *provider.CopiesReason != "not stated by the provider" || provider.PlacesAtLeast == nil || !*provider.PlacesAtLeast || provider.DesignedDurability != nil {
+		t.Fatalf("provider: %+v", provider)
+	}
+	two := 2
+	drive := redundancyOf(storagecost.Row{Kind: "drive", Copies: &two})
+	if drive.CopiesReason != nil || drive.Scheme == nil {
+		t.Fatalf("drive: %+v", drive)
+	}
+}

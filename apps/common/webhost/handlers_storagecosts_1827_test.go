@@ -1,10 +1,12 @@
 package webhost
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -70,6 +72,54 @@ func TestStorageCosts_RefusesASetThatDoesNotExistAndHidesInternalErrors_1827(t *
 		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
 	}
 	if body := rec.Body.String(); strings.Contains(body, "state.db") || strings.Contains(body, "boom") {
+		t.Fatalf("the internal error leaked: %s", body)
+	}
+}
+
+type storageCostSettingsFake struct {
+	*syncFakeBackend
+	got apicontract.UpdateStorageCostSettingsRequest
+	err error
+}
+
+func (f *storageCostSettingsFake) UpdateStorageCostSettings(_ context.Context, req apicontract.UpdateStorageCostSettingsRequest) (apicontract.StorageCostSettings, error) {
+	f.got = req
+	return apicontract.StorageCostSettings{Currency: "EUR", Compare: []string{}, AvailableProviders: []apicontract.StorageCostProvider{}}, f.err
+}
+
+func patchStorageCostSettings(t *testing.T, backend BackupServiceClient, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	router := retentionRouterWith(t, backend)
+	req := httptest.NewRequest(http.MethodPatch, "/api/v1/settings/storage-costs", bytes.NewBufferString(body))
+	req.Header.Set("Content-Type", "application/json")
+	attachValidCSRF(req)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestStorageCostSettings_ThePatchReachesTheBackendAndAnUnsetKeyStaysUnset_1827(t *testing.T) {
+	backend := &storageCostSettingsFake{syncFakeBackend: newSyncFakeBackend()}
+	rec := patchStorageCostSettings(t, backend, `{"currency":"EUR","power_price_per_kwh":0.3}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+	}
+	if backend.got.Currency == nil || *backend.got.Currency != "EUR" || *backend.got.PowerPricePerKwh != 0.3 {
+		t.Fatalf("the patch did not arrive: %+v", backend.got)
+	}
+	if backend.got.HostSharePerMonth != nil || backend.got.Compare != nil || backend.got.PriceFile != nil {
+		t.Fatalf("a key the caller never named arrived as set: %+v", backend.got)
+	}
+}
+
+func TestStorageCostSettings_AnInvalidPatchIs400AndAnInternalErrorIsHidden_1827(t *testing.T) {
+	backend := &storageCostSettingsFake{syncFakeBackend: newSyncFakeBackend(), err: service.ErrInvalidRequest}
+	if rec := patchStorageCostSettings(t, backend, `{"currency":"dollars"}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+	}
+	backend.err = errors.New("open /etc/retnd/config.yaml: boom")
+	rec := patchStorageCostSettings(t, backend, `{"currency":"EUR"}`)
+	if body := rec.Body.String(); strings.Contains(body, "config.yaml") || strings.Contains(body, "boom") {
 		t.Fatalf("the internal error leaked: %s", body)
 	}
 }

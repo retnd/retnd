@@ -100,3 +100,37 @@ func TestShippedFileHasTheDefaultComparedIds_1827(t *testing.T) {
 		}
 	}
 }
+
+func TestShippedRedundancyIsQuotedAndNumbersAreOnlyWhereTheTextStatesThem_1827(t *testing.T) {
+	file, err := Shipped()
+	if err != nil {
+		t.Fatal(err)
+	}
+	places := 0
+	for _, e := range file.Entries {
+		if e.Redundancy == nil || e.Redundancy.SourceURL == "" {
+			t.Fatalf("%s carries no redundancy record", e.ID)
+		}
+		if (e.Redundancy.Scheme != "" || e.Places != nil) && e.Redundancy.Quote == "" {
+			t.Fatalf("%s states a scheme or places without quoting where", e.ID)
+		}
+		if e.Copies != nil {
+			t.Fatalf("%s: no provider states a number of copies", e.ID)
+		}
+		if e.Places != nil {
+			places++
+			if e.Redundancy.PlacesKind == "" || e.Redundancy.PlacesAtLeast == nil {
+				t.Fatalf("%s: a number of places without what a place is or whether it is a lower bound", e.ID)
+			}
+		} else if e.Redundancy.PlacesAtLeast != nil {
+			t.Fatalf("%s: places_at_least without places", e.ID)
+		}
+	}
+	if places < 60 {
+		t.Fatalf("only %d entries state places", places)
+	}
+	aws, found := Select(file.Entries, "aws/standard/us-east-1", time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC))
+	if !found || aws.Places == nil || *aws.Places != 3 || !*aws.Redundancy.PlacesAtLeast || aws.Redundancy.PlacesKind != "zone" {
+		t.Fatalf("AWS Standard is at least 3 zones: %+v", aws)
+	}
+}

@@ -7,6 +7,15 @@ type Tier struct {
 	PerGB  *big.Rat `json:"price"`
 }
 
+type Redundancy struct {
+	Scheme             string `json:"scheme"`
+	PlacesAtLeast      *bool  `json:"places_at_least"`
+	PlacesKind         string `json:"places_kind"`
+	DesignedDurability string `json:"designed_durability"`
+	Quote              string `json:"quote"`
+	SourceURL          string `json:"source_url"`
+}
+
 type Price struct {
 	ID                 string              `json:"id"`
 	Label              string              `json:"label"`
@@ -35,6 +44,7 @@ type Price struct {
 	GBDefinition       string              `json:"gb_definition"`
 	Copies             *int                `json:"copies"`
 	Places             *int                `json:"places"`
+	Redundancy         *Redundancy         `json:"redundancy"`
 	SourceURL          string              `json:"source_url"`
 	CollectedOn        string              `json:"collected_on,omitempty"`
 }

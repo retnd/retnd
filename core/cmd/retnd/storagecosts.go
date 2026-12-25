@@ -67,9 +67,8 @@ func printStorageCosts(costs apicontract.StorageCostsResponse) {
 		bytesWithSize(uint64(costs.Usage.StoredBytes)), costs.Usage.Objects, bytesWithSize(uint64(costs.Usage.WrittenBytesPerMonth)), costs.Usage.PutOpsPerMonth)
 	for _, col := range costs.Columns {
 		fmt.Printf("\n%s (%s, %s)\n", col.Label, col.ID, col.Currency)
-		if col.Copies != nil || col.Places != nil {
-			fmt.Printf("  copies: %s, places: %s\n", countOrUnknown(col.Copies), countOrUnknown(col.Places))
-		}
+		fmt.Printf("  copies: %s, places: %s\n", countOrUnknown(col.Copies), placesText(col))
+		printRedundancy(col.Redundancy)
 		if col.LimitedBy != nil {
 			fmt.Printf("  the drive's life is limited by: %s\n", *col.LimitedBy)
 		}
@@ -109,4 +108,33 @@ func countOrUnknown(n *int) string {
 		return "not stated"
 	}
 	return fmt.Sprint(*n)
+}
+
+func placesText(col apicontract.StorageCostColumn) string {
+	if col.Places == nil {
+		return "not stated"
+	}
+	text := fmt.Sprint(*col.Places)
+	if col.Redundancy.PlacesAtLeast != nil && *col.Redundancy.PlacesAtLeast {
+		text = "at least " + text
+	}
+	if col.Redundancy.PlacesKind != nil {
+		text += " " + *col.Redundancy.PlacesKind + "s"
+	}
+	return text
+}
+
+func printRedundancy(r apicontract.StorageCostRedundancy) {
+	if r.CopiesReason != nil {
+		fmt.Printf("  copies: %s\n", *r.CopiesReason)
+	}
+	if r.Scheme != nil {
+		fmt.Printf("  kept as: %s\n", *r.Scheme)
+	}
+	if r.DesignedDurability != nil {
+		fmt.Printf("  designed durability: %s\n", *r.DesignedDurability)
+	}
+	if r.SourceURL != nil {
+		fmt.Printf("  redundancy source: %s\n", *r.SourceURL)
+	}
 }

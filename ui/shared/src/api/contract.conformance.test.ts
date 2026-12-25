@@ -761,6 +761,8 @@ describe("every request the shared client makes is a declared operation", () => 
     // the exact assertion below enforces in both directions.
     "getSession",
     "getStorageCosts",
+  "getStorageCostSettings",
+  "updateStorageCostSettings",
     "listAsideFiles",
     "listDrives",
     // The encrypt-existing pair (#1291) is API and CLI only in 0.8.0: no

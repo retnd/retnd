@@ -112,6 +112,7 @@ func storageCostColumn(r storagecost.Row) apicontract.StorageCostColumn {
 			MonthlyForSet: totalCell(r.Month), FullRestore: totalCell(r.Restore),
 		},
 	}
+	col.Redundancy = redundancyOf(r)
 	if r.LimitedBy != "" {
 		col.LimitedBy = &r.LimitedBy
 	}
@@ -163,4 +164,31 @@ func microText(micro int64) string {
 		text = strings.ReplaceAll(text, " ", "0")
 	}
 	return whole.String() + "." + text
+}
+
+func redundancyOf(r storagecost.Row) apicontract.StorageCostRedundancy {
+	var out apicontract.StorageCostRedundancy
+	if r.Copies == nil {
+		reason := "not stated by the provider"
+		out.CopiesReason = &reason
+	}
+	if r.Kind == "drive" {
+		scheme := "your own drive: one copy on each drive that holds the set, all in the place the drive sits"
+		out.Scheme = &scheme
+		return out
+	}
+	red := r.Redundancy
+	if red == nil {
+		return out
+	}
+	text := func(s string) *string {
+		if s == "" {
+			return nil
+		}
+		return &s
+	}
+	out.Scheme, out.PlacesKind, out.DesignedDurability = text(red.Scheme), text(red.PlacesKind), text(red.DesignedDurability)
+	out.Quote, out.SourceURL = text(red.Quote), text(red.SourceURL)
+	out.PlacesAtLeast = red.PlacesAtLeast
+	return out
 }

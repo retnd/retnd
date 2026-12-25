@@ -575,6 +575,14 @@ func (f *syncFakeBackend) StorageCosts(context.Context, string) (apicontract.Sto
 	return apicontract.StorageCostsResponse{}, nil
 }
 
+func (f *syncFakeBackend) StorageCostSettings(context.Context) (apicontract.StorageCostSettings, error) {
+	return apicontract.StorageCostSettings{}, nil
+}
+
+func (f *syncFakeBackend) UpdateStorageCostSettings(context.Context, apicontract.UpdateStorageCostSettingsRequest) (apicontract.StorageCostSettings, error) {
+	return apicontract.StorageCostSettings{}, nil
+}
+
 func (f *syncFakeBackend) ListStorageStatus(context.Context) ([]service.StorageStatus, error) {
 	if f.errOnStorage != nil {
 		return nil, f.errOnStorage
@@ -1341,6 +1349,14 @@ func (f *asyncFakeBackend) ManagerStorage(context.Context) (service.ManagerStora
 
 func (f *asyncFakeBackend) StorageCosts(context.Context, string) (apicontract.StorageCostsResponse, error) {
 	return apicontract.StorageCostsResponse{}, nil
+}
+
+func (f *asyncFakeBackend) StorageCostSettings(context.Context) (apicontract.StorageCostSettings, error) {
+	return apicontract.StorageCostSettings{}, nil
+}
+
+func (f *asyncFakeBackend) UpdateStorageCostSettings(context.Context, apicontract.UpdateStorageCostSettingsRequest) (apicontract.StorageCostSettings, error) {
+	return apicontract.StorageCostSettings{}, nil
 }
 
 func (f *asyncFakeBackend) ListStorageStatus(context.Context) ([]service.StorageStatus, error) {

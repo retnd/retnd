@@ -131,6 +131,14 @@ var routes = map[string]entry{
 		build:    func(a Action) *cmd { return newCmd("storage-costs").flagIfSet("set", a.Query.Get("set")) },
 		examples: []Action{{}, {Query: mustQuery("set=api-server%2Fvar-backups")}},
 	},
+	key("GET", "/settings/storage-costs"): {
+		why:      "there is no verb that reads the storage_costs block, and the config file holds it",
+		examples: []Action{{}},
+	},
+	key("PATCH", "/settings/storage-costs"): {
+		why:      "there is no verb that patches the storage_costs block from a request body",
+		examples: []Action{{Body: []byte(`{"power_price_per_kwh":0.3,"currency":"EUR"}`)}},
+	},
 	key("GET", "/drives"): {
 		build:    func(Action) *cmd { return newCmd("drives") },
 		examples: []Action{{}},

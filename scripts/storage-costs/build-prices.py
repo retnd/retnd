@@ -66,17 +66,18 @@ def tiers(rows):
     return [{"up_to_gb": row["up_to_gb"], "price": plain(row["price"])} for row in rows]
 
 
-def copies_of(entry):
-    value = entry["redundancy"]["copies_or_scheme"]
-    return value if isinstance(value, int) else None
+def number_or_none(value):
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
-def places_of(entry):
-    value = entry["redundancy"]["places"]
-    return value if isinstance(value, int) else None
-
-
-def main(source_path, readme_path, output_path):
+def main(source_path, readme_path, redundancy_path, output_path):
+    with open(redundancy_path, encoding="utf-8") as handle:
+        stated = {}
+        for row in json.load(handle):
+            if row["regions"] != "all":
+                raise SystemExit("redundancy of " + row["provider"] + " " + row["class"] + " is for some regions only")
+            stated[(row["provider"], row["class"])] = row
+    used = set()
     with open(source_path, encoding="utf-8") as handle:
         source = json.load(handle, parse_float=Decimal)
     with open(readme_path, encoding="utf-8") as handle:
@@ -149,8 +150,20 @@ def main(source_path, readme_path, output_path):
         elif entry["monthly_minimum"] is not None:
             raise SystemExit(entry_id + " has a monthly minimum and no kind")
         compact["gb_definition"] = entry["gb_definition"]
-        compact["copies"] = copies_of(entry)
-        compact["places"] = places_of(entry)
+        row = stated.get(key)
+        if row is None:
+            raise SystemExit("no redundancy was read for " + entry_id)
+        used.add(key)
+        compact["copies"] = number_or_none(row["copies"])
+        compact["places"] = number_or_none(row["places"])
+        compact["redundancy"] = {
+            "scheme": row["scheme"],
+            "places_at_least": row["places_at_least"] if compact["places"] is not None else None,
+            "places_kind": row["places_kind"],
+            "designed_durability": row["designed_durability"],
+            "quote": row["quote"],
+            "source_url": row["source_url"],
+        }
         compact["source_url"] = entry["source_url"]
 
         window = (entry_id, compact.get("valid_from", ""))
@@ -159,6 +172,9 @@ def main(source_path, readme_path, output_path):
         seen.add(window)
         entries.append(compact)
 
+    if used != set(stated):
+        extra = str(sorted(set(stated) - used))
+        raise SystemExit("redundancy was read for a class the price source does not have: " + extra)
     document = {"schema": 1, "collected_on": source["collected_on"], "entries": entries}
     with open(output_path, "w", encoding="utf-8") as handle:
         json.dump(document, handle, indent=1, ensure_ascii=False)
@@ -167,6 +183,6 @@ def main(source_path, readme_path, output_path):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 4:
-        raise SystemExit("usage: python3 -I build-prices.py object-storage.json README.md output.json")
-    main(sys.argv[1], sys.argv[2], sys.argv[3])
+    if len(sys.argv) != 5:
+        raise SystemExit("usage: python3 -I build-prices.py object-storage.json README.md redundancy.json output.json")
+    main(sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4])

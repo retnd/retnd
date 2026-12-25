@@ -30,23 +30,24 @@ type Total struct {
 }
 
 type Row struct {
-	ID         string   `json:"id"`
-	Label      string   `json:"label"`
-	Kind       string   `json:"kind"`
-	Currency   string   `json:"currency"`
-	Copies     *int     `json:"copies"`
-	Places     *int     `json:"places"`
-	LimitedBy  string   `json:"limited_by,omitempty"`
-	MinDays    *int     `json:"minimum_storage_days"`
-	EarlyFee   bool     `json:"early_delete_charged"`
-	PricesFrom string   `json:"prices_from,omitempty"`
-	Source     string   `json:"source,omitempty"`
-	Rates      []Rate   `json:"rates"`
-	Lines      []Line   `json:"lines"`
-	Month      Total    `json:"month"`
-	Restore    Total    `json:"restore"`
-	Caveats    []string `json:"caveats,omitempty"`
-	Converted  *Amount  `json:"converted,omitempty"`
+	ID         string      `json:"id"`
+	Label      string      `json:"label"`
+	Kind       string      `json:"kind"`
+	Currency   string      `json:"currency"`
+	Copies     *int        `json:"copies"`
+	Places     *int        `json:"places"`
+	Redundancy *Redundancy `json:"redundancy"`
+	LimitedBy  string      `json:"limited_by,omitempty"`
+	MinDays    *int        `json:"minimum_storage_days"`
+	EarlyFee   bool        `json:"early_delete_charged"`
+	PricesFrom string      `json:"prices_from,omitempty"`
+	Source     string      `json:"source,omitempty"`
+	Rates      []Rate      `json:"rates"`
+	Lines      []Line      `json:"lines"`
+	Month      Total       `json:"month"`
+	Restore    Total       `json:"restore"`
+	Caveats    []string    `json:"caveats,omitempty"`
+	Converted  *Amount     `json:"converted,omitempty"`
 }
 
 const (

@@ -63,7 +63,9 @@ Worth reading before you upgrade:
   force. Wear is charged to writes or to storage, never to both. A price or rating nobody published is null with the reason,
   never zero, and columns in different currencies are never added. The shipped prices are the list prices read on 2026-12-24
   (`scripts/storage-costs/build-prices.py` builds them), and `storage_costs.price_file` replaces them. See
-  `docs/storage-costs.md`.
+  `docs/storage-costs.md`. Each provider column also carries what its documentation says about copies and places (a number
+  only where the text states one, "at least" kept), the scheme, the designed durability and the source, and your own
+  drives now show up with their readings. `GET` and `PATCH /api/v1/settings/storage-costs` read and write the block.
 - **The release e2e runs suite-w and suite-d** (#1707, #1517). `run-tests-repo-gate.sh --full`
   runs retnd-tests' `make suite-w` (EPIC W's incremental story and the 0.8.1 upgrade and
   rollback) and `make suite-d` (the encrypted-copy key lifecycle against two S3 servers) after

@@ -37,7 +37,7 @@ const (
 // hashes api/v1/openapi.json and compares. The full byte-for-byte
 // comparison still lives in scripts/api/check-contract-drift.sh, which is
 // the only thing that can also catch a hand edit to the body of this file.
-const ContractSHA256 = "dbf10bbd6125f47765cc59a8ec048a21f14adbdd70cb52bd78439dc215eff342"
+const ContractSHA256 = "66c8ebaa66c9a28c3088efab703b59d9a43904928eabceef9c01490c780e35eb"
 
 // ErrorCode is a stable, machine-readable failure token. The human-readable
 // message beside it on the wire MAY change without notice; this may not.
@@ -2079,6 +2079,28 @@ var Endpoints = []Endpoint{
 		ErrorCodes: map[int][]ErrorCode{
 			401: {ErrorCodeUnauthenticated},
 			403: {ErrorCodeCSRFTokenMissing, ErrorCodeCSRFTokenMismatch, ErrorCodeInsecureTransportAckRequired, ErrorCodeAgentRouteDenied},
+			500: {ErrorCodeInternal},
+			503: {ErrorCodeNotConfigured},
+		},
+	},
+	{
+		ID: "getStorageCostSettings", Method: "GET", Path: "/settings/storage-costs",
+		Authenticated: true, CSRFRequired: false, IdempotencyKey: "none", DestructiveGate: false, InsecureTransportAck: false, Concurrency: "",
+		RequestSchema: "", ResponseSchema: "StorageCostSettings", SuccessStatus: 200,
+		ErrorCodes: map[int][]ErrorCode{
+			401: {ErrorCodeUnauthenticated},
+			500: {ErrorCodeInternal},
+			503: {ErrorCodeNotConfigured},
+		},
+	},
+	{
+		ID: "updateStorageCostSettings", Method: "PATCH", Path: "/settings/storage-costs",
+		Authenticated: true, CSRFRequired: true, IdempotencyKey: "none", DestructiveGate: false, InsecureTransportAck: false, Concurrency: "",
+		RequestSchema: "UpdateStorageCostSettingsRequest", ResponseSchema: "StorageCostSettings", SuccessStatus: 200,
+		ErrorCodes: map[int][]ErrorCode{
+			400: {ErrorCodeInvalidRequest},
+			401: {ErrorCodeUnauthenticated},
+			403: {ErrorCodeCSRFTokenMissing, ErrorCodeCSRFTokenMismatch},
 			500: {ErrorCodeInternal},
 			503: {ErrorCodeNotConfigured},
 		},
@@ -5741,21 +5763,22 @@ type StorageCostCells struct {
 // column keeps its own currency, and columns in different currencies
 // are never added together.
 type StorageCostColumn struct {
-	Caveats            []string          `json:"caveats"`
-	Cells              StorageCostCells  `json:"cells"`
-	Converted          *string           `json:"converted"`
-	Copies             *int              `json:"copies"`
-	Currency           string            `json:"currency"`
-	EarlyDeleteCharged bool              `json:"early_delete_charged"`
-	ID                 string            `json:"id"`
-	Kind               string            `json:"kind"`
-	Label              string            `json:"label"`
-	LimitedBy          *string           `json:"limited_by"`
-	Lines              []StorageCostLine `json:"lines"`
-	MinimumStorageDays *int              `json:"minimum_storage_days"`
-	Places             *int              `json:"places"`
-	PricesFrom         *string           `json:"prices_from"`
-	SourceURL          *string           `json:"source_url"`
+	Caveats            []string              `json:"caveats"`
+	Cells              StorageCostCells      `json:"cells"`
+	Converted          *string               `json:"converted"`
+	Copies             *int                  `json:"copies"`
+	Currency           string                `json:"currency"`
+	EarlyDeleteCharged bool                  `json:"early_delete_charged"`
+	ID                 string                `json:"id"`
+	Kind               string                `json:"kind"`
+	Label              string                `json:"label"`
+	LimitedBy          *string               `json:"limited_by"`
+	Lines              []StorageCostLine     `json:"lines"`
+	MinimumStorageDays *int                  `json:"minimum_storage_days"`
+	Places             *int                  `json:"places"`
+	PricesFrom         *string               `json:"prices_from"`
+	Redundancy         StorageCostRedundancy `json:"redundancy"`
+	SourceURL          *string               `json:"source_url"`
 }
 
 // StorageCostLine is one part of a monthly figure.
@@ -5763,6 +5786,38 @@ type StorageCostLine struct {
 	Item   string  `json:"item"`
 	Reason *string `json:"reason"`
 	Value  *string `json:"value"`
+}
+
+// StorageCostProvider is one provider class the price file offers.
+type StorageCostProvider struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+}
+
+// StorageCostRedundancy is what the provider's own documentation says about how many copies
+// it keeps and where, quoted. Every field is null when the
+// documentation does not say. The numbers are only filled where the
+// quote states them.
+type StorageCostRedundancy struct {
+	CopiesReason       *string `json:"copies_reason"`
+	DesignedDurability *string `json:"designed_durability"`
+	PlacesAtLeast      *bool   `json:"places_at_least"`
+	PlacesKind         *string `json:"places_kind"`
+	Quote              *string `json:"quote"`
+	Scheme             *string `json:"scheme"`
+	SourceURL          *string `json:"source_url"`
+}
+
+// StorageCostSettings is GET and PATCH /settings/storage-costs. The storage_costs block as
+// the engine reads it. A key the operator never set shows its
+// default, or null where there is none.
+type StorageCostSettings struct {
+	AvailableProviders []StorageCostProvider `json:"available_providers"`
+	Compare            []string              `json:"compare"`
+	Currency           string                `json:"currency"`
+	HostSharePerMonth  *float64              `json:"host_share_per_month"`
+	PowerPricePerKwh   *float64              `json:"power_price_per_kwh"`
+	PriceFile          *string               `json:"price_file"`
 }
 
 // StorageCostUsage is what the comparison was worked out for, in bytes and counts per
@@ -6140,6 +6195,19 @@ type UpdateSettingsRequest struct {
 	Capacity                    *UpdateCapacitySettings  `json:"capacity"`
 	Retention                   *UpdateRetentionSettings `json:"retention"`
 	Service                     *UpdateServiceSettings   `json:"service"`
+}
+
+// UpdateStorageCostSettingsRequest is PATCH the storage_costs block. Every field is optional: omitted
+// leaves the setting alone, and a negative power price or host
+// share, an empty currency or price file, or an empty compare list
+// clears it back to its default. A body that names nothing is
+// refused.
+type UpdateStorageCostSettingsRequest struct {
+	Compare           []string `json:"compare"`
+	Currency          *string  `json:"currency"`
+	HostSharePerMonth *float64 `json:"host_share_per_month"`
+	PowerPricePerKwh  *float64 `json:"power_price_per_kwh"`
+	PriceFile         *string  `json:"price_file"`
 }
 
 // UpdateWorkflowSettingsRequest is PATCH the deployment-wide workflow block. Every field is nullable
@@ -6799,6 +6867,9 @@ var SchemaTypes = map[string]any{
 	"StorageCostCells":                   StorageCostCells{},
 	"StorageCostColumn":                  StorageCostColumn{},
 	"StorageCostLine":                    StorageCostLine{},
+	"StorageCostProvider":                StorageCostProvider{},
+	"StorageCostRedundancy":              StorageCostRedundancy{},
+	"StorageCostSettings":                StorageCostSettings{},
 	"StorageCostUsage":                   StorageCostUsage{},
 	"StorageCostsResponse":               StorageCostsResponse{},
 	"StorageMediumCredentialsReference":  StorageMediumCredentialsReference{},
@@ -6825,6 +6896,7 @@ var SchemaTypes = map[string]any{
 	"UpdateRetentionSettings":            UpdateRetentionSettings{},
 	"UpdateServiceSettings":              UpdateServiceSettings{},
 	"UpdateSettingsRequest":              UpdateSettingsRequest{},
+	"UpdateStorageCostSettingsRequest":   UpdateStorageCostSettingsRequest{},
 	"UpdateWorkflowSettingsRequest":      UpdateWorkflowSettingsRequest{},
 	"Validator":                          Validator{},
 	"ValidatorScriptResponse":            ValidatorScriptResponse{},

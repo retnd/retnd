@@ -16,7 +16,7 @@ export const API_BASE_PATH = "/api/v1";
  *  A contract edited without regenerating changes this value, so the
  *  change is visible in review as well as to
  *  scripts/api/check-contract-drift.sh. */
-export const CONTRACT_SHA256 = "dbf10bbd6125f47765cc59a8ec048a21f14adbdd70cb52bd78439dc215eff342";
+export const CONTRACT_SHA256 = "66c8ebaa66c9a28c3088efab703b59d9a43904928eabceef9c01490c780e35eb";
 
 /** Codes a server may actually put on the wire. */
 export const WIRE_ERROR_CODES = [
@@ -3061,6 +3061,46 @@ export const API_OPERATIONS: readonly ContractOperation[] = [
     errorCodes: {
       401: ["UNAUTHENTICATED"],
       403: ["CSRF_TOKEN_MISSING", "CSRF_TOKEN_MISMATCH", "INSECURE_TRANSPORT_ACK_REQUIRED", "AGENT_ROUTE_DENIED"],
+      500: ["INTERNAL"],
+      503: ["NOT_CONFIGURED"],
+    }
+  },
+  {
+    id: "getStorageCostSettings",
+    method: "GET",
+    path: "/settings/storage-costs",
+    authenticated: true,
+    csrfRequired: false,
+    idempotencyKey: "none",
+    destructiveGate: false,
+    insecureTransportAck: false,
+    concurrency: "",
+    requestSchema: "",
+    responseSchema: "StorageCostSettings",
+    successStatus: 200,
+    errorCodes: {
+      401: ["UNAUTHENTICATED"],
+      500: ["INTERNAL"],
+      503: ["NOT_CONFIGURED"],
+    }
+  },
+  {
+    id: "updateStorageCostSettings",
+    method: "PATCH",
+    path: "/settings/storage-costs",
+    authenticated: true,
+    csrfRequired: true,
+    idempotencyKey: "none",
+    destructiveGate: false,
+    insecureTransportAck: false,
+    concurrency: "",
+    requestSchema: "UpdateStorageCostSettingsRequest",
+    responseSchema: "StorageCostSettings",
+    successStatus: 200,
+    errorCodes: {
+      400: ["INVALID_REQUEST"],
+      401: ["UNAUTHENTICATED"],
+      403: ["CSRF_TOKEN_MISSING", "CSRF_TOKEN_MISMATCH"],
       500: ["INTERNAL"],
       503: ["NOT_CONFIGURED"],
     }
@@ -7083,6 +7123,7 @@ export interface WireStorageCostColumn {
   minimum_storage_days: number | null;
   places: number | null;
   prices_from: string | null;
+  redundancy: WireStorageCostRedundancy;
   source_url: string | null;
 }
 
@@ -7091,6 +7132,38 @@ export interface WireStorageCostLine {
   item: string;
   reason: string | null;
   value: string | null;
+}
+
+/** One provider class the price file offers. */
+export interface WireStorageCostProvider {
+  id: string;
+  label: string;
+}
+
+/** What the provider's own documentation says about how many copies
+ *  it keeps and where, quoted. Every field is null when the
+ *  documentation does not say. The numbers are only filled where the
+ *  quote states them. */
+export interface WireStorageCostRedundancy {
+  copies_reason: string | null;
+  designed_durability: string | null;
+  places_at_least: boolean | null;
+  places_kind: string | null;
+  quote: string | null;
+  scheme: string | null;
+  source_url: string | null;
+}
+
+/** GET and PATCH /settings/storage-costs. The storage_costs block as
+ *  the engine reads it. A key the operator never set shows its
+ *  default, or null where there is none. */
+export interface WireStorageCostSettings {
+  available_providers: WireStorageCostProvider[];
+  compare: string[];
+  currency: string;
+  host_share_per_month: number | null;
+  power_price_per_kwh: number | null;
+  price_file: string | null;
 }
 
 /** What the comparison was worked out for, in bytes and counts per
@@ -7468,6 +7541,19 @@ export interface WireUpdateSettingsRequest {
   capacity?: WireUpdateCapacitySettings;
   retention?: WireUpdateRetentionSettings;
   service?: WireUpdateServiceSettings;
+}
+
+/** PATCH the storage_costs block. Every field is optional: omitted
+ *  leaves the setting alone, and a negative power price or host
+ *  share, an empty currency or price file, or an empty compare list
+ *  clears it back to its default. A body that names nothing is
+ *  refused. */
+export interface WireUpdateStorageCostSettingsRequest {
+  compare?: string[];
+  currency?: string;
+  host_share_per_month?: number;
+  power_price_per_kwh?: number;
+  price_file?: string;
 }
 
 /** PATCH the deployment-wide workflow block. Every field is nullable

@@ -188,6 +188,8 @@ type BackupServiceClient interface {
 	ListStorageStatus(ctx context.Context) ([]service.StorageStatus, error)
 
 	StorageCosts(ctx context.Context, set string) (apicontract.StorageCostsResponse, error)
+	StorageCostSettings(ctx context.Context) (apicontract.StorageCostSettings, error)
+	UpdateStorageCostSettings(ctx context.Context, req apicontract.UpdateStorageCostSettingsRequest) (apicontract.StorageCostSettings, error)
 
 	// ManagerStorage backs the other half of GET /api/v1/system/storage
 	// (issue #286): the ONE manager-wide reading, taken from the

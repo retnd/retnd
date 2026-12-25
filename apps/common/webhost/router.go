@@ -443,6 +443,8 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		// honestly. Read-only, same as the two routes above.
 		r.Get("/system/storage", h.systemStorage)
 		r.Get("/storage-costs", h.getStorageCosts)
+		r.Get("/settings/storage-costs", h.getStorageCostSettings)
+		r.With(requireCSRF).Patch("/settings/storage-costs", h.updateStorageCostSettings)
 		// Issue #1179: the folders below the recovery staging root, for the
 		// staging folder browser. A read of the host's file system, so read-only by registration (no other verb
 		// exists), confined to that one root by the service, and outside
