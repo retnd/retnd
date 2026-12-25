@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -52,14 +53,14 @@ func retainPreMigrationCopy(ctx context.Context, dbPath string, schemaBefore int
 	}
 	headroom := max(uint64(retainedMinHeadroomBytes), uint64(total))
 	if free, known := premigrationFreeBytes(dir); known && uint64(total)+headroom > free {
-		slog.WarnContext(ctx, "pre-migration copy of the journal skipped: not enough free space beside it",
+		slog.WarnContext(ctx, "the migration is refused: not enough free space beside the journal for a pre-migration copy of it",
 			"state_dir", dir, "needed_bytes", uint64(total)+headroom, "free_bytes", free)
 		return migrationCopy{Problem: fmt.Sprintf("there was not enough free space beside the journal in %s to keep a copy (%d bytes needed, %d free)", dir, uint64(total)+headroom, free)}
 	}
 
 	final, err := writeRetainedCopy(ctx, dir, dbPath, schemaBefore, snap, time.Now().UTC())
 	if err != nil {
-		slog.WarnContext(ctx, "pre-migration copy of the journal could not be written, the migration itself succeeded", "error", err)
+		slog.WarnContext(ctx, "the migration is refused: the pre-migration copy of the journal could not be written", "error", err)
 		return migrationCopy{Problem: fmt.Sprintf("the copy could not be written in %s: %v", dir, err)}
 	}
 	slog.InfoContext(ctx, "kept a copy of the journal as it was before the migration",
@@ -188,18 +189,34 @@ func verifyRetainedCopy(ctx context.Context, dir, partial, journalName string) e
 		return err
 	}
 	for _, e := range entries {
-		raw, err := os.ReadFile(filepath.Join(partial, e.Name()))
-		if err != nil {
+		if err := linkOrCopy(filepath.Join(partial, e.Name()), filepath.Join(scratch, e.Name())); err != nil {
 			return fmt.Errorf("reading back %s: %w", e.Name(), err)
-		}
-		if err := os.WriteFile(filepath.Join(scratch, e.Name()), raw, 0o600); err != nil {
-			return err
 		}
 	}
 	if err := state.IntegrityCheck(ctx, filepath.Join(scratch, journalName)); err != nil {
 		return fmt.Errorf("the copy does not open as a sound journal: %w", err)
 	}
 	return nil
+}
+
+func linkOrCopy(src, dst string) error {
+	if err := os.Link(src, dst); err == nil {
+		return nil
+	}
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		out.Close()
+		return err
+	}
+	return out.Close()
 }
 
 func retainedFileNames(snap *sqliteSnapshot) []string {

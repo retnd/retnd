@@ -499,7 +499,7 @@ func TestIssue1584_RoomForTheCopyButNotForTwiceRefusesTheMigrationAndLogsIt(t *t
 	if c := retainedCopies(t, dir); len(c) != 0 {
 		t.Errorf("kept %v on a disk without room for the copy twice over", c)
 	}
-	if !strings.Contains(logs.String(), "skipped") {
-		t.Errorf("the skip was not logged:\n%s", logs.String())
+	if !strings.Contains(logs.String(), "migration is refused") {
+		t.Errorf("the refusal was not logged:\n%s", logs.String())
 	}
 }

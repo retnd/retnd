@@ -964,17 +964,15 @@ backups aren't affected by any of that...
 
 ## Runbook 6: upgrading from 0.8.1, and rolling back
 
-The proof for everything below is the upgrade and rollback test in the EPIC W
-suite, `TestUpgradingFrom081AndRollingBackLosesNothing_1707`
-(retnd/retnd-tests#112, reworked in retnd/retnd-tests#117). It builds 0.8.1
-from source, writes a 0.8.1 configuration by hand, runs 0.8.1, starts this
-build's daemon on the same state, checks the configuration is the file 0.8.1
-wrote, then runs 0.8.1 again on what this build left. It expects 0.8.1 to refuse
-the journal, puts the pre-migration copy back, and checks the artifact sets
-lost nothing apart from the cost named under "What going back costs", the incremental set refuses with its one sentence, and a snapshot
-this build took restores byte for byte under 0.8.1. A last step starts this
-build again and checks it lists those snapshots. A configuration key 0.8.1
-can't read, or an upgrade that keeps no journal copy, turns that test red.
+The proof for everything below is the upgrade and rollback cases in the EPIC W suite
+(retnd/retnd-tests#112, reworked in retnd/retnd-tests#117). They build 0.8.1 from source, write a
+0.8.1 configuration by hand, run 0.8.1, start this build on the same state, check the configuration is
+the file 0.8.1 wrote, and then run 0.8.1 again on what this build left. The rollback steps below are not
+paraphrased in the tests: the suite reads the named code blocks (`runbook6-swap», `runbook6-rebuild»
+and `runbook6-perfile») out of this file and runs them, so editing a block here changes what is
+tested. The cases cover two sets that hold a file of the same name, sets that remove their source, a
+read-only set and an incremental set, every step run twice, and a stop after each. A configuration key
+0.8.1 can't read, an upgrade that keeps no journal copy, or a copy with an empty journal turns them red.
 
 ### What changes on the first start
 
@@ -1039,127 +1037,160 @@ or leave a deployment whose domains name a medium on this build.
 
 Going back works, and it is not free. Read this part before you stop anything:
 
-- **The journal goes back to the day you upgraded.** What this build recorded
-  since is not lost, you keep it aside (step 4), but 0.8.1 does not see it.
-- **Every file an artifact set backed up since the upgrade fails under 0.8.1**,
-  with "refusing to overwrite an existing final-name file". 0.8.1 never heard of
-  the file, finds it sitting under its final name, and refuses to overwrite it.
-  The set shows FAILING until you do the step in "After 0.8.1 is running" for
-  each file. Retrying does not help on its own, I tried it twice. I can't change
-  0.8.1, so this is a cost of going back, one manual step per file.
-- **A file whose source is already deleted is the one to take care of.** The copy
-  in the set is the only copy there is. 0.8.1 won't fail on it, because it doesn't
-  list it, and it can't take it back in either. You keep it safe outside the set
-  (step 3) and bring it back when you go forward.
-- **0.8.1's `snapshot list` shows no snapshots** for the sets this build took. They
-  are in the repository and 0.8.1 can restore any of them by id.
+- **The journal goes back to the day you upgraded.** Everything this build recorded
+  since is kept in `state.db.after-upgrade`, and 0.8.1 does not see it.
+- **The files an artifact set backed up since the upgrade are not in that journal.**
+  0.8.1 finds them sitting under their final names and refuses to overwrite them
+  ("refusing to overwrite an existing final-name file"), so each one is FAILED and the set
+  reads FAILING. What prevents it is `retnd catalog rebuild` under 0.8.1 before its first
+  cycle (step 4). Skip that, or let 0.8.1 run first, and each of those files needs the
+  per-file step in "If 0.8.1 already ran a cycle before the rebuild". I can't change 0.8.1.
+- **0.8.1's `snapshot list` shows no snapshots** for the sets this build took. They are in
+  the repository and 0.8.1 restores any of them by id, so write the ids down first.
+- **Sets with encrypted copies or a medium** need a look at the rebuild's dry run first
+  (step 4), because I could only run the rebuild on local copies.
 
 ### The journal is a one-way door too
 
-Taking the keys out is not enough. This build carries migrations 0024 to 0027,
-and 0.8.1 refuses a `state.db` that has been migrated past it:
+Taking the keys out is not enough. This build carries migrations 0024 to 0028, and 0.8.1
+refuses a `state.db` that has been migrated past it:
 
     retnd: state: state: database schema is newer than this binary's migrations: version 24 ...
 
-The way back is the copy of the journal this build keeps when it migrates one,
-a directory next to `state.db` called `pre-migration-<UTC time>-schema23` (23 is
-what 0.8.1 holds). `docs/install.md` describes the copies and how many are kept.
-I ran the steps below on 2026-12-25 on MARS (amd64) against the real 0.8.1 built
-from a2b0ee26, for a read-only artifact set, and by hand for a set that isn't
-read-only, each with a source that still exists and with one that was deleted.
+The way back is the copy of the journal this build keeps when it migrates one, a directory next
+to `state.db` called `pre-migration-<UTC time>-schema23` (23 is what 0.8.1 holds).
+`docs/install.md` describes the copies and how many are kept. Nothing below moves a backup file
+and nothing deletes one. I ran this text as written on 2026-12-25 on MARS (amd64) against 0.8.1
+built from a2b0ee26: two sets that hold a file of the same name, sets that remove their
+source, a read-only set and an incremental set, each step twice, and a stop after each.
 
-1. **Write down what arrived since the upgrade, with this build still
-   installed.** The time is in the copy's name, so
-   `pre-migration-20261225T210314Z-schema23` is `2026-12-25T21:03:14Z`:
+1. **Save the lists, then stop the daemon.** With this build still installed. The time is in the
+   copy's name, so `pre-migration-20261225T210314Z-schema23` is `2026-12-25T21:03:14Z`:
 
        retnd artifacts --since 2026-12-25T21:03:14Z
        retnd snapshot list <source>/<set>
 
-   The first lists every file backed up since, with its id. The second gives the
-   snapshot ids, which you need later because 0.8.1 can't list them. Save both
-   outputs somewhere outside the state directory and outside every set.
-2. **Stop the daemon**, so nothing writes the journal.
-3. **For each file in that list whose source is gone, move it out of the set.**
-   Look at the set's `local_path` and move the file and its
-   `<name>.manifest.json` to a directory of your own, away from the set, say
-   `<state dir>/rollback-kept/`. Nothing else holds the bytes, so move it and
-   don't copy, and don't remove it until you've gone forward and seen it again. I
-   ran 0.8.1 for a cycle over such a file on a read-only set and on one that
-   isn't, and it left the file alone both times, but I did not read it for a
-   sweep, so I don't leave the only copy where 0.8.1 can reach it.
-4. **Put the old journal back, owned by the engine's account.** From the state
-   directory, with `PUID` and `PGID` as in `.env` (the same variables the
-   going-back block in `docs/install.md` uses) and `COPY` the newest
-   `pre-migration-*-schema23` (check its `MANIFEST` says schema 23; with no such
-   directory the journal was migrated by a build older than this change, or the
-   copy was moved, and only an archive you took yourself is a way back):
+   The first lists every file backed up since the upgrade, the second gives the snapshot ids.
+   Keep both outputs outside the state directory and outside every set. Stop the daemon so
+   nothing writes the journal.
+2. **Swap the journal.** The block below changes nothing and refuses when
+   `state.db.after-upgrade` already exists beside a `state.db`: a rollback was already started
+   here, and running it again over the top of that would lose the migrated journal (see "If you
+   stop part way"). Otherwise it copies the pre-upgrade journal in under a temporary name, keeps
+   the migrated one as `state.db.after-upgrade`, and puts the old one in its place, owned by
+   `PUID:PGID` from `.env`. `cp -p` keeps the copy's owner and the `chown` makes it certain: a
+   `state.db` owned by root with mode 0600 can't be opened by 0.8.1 running as `PUID`. Run it as
+   the account that owns the state directory, or as root:
 
-       mv state.db state.db.after-upgrade
-       [ -e state.db-wal ] && mv state.db-wal state.db.after-upgrade-wal
-       rm -f state.db-shm
-       cp -p "$COPY/state.db" state.db
-       [ -e "$COPY/state.db-wal" ] && cp -p "$COPY/state.db-wal" state.db-wal
-       chown "$PUID:$PGID" state.db state.db-wal 2>/dev/null; chmod 600 state.db
+```sh runbook6-swap
+cd ~/retnd
+sh -eu <<'EOF'
+STATE_DIR=$(sed -n 's/^STATE_DIR=//p' .env)
+PUID=$(sed -n 's/^PUID=//p' .env); PUID=${PUID:-1000}
+PGID=$(sed -n 's/^PGID=//p' .env); PGID=${PGID:-1000}
+cd "$STATE_DIR"
+if [ -e state.db.after-upgrade ] && [ -e state.db ]; then
+  echo "state.db.after-upgrade already exists, so a rollback was already started here. Nothing was changed." >&2
+  exit 1
+fi
+if [ ! -e state.db.after-upgrade ]; then
+  COPY=$(ls -d pre-migration-*-schema23 | sort | tail -1)
+  grep -q 'schema_before:  23' "$COPY/MANIFEST" || { echo "$COPY does not hold schema 23. Nothing was changed." >&2; exit 1; }
+  cp -p "$COPY/state.db" state.db.rollback-new
+  if [ -e "$COPY/state.db-wal" ]; then cp -p "$COPY/state.db-wal" state.db.rollback-new-wal; fi
+  chown "$PUID:$PGID" state.db.rollback-new*
+  if [ -e state.db-wal ]; then mv state.db-wal state.db.after-upgrade-wal; fi
+  rm -f state.db-shm
+  mv state.db state.db.after-upgrade
+fi
+mv state.db.rollback-new state.db
+if [ -e state.db.rollback-new-wal ]; then mv state.db.rollback-new-wal state.db-wal; fi
+echo "state.db is the journal from before the upgrade. The migrated one is state.db.after-upgrade."
+EOF
+```
 
-   `cp -p` keeps the copy's owner when you run it as root, and the `chown` makes
-   it certain. Without it a root-owned `state.db` (mode 0600) can't be opened by
-   0.8.1 running as `PUID`: a reviewer hit exactly that. The `-shm` is removed
-   because SQLite rebuilds it. The `state.db.after-upgrade` files hold everything this
-   build recorded since, and you need them to go forward.
-5. **Take the keys above out of `config.yaml`**, then run `retnd check` under
-   0.8.1 and start it.
+3. **Take the keys above out of `config.yaml`**, then run `retnd check` with the 0.8.1 build.
+4. **Run the catalog rebuild with 0.8.1, before its first cycle.** Do not start the daemon, and
+   do not run `retnd run`, first. The rebuild reads the `<name>.manifest.json` next to every file
+   in each set and gives the files the old journal doesn't know a row again, so 0.8.1 finds
+   nothing under a final name that it doesn't know. It deletes nothing and it is safe to run
+   twice. Read the dry run before the real one. Every set should only say "left untouched" or
+   "would reconstruct". If a file has a note under it, or a set has encrypted copies or a
+   medium, stop and read "Sets with encrypted copies or a medium" below.
 
-#### After 0.8.1 is running
+```sh runbook6-rebuild
+retnd check
+retnd catalog rebuild --dry-run
+retnd catalog rebuild
+```
 
-Artifact sets keep running with the artifacts and journal rows they had, and the
-files that arrived since are found again by the next cycle. Incremental sets
-refuse with 0.8.1's gate sentence, because 0.8.1 has the gate off unless the file
-enables them. Add `incremental_engine: { enabled: true }` under 0.8.1 if you want
-them to run there.
+5. **Start 0.8.1.** Artifact sets keep running with the artifacts and journal rows they had,
+   plus the ones the rebuild gave back, and they read HEALTHY. A file whose source this build
+   already removed is back in the journal and in the set, so nothing is lost. Incremental sets
+   refuse with 0.8.1's gate sentence, because 0.8.1 has the gate off unless the file enables
+   them. Add `incremental_engine: { enabled: true }` under 0.8.1 if you want them to run
+   there. `snapshot restore --snapshot <id>` restores any snapshot this build took, with the
+   ids from step 1.
 
-Run `retnd artifacts` and look for FAILED. Each one is a file from step 1 whose
-source still exists. For each:
+#### If you stop part way
 
-    mkdir -p <state dir>/rollback-aside
-    mv <set local_path>/<name> <set local_path>/<name>.manifest.json <state dir>/rollback-aside/
-    retnd retry <source>/<set>/<name>
-    retnd run
+Every step can be run again.
 
-0.8.1 fetches the file again from the source and the artifact goes back to
-retained. You still have the old copy in `rollback-aside` to compare with before
-you remove it. Don't do this for a file whose source is gone: nothing could
-fetch it again, and 0.8.1 doesn't list those anyway.
+- **Stopped inside step 2:** run the same block again. If it stopped after the migrated
+  `state.db` was moved, `state.db` is missing for a moment and the block finishes the swap from
+  `state.db.rollback-new`. If it refuses because `state.db.after-upgrade` and `state.db` both
+  exist, a swap already finished: leave them. For a second rollback later, move
+  `state.db.after-upgrade` somewhere first, and never over a file you want to keep.
+- **Stopped after step 2, then this build started:** the new build found the files that have no
+  row and failed them the way 0.8.1 would. A second swap refuses to run and keeps the migrated
+  journal. Run the per-file step below, with this build's `retnd`, for each FAILED file, and nothing
+  else is needed. To start the rollback over, move `state.db.after-upgrade` somewhere first.
+- **Stopped inside or after step 4:** run the rebuild again. It only adds what is missing.
 
-A set that removes its remote copy after a verified backup is not covered: I
-haven't run that case, so read [`docs/recovery.md`](recovery.md) before you roll one
-of those back.
+#### Changing your mind, and going forward again
 
-The snapshots this build took are in the repository and not in the copy, so
-0.8.1's `snapshot list` says the set has taken none. `snapshot restore --snapshot
-<id>` still restores any of them under 0.8.1 (use the ids from step 1), because
-the repository format did not move, and the proof compares one byte for byte.
-The repository opens under either build, so nothing is lost and no snapshot is
-unreadable by the older binary.
+Stop 0.8.1 and start this build. It migrates the journal 0.8.1 left (a new copy is kept first)
+and knows everything 0.8.1 recorded, because the rebuild gave the files back to that journal. It
+lists the snapshots again, since the repository holds them. Nothing is moved by hand. Keep
+`state.db.after-upgrade` until the new build has run a cycle and you have looked at it. After
+that it is yours to keep or to remove.
 
-#### Going forward again
+#### If 0.8.1 already ran a cycle before the rebuild
 
-Two ways, and they differ on the files you kept out:
+The rebuild still gives back a file whose source is gone, because the sidecar is all it needs.
+What it can't fix is a file that already went FAILED, because 0.8.1 wrote a row for it. For each of
+those it exits 1 and prints "already has a journal row and the sidecar ... disagrees with it; nothing
+was changed", and it changes nothing about them. Those lines, or `retnd artifacts` showing FAILED,
+are your list. For each one whose source still exists, run the
+per-file step. It moves the file and its manifest into a directory per set, so two sets that hold
+the same name never share one, then asks 0.8.1 to fetch the file from the source again. `mv -n`
+never overwrites, so running it twice is safe. Edit the first line for the file.
 
-- **Put the journal from step 4 back** (`state.db.after-upgrade` back to
-  `state.db`, and `state.db.after-upgrade-wal` to `state.db-wal` if there is one, same `cp -p` and `chown`) and the
-  files from step 3 back in the set. This build then knows everything it
-  recorded, including the files whose source is gone, and lists them as retained
-  again. The files that arrived while 0.8.1 ran are unknown to it and fail with the
-  same sentence, and the same move, `retry` and `run` as above, with this
-  build's `retnd`, clears them. This is the only way back in for a file whose
-  source is gone.
-- **Start this build on the journal you have now.** It migrates it again and
-  keeps a new `pre-migration` copy first. It never heard of the files you kept
-  out, so a file whose source is gone can't be taken back in this way: put it
-  into the set only by going the first way, or keep it as a plain file you own.
-  Everything 0.8.1 did is known, and the earlier snapshots are listed again,
-  because the repository holds them.
+```sh runbook6-perfile
+cd ~/retnd
+STATE_DIR=$(sed -n 's/^STATE_DIR=//p' .env)
+SOURCE=nas SET=docs NAME=report.txt SET_DIR=/srv/backups/docs
+ASIDE="$STATE_DIR/rollback-aside/$SOURCE/$SET"
+mkdir -p "$ASIDE"
+for f in "$NAME" "$NAME.manifest.json"; do
+  if [ -e "$SET_DIR/$f" ]; then mv -n "$SET_DIR/$f" "$ASIDE/$f"; fi
+done
+retnd retry "$SOURCE/$SET/$NAME"
+retnd run
+```
 
-The suite proves the second way with a source that exists, and the first way
-with a deleted source, in `TestUpgradingFrom081AndRollingBackLosesNothing_1707` and
-`TestARolledBackFileWhoseSourceIsGoneIsKeptAndComesBack_1707`.
+The moved copy stays in `rollback-aside` until you have compared it with the fetched one. A
+FAILED file whose source is gone can't be fetched again. Leave it where it is and run the
+rebuild a second time: it gives back a row for any file that has none, and 0.8.1's FAILED row
+for it stays until you remove it.
+
+#### Sets with encrypted copies or a medium
+
+The recovery page says the rebuild only reports which key an encrypted copy needs and does not
+give that copy a journal row, and that a medium copy comes back only on the sidecar's word. I could
+not run those two cases, because they need a bucket and MARS's runner has none. If the dry run prints
+a note under a file, or a set has `retained_copy_encryption` or a tier on a medium, do not count on
+the rebuild for that set. Leave its files where they are and run the per-file step for each file
+from step 1's list whose source still exists. For a file whose source is gone, do not roll that set
+back at all: the copy this build holds is the only one, and 0.8.1 has no verb to take it in. That is
+the safe path until somebody has run those cases.

@@ -117,32 +117,31 @@ Worth reading before you upgrade:
   the bucket, and an older build looks for it under the backup root and finds nothing. Roll back
   only a deployment whose domains don't name a medium, or copy the repository down first. A
   config that doesn't set it is untouched.
-- This release adds migrations 0024 to 0027 (`local_content_checks` #1821, `drive_readings` #1826, and
-  the scrub budget ledger #1823 with its `changed_bytes` column), all additive. That is a one-way door
-  for the journal: 0.8.1 and older refuse a `state.db` that has been migrated past them with
-  "database schema is newer than this binary's migrations", whatever `config.yaml` says. The way back is
-  the `pre-migration-<UTC time>-schema23/` copy of the journal that the first start that migrates keeps
-  beside `state.db`: stop everything, put its `state.db` back (and its `state.db-wal` if it has one),
-  take out the config keys named above, and start 0.8.1 (runbook 6 has the steps). Every start that
-  migrates an existing journal keeps that copy first, the daemon and every command alike, and refuses to
-  migrate (leaving the journal as it was) when the copy can't be made, for lack of room or because the
-  directory can't be written. Before this, the copy was a courtesy that a full disk skipped, and
-  `retnd check` migrated without one. `retnd check` now leaves a journal that needs a migration alone
-  and says so, so the first start that migrates is the one that keeps the copy. The copy is opened and
-  integrity-checked before the migration runs, and a start that dies over and over keeps at most five copies and
-  never pushes out the newest copy of an older schema. Three things to know first. **Going back costs
-  something.** The journal goes back to the day you upgraded, and every file an artifact set backed up since
-  fails under 0.8.1 with "refusing to overwrite an existing final-name file", because 0.8.1 finds the file
-  under its final name and doesn't know it. Retrying doesn't clear it. Runbook 6 has the one step per file
-  (move the file and its manifest out of the set, `retnd retry`, `retnd run`), the way to list what arrived
-  since the upgrade (`retnd artifacts --since` with the time in the copy's name), and what to do with a file
-  whose source is already deleted: it is the only copy, so move it out of the set before you roll back, 0.8.1
-  can't take it back in, and this build does once the journal it kept aside is put back. The journal you put
-  back has to be owned by `PUID:PGID` (`cp -p` and `chown`), or 0.8.1 can't open it. And the copy is the journal
-  as it was before the upgrade, so it doesn't list the snapshots taken since. 0.8.1 still restores any of them
-  with `snapshot restore --snapshot <id>`, because the repository format didn't move, and the new build lists
-  them again once it starts on that journal. Nothing else is rewritten: no backup, hash or manifest
-  changes.
+- This release adds migrations 0024 to 0028 (`local_content_checks` #1821, `drive_readings` #1826, the
+  scrub budget ledger #1823 with its `changed_bytes` column, and the snapshot reads table), all additive.
+  That is a one-way door for the journal: 0.8.1 and older refuse a `state.db` that has been migrated past
+  them with "database schema is newer than this binary's migrations", whatever `config.yaml` says. The way
+  back is the `pre-migration-<UTC time>-schema23/` copy of the journal that the first start that migrates
+  keeps beside `state.db`, and runbook 6 has the steps, with the config keys named above taken out first.
+  Every start that migrates an existing journal keeps that copy first, the daemon and every command alike,
+  opens and integrity-checks it, and refuses to migrate (leaving the journal as it was) when the copy can't
+  be made, for lack of room or because the directory can't be written. Before this, the copy was a
+  courtesy that a full disk skipped, and `retnd check` migrated without one. `retnd check` now leaves a
+  journal that needs a migration alone and says so. A start that dies over and over keeps at most five
+  copies and never pushes out the newest copy of an older schema. The copy needs about 1.3 times the
+  journal's size in memory and twice it on disk while it is made (install.md has the numbers).
+- **Going back to 0.8.1 costs something, and runbook 6 says what to do about it** (#1707). The journal goes
+  back to the day you upgraded, and 0.8.1's `snapshot list` shows none of the snapshots taken since, though
+  `snapshot restore --snapshot <id>` still restores any of them. Every file an artifact set backed up since
+  the upgrade is a file 0.8.1 has no row for, so it refuses to overwrite it ("refusing to overwrite an
+  existing final-name file") and the file reads FAILED. Run `retnd catalog rebuild` with 0.8.1 before its
+  first cycle, after the journal is put back, and nothing fails: it gives those files their rows again,
+  including the ones whose source this build already removed. After a first cycle the rebuild still gives
+  back a file whose source is gone, and a file that already went FAILED needs the per-file step in
+  the runbook. The journal you put back has to be owned by `PUID:PGID`, or 0.8.1 can't open it. I could not
+  run the rebuild on a set with encrypted copies or a medium, so the runbook says to leave those sets'
+  files alone and use the per-file step, and not to roll back a set whose only copy of a file is encrypted
+  or off the machine.
 
 ### Added
 

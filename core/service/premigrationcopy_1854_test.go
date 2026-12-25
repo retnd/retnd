@@ -251,6 +251,53 @@ func TestIssue1707_CheckRefusesAJournalWhoseMigrationChecksumIsWrong(t *testing.
 	}
 }
 
+func TestIssue1707_ARefusedMigrationSaysItWasRefused(t *testing.T) {
+	defer func(prev func(string) (uint64, bool)) { premigrationFreeBytes = prev }(premigrationFreeBytes)
+	premigrationFreeBytes = func(string) (uint64, bool) { return 1, true }
+	dir := t.TempDir()
+	dbPath := seedJournalBeforeMigration23(t, dir)
+	logs := captureLog(t)
+
+	if err := startAndClose(t, dir, dbPath); err == nil {
+		t.Fatal("the start migrated a journal it could not keep a copy of")
+	}
+	if strings.Contains(logs.String(), "succeeded") || !strings.Contains(logs.String(), "migration is refused") {
+		t.Errorf("the log does not say the migration was refused:\n%s", logs.String())
+	}
+}
+
+func TestIssue1707_CheckingTheCopyLeavesTheCopyAsItWasWritten(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := seedJournalBeforeMigration23(t, dir)
+	snap, err := snapshotSQLite(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept := retainPreMigrationCopy(context.Background(), dbPath, 22, snap)
+	if kept.Problem != "" {
+		t.Fatal(kept.Problem)
+	}
+	entries, err := os.ReadDir(kept.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		raw, err := os.ReadFile(filepath.Join(kept.Path, e.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want, ok := snap.content[filepath.Join(dir, e.Name())]; ok && !bytes.Equal(raw, want) {
+			t.Errorf("%s in the copy differs from the journal it was taken from", e.Name())
+		}
+		if strings.HasSuffix(e.Name(), "-shm") {
+			t.Errorf("the check left %s in the copy", e.Name())
+		}
+	}
+	if leftovers, _ := filepath.Glob(filepath.Join(dir, ".pre-migration-*")); len(leftovers) != 0 {
+		t.Errorf("the check left %v behind", leftovers)
+	}
+}
+
 func TestIssue1707_OnlyTheStartupSequenceAndCheckOpenTheJournal(t *testing.T) {
 	allowed := map[string]bool{
 		filepath.Join("service", "startup.go"):       true,

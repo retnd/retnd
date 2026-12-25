@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/url"
 	"os"
 	"sort"
 	"strconv"
@@ -613,7 +614,8 @@ func VerifyLedger(ctx context.Context, path string) error {
 }
 
 func openForVerification(ctx context.Context, path string) (*sql.DB, error) {
-	db, err := sql.Open(driverName, path)
+	u := url.URL{Scheme: "file", Opaque: (&url.URL{Path: path}).EscapedPath(), RawQuery: "mode=ro"}
+	db, err := sql.Open(driverName, u.String())
 	if err != nil {
 		return nil, fmt.Errorf("state: verifying %s: %w", path, err)
 	}
