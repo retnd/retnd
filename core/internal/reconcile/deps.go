@@ -55,6 +55,10 @@ type Deps struct {
 	Reads *localread.Reader
 
 	FullContent bool
+
+	ScrubInterval time.Duration
+
+	settled *localValidity
 }
 
 type LocalChecks interface {
@@ -65,7 +69,7 @@ type LocalChecks interface {
 
 func (d Deps) checker() localChecker {
 	checks, _ := d.Journal.(LocalChecks)
-	return localChecker{checks: checks, reads: d.Reads, now: d.now, full: d.FullContent}
+	return localChecker{checks: checks, reads: d.Reads, now: d.now, full: d.FullContent, scrubInterval: d.ScrubInterval, settled: d.settled}
 }
 
 func (d Deps) now() time.Time {

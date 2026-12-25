@@ -69,9 +69,10 @@ const (
 // travels with the verdict rather than being dropped on the floor because
 // the answer happened to be "valid".
 type localValidity struct {
-	Verdict localVerdict
-	Reason  string
-	Changed bool
+	Verdict    localVerdict
+	Reason     string
+	Changed    bool
+	Unreadable bool
 }
 
 // invalid builds the quarantining verdict.
@@ -112,13 +113,43 @@ func checkLocalFinal(ctx context.Context, reads *localread.Reader, rec state.Rec
 }
 
 type localChecker struct {
-	checks LocalChecks
-	reads  *localread.Reader
-	now    func() time.Time
-	full   bool
+	checks        LocalChecks
+	reads         *localread.Reader
+	now           func() time.Time
+	full          bool
+	op            localread.Op
+	scrubInterval time.Duration
+	settled       *localValidity
+}
+
+type scrubRecorder interface {
+	RecordCopyScrub(ctx context.Context, c state.CopyScrub) error
+}
+
+func (c localChecker) countForScrubSchedule(ctx context.Context, rec state.Record, size int64, at time.Time) error {
+	scrubs, ok := c.checks.(scrubRecorder)
+	placement, local := rec.LocalPlacement()
+	if !ok || !local || c.scrubInterval <= 0 {
+		return nil
+	}
+	identity := placement.Identity()
+	err := scrubs.RecordCopyScrub(ctx, state.CopyScrub{
+		Artifact: rec.Artifact, Medium: placement.Medium, Verdict: state.ScrubPassed, Class: state.VerificationContent,
+		At: at, NextDue: at.Add(c.scrubInterval), BytesRead: &size, Expect: &identity,
+	})
+	if errors.Is(err, state.ErrCopyChanged) || errors.Is(err, state.ErrPlacementRetired) || errors.Is(err, state.ErrPlacementNotFound) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("counting the full read of %s for the scrub schedule: %w", rec.Artifact, err)
+	}
+	return nil
 }
 
 func (c localChecker) check(ctx context.Context, rec state.Record) (localValidity, error) {
+	if c.settled != nil {
+		return *c.settled, nil
+	}
 	localPath, ok := rec.ReadableLocalPath()
 	if !ok {
 		if mediums := rec.ActiveMediumPlacements(); len(mediums) > 0 {
@@ -137,7 +168,9 @@ func (c localChecker) check(ctx context.Context, rec state.Record) (localValidit
 		if errors.Is(err, fs.ErrNotExist) {
 			return invalid(fmt.Sprintf("local final file %s is missing", localPath)), nil
 		}
-		return invalid(fmt.Sprintf("stat %s: %v", localPath, err)), nil
+		v := invalid(fmt.Sprintf("stat %s: %v", localPath, err))
+		v.Unreadable = true
+		return v, nil
 	}
 	if info.IsDir() {
 		return invalid(fmt.Sprintf("local final path %s is a directory, not a file", localPath)), nil
@@ -182,6 +215,9 @@ func (c localChecker) check(ctx context.Context, rec state.Record) (localValidit
 		if err != nil && !errors.Is(err, state.ErrLocalCheckSuperseded) {
 			return localValidity{}, fmt.Errorf("recording the content check of %s: %w", localPath, err)
 		}
+		if err := c.countForScrubSchedule(ctx, rec, info.Size(), at); err != nil {
+			return localValidity{}, err
+		}
 		return verdict, nil
 
 	case !found:
@@ -205,9 +241,15 @@ func (c localChecker) check(ctx context.Context, rec state.Record) (localValidit
 }
 
 func (c localChecker) hashAgainstRecord(ctx context.Context, rec state.Record, localPath string) localValidity {
-	sum, _, err := c.reads.SHA256(ctx, localread.OpReconcile, localPath)
+	op := c.op
+	if op == "" {
+		op = localread.OpReconcile
+	}
+	sum, _, err := c.reads.SHA256(ctx, op, localPath)
 	if err != nil {
-		return invalid(fmt.Sprintf("hashing %s: %v", localPath, err))
+		v := invalid(fmt.Sprintf("hashing %s: %v", localPath, err))
+		v.Unreadable = true
+		return v
 	}
 	if !strings.EqualFold(sum, rec.LocalHash) {
 		return invalid(fmt.Sprintf(

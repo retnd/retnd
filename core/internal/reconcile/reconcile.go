@@ -81,6 +81,28 @@ func Reconcile(ctx context.Context, deps Deps, source transport.Source, set mode
 	return report, nil
 }
 
+func ConfirmBeforeDelete(ctx context.Context, deps Deps, source transport.Source, rec state.Record) (hold string, quarantined bool, err error) {
+	checker := deps.checker()
+	checker.full = true
+	checker.op = localread.OpDeleteGate
+	verdict, err := checker.check(ctx, rec)
+	if err != nil {
+		return "", false, err
+	}
+	if verdict.Unreadable {
+		return verdict.Reason, false, nil
+	}
+	if verdict.Verdict != localInvalid {
+		return "", false, nil
+	}
+	deps.settled = &verdict
+	finding, err := reconcileOne(ctx, deps, source, rec)
+	if err != nil {
+		return "", false, err
+	}
+	return "", finding.Changed(), nil
+}
+
 // reconcileOne dispatches one journal row to the row of the FR-17 table
 // its current state belongs to.
 func reconcileOne(ctx context.Context, deps Deps, source transport.Source, rec state.Record) (Finding, error) {
