@@ -540,6 +540,7 @@ type assuranceReadsSetBody struct {
 type assuranceReadsResponse struct {
 	BytesToday                  []assuranceReadByOpBody  `json:"bytes_today"`
 	GeneratedAt                 string                   `json:"generated_at"`
+	Since                       string                   `json:"since"`
 	LastFullCoverageAt          string                   `json:"last_full_coverage_at,omitempty"`
 	LocalBytes                  int64                    `json:"local_bytes"`
 	Modes                       []assuranceReadsModeBody `json:"modes"`
@@ -562,7 +563,7 @@ func (h *handlers) getAssuranceReads(w http.ResponseWriter, r *http.Request) {
 
 func toAssuranceReadsBody(a service.AssuranceReads) assuranceReadsResponse {
 	out := assuranceReadsResponse{
-		GeneratedAt: a.GeneratedAt.UTC().Format(time.RFC3339), LocalBytes: a.LocalBytes,
+		GeneratedAt: a.GeneratedAt.UTC().Format(time.RFC3339), Since: a.Since.UTC().Format(time.RFC3339), LocalBytes: a.LocalBytes,
 		BytesToday:                  make([]assuranceReadByOpBody, 0, len(a.BytesToday)),
 		Modes:                       make([]assuranceReadsModeBody, 0, len(a.Modes)),
 		Sets:                        make([]assuranceReadsSetBody, 0, len(a.Sets)),

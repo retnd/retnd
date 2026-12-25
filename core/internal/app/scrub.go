@@ -241,6 +241,7 @@ func (s *Service) Scrub(ctx context.Context, req ScrubRequest) (ScrubSummary, er
 		setDeps := deps
 		if bs.Assurance.Priority == config.PriorityIntegrity {
 			setDeps.Budget = nil
+			setDeps.Reads = s.readsForPriority(true)
 		}
 		report, runErr := revalidate.RunWith(setCtx, setDeps, bs.ID, cfg, opts)
 		cancel()

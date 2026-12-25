@@ -55,19 +55,29 @@ func (c *pathCountingFS) reset() {
 
 func cycledService(t *testing.T, names []string, sets ...config.BackupSet) (*Service, *pathCountingFS) {
 	t.Helper()
-	tr := newFakeTransport()
-	for _, name := range names {
-		tr.put(name, "the bytes of "+name+" kept long enough to be worth a read", epoch.Unix())
+	journal := openJournal(t)
+	for _, bs := range sets {
+		tr := newFakeTransport()
+		for _, name := range names {
+			tr.put(name, "the bytes of "+name+" kept long enough to be worth a read", epoch.Unix())
+		}
+		own := testConfig(t, testSource("production", bs))
+		if err := own.ResolveAssurance(); err != nil {
+			t.Fatalf("ResolveAssurance: %v", err)
+		}
+		first := New(own, journal, tr, nil)
+		first.Now = fixedNow(epoch)
+		first.RunCycle(context.Background())
 	}
 	cfg := testConfig(t, testSource("production", sets...))
 	if err := cfg.ResolveAssurance(); err != nil {
 		t.Fatalf("ResolveAssurance: %v", err)
 	}
-	svc := New(cfg, openJournal(t), tr, nil)
+	svc := New(cfg, journal, newFakeTransport(), nil)
 	svc.Now = fixedNow(epoch)
 	counting := &pathCountingFS{bytes: map[string]int64{}}
 	svc.Reads = localread.New(localread.Options{FS: counting})
-	svc.RunCycle(context.Background())
+	svc.ReconcileAll(context.Background())
 	return svc, counting
 }
 
@@ -79,6 +89,13 @@ func TestIssue1825_IntegrityReadsEveryByteOfEveryEnabledCopyExactlyOncePerCycle(
 	driveLife.Name, driveLife.ID = "drive-life-set", mustSetID(t, "production", "drive-life-set")
 	names := []string{"a.dump", "b.dump", "c.dump"}
 	svc, counting := cycledService(t, names, integrity, driveLife)
+
+	for _, name := range names {
+		info, err := os.Stat(filepath.Join(driveLife.LocalPath, name))
+		if err != nil || info.Size() == 0 {
+			t.Fatalf("the drive_life set has no local copy of %s to leave alone: %v", name, err)
+		}
+	}
 
 	for cycle := 1; cycle <= 2; cycle++ {
 		counting.reset()
@@ -123,5 +140,71 @@ func TestIssue1825_APriorityChangedBetweenCyclesCountsFromTheNextOne(t *testing.
 	}
 	if got := counting.read(path); got != info.Size() {
 		t.Fatalf("after the change the cycle read %d bytes, want %d", got, info.Size())
+	}
+}
+
+type bucketCounter struct {
+	mu    sync.Mutex
+	bytes int64
+}
+
+func (b *bucketCounter) Wait(_ context.Context, _ localread.Op, n int) error {
+	b.mu.Lock()
+	b.bytes += int64(n)
+	b.mu.Unlock()
+	return nil
+}
+
+func (b *bucketCounter) taken() int64 {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.bytes
+}
+
+func TestIssue1825_AnIntegritySetReadsUnpacedBesideADriveLifeSetThatKeepsTheBucket(t *testing.T) {
+	integrity := testBackupSet(t, t.TempDir())
+	integrity.Name, integrity.ID = "integrity-set", mustSetID(t, "production", "integrity-set")
+	integrity.AssuranceConfig = &config.AssuranceOverride{Priority: config.PriorityIntegrity}
+	driveLife := testBackupSet(t, t.TempDir())
+	driveLife.Name, driveLife.ID = "drive-life-set", mustSetID(t, "production", "drive-life-set")
+	svc, _ := cycledService(t, []string{"a.dump"}, integrity, driveLife)
+	for _, bs := range []config.BackupSet{integrity, driveLife} {
+		if err := os.WriteFile(filepath.Join(bs.LocalPath, "paced.bin"), make([]byte, 4096), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bucket := &bucketCounter{}
+	svc.Reads = localread.New(localread.Options{Limiter: bucket})
+	ctx := context.Background()
+
+	for _, set := range []struct {
+		bs        config.BackupSet
+		paced     bool
+		wantTaken bool
+	}{{integrity, false, false}, {driveLife, true, true}} {
+		before := bucket.taken()
+		reads := svc.readsForPriority(svc.setOnIntegrity(set.bs.ID))
+		if _, _, err := reads.SHA256(ctx, localread.OpReconcile, filepath.Join(set.bs.LocalPath, "paced.bin")); err != nil {
+			t.Fatal(err)
+		}
+		if got := bucket.taken() > before; got != set.wantTaken {
+			t.Errorf("%s: a read went through the bucket = %v, want %v", set.bs.Name, got, set.wantTaken)
+		}
+	}
+	if svc.Reads.Totals()[localread.OpReconcile] == 0 {
+		t.Error("the unpaced read was not counted in the shared totals")
+	}
+
+	rate := int64(1 << 20)
+	svc.Config.AssuranceBlock = &config.AssuranceBlock{Scrub: config.AssuranceScrub{MaxReadRate: &rate}}
+	if err := svc.Config.ResolveAssurance(); err != nil {
+		t.Fatal(err)
+	}
+	before := bucket.taken()
+	if _, _, err := svc.readsForPriority(svc.setOnIntegrity(integrity.ID)).SHA256(ctx, localread.OpReconcile, filepath.Join(integrity.LocalPath, "paced.bin")); err != nil {
+		t.Fatal(err)
+	}
+	if bucket.taken() == before {
+		t.Error("a rate the operator wrote must hold for the integrity set too")
 	}
 }

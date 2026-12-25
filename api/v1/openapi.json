@@ -12492,16 +12492,21 @@
             "items": {
               "$ref": "#/components/schemas/AssuranceReadByOp"
             },
-            "description": "Bytes read today, one row per kind of work, in a fixed order."
+            "description": "Bytes read since the start of the local day or the engine start, whichever is later (see since), one row per kind of work, in a fixed order."
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Where bytes_today starts counting: the later of local midnight and the engine start, so a restart shows."
           },
           "read_budget_per_day_bytes": {
             "type": "integer",
-            "description": "The scrub's daily budget in force for the deployment. 0 means none.",
+            "description": "The scrub's daily budget in force for the deployment. 0 means none. The budget window is a rolling 24 hours, while bytes_today counts from local midnight, so the two are not expected to add up.",
             "format": "int64"
           },
           "read_budget_remaining_bytes": {
             "type": "integer",
-            "description": "What is left of today's budget. Absent when there is no budget.",
+            "description": "What is left of the budget in its rolling 24 hours, which is not the same window as bytes_today (local midnight). Absent when there is no budget.",
             "format": "int64",
             "x-go-omitempty": true
           },

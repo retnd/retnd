@@ -85,7 +85,7 @@ Worth reading before you upgrade:
   existing install keeps: file attributes every cycle, content on the scrub's cadence, under the
   daily budget and the read rate limit. `integrity` reads and hashes every byte of every enabled
   local copy every cycle, with no daily budget; the poll interval, the idle I/O priority and the
-  byte counting still apply, and `max_read_rate` counts only if you wrote one. It is set globally
+  byte counting still apply, and its reads skip the default 40 MiB/s rate (a `max_read_rate` you wrote holds for every set, and `drive_life` sets keep the default beside it). It is set globally
   and per backup set, a set's own choice wins, and a change counts from the next cycle with no
   restart. `GET /api/v1/assurance/reads` and `retnd assurance reads` show the bytes read today, the
   budget, and what each priority would cost your enabled sets in bytes a day and in how long a

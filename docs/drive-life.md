@@ -19,7 +19,7 @@ drives:
 - `devices` lists the drives retnd may read. A drive under a backup set that is not listed is shown, with a line saying how to add it.
 - `type` is the `smartctl -d` type, for a disk behind a RAID controller.
 - `rated_tbw` is the maker's endurance rating in terabytes written. It wins over the table and over the wear percentage.
-- `price`, `currency`, `bought`, `life_limit_months` and `watts` are for the cost comparison and are not used here.
+- `price`, `currency`, `bought`, `life_limit_months` and `watts` are for the cost comparison and are not used here. The same purchase price is called `bought_for` in the API (`GET` and `PATCH /api/v1/settings/drives`), because the contract does not allow a field named after a price. The `price` key is what you write in `config.yaml`, and `bought_for` is what the settings page and the API send and return.
 - `read_every` is how often the health log is read (default 24h, at least 1h).
 
 ## Where smartctl comes from

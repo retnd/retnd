@@ -113,6 +113,7 @@ type AssuranceReadsSet struct {
 
 type AssuranceReads struct {
 	GeneratedAt         time.Time
+	Since               time.Time
 	BytesToday          []AssuranceReadByOp
 	ReadBudgetPerDay    int64
 	ReadBudgetRemaining *int64
@@ -191,7 +192,8 @@ func (b *BackupService) AssuranceReads(ctx context.Context, setID string) (Assur
 		writtenRate = *cfg.Assurance.Scrub.MaxReadRate
 	}
 	if inner.Reads != nil {
-		totals := inner.Reads.Totals()
+		totals, since := inner.Reads.Today()
+		out.Since = since
 		for _, op := range localread.Sorted(totals) {
 			out.BytesToday = append(out.BytesToday, AssuranceReadByOp{Op: string(op), Bytes: totals[op]})
 		}

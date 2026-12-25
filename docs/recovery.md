@@ -872,8 +872,9 @@ config that never mentions it gets) checks a copy's file attributes every cycle 
 on the scrub's cadence, under the daily budget below and the read rate limit, so the drives are read
 as little as possible. `integrity` reads and hashes every byte of every enabled local copy every
 cycle, with no daily budget, so a flipped bit is found within one cycle. The poll interval, the I/O
-priority and the byte counting still apply, so cycles do not run back to back by accident, and
-`max_read_rate` counts only if you wrote one.
+priority and the byte counting still apply, so cycles do not run back to back by accident. The
+default read rate of 40 MiB/s does not slow an integrity set, but a `max_read_rate` you wrote holds
+for every set, and a `drive_life` set beside an integrity one keeps the default.
 
 ```yaml
 assurance:
@@ -887,7 +888,7 @@ backup_sets:
 A backup set's own value beats the deployment's, and a change counts from the next cycle with no
 restart (`retnd settings assurance patch --priority integrity`, `retnd backup-set assurance
 SOURCE/SET --priority integrity`, or the same on the settings screen). `retnd assurance reads` and
-`GET /api/v1/assurance/reads` give the numbers to decide with: bytes read today by kind of work, the
+`GET /api/v1/assurance/reads` give the numbers to decide with: bytes read today (since local midnight or the engine start, whichever is later, shown as `since`) by kind of work, the
 budget in force, and for each priority the bytes a day it would take from your enabled sets and the
 longest a flipped bit can go unnoticed. Where the cycle's length depends on how fast the disk
 reads (integrity with no rate written), both figures are marked as a bound.

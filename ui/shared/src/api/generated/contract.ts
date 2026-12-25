@@ -16,7 +16,7 @@ export const API_BASE_PATH = "/api/v1";
  *  A contract edited without regenerating changes this value, so the
  *  change is visible in review as well as to
  *  scripts/api/check-contract-drift.sh. */
-export const CONTRACT_SHA256 = "6cd10f0dc2c20f05052406b47396f83032eb12b119d5a7f26ec6440edfabf3fc";
+export const CONTRACT_SHA256 = "324cdf00bdefdf43972308ff2d2b4a18d4f2bd8bae6c8099c79a280bf113810e";
 
 /** Codes a server may actually put on the wire. */
 export const WIRE_ERROR_CODES = [
@@ -4214,6 +4214,7 @@ export interface WireAssuranceReadsResponse {
   read_rate_limit_bytes_per_second?: number;
   scrub_cadence_seconds?: number;
   sets?: WireAssuranceReadsSet[];
+  since?: string;
 }
 
 /** One backup set's place in the read plan. */
