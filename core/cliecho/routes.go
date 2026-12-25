@@ -127,6 +127,10 @@ var routes = map[string]entry{
 		build:    func(Action) *cmd { return newCmd("storage") },
 		examples: []Action{{}},
 	},
+	key("GET", "/drives"): {
+		build:    func(Action) *cmd { return newCmd("drives") },
+		examples: []Action{{}},
+	},
 	key("GET", "/system/first-run"): {
 		build:    func(Action) *cmd { return newCmd("system", "first-run") },
 		examples: []Action{{}},

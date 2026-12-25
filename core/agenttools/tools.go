@@ -177,6 +177,7 @@ const (
 
 	whyAudit = "the audit trail is read by an operator from a terminal or the browser; an agent's own calls are in it and it never reads it back"
 
+	whyDrives          = "the drive readings are for a person deciding when to replace hardware, and the first release of them is not in the agent tool spec (#1826)"
 	whyOperationAction = "this action on the operations route is a restore, a hold or a snapshot check, each a person's decision about data, and no tool starts it"
 )
 
@@ -423,6 +424,7 @@ var refusalRows = join(
 		{Method: "POST", Route: "/operations", Action: "hold_snapshot", Why: whyOperationAction},
 		{Method: "POST", Route: "/operations", Action: "release_snapshot_hold", Why: whyOperationAction},
 	},
+	no(whyDrives, "GET /drives"),
 	no(whyAuth,
 		"POST /auth/login", "POST /auth/enroll", "POST /auth/password", "POST /auth/logout", "GET /auth/session",
 		"POST /auth/forgot-password", "POST /auth/reset-password", "POST /auth/verify-email",

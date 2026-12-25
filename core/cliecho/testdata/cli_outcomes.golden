@@ -172,6 +172,9 @@ GET /backups/{source}/{set}/{name}/retire
 	example ?accept_source_present=true: command
 	example ?accept_unverified_copy=true: command
 
+GET /drives
+	example: command
+
 GET /encryption/copies
 	example ?artifact=api-server%2Fvar-backups%2FMANIFEST-20260902T153521Z.txt: command
 

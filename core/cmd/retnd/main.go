@@ -99,6 +99,7 @@ var commands = map[string]func([]string) int{
 	"unconfigured":    cmdUnconfigured,
 	"medium":          cmdMedium,
 	"storage":         cmdStorage,
+	"drives":          cmdDrives,
 	"retry":           cmdRetry,
 	"backups":         cmdBackups,
 	"retire":          cmdRetire,
@@ -881,6 +882,13 @@ commands:
                                                   level. Under the API's own field names; --json prints GET
                                                   /api/v1/system/storage. Exits 0 whenever the reading was taken,
                                                   whatever level it found; status is the verb that exits non-zero (#1154)
+  drives [--json]                                the drives under the backup sets: lifetime reads and writes, health,
+                                                  wear used, and the years an SSD or NVMe has left at its current rate,
+                                                  as a mean and a standard deviation. A hard disk gets a workload against
+                                                  its maker's yearly rating and never years. Needs a drives: block and a
+                                                  smartctl on the path or a report_file; what is missing is named with how
+                                                  to allow it. Only reads, never runs a self-test. --json prints GET
+                                                  /api/v1/drives (#1826)
   retry <source/backup-set/artifact> [--note T]   put one FAILED backup back into the pipeline so it is attempted
                                                   again. FAILED means an attempt did not finish, which is not the
                                                   same thing as quarantine, so this is its own command and not a

@@ -353,6 +353,13 @@ func (c *Client) CompleteFirstRun(ctx context.Context, spec apicontract.BackupSe
 	return out, err
 }
 
+// ListDrives is GET /drives.
+func (c *Client) ListDrives(ctx context.Context) (apicontract.DrivesResponse, error) {
+	var out apicontract.DrivesResponse
+	err := c.call(ctx, "listDrives", nil, nil, &out)
+	return out, err
+}
+
 // StorageStatus is GET /system/storage, the other half of `status`.
 func (c *Client) StorageStatus(ctx context.Context) (apicontract.ListStorageStatusResponse, error) {
 	var out apicontract.ListStorageStatusResponse
