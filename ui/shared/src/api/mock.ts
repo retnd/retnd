@@ -375,6 +375,7 @@ export const SCENARIOS = [
   "retention-apply-stale",
   "snapshot-read-held",
   "retention-apply-busy",
+  "retention-read-still-running",
   "retention-apply-nothing",
   "retention-apply-expired",
   "maintenance-unclaimed",
@@ -5749,6 +5750,8 @@ export function createMockApi(
       if (incrementalRefusal) return incrementalRefusal;
       if (gateShut) return gateRefusal();
       await insecureTransportCheck();
+      if (scenario === "retention-read-still-running")
+        return mockRefusal("RETENTION_READ_STILL_RUNNING", "An earlier read of this backup set's restore point was given up on and is still running, so no new read is started until the storage answers it or the daemon restarts.", "cid_mockstill");
       if (scenario === "retention-apply-busy")
         return mockRefusal("RETENTION_APPLY_BUSY", "another apply is running for this backup set", "cid_mockbusy");
       if (scenario === "retention-apply-stale" || planId !== "snapplan_" + snapshotPlanTick)
