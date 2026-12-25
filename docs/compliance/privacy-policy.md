@@ -55,7 +55,9 @@ Recovering an artifact is the one feature that moves retained backup data out of
 deployment, so it is stated here rather than left to be inferred. A recovery delivers one
 retained copy to exactly one target the signed-in operator named: a download in their own
 browser, a path under the host's recovery staging root, or another storage destination they
-configured. It sends nothing to us, to a vendor or to any destination nobody configured.
+configured. When several backups are recovered to a storage destination at once, a
+`recovery-manifest.json` is written there beside the recovered files, listing each file's name,
+size and SHA-256. It sends nothing to us, to a vendor or to any destination nobody configured.
 The grant that authorises a download is short-lived, single-use and tied to the session
 that asked for it, and every grant and every range served writes an action-log row naming
 who asked, which artifact, which copy, where it went and how it ended. This product has one

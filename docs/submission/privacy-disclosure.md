@@ -76,7 +76,7 @@ On the NAS, in locations the administrator picks at install time:
 
 ## Does any of it leave the NAS?
 
-Three things, each only where the administrator asked for it.
+Four things, each only where the administrator asked for it.
 
 - The account's own mail: an enrollment confirmation, a password-reset link, or a test
   message, sent to their own address through their own mail server.
@@ -84,6 +84,9 @@ Three things, each only where the administrator asked for it.
   may be a bucket they do not own or operate. With retained-copy encryption on, the copy
   sent there is the `age` file described above, with its object name in the
   clear. The sidecar is not sent. Nothing is sent to a destination nobody configured.
+- Recovered files, to the storage destination the administrator names for that recovery:
+  the files themselves and, when several backups are recovered at once, a
+  `recovery-manifest.json` beside them that lists each file's name, size and SHA-256.
 - The recovery bundle, only as a file the administrator exports to a place they choose.
   Nothing sends it anywhere.
 

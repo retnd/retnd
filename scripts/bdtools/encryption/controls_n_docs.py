@@ -14,6 +14,8 @@ ENGINE_GO_D = "core/internal/placement/engine.go"
 MIG15_D = "core/migrations/0015_retained_copy_encryption.sql"
 ENCRYPTION_GO_D = "core/cmd/retnd/encryption.go"
 ENCRYPTION_COMMANDS_D = "ui/shared/src/encryption/encryptionCommands.ts"
+SET_CARD_D = "ui/shared/src/encryption/SetEncryptionCard.tsx"
+REENCRYPT_DIALOG_D = "ui/shared/src/encryption/ReencryptDialog.tsx"
 EXTERNAL_FIELDS_D = "ui/shared/src/encryption/ExternalReferenceFields.tsx"
 ENCRYPTION_ROUTE_D = "core/cmd/retnd/encryptionroute.go"
 CLIECHO_ROUTES_D = "core/cliecho/routes.go"
@@ -103,6 +105,40 @@ CONTROLS = [
         ("N1.16",),
         [(ENCRYPTION_GO_D, "fromLocal := fs.Bool(\"from-local\",",
           "fromLocal := fs.Bool(\"from-local-copy\",")],
+        "./tests/encryptiongate/",
+        ["TestEveryEncryptionFlagHasAScreenControlOrSaysWhyNot_1559"],
+    ),
+    Control(
+        "N1.16 a flag with an echo in the builder and no screen that passes it",
+        ("N1.16",),
+        [(ENCRYPTION_GO_D, "\tmedium := fs.String(\"medium\", \"\", \"check only the copy on this medium\")\n",
+          "\tmedium := fs.String(\"medium\", \"\", \"check only the copy on this medium\")\n\trekeyAt := fs.String(\"rekey-at\", \"\", \"x\") " + PLANT.strip() + "\n"),
+         (ENCRYPTION_COMMANDS_D, "    (opts.allowEgress ? \" --allow-egress\" : \"\")\n",
+          "    (opts.allowEgress ? \" --allow-egress\" : \"\") + \" --rekey-at x\"\n")],
+        "./tests/encryptiongate/",
+        ["TestEveryEncryptionFlagHasAScreenControlOrSaysWhyNot_1559"],
+    ),
+    Control(
+        "N1.16 a flag declared with fs.DurationVar",
+        ("N1.16",),
+        [(ENCRYPTION_GO_D, "\tallowEgress := fs.Bool(\"allow-egress\", false, \"acknowledge that reading a copy off a medium may be billed\")\n",
+          "\tallowEgress := fs.Bool(\"allow-egress\", false, \"acknowledge that reading a copy off a medium may be billed\")\n\tvar waitFor time.Duration\n\tfs.DurationVar(&waitFor, \"wait-for\", 0, \"x\") " + PLANT.strip() + "\n")],
+        "./tests/encryptiongate/",
+        ["TestEveryEncryptionFlagHasAScreenControlOrSaysWhyNot_1559"],
+    ),
+    Control(
+        "N1.16 the set card stops sending keepPrevious while its echo still prints the flag",
+        ("N1.16",),
+        [(SET_CARD_D, "...(keeping ? { keepPrevious: true } : {})",
+          "...(keeping ? {} : {})")],
+        "./tests/encryptiongate/",
+        ["TestEveryEncryptionFlagHasAScreenControlOrSaysWhyNot_1559"],
+    ),
+    Control(
+        "N1.16 a screen starts selecting every deprecated suite while the flag stays declared terminal-only",
+        ("N1.16",),
+        [(REENCRYPT_DIALOG_D, "export type ReencryptSelector = { suite: string } | { key: string };\n",
+          "export type ReencryptSelector = { suite: string } | { key: string };\nconst everyDeprecated = { deprecated: true }; " + PLANT.strip() + "\n")],
         "./tests/encryptiongate/",
         ["TestEveryEncryptionFlagHasAScreenControlOrSaysWhyNot_1559"],
     ),

@@ -152,7 +152,7 @@ old copies, so do it only once nothing records the keys they yielded.
 
 A suite names a whole construction from an established library: the container, the kind of
 key that opens it, and the payload cipher. Every encrypted copy records the suite it was
-written under (its `format_id`, in the journal and in the sidecar beside it), and that record
+written under (its `format_id`, in the journal and in the sidecar beside the local copy), and that record
 decides how the copy is opened, never the policy of the day. This build ships two, both from
 `filippo.io/age`, both read by the stock `age` tool:
 
@@ -703,8 +703,9 @@ decrypt. `retnd recover` reads a medium copy and compares what it reads to the p
 which a ciphertext object cannot match. Opening a copy to a file is its own verb, below.
 
 **Without a catalog, or without a deployment at all.** `retnd encryption decrypt` opens one copy
-into one file and reads no configuration and no state database, so the binary, the object, its
-sidecar and the bundle are enough:
+into one file and reads no configuration and no state database, so the binary, the object, the
+bundle and the artifact's recorded digest are enough. The digest is in the sidecar, which sits
+beside the local copy on the machine that made the backup and is never uploaded with the object:
 
 ```
 retnd encryption decrypt <object> --bundle bundle.json --sidecar <sidecar.json> --out <artifact-name>
@@ -717,6 +718,20 @@ copy, a digest that does not match) it exits 1 and leaves nothing in the destina
 even a partial file. It refuses to replace an existing file, and it cannot write to standard
 output. Instead of a bundle it takes `--identity FILE` (an age identity file), and instead of
 a sidecar `--digest HEX` with an optional `--stored-digest HEX`.
+
+**When the host is gone and so is the sidecar.** The bucket holds the object and nothing else of
+retnd's. Give the artifact's SHA-256 from wherever you kept it (a checksum file the producer wrote,
+an export of the catalog) in place of the sidecar:
+
+```
+retnd encryption decrypt <object> --bundle bundle.json --digest <64 hex digits> --out <artifact-name>
+```
+
+Each bundle names its own key id, and the sidecar would have said which one the copy needs, so
+with several bundles try each one: "does not open this object" means the wrong key. With no recorded
+digest anywhere the command refuses, because a copy that is not checked against a digest is not
+recovered. Then use the independent route below, and check the result with whatever opens that
+kind of file.
 
 To make a deployment know a key it has lost (a rebuilt host, say) run
 `retnd encryption key import --bundle bundle.json`. The key is registered as superseded, so it
@@ -739,8 +754,11 @@ release:
    of its `material` field (one line starting `AGE-SECRET-KEY-1` for `age/v1`, or
    `AGE-SECRET-KEY-PQ-1` for `age-pq/v1`) into a new file `identity.txt` that only you can read.
 2. `age -d -i identity.txt <object> > <artifact-name>.tmp`
-3. Compare the file's digest with the `plaintext_digest` in the sidecar beside the object
-   (the sidecar names the algorithm). Rename the file only when they match.
+3. Compare the file's digest with the `plaintext_digest` in the sidecar (the sidecar names the
+   algorithm; it is beside the local copy, not in the bucket, so after a lost host use the
+   artifact's SHA-256 from wherever you kept it). Rename the file only when they match. With no
+   digest to compare, the result is unchecked: open it with whatever reads that kind of file
+   before you trust it.
 
 `age` checks neither digest and writes plaintext as it authenticates each chunk, which is the
 reason for the `.tmp` name and the rename.
