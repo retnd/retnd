@@ -48,7 +48,7 @@ func TestRetentionsRepositoryPortCannotReachRepositoryStorage(t *testing.T) {
 	}
 	sort.Strings(got)
 
-	want := []string{"DeleteSnapshot", "LookupSnapshot"}
+	want := []string{"DeleteSnapshot", "LookupSnapshot", "Verify"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("snapshotretention.Repository has methods %v, want exactly %v.\n"+
 			"Retention decides which SNAPSHOT may go; reclaiming the storage behind one is repository maintenance (#786) "+

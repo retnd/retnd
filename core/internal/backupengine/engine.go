@@ -459,7 +459,13 @@ type VerifyRequest struct {
 	// removing it afterwards, because a drill that tidied up after itself
 	// would also destroy the evidence of a drill that failed.
 	RestoreTarget string
+
+	Pace func(ctx context.Context, bytes int) error
 }
+
+var ErrReadStopped = errors.New("backupengine: the read was stopped before it finished")
+
+var ErrContentUnreadable = errors.New("backupengine: stored content could not be read out of the repository")
 
 // VerifyReport reports what a verification actually read.
 //

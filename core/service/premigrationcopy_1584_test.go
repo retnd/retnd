@@ -46,6 +46,7 @@ func seedJournalBeforeMigration23(t *testing.T, dir string) string {
 	}
 	defer db.Close()
 	for _, stmt := range []string{
+		"DROP TABLE snapshot_reads",
 		"DROP TABLE drive_readings",
 		"DROP TABLE local_content_checks",
 		"DELETE FROM schema_migrations WHERE version = 24",

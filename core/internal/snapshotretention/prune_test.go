@@ -86,6 +86,10 @@ type runSpec struct {
 	// then fails verification, which is the exact shape of "a newer backup
 	// that must not become the restore point".
 	verifyFails bool
+
+	achieved string
+
+	logicalBytes int64
 }
 
 func openCatalog(t *testing.T) *state.Journal {
@@ -138,7 +142,11 @@ func record(t *testing.T, j *state.Journal, set model.BackupSetID, uuid string, 
 	manifest := spec.snapshotID
 	step(state.PhaseSourceScan, state.SnapshotRunUpdate{})
 	step(state.PhaseSnapshotWrite, state.SnapshotRunUpdate{})
-	step(state.PhaseManifestCommitted, state.SnapshotRunUpdate{SnapshotID: &manifest, SourceComplete: &complete})
+	manifestUpdate := state.SnapshotRunUpdate{SnapshotID: &manifest, SourceComplete: &complete}
+	if spec.logicalBytes > 0 {
+		manifestUpdate.LogicalBytes = &spec.logicalBytes
+	}
+	step(state.PhaseManifestCommitted, manifestUpdate)
 	step(state.PhaseVerification, state.SnapshotRunUpdate{})
 
 	if spec.verifyFails {
@@ -150,6 +158,9 @@ func record(t *testing.T, j *state.Journal, set model.BackupSetID, uuid string, 
 
 	passed := string(state.SnapshotVerificationPassed)
 	level := "structural"
+	if spec.achieved != "" {
+		level = spec.achieved
+	}
 	step(state.PhaseCatalogCommit, state.SnapshotRunUpdate{VerificationStatus: &passed, VerificationLevelAchieved: &level})
 	step(state.PhaseSuccess, state.SnapshotRunUpdate{})
 }
@@ -172,6 +183,34 @@ type fakeRepository struct {
 	// reaches the next one, which is the only place a test can act "while
 	// the pass is running".
 	onDelete func(backupengine.SnapshotID)
+
+	verifies []backupengine.SnapshotID
+	requests []backupengine.VerifyRequest
+	events   []string
+	verify   func(ctx context.Context, id backupengine.SnapshotID, req backupengine.VerifyRequest) (backupengine.VerifyReport, error)
+}
+
+func (r *fakeRepository) Verify(ctx context.Context, id backupengine.SnapshotID, req backupengine.VerifyRequest) (backupengine.VerifyReport, error) {
+	r.mu.Lock()
+	r.verifies = append(r.verifies, id)
+	r.requests = append(r.requests, req)
+	r.events = append(r.events, "verify "+string(id))
+	hook := r.verify
+	r.mu.Unlock()
+	if hook != nil {
+		return hook(ctx, id, req)
+	}
+	return backupengine.VerifyReport{Level: model.LevelContentFull, FilesVerified: 3, BytesVerified: 3 << 20}, nil
+}
+
+func (r *fakeRepository) verified() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := make([]string, 0, len(r.verifies))
+	for _, id := range r.verifies {
+		out = append(out, string(id))
+	}
+	return out
 }
 
 func newFakeRepository() *fakeRepository {
@@ -199,6 +238,7 @@ func (r *fakeRepository) DeleteSnapshot(_ context.Context, id backupengine.Snaps
 		return r.refuseDeletes
 	}
 	r.deleted = append(r.deleted, id)
+	r.events = append(r.events, "delete "+string(id))
 	r.missing[id] = true
 	hook := r.onDelete
 	r.mu.Unlock()

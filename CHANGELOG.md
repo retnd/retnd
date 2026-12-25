@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Snapshot retention now reads the restore point it keeps in full, in the same operation, before it deletes an older snapshot of the same backup set, the way file retention does. Every apply that is about to delete something reads it again: no earlier read, no run's own verification and no operator verification stands in for it. The engine reads every file in it back, checks it and proves its packs are there, paced by `assurance.scrub.max_read_rate` for a local repository and counted as `snapshot_read`; the plan says the apply reads it first, with its size and the time that takes at the configured rate. Any file that fails to read means the read is not good and nothing is deleted; the next apply reads again. A repository that stops answering is incomplete, never damage, and the findings so far stay in the reason. A damaged restore point deletes nothing and is recorded; a read that could not run (cancelled, repository offline, no bytes read for 15 minutes; waiting for the read limiter does not count) deletes nothing and is not recorded as damage. Bad news recorded while the read runs holds that apply: a verification at any level that finds damage and a restore that fails reading content. The snapshot that was read has to still be in the repository and still good before every delete. The plan, the result, `retnd snapshot retention`, the operation result and the page say which, including a failure after the 202 and the reason the deletes were held. The apply answers `202` and goes on in the background when the read takes longer than a second, it does not hold the cycle lock while it reads, an operator can cancel it (a cancel answered before the first delete deletes nothing more), the warning is logged when the 15 minute limit fires, and a second apply for the same set is refused while one is reading. A newer snapshot arriving during the read does not make the confirmed deletes stale, as long as nothing else changed: the snapshot that was read is never deleted by that apply. A restore point whose reads keep not finishing is logged as a `snapshot_restore_point_unfinished` warning (#1844).
+
 - Applying retention from the browser no longer dies at the UI host's 5 second cut. The apply answers
   `202` with `running: true` and its operation when it is still reading the restore point after a
   second, goes on in the background, and does not hold up backup cycles while it reads. Calling again
@@ -144,6 +146,8 @@ Worth reading before you upgrade:
 
 ### Added
 
+- **A release is refused while EPIC V is open** (#1517). `require-epic-v-closed` in `release.yml` runs `scripts/release/check-epic-v-closed.sh` next to the EPIC N, T and U checks, and `publish` needs it. Nothing about a running deployment changes.
+
 - **A tree of the Settings panels in the side panel** (#1820). On Settings, the entry in the left
   panel opens a list of every panel on the page. A click or Enter scrolls to the panel and moves
   focus there, the entry for the panel in view follows the scroll, and the URL hash follows it, so
@@ -220,6 +224,11 @@ Worth reading before you upgrade:
   budget cannot cover the cadence. The keys are only written when you set them. To roll back to 0.8.1,
   take `priority`, `max_read_rate` and `read_budget_per_day` out of `assurance` by hand, because it
   refuses unknown keys.
+- **A release is refused while EPIC O is open** (#1615). `require-epic-o-closed` in `release.yml` runs
+  `scripts/release/check-epic-o-closed.sh` next to the EPIC N, T and U checks, and `publish` needs it. It
+  refuses a moved canonical deployment, a migration added between EPIC O's base and b800181c or an
+  edit to or removal of any migration, a BLOCKED row of the EPIC O matrix and an unticked box of its
+  Phase 1 exit gate. Nothing about a running deployment changes.
 
 - **The release e2e runs suite-w and suite-d** (#1707, #1517). `run-tests-repo-gate.sh --full`
   runs retnd-tests' `make suite-w` (EPIC W's incremental story and the 0.8.1 upgrade and
