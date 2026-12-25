@@ -323,6 +323,12 @@ export function RetentionPreviewDialog({
                 </p>
               </InfoTooltip>
 
+              {p.restorePointRead ? (
+                <p style={{ margin: "12px 22px 0", fontSize: "var(--text-sm)", color: "var(--text-2)" }}>
+                  {p.restorePointRead}
+                </p>
+              ) : null}
+
               {p.slots && p.slots.length > 0 ? (
                 <div style={{ margin: "14px 22px 0" }}>
                   <div className="eyebrow" style={{ marginBottom: 8 }}>Slots</div>

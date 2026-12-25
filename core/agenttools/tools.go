@@ -329,7 +329,7 @@ var toolRows = []Row{
 	{
 		Tool: "retention_preview", Method: "GET", Route: "/backup-sets/{source}/{set}/retention/preview", Scope: ScopeRead,
 		Description: "Preview what retention would keep and delete for one backup set, with the reason for each verdict. It deletes nothing.",
-		Untrusted:   []string{"verdicts[].artifact", "verdicts[].reason", "moves[].artifact", "unconfirmed_placements[]"},
+		Untrusted:   []string{"verdicts[].artifact", "verdicts[].reason", "moves[].artifact", "unconfirmed_placements[]", "restore_point_read", "set_aside[]"},
 	},
 	{
 		Tool: "workflow_runs_list", Method: "GET", Route: "/workflow-runs", Scope: ScopeRead,

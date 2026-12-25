@@ -1161,6 +1161,8 @@ function fromWireRetentionPlan(wire: WireRetentionPlan): RetentionPlan {
       toMedium: m.to_medium
     })),
     unconfirmedPlacements: wire.unconfirmed_placements ?? [],
+    restorePointRead: wire.restore_point_read,
+    setAside: wire.set_aside,
     slots: wire.slots ? fromWireSlots(wire.slots) : undefined,
     verdicts: wire.verdicts.map((v) => ({
       artifact: v.artifact,

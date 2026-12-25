@@ -354,6 +354,31 @@ describe("retention preview/apply: wire contract (apps/common/webhost/handlers_r
   // does not exist as far as any page is concerned. The fixture populates
   // every one of them, because a mapper test whose fixture leaves the new
   // fields empty passes against a mapper that never reads them.
+  it("carries the restore point sentence and the copies set aside through (#1831)", async () => {
+    const fetchMock = mockFetchOk({
+      plan_id: "retplan_abc",
+      backup_set_id: "production/postgres-primary",
+      inventory_revision: "inv_1",
+      config_revision: "cfg_1",
+      expires_at: "2026-08-29T06:09:48Z",
+      keep_count: 1,
+      delete_count: 0,
+      reclaim_bytes: 0,
+      retention: { timezone: "UTC", week_starts_on: "monday", protect_last_known_good: true, tiers: [] },
+      retention_is_override: false,
+      restore_point_read: "before the first delete, new.dump is read in full",
+      set_aside: ["new.dump"],
+      verdicts: []
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const plan = await httpApi.previewRetention("production", "postgres-primary");
+
+    expect(plan.restorePointRead).toBe("before the first delete, new.dump is read in full");
+    expect(plan.setAside).toEqual(["new.dump"]);
+    vi.unstubAllGlobals();
+  });
+
   it("carries the moves, the unconfirmed placements and the per-verdict medium through", async () => {
     const fetchMock = mockFetchOk({
       plan_id: "retplan_abc",
