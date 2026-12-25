@@ -134,7 +134,7 @@ without touching material (FR-64). For sio all of that plumbing would be invente
 ## Decision
 
 1. **The format is age v1** as specified at `https://c2sp.org/age`, written and read through
-   **`filippo.io/age` v1.3.x** (BSD-3-Clause). Each stored copy records `format_id = "age/v1"`
+   **`filippo.io/age` v1.3.x** (BSD-3-Clause) (*correction, 2026-12-25: `core/go.mod` is on v1.4.0*). Each stored copy records `format_id = "age/v1"`
    and `format_version = 1` in `placement_encryption` (migration 0015). The format is a
    property of the build, never a config field, and a second format is a new id and version
    per copy, not a knob.
@@ -359,7 +359,7 @@ to both.**
 | Thing | Name | Owner |
 |---|---|---|
 | Format id and version | `"age/v1"`, `1` (recorded per copy) | #991 writes, #989 stores |
-| Go library | `filippo.io/age` v1.3.x, imported only by `core/internal/keycustody` (identity generation and parsing) and `core/internal/copycrypt` (the byte path) (*correction, 2026-11-13: production code imports it in `core/internal/copycrypt` alone; `keycustody` reaches it through `copycrypt`, and imports it directly only in a test*) | #990, #991 |
+| Go library | `filippo.io/age` v1.3.x (*correction, 2026-12-25: v1.4.0 in `core/go.mod`*), imported only by `core/internal/keycustody` (identity generation and parsing) and `core/internal/copycrypt` (the byte path) (*correction, 2026-11-13: production code imports it in `core/internal/copycrypt` alone; `keycustody` reaches it through `copycrypt`, and imports it directly only in a test*) | #990, #991 |
 | Key custody package | `core/internal/keycustody` | #990 |
 | Byte-path package | `core/internal/copycrypt`: streaming `Encrypt` into an `io.Writer` and decrypt-verify into a digest, plus the staging-pass helper the engine calls | #991 |
 | Config (top level) | `retained_copy_encryption:` with `mode` (`off\|required`) and `key_provider` (`managed: true` or `external: {file\|env\|command}`) | #989 |

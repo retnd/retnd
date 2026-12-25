@@ -421,7 +421,7 @@ intact, and the objects in it are encrypted copies.
 
 An encrypted copy is an `age` v1 file and nothing else. It does not need this product, its
 catalog or its state to be opened. It needs the key it was written under, and that key
-exists in exactly one place off the host: the recovery bundle that was exported when the
+exists in exactly one place off the host: the recovery bundle you exported after the
 key was created. Which key a copy needs is written in the copy's sidecar (`key_id`) and in
 the bundle's own metadata. Losing the bundle and the host together loses the copies, and
 nothing can recreate the key.
@@ -454,9 +454,10 @@ deployment, its configuration or its state database.
    digest does not cover its contents, so an edited file stops here.
 2. Open the copy:
    `retnd encryption decrypt <object> --bundle <bundle.json> --sidecar <sidecar.json> --out <artifact-name>`
-   It takes the suite from the sidecar and refuses to guess when there is none. It hashes
-   the object first and compares that with the stored-bytes digest the sidecar
-   records, so a cut-short or altered copy is refused before the key is touched. It then
+   It takes the suite from the key and checks it against the sidecar's `format_id`, and it
+   refuses to continue when the two disagree. It hashes the object first and compares that
+   with the stored-bytes digest the sidecar records, so a cut-short or altered copy is
+   refused before anything is decrypted. It then
    decrypts, and it creates `<artifact-name>` only after every chunk authenticated and the
    plaintext digest equals the sidecar's `plaintext_digest`. A failure leaves no file at all,
    not even a short one. It will not overwrite a file that is already there and it has no

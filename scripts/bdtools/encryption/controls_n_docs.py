@@ -13,6 +13,8 @@ ENC_COPIES_DOC = "docs/encrypted-copies.md"
 ENGINE_GO_D = "core/internal/placement/engine.go"
 MIG15_D = "core/migrations/0015_retained_copy_encryption.sql"
 ENCRYPTION_GO_D = "core/cmd/retnd/encryption.go"
+ENCRYPTION_COMMANDS_D = "ui/shared/src/encryption/encryptionCommands.ts"
+EXTERNAL_FIELDS_D = "ui/shared/src/encryption/ExternalReferenceFields.tsx"
 ENCRYPTION_ROUTE_D = "core/cmd/retnd/encryptionroute.go"
 CLIECHO_ROUTES_D = "core/cliecho/routes.go"
 REFERENCE_D = "docs/site/reference.html"
@@ -71,6 +73,38 @@ CONTROLS = [
           "\t\"suites\":     cmdEncryptionSuites,\n\t\"rekey\":      cmdEncryptionSuites, " + PLANT.strip() + "\n")],
         "./tests/encryptiongate/",
         ["TestEveryEncryptionVerbHasABrowserTwinOrSaysWhyNot_1539"],
+    ),
+    Control(
+        "N1.16 a flag the terminal has and no screen draws, nobody declared",
+        ("N1.16",),
+        [(ENCRYPTION_GO_D, "\tmedium := fs.String(\"medium\", \"\", \"check only the copy on this medium\")\n",
+          "\tmedium := fs.String(\"medium\", \"\", \"check only the copy on this medium\")\n\trekeyAt := fs.String(\"rekey-at\", \"\", \"x\") " + PLANT.strip() + "\n")],
+        "./tests/encryptiongate/",
+        ["TestEveryEncryptionFlagHasAScreenControlOrSaysWhyNot_1559"],
+    ),
+    Control(
+        "N1.16 the set card's echo loses the --keep-previous flag its control sends",
+        ("N1.16",),
+        [(ENCRYPTION_COMMANDS_D, "...(keepPrevious ? [\"--keep-previous\"] : [])].join(\" \");",
+          "...(keepPrevious ? [] : [])].join(\" \"); " + PLANT.strip())],
+        "./tests/encryptiongate/",
+        ["TestEveryEncryptionFlagHasAScreenControlOrSaysWhyNot_1559"],
+    ),
+    Control(
+        "N1.16 a screen starts probing a managed key while the flag stays declared terminal-only",
+        ("N1.16",),
+        [(EXTERNAL_FIELDS_D, "  const test = () => {\n    if (!reference) return;",
+          "  const managedKeyId = null; " + PLANT.strip() + "\n  const test = () => {\n    if (!reference) return;")],
+        "./tests/encryptiongate/",
+        ["TestEveryEncryptionFlagHasAScreenControlOrSaysWhyNot_1559"],
+    ),
+    Control(
+        "N1.16 the re-encrypt flag is renamed in the binary and its terminal-only declaration stays",
+        ("N1.16",),
+        [(ENCRYPTION_GO_D, "fromLocal := fs.Bool(\"from-local\",",
+          "fromLocal := fs.Bool(\"from-local-copy\",")],
+        "./tests/encryptiongate/",
+        ["TestEveryEncryptionFlagHasAScreenControlOrSaysWhyNot_1559"],
     ),
     Control(
         "NV the key retire route left without an echo, seen from the webhost",
