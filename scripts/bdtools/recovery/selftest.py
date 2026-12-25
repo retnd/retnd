@@ -923,7 +923,7 @@ MUTATIONS: list[tuple[Any, ...]] = [
     (
         "a recovery test that stages a local copy through a plain open",
         LOCALREC_GO,
-        "\tsrc, err := fsopen.OpenRegular(req.Copy.Location)",
+        "\tsrc, err := r.Reads.Open(ctx, localread.OpRecoveryTest, req.Copy.Location)",
         "\tsrc, err := os.Open(req.Copy.Location) // " + PLANT.rstrip(),
         "Recover blocked on a fifo",
         RT_PKG,

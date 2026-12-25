@@ -96,7 +96,7 @@ func TestNilLoggerIsSafeNoOp(t *testing.T) {
 	l.Startup(context.Background(), "v", "c", "g")
 	l.RcloneVersion(context.Background(), "v1.75.0")
 	l.CycleStart(context.Background(), "cycle-1")
-	l.CycleEnd(context.Background(), "cycle-1", 0, nil)
+	l.CycleEnd(context.Background(), "cycle-1", 0, nil, nil)
 	l.Discovery(context.Background(), "prod/set", 0, 0, 0, 0, 0, 0)
 	l.LifecycleTransition(context.Background(), "prod/set/artifact", "DISCOVERED", "TRANSFERRING", "", false)
 	l.TransferStats(context.Background(), "prod/set/artifact", 0, 0, false)

@@ -529,8 +529,15 @@ describe("every request the shared client makes is a declared operation", () => 
       ["getAssuranceOperation", () => httpApi.getAssuranceOperation("op-1")],
       // EPIC Q's assurance surface (Q1.4, #982).
       ["getAssuranceSettings", () => httpApi.getAssuranceSettings()],
+      ["getAssuranceReads", () => httpApi.getAssuranceReads()],
       ["listStagingDirectories", () => httpApi.listStagingDirectories("daily/2026 10")],
       ["patchAssuranceSettings", () => httpApi.patchAssuranceSettings({ scrubCadenceSeconds: 43_200 })],
+      ["getDrives", () => httpApi.getDrives()],
+      ["getStorageCosts", () => httpApi.getStorageCosts("src/set-1")],
+      ["getDriveSettings", () => httpApi.getDriveSettings()],
+      ["patchDriveSettings", () => httpApi.patchDriveSettings({ readEvery: "12h" })],
+      ["getStorageCostSettings", () => httpApi.getStorageCostSettings()],
+      ["patchStorageCostSettings", () => httpApi.patchStorageCostSettings({ currency: "EUR" })],
       ["getBackupSetAssurance", () => httpApi.getBackupSetAssurance("src", "set-1")],
       ["patchBackupSetAssurance", () => httpApi.patchBackupSetAssurance("src", "set-1", { scrubCadenceSeconds: 7_200 })],
       ["resetBackupSetAssurance", () => httpApi.resetBackupSetAssurance("src", "set-1")],
@@ -612,7 +619,9 @@ describe("every request the shared client makes is a declared operation", () => 
     // answer that getSet does, and for the same reason: an edit can
     // genuinely change the freshness verdict, and a page showing a new
     // value beside the old verdict would be showing two moments at once.
-    const MULTI_REQUEST_METHODS = ["listSets", "getSet", "updateBackupSet"];
+    // getAssuranceReads also reads GET /drives, so the reads card can say how
+    // much of a hard disk's yearly rating the reads use (#1826).
+    const MULTI_REQUEST_METHODS = ["listSets", "getSet", "updateBackupSet", "getAssuranceReads"];
     expect(observed.length).toBe(calls.length + MULTI_REQUEST_METHODS.length);
 
     // Nothing above asserted that `calls` covers httpApi, so a client

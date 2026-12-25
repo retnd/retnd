@@ -46,6 +46,7 @@ import type {
   WorkflowEnvVariableInput,
   WorkflowRecoveryHold,
   WorkflowRun,
+  AssurancePriority,
   AssuranceSettings,
   ObservabilitySettings,
   BackupSetAssurance,
@@ -90,6 +91,7 @@ import { createMockHostBrowse } from "@shared/assurance/mockHostBrowse";
 import { BUILTIN_ARTIFACT, DEFAULT_POLICY_NEWEST, DEFAULT_POLICY_TESTED, INGEST_FAILED_SCENARIO, followsDefault, untestedScenario, assuranceLiveEvents, assuranceStoredLines, assuranceUnfinished, createMockAssurance, createMockRecovery, overlayAssurance, overlayThaw } from "@shared/assurance/mockAssurance";
 import { createHttpAssurance } from "@shared/assurance/realAssurance";
 import { AGENTS_SCENARIOS, createMockAgents } from "@shared/agents/mockAgents";
+import { DRIVES_SCENARIOS, createMockDrives } from "@shared/drives/mockDrives";
 import { ENCRYPTION_SCENARIOS, createMockEncryption, encryptionOperationRecord, overlayEncryption } from "@shared/encryption/mockEncryption";
 import { HISTORY_IDS, HISTORY_RUNNING, LATE_MISSES, OFF_TAIL_SCENARIO, OPERATION_HISTORY_SCENARIO, RETENTION_DAYS, durableRecordOf, historyLines, historyValidatorResult } from "@shared/assurance/mockOperationHistory";
 import type { DeploymentActivity, SetActivity, SetActivityEvent } from "@shared/types/activity";
@@ -304,6 +306,10 @@ export const SCENARIOS = [
   // working, which is what keeps the existing cases about the screens
   // themselves.
   "gate-shut",
+  "prune-reading",
+  "prune-reading-stale",
+  "prune-held",
+  "prune-set-aside",
   // Issue #1163: what a GATEWAY profile (UGOS) reports. The gate is shut with
   // the reason the engine gives for a gateway profile, which is also how a
   // spec proves the screens read the reason from the field rather than
@@ -358,6 +364,7 @@ export const SCENARIOS = [
   // Issue #1351 (EPIC U): the Agents card. The default scenario has no token;
   // see agents/mockAgents.ts for what each of these holds.
   ...AGENTS_SCENARIOS,
+  ...DRIVES_SCENARIOS,
   // Issue #1541: a source file the engine proved complete and could not
   // open. Production PostgreSQL has had one waiting past its stale
   // threshold (the warning), Billing MySQL one waiting for two hours (the
@@ -378,6 +385,10 @@ export const SCENARIOS = [
   "medium-none",
   "medium-refused",
   "medium-read-fails",
+  "io-ssd",
+  "io-no-drive",
+  "io-no-budget",
+  "io-budget-short",
 ] as const;
 
 export type Scenario = (typeof SCENARIOS)[number];
@@ -1675,7 +1686,9 @@ function retentionPlan(
     moves: declaresAMedium
       ? [{ artifact: "backup-20260801.dump.zst", fromMedium: "local", toMedium: "offsite_s3" }]
       : [],
-    unconfirmedPlacements: declaresAMedium ? ["backup-20260701.dump.zst"] : []
+    unconfirmedPlacements: declaresAMedium ? ["backup-20260701.dump.zst"] : [],
+    restorePointRead:
+      "Before the first delete, backup-20260828.dump.zst is read in full and compared with the journal. If it no longer matches, it is quarantined and this plan is made again without it, and if it cannot be read, nothing in this backup set is deleted."
   };
   if (attribution.effective.selection !== "additional") return plan;
   return {
@@ -3583,9 +3596,16 @@ function defaultObservabilitySettings(): ObservabilitySettings {
   };
 }
 
+const MOCK_READ_SETS: Array<[string, number]> = [
+  ["production/postgres-primary", 412 * 1e9],
+  ["production/billing-mysql", 150 * 1e9],
+  ["production/gitea", 124 * 1e9]
+];
+
 function defaultAssuranceSettings(): AssuranceSettings {
   return {
     configured: false,
+    priority: "drive_life",
     scrub: { cadenceSeconds: 7 * 24 * 3600, strategy: "auto" },
     recoveryTest: { mode: "off", cadenceSeconds: 30 * 24 * 3600, validatorId: "", builtinCheck: "structure" },
     stagingRoot: "/var/lib/retnd/recovery-staging",
@@ -4609,6 +4629,7 @@ export function createMockApi(
   // ever honors the plan_id from the LATEST tick — anything older is,
   // correctly, stale — mirroring ApplyRetentionPlan's real revision check.
   let retentionTick = 0;
+  const pruneOperationPolls = new Map<string, number>();
   const engineOff = scenario === "engine-off" || scenario === "first-run-engine-off";
   const maintenanceRecords: Record<string, RepositoryMaintenance> = structuredClone(MOCK_MAINTENANCE);
   const custodyDates = new Map<string, { generatedAt: string; exportedAt: string | null; confirmedAt: string | null }>();
@@ -5086,6 +5107,7 @@ export function createMockApi(
   // which is what the real backend's hot reload does, and a write in one
   // test must not be visible to the next.
   const workflowSettings = defaultWorkflowSettings();
+  const mockDrives = createMockDrives(scenario, () => SETS.map((x) => x.id));
   const mockAgents = createMockAgents(scenario, {
     stepUp: (password) => mockStepUp(password, true, "validator", scenario === "step-up-limited"),
     transport: async (hasPassword) => {
@@ -5101,6 +5123,8 @@ export function createMockApi(
     workflowSettings.afterDir = "";
   }
   const assuranceSettings = defaultAssuranceSettings();
+  if (scenario === "io-budget-short") assuranceSettings.scrub.readBudgetPerDay = 20 * 1024 ** 3;
+  if (scenario === "io-no-budget") assuranceSettings.scrub.readBudgetPerDay = 0;
   const observabilitySettings = defaultObservabilitySettings();
   const webhookURLStatus = webhookURLStatusFromLocation();
   if (scenario === "backups-many-ceiling-2") assuranceSettings.maxDownloadStreams = 2;
@@ -5229,6 +5253,17 @@ export function createMockApi(
   // pin, so a global patch moves it.
   const assuranceOverrides = new Map<string, Record<string, number | string>>();
   const resolveAssurance = (key: string): BackupSetAssurance => {
+    const base = resolveAssuranceBase(key);
+    const own = assuranceOverrides.get(key) ?? {};
+    const maxReadRate = (own.scrubMaxReadRate as number | undefined) ?? assuranceSettings.scrub.maxReadRate;
+    const readBudgetPerDay = (own.scrubReadBudgetPerDay as number | undefined) ?? assuranceSettings.scrub.readBudgetPerDay;
+    return {
+      ...base,
+      priority: ((own.priority as AssurancePriority | undefined) ?? assuranceSettings.priority ?? "drive_life") as AssurancePriority,
+      scrub: { ...base.scrub, ...(maxReadRate !== undefined ? { maxReadRate } : {}), ...(readBudgetPerDay !== undefined ? { readBudgetPerDay } : {}) }
+    };
+  };
+  const resolveAssuranceBase = (key: string): BackupSetAssurance => {
     const o = assuranceOverrides.get(key) ?? {};
     // assurance-no-validator: no set names a validator and the mode is off.
     if (scenario === "assurance-no-validator" && !assuranceOverrides.has(key)) {
@@ -5959,6 +5994,25 @@ export function createMockApi(
     },
 
     getOperation: (id) => {
+      if (id.startsWith("op_mock_prune_")) {
+        const polls = (pruneOperationPolls.get(id) ?? 0) + 1;
+        pruneOperationPolls.set(id, polls);
+        const done = polls >= 3;
+        const stale = scenario === "prune-reading-stale";
+        return delay({
+          id,
+          setId: "production/postgres-primary",
+          setName: "production/postgres-primary",
+          kind: "transfer",
+          label: "retention apply",
+          status: !done ? "running" : stale ? "failed" : "completed",
+          ...(done && stale ? { error: "RETENTION_PLAN_STALE: the backup set changed while the restore point was being read, so nothing was deleted" } : {}),
+          progress: null,
+          cycle: null,
+          nonDestructive: false,
+          startedAt: new Date().toISOString()
+        });
+      }
       const found = OPERATIONS.find((op) => op.id === id);
       if (!found)
         return Promise.reject(
@@ -6281,7 +6335,20 @@ export function createMockApi(
 
     previewRetention: (source, set) => {
       retentionTick += 1;
-      return delay(retentionPlan(retentionOverrides, source, set, retentionTick, !noMedium, deployment));
+      const plan = retentionPlan(retentionOverrides, source, set, retentionTick, !noMedium, deployment);
+      if (scenario === "prune-held")
+        return delay({
+          ...plan,
+          deleteCount: 0,
+          reclaimBytes: 0,
+          verdicts: plan.verdicts.map((v) =>
+            v.action === "DELETE" ? { ...v, action: "REFUSE" as const, reason: "held until the restore point has a full read on record" } : v
+          ),
+          restorePointRead:
+            "Nothing in this backup set can be deleted yet: backup-20260828.dump.zst is only on storage medium offsite_s3, and no full read of that copy is on record from the last 7d. Read that copy in full first."
+        });
+      if (scenario === "prune-set-aside") return delay({ ...plan, setAside: ["backup-20260829.dump.zst"] });
+      return delay(plan);
     },
 
     // Issue #333's three per-set retention operations. The write half
@@ -6351,6 +6418,8 @@ export function createMockApi(
           remediation: "No files were deleted. Review the updated retention plan before continuing.",
           correlationId: "cid_stale991"
         }));
+      if (scenario === "prune-reading" || scenario === "prune-reading-stale")
+        return delay({ ...current, operationId: "op_mock_prune_" + retentionTick, running: true });
       return delay({ ...current, operationId: "op_mock_retention_" + retentionTick });
     },
 
@@ -7070,7 +7139,56 @@ export function createMockApi(
       if (patch.recoveryTestBuiltinCheck !== undefined) {
         assuranceSettings.recoveryTest.builtinCheck = (patch.recoveryTestBuiltinCheck || "structure") as "structure" | "off";
       }
+      if (patch.priority !== undefined) assuranceSettings.priority = patch.priority ?? "drive_life";
+      if (patch.scrubMaxReadRate !== undefined) {
+        if (patch.scrubMaxReadRate === null) delete assuranceSettings.scrub.maxReadRate;
+        else assuranceSettings.scrub.maxReadRate = patch.scrubMaxReadRate;
+      }
+      if (patch.scrubReadBudgetPerDay !== undefined) {
+        if (patch.scrubReadBudgetPerDay === null) delete assuranceSettings.scrub.readBudgetPerDay;
+        else assuranceSettings.scrub.readBudgetPerDay = patch.scrubReadBudgetPerDay;
+      }
       return delay(structuredClone(assuranceSettings));
+    },
+    getAssuranceReads: () => {
+      const cadence = assuranceSettings.scrub.cadenceSeconds;
+      const sets = MOCK_READ_SETS.map(([backupSetId, localBytes]) => {
+        const own = assuranceOverrides.get(backupSetId);
+        return {
+          backupSetId,
+          priority: ((own?.priority as AssurancePriority) || assuranceSettings.priority || "drive_life") as AssurancePriority,
+          localBytes,
+          coverageAgeSeconds: scenario === "io-budget-short" ? cadence + 2 * 86_400 : 3 * 86_400
+        };
+      });
+      const total = sets.reduce((n, s) => n + s.localBytes, 0);
+      const poll = 5940;
+      const written = assuranceSettings.scrub.readBudgetPerDay;
+      const rate = assuranceSettings.scrub.maxReadRate ?? 0;
+      const budget = written === 0 ? 0 : written ?? Math.round((total / cadence) * 86_400 * 1.5);
+      const lifePerDay = budget > 0 ? budget : Math.round((total / cadence) * 86_400);
+      const bytesToday = [
+        ["reconcile", 0], ["scrub", 31_400_000_000], ["recovery_test", 2_100_000_000], ["validator", 0], ["transfer", 5_000_000_000], ["delete_gate", 0]
+      ].map(([op, n]) => ({ op: op as string, bytes: n as number }));
+      const spent = bytesToday.filter((r) => r.op !== "transfer" && r.op !== "delete_gate").reduce((n, r) => n + r.bytes, 0);
+      const drive = scenario === "io-no-drive" ? undefined : scenario === "io-ssd" ? { kind: "ssd" as const } : { kind: "hdd" as const, ratedWorkloadTbPerYear: 180 };
+      return delay({
+        generatedAt: new Date().toISOString(),
+        since: null,
+        bytesToday,
+        budget: { bytesPerDay: budget > 0 ? budget : null, remainingBytes: budget > 0 ? Math.max(0, budget - spent) : null },
+        readRateLimit: rate > 0 ? rate : null,
+        pollIntervalSeconds: poll,
+        scrubCadenceSeconds: cadence,
+        localBytes: total,
+        lastFullCoverageAt: new Date(Date.now() - 3 * 86_400_000).toISOString(),
+        sets,
+        modes: [
+          { priority: "drive_life" as const, bytesPerDay: lifePerDay, bytesPerDayIsUpperBound: false, mostBytesPerDay: budget, longestUndetectedSeconds: Math.round((total / lifePerDay) * 86_400) + poll, longestUndetectedIsLowerBound: false, metadataChangeFoundWithinSeconds: poll },
+          { priority: "integrity" as const, bytesPerDay: Math.round((total * 86_400) / poll), bytesPerDayIsUpperBound: true, mostBytesPerDay: rate > 0 ? rate * 86_400 : 0, longestUndetectedSeconds: poll + (rate > 0 ? Math.round(total / rate) : 0), longestUndetectedIsLowerBound: rate === 0, metadataChangeFoundWithinSeconds: poll }
+        ],
+        ...(drive ? { drive } : {})
+      });
     },
     getBackupSetAssurance: async (source, set) => {
       // #1141: a spec holds the policy read open (or fails it) to look at what
@@ -7088,7 +7206,8 @@ export function createMockApi(
       const next = { ...(assuranceOverrides.get(key) ?? {}) };
       for (const [k, v] of Object.entries(patch)) {
         if (v === undefined) continue;
-        if (v === 0 || v === "") delete next[k];
+        const keepsZero = k === "scrubMaxReadRate" || k === "scrubReadBudgetPerDay";
+        if (v === null || v === "" || (v === 0 && !keepsZero)) delete next[k];
         else next[k] = v as number | string;
       }
       if (Object.keys(next).length === 0) assuranceOverrides.delete(key);
@@ -7195,6 +7314,7 @@ export function createMockApi(
 
     ...mockEncryption,
     ...mockAgents,
+    ...mockDrives,
 
     getBackupSetWorkflowValidation: (source, set) => {
       const id = source + "/" + set;

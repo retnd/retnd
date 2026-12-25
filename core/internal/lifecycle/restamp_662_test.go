@@ -34,6 +34,7 @@ package lifecycle
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -254,7 +255,7 @@ func TestIssue662_MeasureCommittedRefusesAHashItCouldNotReadWhole(t *testing.T) 
 		LocalHashAlg: string(transport.SHA256),
 	}
 
-	m, err := measureCommitted(fifo, rec)
+	m, err := measureCommitted(context.Background(), nil, fifo, rec)
 	if writeErr := <-written; writeErr != nil {
 		t.Fatalf("the fixture's writer failed, so nothing was read: %v", writeErr)
 	}

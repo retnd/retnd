@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/retnd/retnd/core/internal/config"
+	"github.com/retnd/retnd/core/internal/metrics"
 	"github.com/retnd/retnd/core/internal/model"
 )
 
@@ -30,7 +31,7 @@ import (
 // # Attempted, not succeeded
 //
 // The timestamp this schedule turns on is when a pass over the set last
-// STARTED, deliberately not Service.lastPoll ("when discovery last
+// ENDED, however it ended, deliberately not Service.lastPoll ("when discovery last
 // SUCCEEDED", health.go). A source that is down fails every pass, and a
 // schedule keyed on success would treat that as "never polled" and retry
 // it on every single wake -- fastest retries against the host least able
@@ -91,13 +92,14 @@ func IsScheduledCycle(ctx context.Context) bool {
 type pollSchedule struct {
 	mu       sync.Mutex
 	attempts map[model.BackupSetID]time.Time
+	cycles   metrics.Cycle
 }
 
 func newPollSchedule() *pollSchedule {
 	return &pollSchedule{attempts: make(map[model.BackupSetID]time.Time)}
 }
 
-// lastAttempt is when a pass over set last started, and whether one ever
+// lastAttempt is when a pass over set last ended, and whether one ever
 // has.
 func (p *pollSchedule) lastAttempt(set model.BackupSetID) (time.Time, bool) {
 	p.mu.Lock()
@@ -152,7 +154,7 @@ func (s *Service) pollDue(bs config.BackupSet, now time.Time) bool {
 	return now.Sub(last) >= s.Config.EffectivePollInterval(bs)
 }
 
-// recordPollAttempt notes that a pass over this set is starting now.
+// recordPollAttempt notes that a pass over this set ended now.
 //
 // It is recorded for MANUAL passes too, and that is deliberate: the
 // question this timestamp answers is "when was this source last looked
@@ -161,11 +163,11 @@ func (s *Service) pollDue(bs config.BackupSet, now time.Time) bool {
 // polled by hand seconds ago, which is the one situation where a poll is
 // certainly redundant.
 //
-// It is written before the pass runs and whatever the pass finds, which
-// is what keeps a source that is DOWN on its own cadence: a schedule
-// keyed on success would read a failing set as never polled and retry it
-// on every wake, aiming this product's fastest retries at the host least
-// able to answer them.
+// It is written whatever the pass finds, and whether it returns or
+// panics, which is what keeps a source that is DOWN on its own cadence: a
+// schedule keyed on success would read a failing set as never polled and
+// retry it on every wake, aiming this product's fastest retries at the
+// host least able to answer them.
 func (s *Service) recordPollAttempt(set model.BackupSetID, now time.Time) {
 	s.pollScheduleState().record(set, now)
 }
@@ -232,6 +234,10 @@ func (s *Service) NextPollWake(now time.Time) time.Duration {
 // visit, and it is what keeps "cannot visit it yet" from becoming a busy
 // loop.
 const minPollWake = 5 * time.Second
+
+func (s *Service) CycleMetrics() string {
+	return s.pollScheduleState().cycles.Render()
+}
 
 // AdoptPollSchedule carries the poll schedule from the Service a
 // configuration reload is replacing onto this one, the way AdoptAlerts

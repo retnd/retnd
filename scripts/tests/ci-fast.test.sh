@@ -265,6 +265,16 @@ assert_eq "A6 installed deps run and pass" 0 "$status"
 assert_contains "A6 typecheck ran in ui/shared" 'ui/shared: npm run --silent lint' "$c"
 assert_contains "A6 so did the vitest suite" 'ui/shared: npm test --silent' "$c"
 assert_not_contains "A6 apps/common/tests was not touched" 'apps/common/tests: npm' "$c"
+fix="$(make_repo)"
+printf 'if [ "$tool $*" = "npm install" ]; then mkdir -p node_modules; fi\nexit 0\n' >"$fix/npm-tail"
+sed '$d' "$fix/bin/npm" >"$fix/npm-head"
+cat "$fix/npm-head" "$fix/npm-tail" >"$fix/bin/npm"
+fast "$fix" CI_LOCAL_FAST_JS_INSTALL=1 -- ui/shared/src/x.ts apps/common/tests/x.ts
+c="$(calls "$fix")"
+assert_eq "A6 an install the run made itself passes" 0 "$status"
+assert_contains "A6 and the vitest suite runs after it" 'ui/shared: npm test --silent' "$c"
+assert_contains "A6 and the next workspace is installed from the root again" 'apps/common/tests: npm install' "$c"
+assert_contains "A6 and checked" 'apps/common/tests: npm run --silent lint' "$c"
 
 # A7: gofmt finding something is a failure, and the anchors check failing
 # is one too. A1 is the control for both.

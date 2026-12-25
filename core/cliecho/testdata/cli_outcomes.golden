@@ -86,6 +86,10 @@ GET /assurance/due
 GET /assurance/operations/{op}
 	example: command
 
+GET /assurance/reads
+	example: command
+	example ?backup_set=api-server%2Fvar-backups: command
+
 GET /assurance/validator-patterns
 	example: command
 	example ?backup_set=api-server%2Fvar-backups: command
@@ -172,6 +176,9 @@ GET /backups/{source}/{set}/{name}/retire
 	example ?accept_source_present=true: command
 	example ?accept_unverified_copy=true: command
 
+GET /drives
+	example: command
+
 GET /encryption/copies
 	example ?artifact=api-server%2Fvar-backups%2FMANIFEST-20260902T153521Z.txt: command
 
@@ -218,8 +225,14 @@ GET /settings
 GET /settings/assurance
 	example: command
 
+GET /settings/drives
+	no command: the drives block is a file a terminal edits; retnd drives shows what it reads
+
 GET /settings/observability
 	example: command
+
+GET /settings/storage-costs
+	no command: there is no verb that reads the storage_costs block, and the config file holds it
 
 GET /settings/workflow
 	example: command
@@ -232,6 +245,10 @@ GET /ssh-keys
 
 GET /ssh/key-candidates
 	example: command
+
+GET /storage-costs
+	example: command
+	example ?set=api-server%2Fvar-backups: command
 
 GET /storage-mediums
 	example: command
@@ -306,6 +323,7 @@ PATCH /backup-sets/{source}/{set}/assurance
 	corpus: command
 	example {"scrub_cadence_seconds":7200}: command
 	example {"recovery_test_mode":"custom","recovery_test_cadence_seconds":172800,"recovery_test_validator_id":"pg-restore-check"}: command
+	example {"priority":"integrity"}: command
 	body that isn't JSON: malformed: there is no verb that patches a backup set's assurance policy from a request body
 
 PATCH /backup-sets/{source}/{set}/workflow
@@ -343,7 +361,13 @@ PATCH /settings/assurance
 	example {"scrub_cadence_seconds":0,"scrub_strategy":"","staging_root":"/var/lib/retnd/staging"}: command
 	example {"recovery_test_mode":"builtin","recovery_test_cadence_seconds":2592000}: command
 	example {"recovery_test_builtin_check":"off"}: command
+	example {"priority":"integrity"}: command
+	example {"priority":"","scrub_read_budget_per_day_bytes":-1}: command
+	example {"scrub_read_budget_per_day_bytes":0}: command
 	body that isn't JSON: malformed: there is no verb that patches the deployment's assurance policy from a request body
+
+PATCH /settings/drives
+	no command: the drives block is a file a terminal edits; there is no verb that patches it from a request body
 
 PATCH /settings/observability
 	corpus: command
@@ -353,6 +377,9 @@ PATCH /settings/observability
 	example {"alerts_delivery":"webhook","webhook_dialect":"alertmanager","webhook_allow_insecure_http":true}: command
 	example {"webhook_refresh_interval_seconds":180,"webhook_resolve_ttl_seconds":540}: command
 	body that isn't JSON: malformed: there is no verb that patches the deployment's observability block from a request body
+
+PATCH /settings/storage-costs
+	no command: there is no verb that patches the storage_costs block from a request body
 
 PATCH /settings/workflow
 	corpus: command

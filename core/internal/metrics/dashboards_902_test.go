@@ -160,6 +160,7 @@ func goldenExpositionText(t *testing.T) string {
 		UnconfirmedKeyIDs:      []string{"golden-key"},
 		EncryptedCopiesBySuite: map[string]int{"golden-unregistered-suite": 1},
 	}
+	report.ScrubBudget = &health.ScrubBudgetHealth{RemainingBytes: 1, CoversCadence: true}
 	report.RepositoryMaintenance = []health.RepositoryMaintenanceHealth{
 		{Domain: "golden-vault", Scheduled: true, LastFull: now, ReclaimedBytes: 4096},
 		{Domain: "golden-offsite", Overdue: true},

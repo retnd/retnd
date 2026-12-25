@@ -17,7 +17,7 @@ import (
 
 	"github.com/klauspost/compress/zstd"
 	"github.com/retnd/retnd/core/internal/config"
-	"github.com/retnd/retnd/core/internal/fsopen"
+	"github.com/retnd/retnd/core/internal/localread"
 	"github.com/retnd/retnd/core/internal/state"
 )
 
@@ -115,8 +115,9 @@ func newZstdReader(r io.Reader, c ZstdDecoderConfig) (*zstd.Decoder, error) {
 // BuiltinInput is the recovered file the check reads. Name is the artifact's
 // name: it decides only what the check expects, never what it reads as.
 type BuiltinInput struct {
-	File string
-	Name string
+	File  string
+	Name  string
+	Reads *localread.Reader
 }
 
 // BuiltinReport is what a check concluded and found. It holds counts and
@@ -507,13 +508,13 @@ func (c StructureCheck) check(parent context.Context, in BuiltinInput, st *check
 	ctx, cancel := context.WithTimeout(parent, c.budget())
 	defer cancel()
 
-	f, err := fsopen.OpenRegular(in.File)
+	f, err := in.Reads.OpenRegular(ctx, localread.OpValidator, in.File)
 	if err != nil {
 		return BuiltinReport{Outcome: BuiltinStopped, NameSuffix: k.suffix, Detail: "the recovered copy could not be opened: " + SanitizeLabel(err.Error(), 160)}
 	}
 	defer f.Close()
 	var size int64
-	if fi, serr := f.Stat(); serr == nil {
+	if fi, serr := in.Reads.Stat(in.File); serr == nil {
 		size = fi.Size()
 	}
 	file := &posReader{ctx: ctx, r: f}

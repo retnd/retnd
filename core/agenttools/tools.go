@@ -177,6 +177,7 @@ const (
 
 	whyAudit = "the audit trail is read by an operator from a terminal or the browser; an agent's own calls are in it and it never reads it back"
 
+	whyDrives          = "the drive readings are for a person deciding when to replace hardware, and the first release of them is not in the agent tool spec (#1826)"
 	whyOperationAction = "this action on the operations route is a restore, a hold or a snapshot check, each a person's decision about data, and no tool starts it"
 )
 
@@ -328,7 +329,7 @@ var toolRows = []Row{
 	{
 		Tool: "retention_preview", Method: "GET", Route: "/backup-sets/{source}/{set}/retention/preview", Scope: ScopeRead,
 		Description: "Preview what retention would keep and delete for one backup set, with the reason for each verdict. It deletes nothing.",
-		Untrusted:   []string{"verdicts[].artifact", "verdicts[].reason", "moves[].artifact", "unconfirmed_placements[]"},
+		Untrusted:   []string{"verdicts[].artifact", "verdicts[].reason", "moves[].artifact", "unconfirmed_placements[]", "restore_point_read", "set_aside[]"},
 	},
 	{
 		Tool: "workflow_runs_list", Method: "GET", Route: "/workflow-runs", Scope: ScopeRead,
@@ -423,6 +424,7 @@ var refusalRows = join(
 		{Method: "POST", Route: "/operations", Action: "hold_snapshot", Why: whyOperationAction},
 		{Method: "POST", Route: "/operations", Action: "release_snapshot_hold", Why: whyOperationAction},
 	},
+	no(whyDrives, "GET /drives", "GET /settings/drives"),
 	no(whyAuth,
 		"POST /auth/login", "POST /auth/enroll", "POST /auth/password", "POST /auth/logout", "GET /auth/session",
 		"POST /auth/forgot-password", "POST /auth/reset-password", "POST /auth/verify-email",
@@ -459,12 +461,14 @@ var refusalRows = join(
 		"POST /quarantine/{source}/{set}/{name}/reinstate",
 		"DELETE /backup-sets/{source}/{set}/aside/{name}"),
 	no(whyConfigure,
+		"PATCH /settings/storage-costs",
 		"PATCH /backup-sets/{source}/{set}", "POST /backup-sets/{source}/{set}/read-only",
 		"POST /backup-sets/{source}/{set}/edit-hold", "POST /backup-sets/{source}/{set}/edit-hold/release",
 		"PUT /storage-mediums/{id}", "PUT /storage-mediums/{id}/default",
 		"PATCH /settings", "PATCH /settings/workflow", "PATCH /backup-sets/{source}/{set}/workflow",
 		"PATCH /settings/assurance", "DELETE /backup-sets/{source}/{set}/assurance",
 		"PATCH /settings/observability",
+		"PATCH /settings/drives",
 		"PATCH /encryption/policy", "POST /encryption/policy/reset",
 		"PUT /backup-sets/{source}/{set}/encryption", "DELETE /backup-sets/{source}/{set}/encryption",
 		"POST /assurance/validators", "PUT /assurance/validators/{name}", "DELETE /assurance/validators/{name}"),
@@ -480,7 +484,7 @@ var refusalRows = join(
 	no(whyConfirmDecide, "GET /agent/confirmations", "POST /agent/confirmations/{id}/approve", "POST /agent/confirmations/{id}/deny"),
 	no(whyTransport, "POST /agent/mcp", "GET /agent/mcp", "DELETE /agent/mcp"),
 	no(whyRead,
-		"GET /system/version", "GET /system/capabilities", "GET /system/staging-directories", "GET /system/storage",
+		"GET /system/version", "GET /system/capabilities", "GET /system/staging-directories", "GET /system/storage", "GET /storage-costs", "GET /settings/storage-costs",
 		"GET /backup-sets/{source}/{set}/snapshots", "GET /backup-sets/{source}/{set}/snapshots/{run}",
 		"GET /backup-sets/{source}/{set}/holds", "GET /backup-sets/{source}/{set}/snapshot-retention",
 		"GET /repositories", "GET /repositories/{domain}/maintenance",
@@ -491,5 +495,5 @@ var refusalRows = join(
 		"GET /settings/assurance", "GET /settings/observability", "GET /backup-sets/{source}/{set}/recovery-test/output",
 		"GET /encryption/suites", "GET /encryption/encrypt-existing", "GET /encryption/reencrypt",
 		"GET /assurance/validators", "GET /assurance/validator-patterns", "GET /assurance/default-validator-script",
-		"GET /assurance/operations/{op}", "GET /workflow-runs/{run}/steps", "GET /workflow-recovery"),
+		"GET /assurance/operations/{op}", "GET /assurance/reads", "GET /workflow-runs/{run}/steps", "GET /workflow-recovery"),
 )

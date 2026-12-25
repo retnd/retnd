@@ -56,6 +56,7 @@ import (
 
 	"github.com/retnd/retnd/core/internal/config"
 	"github.com/retnd/retnd/core/internal/lifecycle"
+	"github.com/retnd/retnd/core/internal/localread"
 	"github.com/retnd/retnd/core/internal/model"
 	"github.com/retnd/retnd/core/internal/placement"
 	"github.com/retnd/retnd/core/internal/state"
@@ -107,6 +108,8 @@ type Mediums interface {
 // is reported as not checked rather than as passed, which is exactly the
 // checked-versus-passed distinction this package already draws.
 type Deps struct {
+	capChanged bool
+
 	// Journal is both the source of what to consider and the destination
 	// for what is found. It is the wider interface rather than
 	// lifecycle.Journal because this package has to enumerate a backup set
@@ -147,9 +150,16 @@ type Deps struct {
 	// which is only right for a test.
 	Limits *Limits
 
+	Reads *localread.Reader
+
 	// Holder names this process's lease on a copy. It must differ between a
 	// scheduler and a manual scrub so they conflict instead of renewing.
 	Holder string
+
+	// Budget is the daily read budget every scrub in this process draws on.
+	// Nil means no budget. Share one across every Run so the day's bytes are
+	// counted once, whichever set or trigger read them.
+	Budget *Budget
 
 	// OnResult, when non-nil, is called with each artifact's finding as it
 	// is concluded. It is the live-progress seam: per-copy progress is
@@ -213,6 +223,10 @@ type CopyResult struct {
 	// Refused is true when the read was not made because it would have
 	// spent money nobody acknowledged. A refusal is reported, not recorded.
 	Refused bool
+	// Deferred is true when the read stopped because the day's budget ran
+	// out. The copy keeps its place and resumes from where it stopped. It
+	// has no verdict, and it is not a failure.
+	Deferred bool
 }
 
 // Finding is one artifact Run examined.
@@ -321,6 +335,8 @@ const (
 	SkipHeld SkipReason = "held"
 	// SkipLeased means another scrubber holds the copy right now.
 	SkipLeased SkipReason = "leased"
+	// SkipBudget means the day's read budget is spent, so nothing was read.
+	SkipBudget SkipReason = "budget"
 )
 
 // Skip is one copy a pass did not scrub, and why.
@@ -413,17 +429,41 @@ func RunWith(ctx context.Context, deps Deps, set model.BackupSetID, cfg config.R
 		return report, nil
 	}
 
+	now := deps.now()
+	spent := false
+	if !opts.Force {
+		var err error
+		spent, err = deps.Budget.Exhausted(ctx, now)
+		if err != nil {
+			return Report{}, fmt.Errorf("revalidate: reading the read budget: %w", err)
+		}
+		if spent {
+			report.Skipped = append(report.Skipped, Skip{Reason: SkipBudget})
+		}
+	}
+
 	records, err := deps.Journal.ListByBackupSet(ctx, set)
 	if err != nil {
 		return Report{}, fmt.Errorf("revalidate: listing %s: %w", set, err)
 	}
+	listed := records
+	if spent {
+		records = withoutLocalCopies(records)
+		if len(records) == 0 {
+			return report, nil
+		}
+	}
 
-	now := deps.now()
 	var due []state.Record
 	if opts.Force {
 		due = SelectEligible(records)
 	} else {
-		due = SelectDue(records, cfg, now)
+		changed, err := changedLocalCopies(ctx, deps, set)
+		if err != nil {
+			return Report{}, fmt.Errorf("revalidate: reading the copies queued for a content check in %s: %w", set, err)
+		}
+		due = SelectDueChangedFirst(records, cfg, now, changed)
+		deps.capChanged = OthersDue(records, cfg, now, changed)
 	}
 	if opts.Only != nil {
 		kept := due[:0:0]
@@ -502,9 +542,29 @@ feed:
 		return a.Medium < b.Medium
 	})
 	if stopErr == nil {
-		report.Unknown, report.Unlisted = listDestinations(ctx, deps, set, records, opts, report.Selected)
+		report.Unknown, report.Unlisted = listDestinations(ctx, deps, set, listed, opts, report.Selected)
 	}
 	return report, stopErr
+}
+
+func withoutLocalCopies(records []state.Record) []state.Record {
+	var out []state.Record
+	for _, rec := range records {
+		if _, local := rec.LocalPlacement(); !local && len(ScrubTargets(rec)) > 0 {
+			out = append(out, rec)
+		}
+	}
+	return out
+}
+
+func changedLocalCopies(ctx context.Context, deps Deps, set model.BackupSetID) (map[model.ArtifactID]time.Time, error) {
+	source, ok := deps.Journal.(interface {
+		ChangedLocalCopies(ctx context.Context, set model.BackupSetID) (map[model.ArtifactID]time.Time, error)
+	})
+	if !ok {
+		return nil, nil
+	}
+	return source.ChangedLocalCopies(ctx, set)
 }
 
 // scrubArtifact is one artifact's whole scrub: adopt a legacy row, take the
@@ -537,7 +597,7 @@ func scrubArtifact(ctx context.Context, deps Deps, cfg config.Revalidation, opts
 			continue
 		}
 		if isScrubTarget(rec, p) {
-			ok, claimErr := deps.Journal.ClaimCopyScrub(ctx, rec.Artifact, p.Medium, holder, now, bounds.LeaseTTL)
+			ok, claimErr := deps.Journal.ClaimCopyScrub(ctx, rec.Artifact, p.Medium, holder, deps.now(), bounds.LeaseTTL)
 			if claimErr != nil {
 				releaseAll(deps, rec.Artifact, claimed, holder)
 				return nil, skips, 0, claimErr
@@ -794,7 +854,7 @@ func otherVerifiedCopy(rec state.Record, copies []copyOutcome) (string, bool) {
 func copyResults(cs []copyOutcome) []CopyResult {
 	out := make([]CopyResult, 0, len(cs))
 	for _, c := range cs {
-		out = append(out, CopyResult{Medium: c.medium, Verdict: c.verdict, Class: c.class, Reason: c.reason, Refused: c.refused})
+		out = append(out, CopyResult{Medium: c.medium, Verdict: c.verdict, Class: c.class, Reason: c.reason, Refused: c.refused, Deferred: c.deferred})
 	}
 	return out
 }
@@ -813,7 +873,7 @@ func recordCopies(ctx context.Context, deps Deps, cfg config.Revalidation, rec s
 	}
 	for i := range copies {
 		c := copies[i]
-		if c.refused {
+		if c.refused || c.deferred {
 			continue
 		}
 		prior := byMedium[c.medium]

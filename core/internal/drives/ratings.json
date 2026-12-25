@@ -1,0 +1,6258 @@
+{
+ "schema": 1,
+ "collected_on": "2026-12-24",
+ "units": {
+  "tb": "10^12 bytes",
+  "capacity_gb": "10^9 bytes"
+ },
+ "entries": [
+  {
+   "brand": "Intel",
+   "series": "Optane Persistent Memory 200 series",
+   "kind": "pmem",
+   "capacity_gb": 128,
+   "model_patterns": [
+    "^NMB1XXD128GPS"
+   ],
+   "tbw_tb": 292000,
+   "workload_tb_per_year": null,
+   "source_url": "https://cdrdv2-public.intel.com/754277/optane-200-series-product-brief.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Intel",
+   "series": "Optane Persistent Memory 200 series",
+   "kind": "pmem",
+   "capacity_gb": 256,
+   "model_patterns": [
+    "^NMB1XXD256GPS"
+   ],
+   "tbw_tb": 497000,
+   "workload_tb_per_year": null,
+   "source_url": "https://cdrdv2-public.intel.com/754277/optane-200-series-product-brief.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Intel",
+   "series": "Optane Persistent Memory 200 series",
+   "kind": "pmem",
+   "capacity_gb": 512,
+   "model_patterns": [
+    "^NMB1XXD512GPS"
+   ],
+   "tbw_tb": 410000,
+   "workload_tb_per_year": null,
+   "source_url": "https://cdrdv2-public.intel.com/754277/optane-200-series-product-brief.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Intel",
+   "series": "Optane Persistent Memory 300 series",
+   "kind": "pmem",
+   "capacity_gb": 128,
+   "model_patterns": [
+    "^NMC2XXD128GPS"
+   ],
+   "tbw_tb": 255000,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.colfax-intl.com/downloads/intel-optane-persistent-memory-300-series-brief.pdf",
+   "confidence": "medium"
+  },
+  {
+   "brand": "Intel",
+   "series": "Optane Persistent Memory 300 series",
+   "kind": "pmem",
+   "capacity_gb": 256,
+   "model_patterns": [
+    "^NMC2XXD256GPS"
+   ],
+   "tbw_tb": 511000,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.colfax-intl.com/downloads/intel-optane-persistent-memory-300-series-brief.pdf",
+   "confidence": "medium"
+  },
+  {
+   "brand": "Intel",
+   "series": "Optane Persistent Memory 300 series",
+   "kind": "pmem",
+   "capacity_gb": 512,
+   "model_patterns": [
+    "^NMC2XXD512GPS"
+   ],
+   "tbw_tb": 437000,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.colfax-intl.com/downloads/intel-optane-persistent-memory-300-series-brief.pdf",
+   "confidence": "medium"
+  },
+  {
+   "brand": "KIOXIA",
+   "series": "BG5",
+   "kind": "nvme",
+   "capacity_gb": 256,
+   "model_patterns": [
+    "KBG5[0A]ZN[SV]256G"
+   ],
+   "tbw_tb": 150,
+   "workload_tb_per_year": null,
+   "source_url": "https://americas.kioxia.com/content/dam/kioxia/shared/business/ssd/client-ssd/asset/productbrief/cSSD-BG5-product-brief.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "KIOXIA",
+   "series": "BG5",
+   "kind": "nvme",
+   "capacity_gb": 512,
+   "model_patterns": [
+    "KBG5[0A]ZN[SV]512G"
+   ],
+   "tbw_tb": 300,
+   "workload_tb_per_year": null,
+   "source_url": "https://americas.kioxia.com/content/dam/kioxia/shared/business/ssd/client-ssd/asset/productbrief/cSSD-BG5-product-brief.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "KIOXIA",
+   "series": "BG5",
+   "kind": "nvme",
+   "capacity_gb": 1024,
+   "model_patterns": [
+    "KBG5[0A]ZN[SV]1T02"
+   ],
+   "tbw_tb": 600,
+   "workload_tb_per_year": null,
+   "source_url": "https://americas.kioxia.com/content/dam/kioxia/shared/business/ssd/client-ssd/asset/productbrief/cSSD-BG5-product-brief.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "A2000",
+   "kind": "nvme",
+   "capacity_gb": 250,
+   "model_patterns": [
+    "^KINGSTON SA2000M8250G"
+   ],
+   "tbw_tb": 150,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/A2000_us.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "A2000",
+   "kind": "nvme",
+   "capacity_gb": 500,
+   "model_patterns": [
+    "^KINGSTON SA2000M8500G"
+   ],
+   "tbw_tb": 350,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/A2000_us.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "A2000",
+   "kind": "nvme",
+   "capacity_gb": 1000,
+   "model_patterns": [
+    "^KINGSTON SA2000M81000G"
+   ],
+   "tbw_tb": 600,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/A2000_us.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "A400",
+   "kind": "sata_ssd",
+   "capacity_gb": 240,
+   "model_patterns": [
+    "^KINGSTON SA400S37240G"
+   ],
+   "tbw_tb": 80,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/SA400_us.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "A400",
+   "kind": "sata_ssd",
+   "capacity_gb": 480,
+   "model_patterns": [
+    "^KINGSTON SA400S37480G"
+   ],
+   "tbw_tb": 160,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/SA400_us.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "A400",
+   "kind": "sata_ssd",
+   "capacity_gb": 960,
+   "model_patterns": [
+    "^KINGSTON SA400S37960G"
+   ],
+   "tbw_tb": 300,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/SA400_us.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "DC1500M",
+   "kind": "nvme",
+   "capacity_gb": 960,
+   "model_patterns": [
+    "^KINGSTON SEDC1500M/?960G"
+   ],
+   "tbw_tb": 1752,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/dc1500m_en.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "DC1500M",
+   "kind": "nvme",
+   "capacity_gb": 1920,
+   "model_patterns": [
+    "^KINGSTON SEDC1500M/?1920G"
+   ],
+   "tbw_tb": 3504,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/dc1500m_en.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "DC1500M",
+   "kind": "nvme",
+   "capacity_gb": 3840,
+   "model_patterns": [
+    "^KINGSTON SEDC1500M/?3840G"
+   ],
+   "tbw_tb": 7008,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/dc1500m_en.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "DC1500M",
+   "kind": "nvme",
+   "capacity_gb": 7680,
+   "model_patterns": [
+    "^KINGSTON SEDC1500M/?7680G"
+   ],
+   "tbw_tb": 14016,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/dc1500m_en.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "DC2000B",
+   "kind": "nvme",
+   "capacity_gb": 240,
+   "model_patterns": [
+    "^KINGSTON SEDC2000BY?M8/?undefined"
+   ],
+   "tbw_tb": 175,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/SEDC2000B_en.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "DC2000B",
+   "kind": "nvme",
+   "capacity_gb": 480,
+   "model_patterns": [
+    "^KINGSTON SEDC2000BY?M8/?480G"
+   ],
+   "tbw_tb": 350,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/SEDC2000B_en.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "DC2000B",
+   "kind": "nvme",
+   "capacity_gb": 960,
+   "model_patterns": [
+    "^KINGSTON SEDC2000BY?M8/?960G"
+   ],
+   "tbw_tb": 700,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/SEDC2000B_en.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "DC500M",
+   "kind": "sata_ssd",
+   "capacity_gb": 480,
+   "model_patterns": [
+    "^KINGSTON SEDC500M/?480G"
+   ],
+   "tbw_tb": 1139,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/SEDC500R_us.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "DC500M",
+   "kind": "sata_ssd",
+   "capacity_gb": 960,
+   "model_patterns": [
+    "^KINGSTON SEDC500M/?960G"
+   ],
+   "tbw_tb": 2278,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/SEDC500R_us.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "DC500M",
+   "kind": "sata_ssd",
+   "capacity_gb": 1920,
+   "model_patterns": [
+    "^KINGSTON SEDC500M/?1920G"
+   ],
+   "tbw_tb": 4555,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/SEDC500R_us.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "DC500M",
+   "kind": "sata_ssd",
+   "capacity_gb": 3840,
+   "model_patterns": [
+    "^KINGSTON SEDC500M/?3840G"
+   ],
+   "tbw_tb": 9110,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/SEDC500R_us.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "DC500R",
+   "kind": "sata_ssd",
+   "capacity_gb": 480,
+   "model_patterns": [
+    "^KINGSTON SEDC500R/?480G"
+   ],
+   "tbw_tb": 438,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/SEDC500R_us.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "DC500R",
+   "kind": "sata_ssd",
+   "capacity_gb": 960,
+   "model_patterns": [
+    "^KINGSTON SEDC500R/?960G"
+   ],
+   "tbw_tb": 876,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/SEDC500R_us.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "DC500R",
+   "kind": "sata_ssd",
+   "capacity_gb": 1920,
+   "model_patterns": [
+    "^KINGSTON SEDC500R/?1920G"
+   ],
+   "tbw_tb": 1752,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/SEDC500R_us.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "DC500R",
+   "kind": "sata_ssd",
+   "capacity_gb": 3840,
+   "model_patterns": [
+    "^KINGSTON SEDC500R/?3840G"
+   ],
+   "tbw_tb": 3504,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/SEDC500R_us.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "DC500R",
+   "kind": "sata_ssd",
+   "capacity_gb": 7680,
+   "model_patterns": [
+    "^KINGSTON SEDC500R/?7680G"
+   ],
+   "tbw_tb": 9345,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/SEDC500R_us.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "DC600M",
+   "kind": "sata_ssd",
+   "capacity_gb": 480,
+   "model_patterns": [
+    "^KINGSTON SEDC600ME?480G"
+   ],
+   "tbw_tb": 876,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/SEDC600M_us.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "DC600M",
+   "kind": "sata_ssd",
+   "capacity_gb": 960,
+   "model_patterns": [
+    "^KINGSTON SEDC600ME?960G"
+   ],
+   "tbw_tb": 1752,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/SEDC600M_us.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "DC600M",
+   "kind": "sata_ssd",
+   "capacity_gb": 1920,
+   "model_patterns": [
+    "^KINGSTON SEDC600ME?(1920G|1\\.92T)"
+   ],
+   "tbw_tb": 3504,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/SEDC600M_us.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "DC600M",
+   "kind": "sata_ssd",
+   "capacity_gb": 3840,
+   "model_patterns": [
+    "^KINGSTON SEDC600ME?3840G"
+   ],
+   "tbw_tb": 7008,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/SEDC600M_us.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "DC600M",
+   "kind": "sata_ssd",
+   "capacity_gb": 7680,
+   "model_patterns": [
+    "^KINGSTON SEDC600ME?7680G"
+   ],
+   "tbw_tb": 14016,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/SEDC600M_us.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "FURY Renegade",
+   "kind": "nvme",
+   "capacity_gb": 1000,
+   "model_patterns": [
+    "^KINGSTON SFYR[SD]1000G"
+   ],
+   "tbw_tb": 1000,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/sfyr_us.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "FURY Renegade",
+   "kind": "nvme",
+   "capacity_gb": 2000,
+   "model_patterns": [
+    "^KINGSTON SFYR[SD]2000G"
+   ],
+   "tbw_tb": 2000,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/sfyr_us.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "FURY Renegade",
+   "kind": "nvme",
+   "capacity_gb": 4000,
+   "model_patterns": [
+    "^KINGSTON SFYR[SD]4000G"
+   ],
+   "tbw_tb": 4000,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/sfyr_us.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "FURY Renegade G5",
+   "kind": "nvme",
+   "capacity_gb": 1024,
+   "model_patterns": [
+    "KINGSTON SFYR2S1T0"
+   ],
+   "tbw_tb": 1000,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/SFYR2S_en.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "FURY Renegade G5",
+   "kind": "nvme",
+   "capacity_gb": 2048,
+   "model_patterns": [
+    "KINGSTON SFYR2S2T0"
+   ],
+   "tbw_tb": 2000,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/SFYR2S_en.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "FURY Renegade G5",
+   "kind": "nvme",
+   "capacity_gb": 4096,
+   "model_patterns": [
+    "KINGSTON SFYR2S4T0"
+   ],
+   "tbw_tb": 4000,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/SFYR2S_en.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "FURY Renegade G5",
+   "kind": "nvme",
+   "capacity_gb": 8192,
+   "model_patterns": [
+    "KINGSTON SFYR2D8T1"
+   ],
+   "tbw_tb": 8000,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/SFYR2S_en.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "KC2500",
+   "kind": "nvme",
+   "capacity_gb": 250,
+   "model_patterns": [
+    "^KINGSTON SKC2500M8250G"
+   ],
+   "tbw_tb": 150,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/kc2500_us.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "KC2500",
+   "kind": "nvme",
+   "capacity_gb": 500,
+   "model_patterns": [
+    "^KINGSTON SKC2500M8500G"
+   ],
+   "tbw_tb": 300,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/kc2500_us.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "KC2500",
+   "kind": "nvme",
+   "capacity_gb": 1000,
+   "model_patterns": [
+    "^KINGSTON SKC2500M81000G"
+   ],
+   "tbw_tb": 600,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/kc2500_us.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "KC2500",
+   "kind": "nvme",
+   "capacity_gb": 2000,
+   "model_patterns": [
+    "^KINGSTON SKC2500M82000G"
+   ],
+   "tbw_tb": 1200,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/kc2500_us.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "KC3000",
+   "kind": "nvme",
+   "capacity_gb": 512,
+   "model_patterns": [
+    "^KINGSTON SKC3000S512G"
+   ],
+   "tbw_tb": 400,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/KC3000_us.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "KC3000",
+   "kind": "nvme",
+   "capacity_gb": 1024,
+   "model_patterns": [
+    "^KINGSTON SKC3000S1024G"
+   ],
+   "tbw_tb": 800,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/KC3000_us.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "KC3000",
+   "kind": "nvme",
+   "capacity_gb": 2048,
+   "model_patterns": [
+    "^KINGSTON SKC3000D2048G"
+   ],
+   "tbw_tb": 1600,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/KC3000_us.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "KC3000",
+   "kind": "nvme",
+   "capacity_gb": 4096,
+   "model_patterns": [
+    "^KINGSTON SKC3000D4096G"
+   ],
+   "tbw_tb": 3200,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/KC3000_us.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "KC600",
+   "kind": "sata_ssd",
+   "capacity_gb": 256,
+   "model_patterns": [
+    "^KINGSTON SKC600256G"
+   ],
+   "tbw_tb": 150,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/kc600_us.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "KC600",
+   "kind": "sata_ssd",
+   "capacity_gb": 512,
+   "model_patterns": [
+    "^KINGSTON SKC600512G"
+   ],
+   "tbw_tb": 300,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/kc600_us.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "KC600",
+   "kind": "sata_ssd",
+   "capacity_gb": 1024,
+   "model_patterns": [
+    "^KINGSTON SKC6001024G"
+   ],
+   "tbw_tb": 600,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/kc600_us.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "KC600",
+   "kind": "sata_ssd",
+   "capacity_gb": 2048,
+   "model_patterns": [
+    "^KINGSTON SKC6002048G"
+   ],
+   "tbw_tb": 1200,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/kc600_us.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "NV1",
+   "kind": "nvme",
+   "capacity_gb": 250,
+   "model_patterns": [
+    "^KINGSTON SNVS250G"
+   ],
+   "tbw_tb": 60,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/snvs_us.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "NV1",
+   "kind": "nvme",
+   "capacity_gb": 500,
+   "model_patterns": [
+    "^KINGSTON SNVS500G"
+   ],
+   "tbw_tb": 120,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/snvs_us.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "NV1",
+   "kind": "nvme",
+   "capacity_gb": 1000,
+   "model_patterns": [
+    "^KINGSTON SNVS1000G"
+   ],
+   "tbw_tb": 240,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/snvs_us.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "NV1",
+   "kind": "nvme",
+   "capacity_gb": 2000,
+   "model_patterns": [
+    "^KINGSTON SNVS2000G"
+   ],
+   "tbw_tb": 480,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/snvs_us.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "NV2",
+   "kind": "nvme",
+   "capacity_gb": 250,
+   "model_patterns": [
+    "^KINGSTON SNV2S250G"
+   ],
+   "tbw_tb": 80,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/snv2s_us.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "NV2",
+   "kind": "nvme",
+   "capacity_gb": 500,
+   "model_patterns": [
+    "^KINGSTON SNV2S500G"
+   ],
+   "tbw_tb": 160,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/snv2s_us.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "NV2",
+   "kind": "nvme",
+   "capacity_gb": 1000,
+   "model_patterns": [
+    "^KINGSTON SNV2S1000G"
+   ],
+   "tbw_tb": 320,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/snv2s_us.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "NV2",
+   "kind": "nvme",
+   "capacity_gb": 2000,
+   "model_patterns": [
+    "^KINGSTON SNV2S2000G"
+   ],
+   "tbw_tb": 640,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/snv2s_us.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "NV2",
+   "kind": "nvme",
+   "capacity_gb": 4000,
+   "model_patterns": [
+    "^KINGSTON SNV2S4000G"
+   ],
+   "tbw_tb": 1280,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/snv2s_us.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "NV3",
+   "kind": "nvme",
+   "capacity_gb": 500,
+   "model_patterns": [
+    "^KINGSTON SNV3S500G"
+   ],
+   "tbw_tb": 160,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/SNV3S_us.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "NV3",
+   "kind": "nvme",
+   "capacity_gb": 1000,
+   "model_patterns": [
+    "^KINGSTON SNV3S1000G"
+   ],
+   "tbw_tb": 320,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/SNV3S_us.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "NV3",
+   "kind": "nvme",
+   "capacity_gb": 2000,
+   "model_patterns": [
+    "^KINGSTON SNV3S2000G"
+   ],
+   "tbw_tb": 640,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/SNV3S_us.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kingston",
+   "series": "NV3",
+   "kind": "nvme",
+   "capacity_gb": 4000,
+   "model_patterns": [
+    "^KINGSTON SNV3S4000G"
+   ],
+   "tbw_tb": 1280,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.kingston.com/datasheets/SNV3S_us.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kioxia",
+   "series": "CM6-R",
+   "kind": "nvme",
+   "capacity_gb": 960,
+   "model_patterns": [
+    "^(KIOXIA )?KCM6[1XDF]RUL960G"
+   ],
+   "tbw_tb": 1752,
+   "workload_tb_per_year": null,
+   "source_url": "https://americas.kioxia.com/content/dam/kioxia/shared/business/ssd/enterprise-ssd/asset/productbrief/eSSD-CM6-R-product-brief.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kioxia",
+   "series": "CM6-R",
+   "kind": "nvme",
+   "capacity_gb": 1920,
+   "model_patterns": [
+    "^(KIOXIA )?KCM6[1XDF]RUL1T92"
+   ],
+   "tbw_tb": 3504,
+   "workload_tb_per_year": null,
+   "source_url": "https://americas.kioxia.com/content/dam/kioxia/shared/business/ssd/enterprise-ssd/asset/productbrief/eSSD-CM6-R-product-brief.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kioxia",
+   "series": "CM6-R",
+   "kind": "nvme",
+   "capacity_gb": 3840,
+   "model_patterns": [
+    "^(KIOXIA )?KCM6[1XDF]RUL3T84"
+   ],
+   "tbw_tb": 7008,
+   "workload_tb_per_year": null,
+   "source_url": "https://americas.kioxia.com/content/dam/kioxia/shared/business/ssd/enterprise-ssd/asset/productbrief/eSSD-CM6-R-product-brief.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kioxia",
+   "series": "CM6-R",
+   "kind": "nvme",
+   "capacity_gb": 7680,
+   "model_patterns": [
+    "^(KIOXIA )?KCM6[1XDF]RUL7T68"
+   ],
+   "tbw_tb": 14016,
+   "workload_tb_per_year": null,
+   "source_url": "https://americas.kioxia.com/content/dam/kioxia/shared/business/ssd/enterprise-ssd/asset/productbrief/eSSD-CM6-R-product-brief.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kioxia",
+   "series": "CM6-R",
+   "kind": "nvme",
+   "capacity_gb": 15360,
+   "model_patterns": [
+    "^(KIOXIA )?KCM6[1XDF]RUL15T3"
+   ],
+   "tbw_tb": 28032,
+   "workload_tb_per_year": null,
+   "source_url": "https://americas.kioxia.com/content/dam/kioxia/shared/business/ssd/enterprise-ssd/asset/productbrief/eSSD-CM6-R-product-brief.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kioxia",
+   "series": "CM6-R",
+   "kind": "nvme",
+   "capacity_gb": 30720,
+   "model_patterns": [
+    "^(KIOXIA )?KCM6[1XDF]RUL30T7"
+   ],
+   "tbw_tb": 56064,
+   "workload_tb_per_year": null,
+   "source_url": "https://americas.kioxia.com/content/dam/kioxia/shared/business/ssd/enterprise-ssd/asset/productbrief/eSSD-CM6-R-product-brief.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kioxia",
+   "series": "CM6-V",
+   "kind": "nvme",
+   "capacity_gb": 800,
+   "model_patterns": [
+    "^(KIOXIA )?KCM6[1XDF]VUL800G"
+   ],
+   "tbw_tb": 4380,
+   "workload_tb_per_year": null,
+   "source_url": "https://americas.kioxia.com/content/dam/kioxia/shared/business/ssd/enterprise-ssd/asset/productbrief/eSSD-CM6-V-product-brief.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kioxia",
+   "series": "CM6-V",
+   "kind": "nvme",
+   "capacity_gb": 1600,
+   "model_patterns": [
+    "^(KIOXIA )?KCM6[1XDF]VUL1T60"
+   ],
+   "tbw_tb": 8760,
+   "workload_tb_per_year": null,
+   "source_url": "https://americas.kioxia.com/content/dam/kioxia/shared/business/ssd/enterprise-ssd/asset/productbrief/eSSD-CM6-V-product-brief.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kioxia",
+   "series": "CM6-V",
+   "kind": "nvme",
+   "capacity_gb": 3200,
+   "model_patterns": [
+    "^(KIOXIA )?KCM6[1XDF]VUL3T20"
+   ],
+   "tbw_tb": 17520,
+   "workload_tb_per_year": null,
+   "source_url": "https://americas.kioxia.com/content/dam/kioxia/shared/business/ssd/enterprise-ssd/asset/productbrief/eSSD-CM6-V-product-brief.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kioxia",
+   "series": "CM6-V",
+   "kind": "nvme",
+   "capacity_gb": 6400,
+   "model_patterns": [
+    "^(KIOXIA )?KCM6[1XDF]VUL6T40"
+   ],
+   "tbw_tb": 35040,
+   "workload_tb_per_year": null,
+   "source_url": "https://americas.kioxia.com/content/dam/kioxia/shared/business/ssd/enterprise-ssd/asset/productbrief/eSSD-CM6-V-product-brief.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kioxia",
+   "series": "CM6-V",
+   "kind": "nvme",
+   "capacity_gb": 12800,
+   "model_patterns": [
+    "^(KIOXIA )?KCM6[1XDF]VUL12T8"
+   ],
+   "tbw_tb": 70080,
+   "workload_tb_per_year": null,
+   "source_url": "https://americas.kioxia.com/content/dam/kioxia/shared/business/ssd/enterprise-ssd/asset/productbrief/eSSD-CM6-V-product-brief.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kioxia",
+   "series": "CM7-R",
+   "kind": "nvme",
+   "capacity_gb": 1920,
+   "model_patterns": [
+    "^(KIOXIA )?KCMY[1XDF]RUG1T92"
+   ],
+   "tbw_tb": 3504,
+   "workload_tb_per_year": null,
+   "source_url": "https://americas.kioxia.com/content/dam/kioxia/shared/business/ssd/enterprise-ssd/asset/productbrief/eSSD-CM7-R-product-brief.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kioxia",
+   "series": "CM7-R",
+   "kind": "nvme",
+   "capacity_gb": 3840,
+   "model_patterns": [
+    "^(KIOXIA )?KCMY[1XDF]RUG3T84"
+   ],
+   "tbw_tb": 7008,
+   "workload_tb_per_year": null,
+   "source_url": "https://americas.kioxia.com/content/dam/kioxia/shared/business/ssd/enterprise-ssd/asset/productbrief/eSSD-CM7-R-product-brief.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kioxia",
+   "series": "CM7-R",
+   "kind": "nvme",
+   "capacity_gb": 7680,
+   "model_patterns": [
+    "^(KIOXIA )?KCMY[1XDF]RUG7T68"
+   ],
+   "tbw_tb": 14016,
+   "workload_tb_per_year": null,
+   "source_url": "https://americas.kioxia.com/content/dam/kioxia/shared/business/ssd/enterprise-ssd/asset/productbrief/eSSD-CM7-R-product-brief.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kioxia",
+   "series": "CM7-R",
+   "kind": "nvme",
+   "capacity_gb": 15360,
+   "model_patterns": [
+    "^(KIOXIA )?KCMY[1XDF]RUG15T3"
+   ],
+   "tbw_tb": 28032,
+   "workload_tb_per_year": null,
+   "source_url": "https://americas.kioxia.com/content/dam/kioxia/shared/business/ssd/enterprise-ssd/asset/productbrief/eSSD-CM7-R-product-brief.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kioxia",
+   "series": "CM7-R",
+   "kind": "nvme",
+   "capacity_gb": 30720,
+   "model_patterns": [
+    "^(KIOXIA )?KCMY[1XDF]RUG30T7"
+   ],
+   "tbw_tb": 56064,
+   "workload_tb_per_year": null,
+   "source_url": "https://americas.kioxia.com/content/dam/kioxia/shared/business/ssd/enterprise-ssd/asset/productbrief/eSSD-CM7-R-product-brief.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kioxia",
+   "series": "CM7-V",
+   "kind": "nvme",
+   "capacity_gb": 1600,
+   "model_patterns": [
+    "^(KIOXIA )?KCMY[1XDF]VUG1T60"
+   ],
+   "tbw_tb": 8760,
+   "workload_tb_per_year": null,
+   "source_url": "https://americas.kioxia.com/content/dam/kioxia/shared/business/ssd/enterprise-ssd/asset/productbrief/eSSD-CM7-V-product-brief.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kioxia",
+   "series": "CM7-V",
+   "kind": "nvme",
+   "capacity_gb": 3200,
+   "model_patterns": [
+    "^(KIOXIA )?KCMY[1XDF]VUG3T20"
+   ],
+   "tbw_tb": 17520,
+   "workload_tb_per_year": null,
+   "source_url": "https://americas.kioxia.com/content/dam/kioxia/shared/business/ssd/enterprise-ssd/asset/productbrief/eSSD-CM7-V-product-brief.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kioxia",
+   "series": "CM7-V",
+   "kind": "nvme",
+   "capacity_gb": 6400,
+   "model_patterns": [
+    "^(KIOXIA )?KCMY[1XDF]VUG6T40"
+   ],
+   "tbw_tb": 35040,
+   "workload_tb_per_year": null,
+   "source_url": "https://americas.kioxia.com/content/dam/kioxia/shared/business/ssd/enterprise-ssd/asset/productbrief/eSSD-CM7-V-product-brief.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Kioxia",
+   "series": "CM7-V",
+   "kind": "nvme",
+   "capacity_gb": 12800,
+   "model_patterns": [
+    "^(KIOXIA )?KCMY[1XDF]VUG12T8"
+   ],
+   "tbw_tb": 70080,
+   "workload_tb_per_year": null,
+   "source_url": "https://americas.kioxia.com/content/dam/kioxia/shared/business/ssd/enterprise-ssd/asset/productbrief/eSSD-CM7-V-product-brief.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Micron",
+   "series": "5300 MAX",
+   "kind": "sata_ssd",
+   "capacity_gb": 240,
+   "model_patterns": [
+    "^Micron_5300_MTFDDAK240TDT"
+   ],
+   "tbw_tb": 2190,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.simms.co.uk/PDFS/Products/SSD/5300_product_brief.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Micron",
+   "series": "5300 MAX",
+   "kind": "sata_ssd",
+   "capacity_gb": 480,
+   "model_patterns": [
+    "^Micron_5300_MTFDDAK480TDT"
+   ],
+   "tbw_tb": 4380,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.simms.co.uk/PDFS/Products/SSD/5300_product_brief.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Micron",
+   "series": "5300 MAX",
+   "kind": "sata_ssd",
+   "capacity_gb": 960,
+   "model_patterns": [
+    "^Micron_5300_MTFDDAK960TDT"
+   ],
+   "tbw_tb": 8760,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.simms.co.uk/PDFS/Products/SSD/5300_product_brief.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Micron",
+   "series": "5300 MAX",
+   "kind": "sata_ssd",
+   "capacity_gb": 1920,
+   "model_patterns": [
+    "^Micron_5300_MTFDDAK1T9TDT"
+   ],
+   "tbw_tb": 17520,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.simms.co.uk/PDFS/Products/SSD/5300_product_brief.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Micron",
+   "series": "5300 MAX",
+   "kind": "sata_ssd",
+   "capacity_gb": 3840,
+   "model_patterns": [
+    "^Micron_5300_MTFDDAK3T8TDT"
+   ],
+   "tbw_tb": 24528,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.simms.co.uk/PDFS/Products/SSD/5300_product_brief.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Micron",
+   "series": "5300 PRO",
+   "kind": "sata_ssd",
+   "capacity_gb": 240,
+   "model_patterns": [
+    "^Micron_5300_MTFDDAK240TDS"
+   ],
+   "tbw_tb": 657,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.simms.co.uk/PDFS/Products/SSD/5300_product_brief.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Micron",
+   "series": "5300 PRO",
+   "kind": "sata_ssd",
+   "capacity_gb": 480,
+   "model_patterns": [
+    "^Micron_5300_MTFDDAK480TDS"
+   ],
+   "tbw_tb": 1324,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.simms.co.uk/PDFS/Products/SSD/5300_product_brief.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Micron",
+   "series": "5300 PRO",
+   "kind": "sata_ssd",
+   "capacity_gb": 960,
+   "model_patterns": [
+    "^Micron_5300_MTFDDAK960TDS"
+   ],
+   "tbw_tb": 2628,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.simms.co.uk/PDFS/Products/SSD/5300_product_brief.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Micron",
+   "series": "5300 PRO",
+   "kind": "sata_ssd",
+   "capacity_gb": 1920,
+   "model_patterns": [
+    "^Micron_5300_MTFDDAK1T9TDS"
+   ],
+   "tbw_tb": 5256,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.simms.co.uk/PDFS/Products/SSD/5300_product_brief.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Micron",
+   "series": "5300 PRO",
+   "kind": "sata_ssd",
+   "capacity_gb": 3840,
+   "model_patterns": [
+    "^Micron_5300_MTFDDAK3T8TDS"
+   ],
+   "tbw_tb": 8410,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.simms.co.uk/PDFS/Products/SSD/5300_product_brief.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Micron",
+   "series": "5300 PRO",
+   "kind": "sata_ssd",
+   "capacity_gb": 7680,
+   "model_patterns": [
+    "^Micron_5300_MTFDDAK7T6TDS"
+   ],
+   "tbw_tb": 9110,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.simms.co.uk/PDFS/Products/SSD/5300_product_brief.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "850 EVO",
+   "kind": "sata_ssd",
+   "capacity_gb": 120,
+   "model_patterns": [
+    "^Samsung SSD 850 EVO 120GB"
+   ],
+   "tbw_tb": 75,
+   "workload_tb_per_year": null,
+   "source_url": "https://semiconductor.samsung.com/resources/data-sheet/Samsung_SSD_850_EVO_Data_Sheet_Rev_3_1.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "850 EVO",
+   "kind": "sata_ssd",
+   "capacity_gb": 250,
+   "model_patterns": [
+    "^Samsung SSD 850 EVO 250GB"
+   ],
+   "tbw_tb": 75,
+   "workload_tb_per_year": null,
+   "source_url": "https://semiconductor.samsung.com/resources/data-sheet/Samsung_SSD_850_EVO_Data_Sheet_Rev_3_1.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "850 EVO",
+   "kind": "sata_ssd",
+   "capacity_gb": 500,
+   "model_patterns": [
+    "^Samsung SSD 850 EVO 500GB"
+   ],
+   "tbw_tb": 150,
+   "workload_tb_per_year": null,
+   "source_url": "https://semiconductor.samsung.com/resources/data-sheet/Samsung_SSD_850_EVO_Data_Sheet_Rev_3_1.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "850 EVO",
+   "kind": "sata_ssd",
+   "capacity_gb": 1000,
+   "model_patterns": [
+    "^Samsung SSD 850 EVO 1TB"
+   ],
+   "tbw_tb": 150,
+   "workload_tb_per_year": null,
+   "source_url": "https://semiconductor.samsung.com/resources/data-sheet/Samsung_SSD_850_EVO_Data_Sheet_Rev_3_1.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "850 EVO",
+   "kind": "sata_ssd",
+   "capacity_gb": 2000,
+   "model_patterns": [
+    "^Samsung SSD 850 EVO 2TB"
+   ],
+   "tbw_tb": 300,
+   "workload_tb_per_year": null,
+   "source_url": "https://semiconductor.samsung.com/resources/data-sheet/Samsung_SSD_850_EVO_Data_Sheet_Rev_3_1.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "850 EVO",
+   "kind": "sata_ssd",
+   "capacity_gb": 4000,
+   "model_patterns": [
+    "^Samsung SSD 850 EVO 4TB"
+   ],
+   "tbw_tb": 300,
+   "workload_tb_per_year": null,
+   "source_url": "https://semiconductor.samsung.com/resources/data-sheet/Samsung_SSD_850_EVO_Data_Sheet_Rev_3_1.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "850 PRO",
+   "kind": "sata_ssd",
+   "capacity_gb": 128,
+   "model_patterns": [
+    "^Samsung SSD 850 PRO 128GB"
+   ],
+   "tbw_tb": 150,
+   "workload_tb_per_year": null,
+   "source_url": "https://semiconductor.samsung.com/resources/data-sheet/Samsung_SSD_850_PRO_Data_Sheet_Rev_3.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "850 PRO",
+   "kind": "sata_ssd",
+   "capacity_gb": 256,
+   "model_patterns": [
+    "^Samsung SSD 850 PRO 256GB"
+   ],
+   "tbw_tb": 150,
+   "workload_tb_per_year": null,
+   "source_url": "https://semiconductor.samsung.com/resources/data-sheet/Samsung_SSD_850_PRO_Data_Sheet_Rev_3.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "850 PRO",
+   "kind": "sata_ssd",
+   "capacity_gb": 512,
+   "model_patterns": [
+    "^Samsung SSD 850 PRO 512GB"
+   ],
+   "tbw_tb": 300,
+   "workload_tb_per_year": null,
+   "source_url": "https://semiconductor.samsung.com/resources/data-sheet/Samsung_SSD_850_PRO_Data_Sheet_Rev_3.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "850 PRO",
+   "kind": "sata_ssd",
+   "capacity_gb": 1000,
+   "model_patterns": [
+    "^Samsung SSD 850 PRO 1TB"
+   ],
+   "tbw_tb": 300,
+   "workload_tb_per_year": null,
+   "source_url": "https://semiconductor.samsung.com/resources/data-sheet/Samsung_SSD_850_PRO_Data_Sheet_Rev_3.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "850 PRO",
+   "kind": "sata_ssd",
+   "capacity_gb": 2000,
+   "model_patterns": [
+    "^Samsung SSD 850 PRO 2TB"
+   ],
+   "tbw_tb": 450,
+   "workload_tb_per_year": null,
+   "source_url": "https://semiconductor.samsung.com/resources/data-sheet/Samsung_SSD_850_PRO_Data_Sheet_Rev_3.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "850 PRO",
+   "kind": "sata_ssd",
+   "capacity_gb": 4000,
+   "model_patterns": [
+    "^Samsung SSD 850 PRO 4TB"
+   ],
+   "tbw_tb": 600,
+   "workload_tb_per_year": null,
+   "source_url": "https://semiconductor.samsung.com/resources/data-sheet/Samsung_SSD_850_PRO_Data_Sheet_Rev_3.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "860 EVO",
+   "kind": "sata_ssd",
+   "capacity_gb": 250,
+   "model_patterns": [
+    "^Samsung SSD 860 EVO 250GB"
+   ],
+   "tbw_tb": 150,
+   "workload_tb_per_year": null,
+   "source_url": "https://download.semiconductor.samsung.com/resources/data-sheet/Samsung_SSD_860_EVO_Data_Sheet_Rev1.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "860 EVO",
+   "kind": "sata_ssd",
+   "capacity_gb": 500,
+   "model_patterns": [
+    "^Samsung SSD 860 EVO 500GB"
+   ],
+   "tbw_tb": 300,
+   "workload_tb_per_year": null,
+   "source_url": "https://download.semiconductor.samsung.com/resources/data-sheet/Samsung_SSD_860_EVO_Data_Sheet_Rev1.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "860 EVO",
+   "kind": "sata_ssd",
+   "capacity_gb": 1000,
+   "model_patterns": [
+    "^Samsung SSD 860 EVO 1TB"
+   ],
+   "tbw_tb": 600,
+   "workload_tb_per_year": null,
+   "source_url": "https://download.semiconductor.samsung.com/resources/data-sheet/Samsung_SSD_860_EVO_Data_Sheet_Rev1.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "860 EVO",
+   "kind": "sata_ssd",
+   "capacity_gb": 2000,
+   "model_patterns": [
+    "^Samsung SSD 860 EVO 2TB"
+   ],
+   "tbw_tb": 1200,
+   "workload_tb_per_year": null,
+   "source_url": "https://download.semiconductor.samsung.com/resources/data-sheet/Samsung_SSD_860_EVO_Data_Sheet_Rev1.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "860 EVO",
+   "kind": "sata_ssd",
+   "capacity_gb": 4000,
+   "model_patterns": [
+    "^Samsung SSD 860 EVO 4TB"
+   ],
+   "tbw_tb": 2400,
+   "workload_tb_per_year": null,
+   "source_url": "https://download.semiconductor.samsung.com/resources/data-sheet/Samsung_SSD_860_EVO_Data_Sheet_Rev1.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "860 PRO",
+   "kind": "sata_ssd",
+   "capacity_gb": 256,
+   "model_patterns": [
+    "^Samsung SSD 860 PRO 256GB"
+   ],
+   "tbw_tb": 300,
+   "workload_tb_per_year": null,
+   "source_url": "https://semiconductor.samsung.com/resources/data-sheet/Samsung_SSD_860_PRO_Data_Sheet_Rev1_1.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "860 PRO",
+   "kind": "sata_ssd",
+   "capacity_gb": 512,
+   "model_patterns": [
+    "^Samsung SSD 860 PRO 512GB"
+   ],
+   "tbw_tb": 600,
+   "workload_tb_per_year": null,
+   "source_url": "https://semiconductor.samsung.com/resources/data-sheet/Samsung_SSD_860_PRO_Data_Sheet_Rev1_1.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "860 PRO",
+   "kind": "sata_ssd",
+   "capacity_gb": 1000,
+   "model_patterns": [
+    "^Samsung SSD 860 PRO 1TB"
+   ],
+   "tbw_tb": 1200,
+   "workload_tb_per_year": null,
+   "source_url": "https://semiconductor.samsung.com/resources/data-sheet/Samsung_SSD_860_PRO_Data_Sheet_Rev1_1.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "860 PRO",
+   "kind": "sata_ssd",
+   "capacity_gb": 2000,
+   "model_patterns": [
+    "^Samsung SSD 860 PRO 2TB"
+   ],
+   "tbw_tb": 2400,
+   "workload_tb_per_year": null,
+   "source_url": "https://semiconductor.samsung.com/resources/data-sheet/Samsung_SSD_860_PRO_Data_Sheet_Rev1_1.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "860 PRO",
+   "kind": "sata_ssd",
+   "capacity_gb": 4000,
+   "model_patterns": [
+    "^Samsung SSD 860 PRO 4TB"
+   ],
+   "tbw_tb": 4800,
+   "workload_tb_per_year": null,
+   "source_url": "https://semiconductor.samsung.com/resources/data-sheet/Samsung_SSD_860_PRO_Data_Sheet_Rev1_1.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "860 QVO",
+   "kind": "sata_ssd",
+   "capacity_gb": 1000,
+   "model_patterns": [
+    "^Samsung SSD 860 QVO 1TB"
+   ],
+   "tbw_tb": 360,
+   "workload_tb_per_year": null,
+   "source_url": "https://semiconductor.samsung.com/resources/data-sheet/Samsung_SSD_860_QVO_Data_Sheet_Rev1.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "860 QVO",
+   "kind": "sata_ssd",
+   "capacity_gb": 2000,
+   "model_patterns": [
+    "^Samsung SSD 860 QVO 2TB"
+   ],
+   "tbw_tb": 720,
+   "workload_tb_per_year": null,
+   "source_url": "https://semiconductor.samsung.com/resources/data-sheet/Samsung_SSD_860_QVO_Data_Sheet_Rev1.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "860 QVO",
+   "kind": "sata_ssd",
+   "capacity_gb": 4000,
+   "model_patterns": [
+    "^Samsung SSD 860 QVO 4TB"
+   ],
+   "tbw_tb": 1440,
+   "workload_tb_per_year": null,
+   "source_url": "https://semiconductor.samsung.com/resources/data-sheet/Samsung_SSD_860_QVO_Data_Sheet_Rev1.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "870 EVO",
+   "kind": "sata_ssd",
+   "capacity_gb": 250,
+   "model_patterns": [
+    "^Samsung SSD 870 EVO 250GB"
+   ],
+   "tbw_tb": 150,
+   "workload_tb_per_year": null,
+   "source_url": "https://download.semiconductor.samsung.com/resources/data-sheet/Samsung_SSD_870_EVO_Data_Sheet_Rev1.1_230509.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "870 EVO",
+   "kind": "sata_ssd",
+   "capacity_gb": 500,
+   "model_patterns": [
+    "^Samsung SSD 870 EVO 500GB"
+   ],
+   "tbw_tb": 300,
+   "workload_tb_per_year": null,
+   "source_url": "https://download.semiconductor.samsung.com/resources/data-sheet/Samsung_SSD_870_EVO_Data_Sheet_Rev1.1_230509.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "870 EVO",
+   "kind": "sata_ssd",
+   "capacity_gb": 1000,
+   "model_patterns": [
+    "^Samsung SSD 870 EVO 1TB"
+   ],
+   "tbw_tb": 600,
+   "workload_tb_per_year": null,
+   "source_url": "https://download.semiconductor.samsung.com/resources/data-sheet/Samsung_SSD_870_EVO_Data_Sheet_Rev1.1_230509.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "870 EVO",
+   "kind": "sata_ssd",
+   "capacity_gb": 2000,
+   "model_patterns": [
+    "^Samsung SSD 870 EVO 2TB"
+   ],
+   "tbw_tb": 1200,
+   "workload_tb_per_year": null,
+   "source_url": "https://download.semiconductor.samsung.com/resources/data-sheet/Samsung_SSD_870_EVO_Data_Sheet_Rev1.1_230509.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "870 EVO",
+   "kind": "sata_ssd",
+   "capacity_gb": 4000,
+   "model_patterns": [
+    "^Samsung SSD 870 EVO 4TB"
+   ],
+   "tbw_tb": 2400,
+   "workload_tb_per_year": null,
+   "source_url": "https://download.semiconductor.samsung.com/resources/data-sheet/Samsung_SSD_870_EVO_Data_Sheet_Rev1.1_230509.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "870 QVO",
+   "kind": "sata_ssd",
+   "capacity_gb": 1000,
+   "model_patterns": [
+    "^Samsung SSD 870 QVO 1TB"
+   ],
+   "tbw_tb": 360,
+   "workload_tb_per_year": null,
+   "source_url": "https://semiconductor.samsung.com/resources/data-sheet/Samsung_SSD_870_QVO_Data_Sheet_Rev1.1.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "870 QVO",
+   "kind": "sata_ssd",
+   "capacity_gb": 2000,
+   "model_patterns": [
+    "^Samsung SSD 870 QVO 2TB"
+   ],
+   "tbw_tb": 720,
+   "workload_tb_per_year": null,
+   "source_url": "https://semiconductor.samsung.com/resources/data-sheet/Samsung_SSD_870_QVO_Data_Sheet_Rev1.1.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "870 QVO",
+   "kind": "sata_ssd",
+   "capacity_gb": 4000,
+   "model_patterns": [
+    "^Samsung SSD 870 QVO 4TB"
+   ],
+   "tbw_tb": 1440,
+   "workload_tb_per_year": null,
+   "source_url": "https://semiconductor.samsung.com/resources/data-sheet/Samsung_SSD_870_QVO_Data_Sheet_Rev1.1.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "870 QVO",
+   "kind": "sata_ssd",
+   "capacity_gb": 8000,
+   "model_patterns": [
+    "^Samsung SSD 870 QVO 8TB"
+   ],
+   "tbw_tb": 2880,
+   "workload_tb_per_year": null,
+   "source_url": "https://semiconductor.samsung.com/resources/data-sheet/Samsung_SSD_870_QVO_Data_Sheet_Rev1.1.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "9100 PRO",
+   "kind": "nvme",
+   "capacity_gb": 1000,
+   "model_patterns": [
+    "^Samsung SSD 9100 PRO 1TB"
+   ],
+   "tbw_tb": 600,
+   "workload_tb_per_year": null,
+   "source_url": "https://download.semiconductor.samsung.com/resources/data-sheet/Samsung_NVMe_SSD_9100_PRO_Datasheet_Rev.2.0.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "9100 PRO",
+   "kind": "nvme",
+   "capacity_gb": 2000,
+   "model_patterns": [
+    "^Samsung SSD 9100 PRO 2TB"
+   ],
+   "tbw_tb": 1200,
+   "workload_tb_per_year": null,
+   "source_url": "https://download.semiconductor.samsung.com/resources/data-sheet/Samsung_NVMe_SSD_9100_PRO_Datasheet_Rev.2.0.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "9100 PRO",
+   "kind": "nvme",
+   "capacity_gb": 4000,
+   "model_patterns": [
+    "^Samsung SSD 9100 PRO 4TB"
+   ],
+   "tbw_tb": 2400,
+   "workload_tb_per_year": null,
+   "source_url": "https://download.semiconductor.samsung.com/resources/data-sheet/Samsung_NVMe_SSD_9100_PRO_Datasheet_Rev.2.0.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "9100 PRO",
+   "kind": "nvme",
+   "capacity_gb": 8000,
+   "model_patterns": [
+    "^Samsung SSD 9100 PRO 8TB"
+   ],
+   "tbw_tb": 4800,
+   "workload_tb_per_year": null,
+   "source_url": "https://download.semiconductor.samsung.com/resources/data-sheet/Samsung_NVMe_SSD_9100_PRO_Datasheet_Rev.2.0.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "960 EVO",
+   "kind": "nvme",
+   "capacity_gb": 250,
+   "model_patterns": [
+    "^Samsung SSD 960 EVO 250GB"
+   ],
+   "tbw_tb": 100,
+   "workload_tb_per_year": null,
+   "source_url": "https://semiconductor.samsung.com/resources/data-sheet/Samsung_SSD_960_EVO_Data_Sheet_Rev_1_2.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "960 EVO",
+   "kind": "nvme",
+   "capacity_gb": 500,
+   "model_patterns": [
+    "^Samsung SSD 960 EVO 500GB"
+   ],
+   "tbw_tb": 200,
+   "workload_tb_per_year": null,
+   "source_url": "https://semiconductor.samsung.com/resources/data-sheet/Samsung_SSD_960_EVO_Data_Sheet_Rev_1_2.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "960 EVO",
+   "kind": "nvme",
+   "capacity_gb": 1000,
+   "model_patterns": [
+    "^Samsung SSD 960 EVO 1TB"
+   ],
+   "tbw_tb": 400,
+   "workload_tb_per_year": null,
+   "source_url": "https://semiconductor.samsung.com/resources/data-sheet/Samsung_SSD_960_EVO_Data_Sheet_Rev_1_2.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "960 PRO",
+   "kind": "nvme",
+   "capacity_gb": 512,
+   "model_patterns": [
+    "^Samsung SSD 960 PRO 512GB"
+   ],
+   "tbw_tb": 400,
+   "workload_tb_per_year": null,
+   "source_url": "https://semiconductor.samsung.com/resources/data-sheet/Samsung_SSD_960_PRO_Data_Sheet_Rev_1_2.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "960 PRO",
+   "kind": "nvme",
+   "capacity_gb": 1024,
+   "model_patterns": [
+    "^Samsung SSD 960 PRO 1TB"
+   ],
+   "tbw_tb": 800,
+   "workload_tb_per_year": null,
+   "source_url": "https://semiconductor.samsung.com/resources/data-sheet/Samsung_SSD_960_PRO_Data_Sheet_Rev_1_2.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "960 PRO",
+   "kind": "nvme",
+   "capacity_gb": 2048,
+   "model_patterns": [
+    "^Samsung SSD 960 PRO 2TB"
+   ],
+   "tbw_tb": 1200,
+   "workload_tb_per_year": null,
+   "source_url": "https://semiconductor.samsung.com/resources/data-sheet/Samsung_SSD_960_PRO_Data_Sheet_Rev_1_2.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "970 EVO",
+   "kind": "nvme",
+   "capacity_gb": 250,
+   "model_patterns": [
+    "^Samsung SSD 970 EVO 250GB"
+   ],
+   "tbw_tb": 150,
+   "workload_tb_per_year": null,
+   "source_url": "https://semiconductor.samsung.com/resources/data-sheet/Samsung-NVMe-SSD-970-EVO-Data-Sheet_Rev.1.0.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "970 EVO",
+   "kind": "nvme",
+   "capacity_gb": 500,
+   "model_patterns": [
+    "^Samsung SSD 970 EVO 500GB"
+   ],
+   "tbw_tb": 300,
+   "workload_tb_per_year": null,
+   "source_url": "https://semiconductor.samsung.com/resources/data-sheet/Samsung-NVMe-SSD-970-EVO-Data-Sheet_Rev.1.0.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "970 EVO",
+   "kind": "nvme",
+   "capacity_gb": 1000,
+   "model_patterns": [
+    "^Samsung SSD 970 EVO 1TB"
+   ],
+   "tbw_tb": 600,
+   "workload_tb_per_year": null,
+   "source_url": "https://semiconductor.samsung.com/resources/data-sheet/Samsung-NVMe-SSD-970-EVO-Data-Sheet_Rev.1.0.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "970 EVO",
+   "kind": "nvme",
+   "capacity_gb": 2000,
+   "model_patterns": [
+    "^Samsung SSD 970 EVO 2TB"
+   ],
+   "tbw_tb": 1200,
+   "workload_tb_per_year": null,
+   "source_url": "https://semiconductor.samsung.com/resources/data-sheet/Samsung-NVMe-SSD-970-EVO-Data-Sheet_Rev.1.0.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "970 EVO Plus",
+   "kind": "nvme",
+   "capacity_gb": 250,
+   "model_patterns": [
+    "^Samsung SSD 970 EVO Plus 250GB"
+   ],
+   "tbw_tb": 150,
+   "workload_tb_per_year": null,
+   "source_url": "https://download.semiconductor.samsung.com/resources/data-sheet/Samsung_NVMe_SSD_970_EVO_Plus_Data_Sheet_Rev.3.0_10129514059241.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "970 EVO Plus",
+   "kind": "nvme",
+   "capacity_gb": 500,
+   "model_patterns": [
+    "^Samsung SSD 970 EVO Plus 500GB"
+   ],
+   "tbw_tb": 300,
+   "workload_tb_per_year": null,
+   "source_url": "https://download.semiconductor.samsung.com/resources/data-sheet/Samsung_NVMe_SSD_970_EVO_Plus_Data_Sheet_Rev.3.0_10129514059241.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "970 EVO Plus",
+   "kind": "nvme",
+   "capacity_gb": 1000,
+   "model_patterns": [
+    "^Samsung SSD 970 EVO Plus 1TB"
+   ],
+   "tbw_tb": 600,
+   "workload_tb_per_year": null,
+   "source_url": "https://download.semiconductor.samsung.com/resources/data-sheet/Samsung_NVMe_SSD_970_EVO_Plus_Data_Sheet_Rev.3.0_10129514059241.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "970 EVO Plus",
+   "kind": "nvme",
+   "capacity_gb": 2000,
+   "model_patterns": [
+    "^Samsung SSD 970 EVO Plus 2TB"
+   ],
+   "tbw_tb": 1200,
+   "workload_tb_per_year": null,
+   "source_url": "https://download.semiconductor.samsung.com/resources/data-sheet/Samsung_NVMe_SSD_970_EVO_Plus_Data_Sheet_Rev.3.0_10129514059241.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "970 PRO",
+   "kind": "nvme",
+   "capacity_gb": 512,
+   "model_patterns": [
+    "^Samsung SSD 970 PRO 512GB"
+   ],
+   "tbw_tb": 600,
+   "workload_tb_per_year": null,
+   "source_url": "https://semiconductor.samsung.com/resources/data-sheet/Samsung_NVMe_SSD_970_PRO_Data_Sheet_Rev.1.0.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "970 PRO",
+   "kind": "nvme",
+   "capacity_gb": 1024,
+   "model_patterns": [
+    "^Samsung SSD 970 PRO 1TB"
+   ],
+   "tbw_tb": 1200,
+   "workload_tb_per_year": null,
+   "source_url": "https://semiconductor.samsung.com/resources/data-sheet/Samsung_NVMe_SSD_970_PRO_Data_Sheet_Rev.1.0.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "980",
+   "kind": "nvme",
+   "capacity_gb": 250,
+   "model_patterns": [
+    "^Samsung SSD 980 250GB"
+   ],
+   "tbw_tb": 150,
+   "workload_tb_per_year": null,
+   "source_url": "https://semiconductor.samsung.com/resources/data-sheet/Samsung_NVMe_SSD_980_Data_Sheet_Rev.1.1.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "980",
+   "kind": "nvme",
+   "capacity_gb": 500,
+   "model_patterns": [
+    "^Samsung SSD 980 500GB"
+   ],
+   "tbw_tb": 300,
+   "workload_tb_per_year": null,
+   "source_url": "https://semiconductor.samsung.com/resources/data-sheet/Samsung_NVMe_SSD_980_Data_Sheet_Rev.1.1.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "980",
+   "kind": "nvme",
+   "capacity_gb": 1000,
+   "model_patterns": [
+    "^Samsung SSD 980 1TB"
+   ],
+   "tbw_tb": 600,
+   "workload_tb_per_year": null,
+   "source_url": "https://semiconductor.samsung.com/resources/data-sheet/Samsung_NVMe_SSD_980_Data_Sheet_Rev.1.1.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "980 PRO",
+   "kind": "nvme",
+   "capacity_gb": 250,
+   "model_patterns": [
+    "^Samsung SSD 980 PRO( with Heatsink)? 250GB"
+   ],
+   "tbw_tb": 150,
+   "workload_tb_per_year": null,
+   "source_url": "https://download.semiconductor.samsung.com/resources/data-sheet/Samsung-NVMe-SSD-980-PRO-Data-Sheet_Rev.2.1_230509.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "980 PRO",
+   "kind": "nvme",
+   "capacity_gb": 500,
+   "model_patterns": [
+    "^Samsung SSD 980 PRO( with Heatsink)? 500GB"
+   ],
+   "tbw_tb": 300,
+   "workload_tb_per_year": null,
+   "source_url": "https://download.semiconductor.samsung.com/resources/data-sheet/Samsung-NVMe-SSD-980-PRO-Data-Sheet_Rev.2.1_230509.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "980 PRO",
+   "kind": "nvme",
+   "capacity_gb": 1000,
+   "model_patterns": [
+    "^Samsung SSD 980 PRO( with Heatsink)? 1TB"
+   ],
+   "tbw_tb": 600,
+   "workload_tb_per_year": null,
+   "source_url": "https://download.semiconductor.samsung.com/resources/data-sheet/Samsung-NVMe-SSD-980-PRO-Data-Sheet_Rev.2.1_230509.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "980 PRO",
+   "kind": "nvme",
+   "capacity_gb": 2000,
+   "model_patterns": [
+    "^Samsung SSD 980 PRO( with Heatsink)? 2TB"
+   ],
+   "tbw_tb": 1200,
+   "workload_tb_per_year": null,
+   "source_url": "https://download.semiconductor.samsung.com/resources/data-sheet/Samsung-NVMe-SSD-980-PRO-Data-Sheet_Rev.2.1_230509.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "990 EVO",
+   "kind": "nvme",
+   "capacity_gb": 1000,
+   "model_patterns": [
+    "^Samsung SSD 990 EVO 1TB"
+   ],
+   "tbw_tb": 600,
+   "workload_tb_per_year": null,
+   "source_url": "https://download.semiconductor.samsung.com/resources/data-sheet/samsung_nvme_ssd_990_evo_datasheet_rev.1.1.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "990 EVO",
+   "kind": "nvme",
+   "capacity_gb": 2000,
+   "model_patterns": [
+    "^Samsung SSD 990 EVO 2TB"
+   ],
+   "tbw_tb": 1200,
+   "workload_tb_per_year": null,
+   "source_url": "https://download.semiconductor.samsung.com/resources/data-sheet/samsung_nvme_ssd_990_evo_datasheet_rev.1.1.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "990 EVO Plus",
+   "kind": "nvme",
+   "capacity_gb": 1000,
+   "model_patterns": [
+    "^Samsung SSD 990 EVO Plus 1TB"
+   ],
+   "tbw_tb": 600,
+   "workload_tb_per_year": null,
+   "source_url": "https://download.semiconductor.samsung.com/resources/data-sheet/samsung_nvme_ssd_990_evo_plus_datasheet_rev.1.0.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "990 EVO Plus",
+   "kind": "nvme",
+   "capacity_gb": 2000,
+   "model_patterns": [
+    "^Samsung SSD 990 EVO Plus 2TB"
+   ],
+   "tbw_tb": 1200,
+   "workload_tb_per_year": null,
+   "source_url": "https://download.semiconductor.samsung.com/resources/data-sheet/samsung_nvme_ssd_990_evo_plus_datasheet_rev.1.0.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "990 EVO Plus",
+   "kind": "nvme",
+   "capacity_gb": 4000,
+   "model_patterns": [
+    "^Samsung SSD 990 EVO Plus 4TB"
+   ],
+   "tbw_tb": 2400,
+   "workload_tb_per_year": null,
+   "source_url": "https://download.semiconductor.samsung.com/resources/data-sheet/samsung_nvme_ssd_990_evo_plus_datasheet_rev.1.0.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "990 PRO",
+   "kind": "nvme",
+   "capacity_gb": 1000,
+   "model_patterns": [
+    "^Samsung SSD 990 PRO( with Heatsink)? 1TB"
+   ],
+   "tbw_tb": 600,
+   "workload_tb_per_year": null,
+   "source_url": "https://download.semiconductor.samsung.com/resources/data-sheet/samsung_nvme_ssd_990_pro_datasheet_rev.2.0.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "990 PRO",
+   "kind": "nvme",
+   "capacity_gb": 2000,
+   "model_patterns": [
+    "^Samsung SSD 990 PRO( with Heatsink)? 2TB"
+   ],
+   "tbw_tb": 1200,
+   "workload_tb_per_year": null,
+   "source_url": "https://download.semiconductor.samsung.com/resources/data-sheet/samsung_nvme_ssd_990_pro_datasheet_rev.2.0.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "990 PRO",
+   "kind": "nvme",
+   "capacity_gb": 4000,
+   "model_patterns": [
+    "^Samsung SSD 990 PRO( with Heatsink)? 4TB"
+   ],
+   "tbw_tb": 2400,
+   "workload_tb_per_year": null,
+   "source_url": "https://download.semiconductor.samsung.com/resources/data-sheet/samsung_nvme_ssd_990_pro_datasheet_rev.2.0.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "PM893",
+   "kind": "sata_ssd",
+   "capacity_gb": 240,
+   "model_patterns": [
+    "^(SAMSUNG )?MZ7L3240HCHQ"
+   ],
+   "tbw_tb": 438,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.content.shi.com/cms-content/accelerator/media/pdfs/samsung/samsung-091823-ssd-pm893-datasheet.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "PM893",
+   "kind": "sata_ssd",
+   "capacity_gb": 480,
+   "model_patterns": [
+    "^(SAMSUNG )?MZ7L3480HCHQ"
+   ],
+   "tbw_tb": 876,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.content.shi.com/cms-content/accelerator/media/pdfs/samsung/samsung-091823-ssd-pm893-datasheet.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "PM893",
+   "kind": "sata_ssd",
+   "capacity_gb": 960,
+   "model_patterns": [
+    "^(SAMSUNG )?MZ7L3960HCJR"
+   ],
+   "tbw_tb": 1752,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.content.shi.com/cms-content/accelerator/media/pdfs/samsung/samsung-091823-ssd-pm893-datasheet.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "PM893",
+   "kind": "sata_ssd",
+   "capacity_gb": 1920,
+   "model_patterns": [
+    "^(SAMSUNG )?MZ7L31T9HBLT"
+   ],
+   "tbw_tb": 3504,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.content.shi.com/cms-content/accelerator/media/pdfs/samsung/samsung-091823-ssd-pm893-datasheet.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "PM893",
+   "kind": "sata_ssd",
+   "capacity_gb": 3840,
+   "model_patterns": [
+    "^(SAMSUNG )?MZ7L33T8HBLT"
+   ],
+   "tbw_tb": 7008,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.content.shi.com/cms-content/accelerator/media/pdfs/samsung/samsung-091823-ssd-pm893-datasheet.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "PM893",
+   "kind": "sata_ssd",
+   "capacity_gb": 7680,
+   "model_patterns": [
+    "^(SAMSUNG )?MZ7L37T6HBLA"
+   ],
+   "tbw_tb": 14016,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.content.shi.com/cms-content/accelerator/media/pdfs/samsung/samsung-091823-ssd-pm893-datasheet.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "PM9A3 U.2",
+   "kind": "nvme",
+   "capacity_gb": 960,
+   "model_patterns": [
+    "^(SAMSUNG )?MZQL2960HCJR"
+   ],
+   "tbw_tb": 1752,
+   "workload_tb_per_year": null,
+   "source_url": "https://image.semiconductor.samsung.com/resources/data-sheet/Samsung_SSD_PM9A3_Data_Sheet_Rev1.0.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "PM9A3 U.2",
+   "kind": "nvme",
+   "capacity_gb": 1920,
+   "model_patterns": [
+    "^(SAMSUNG )?MZQL21T9HCJR"
+   ],
+   "tbw_tb": 3504,
+   "workload_tb_per_year": null,
+   "source_url": "https://image.semiconductor.samsung.com/resources/data-sheet/Samsung_SSD_PM9A3_Data_Sheet_Rev1.0.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "PM9A3 U.2",
+   "kind": "nvme",
+   "capacity_gb": 3840,
+   "model_patterns": [
+    "^(SAMSUNG )?MZQL23T8HCLS"
+   ],
+   "tbw_tb": 7008,
+   "workload_tb_per_year": null,
+   "source_url": "https://image.semiconductor.samsung.com/resources/data-sheet/Samsung_SSD_PM9A3_Data_Sheet_Rev1.0.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "PM9A3 U.2",
+   "kind": "nvme",
+   "capacity_gb": 7680,
+   "model_patterns": [
+    "^(SAMSUNG )?MZQL27T6HBLA"
+   ],
+   "tbw_tb": 14016,
+   "workload_tb_per_year": null,
+   "source_url": "https://image.semiconductor.samsung.com/resources/data-sheet/Samsung_SSD_PM9A3_Data_Sheet_Rev1.0.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "SM883",
+   "kind": "sata_ssd",
+   "capacity_gb": 240,
+   "model_patterns": [
+    "^(SAMSUNG )?MZ7KH240HAHQ"
+   ],
+   "tbw_tb": 1314,
+   "workload_tb_per_year": null,
+   "source_url": "https://images.samsung.com/is/content/samsung/p5/ru/ssd/info/docs/SSD_SM883_OEM_specs_RU.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "SM883",
+   "kind": "sata_ssd",
+   "capacity_gb": 480,
+   "model_patterns": [
+    "^(SAMSUNG )?MZ7KH480HAHQ"
+   ],
+   "tbw_tb": 2628,
+   "workload_tb_per_year": null,
+   "source_url": "https://images.samsung.com/is/content/samsung/p5/ru/ssd/info/docs/SSD_SM883_OEM_specs_RU.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "SM883",
+   "kind": "sata_ssd",
+   "capacity_gb": 960,
+   "model_patterns": [
+    "^(SAMSUNG )?MZ7KH960HAJR"
+   ],
+   "tbw_tb": 5256,
+   "workload_tb_per_year": null,
+   "source_url": "https://images.samsung.com/is/content/samsung/p5/ru/ssd/info/docs/SSD_SM883_OEM_specs_RU.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "SM883",
+   "kind": "sata_ssd",
+   "capacity_gb": 1920,
+   "model_patterns": [
+    "^(SAMSUNG )?MZ7KH1T9HAJR"
+   ],
+   "tbw_tb": 10512,
+   "workload_tb_per_year": null,
+   "source_url": "https://images.samsung.com/is/content/samsung/p5/ru/ssd/info/docs/SSD_SM883_OEM_specs_RU.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Samsung",
+   "series": "SM883",
+   "kind": "sata_ssd",
+   "capacity_gb": 3840,
+   "model_patterns": [
+    "^(SAMSUNG )?MZ7KH3T8HALS"
+   ],
+   "tbw_tb": 21024,
+   "workload_tb_per_year": null,
+   "source_url": "https://images.samsung.com/is/content/samsung/p5/ru/ssd/info/docs/SSD_SM883_OEM_specs_RU.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "SanDisk",
+   "series": "Extreme PRO M.2 NVMe 3D",
+   "kind": "nvme",
+   "capacity_gb": 500,
+   "model_patterns": [
+    "^SanDisk Extreme PRO.* 0.5TB",
+    "^SanDisk Extreme PRO.* 500GB"
+   ],
+   "tbw_tb": 300,
+   "workload_tb_per_year": null,
+   "source_url": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/sandisk/product/internal-drives/extreme-pro-m2-nvme-3d-ssd/data-sheet-extreme-pro-m2-nvme-3d-ssd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "SanDisk",
+   "series": "Extreme PRO M.2 NVMe 3D",
+   "kind": "nvme",
+   "capacity_gb": 1000,
+   "model_patterns": [
+    "^SanDisk Extreme PRO.* 1TB",
+    "^SanDisk Extreme PRO.* 1000GB"
+   ],
+   "tbw_tb": 600,
+   "workload_tb_per_year": null,
+   "source_url": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/sandisk/product/internal-drives/extreme-pro-m2-nvme-3d-ssd/data-sheet-extreme-pro-m2-nvme-3d-ssd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "SanDisk",
+   "series": "Extreme PRO M.2 NVMe 3D",
+   "kind": "nvme",
+   "capacity_gb": 2000,
+   "model_patterns": [
+    "^SanDisk Extreme PRO.* 2TB",
+    "^SanDisk Extreme PRO.* 2000GB"
+   ],
+   "tbw_tb": 1200,
+   "workload_tb_per_year": null,
+   "source_url": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/sandisk/product/internal-drives/extreme-pro-m2-nvme-3d-ssd/data-sheet-extreme-pro-m2-nvme-3d-ssd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "SanDisk",
+   "series": "Ultra 3D",
+   "kind": "sata_ssd",
+   "capacity_gb": 500,
+   "model_patterns": [
+    "^SanDisk SSD Ultra 3D .*500GB"
+   ],
+   "tbw_tb": 300,
+   "workload_tb_per_year": null,
+   "source_url": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/sandisk/product/internal-drives/ultra-3d-sata-iii-ssd/data-sheet-ultra-3d-sata-iii-ssd-v2.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "SanDisk",
+   "series": "Ultra 3D",
+   "kind": "sata_ssd",
+   "capacity_gb": 1000,
+   "model_patterns": [
+    "^SanDisk SSD Ultra 3D .*1000GB"
+   ],
+   "tbw_tb": 400,
+   "workload_tb_per_year": null,
+   "source_url": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/sandisk/product/internal-drives/ultra-3d-sata-iii-ssd/data-sheet-ultra-3d-sata-iii-ssd-v2.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "SanDisk",
+   "series": "Ultra 3D",
+   "kind": "sata_ssd",
+   "capacity_gb": 2000,
+   "model_patterns": [
+    "^SanDisk SSD Ultra 3D .*2000GB"
+   ],
+   "tbw_tb": 700,
+   "workload_tb_per_year": null,
+   "source_url": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/sandisk/product/internal-drives/ultra-3d-sata-iii-ssd/data-sheet-ultra-3d-sata-iii-ssd-v2.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "SanDisk",
+   "series": "Ultra 3D",
+   "kind": "sata_ssd",
+   "capacity_gb": 4000,
+   "model_patterns": [
+    "^SanDisk SSD Ultra 3D .*4000GB"
+   ],
+   "tbw_tb": 1000,
+   "workload_tb_per_year": null,
+   "source_url": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/sandisk/product/internal-drives/ultra-3d-sata-iii-ssd/data-sheet-ultra-3d-sata-iii-ssd-v2.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "BarraCuda",
+   "kind": "hdd",
+   "capacity_gb": 4000,
+   "model_patterns": [
+    "^ST4000DM004"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 55,
+   "source_url": "https://www.seagate.com/content/dam/seagate/en/content-fragments/products/datasheets/barracuda-3-5-hdd/barracuda-3-5-hdd-DS17-2-2603US-en_US.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "BarraCuda",
+   "kind": "hdd",
+   "capacity_gb": 8000,
+   "model_patterns": [
+    "^ST8000DM004"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 55,
+   "source_url": "https://www.seagate.com/content/dam/seagate/en/content-fragments/products/datasheets/barracuda-3-5-hdd/barracuda-3-5-hdd-DS17-2-2603US-en_US.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "BarraCuda",
+   "kind": "hdd",
+   "capacity_gb": 12000,
+   "model_patterns": [
+    "^ST12000DM003"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 120,
+   "source_url": "https://www.seagate.com/content/dam/seagate/en/content-fragments/products/datasheets/barracuda-3-5-hdd/barracuda-3-5-hdd-DS17-2-2603US-en_US.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "BarraCuda",
+   "kind": "hdd",
+   "capacity_gb": 16000,
+   "model_patterns": [
+    "^ST16000DM001"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 120,
+   "source_url": "https://www.seagate.com/content/dam/seagate/en/content-fragments/products/datasheets/barracuda-3-5-hdd/barracuda-3-5-hdd-DS17-2-2603US-en_US.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "BarraCuda",
+   "kind": "hdd",
+   "capacity_gb": 20000,
+   "model_patterns": [
+    "^ST20000DM001"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 120,
+   "source_url": "https://www.seagate.com/content/dam/seagate/en/content-fragments/products/datasheets/barracuda-3-5-hdd/barracuda-3-5-hdd-DS17-2-2603US-en_US.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "BarraCuda",
+   "kind": "hdd",
+   "capacity_gb": 24000,
+   "model_patterns": [
+    "^ST24000DM001"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 120,
+   "source_url": "https://www.seagate.com/content/dam/seagate/en/content-fragments/products/datasheets/barracuda-3-5-hdd/barracuda-3-5-hdd-DS17-2-2603US-en_US.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "BarraCuda Pro",
+   "kind": "hdd",
+   "capacity_gb": 2000,
+   "model_patterns": [
+    "^ST2000DM009"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 300,
+   "source_url": "https://www.seagate.com/www-content/datasheets/pdfs/barracuda-pro-14-tb-DS1901-10-2006GB-en_GB.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "BarraCuda Pro",
+   "kind": "hdd",
+   "capacity_gb": 4000,
+   "model_patterns": [
+    "^ST4000DM006"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 300,
+   "source_url": "https://www.seagate.com/www-content/datasheets/pdfs/barracuda-pro-14-tb-DS1901-10-2006GB-en_GB.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "BarraCuda Pro",
+   "kind": "hdd",
+   "capacity_gb": 6000,
+   "model_patterns": [
+    "^ST6000DM004"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 300,
+   "source_url": "https://www.seagate.com/www-content/datasheets/pdfs/barracuda-pro-14-tb-DS1901-10-2006GB-en_GB.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "BarraCuda Pro",
+   "kind": "hdd",
+   "capacity_gb": 8000,
+   "model_patterns": [
+    "^ST8000DM0004"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 300,
+   "source_url": "https://www.seagate.com/www-content/datasheets/pdfs/barracuda-pro-14-tb-DS1901-10-2006GB-en_GB.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "BarraCuda Pro",
+   "kind": "hdd",
+   "capacity_gb": 10000,
+   "model_patterns": [
+    "^ST10000DM001",
+    "^ST10000DM0004"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 300,
+   "source_url": "https://www.seagate.com/www-content/datasheets/pdfs/barracuda-pro-14-tb-DS1901-10-2006GB-en_GB.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "BarraCuda Pro",
+   "kind": "hdd",
+   "capacity_gb": 12000,
+   "model_patterns": [
+    "^ST12000DM001",
+    "^ST12000DM0007"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 300,
+   "source_url": "https://www.seagate.com/www-content/datasheets/pdfs/barracuda-pro-14-tb-DS1901-10-2006GB-en_GB.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "BarraCuda Pro",
+   "kind": "hdd",
+   "capacity_gb": 14000,
+   "model_patterns": [
+    "^ST14000DM001"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 300,
+   "source_url": "https://www.seagate.com/www-content/datasheets/pdfs/barracuda-pro-14-tb-DS1901-10-2006GB-en_GB.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "BarraCuda Q5",
+   "kind": "nvme",
+   "capacity_gb": 500,
+   "model_patterns": [
+    "ZP500CV3"
+   ],
+   "tbw_tb": 119,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.seagate.com/www-content/datasheets/pdfs/barracuda-q5-ssd-DS2057-1-2010US-en_US.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "BarraCuda Q5",
+   "kind": "nvme",
+   "capacity_gb": 1000,
+   "model_patterns": [
+    "ZP1000CV3"
+   ],
+   "tbw_tb": 274,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.seagate.com/www-content/datasheets/pdfs/barracuda-q5-ssd-DS2057-1-2010US-en_US.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "BarraCuda Q5",
+   "kind": "nvme",
+   "capacity_gb": 2000,
+   "model_patterns": [
+    "ZP2000CV3"
+   ],
+   "tbw_tb": 531,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.seagate.com/www-content/datasheets/pdfs/barracuda-q5-ssd-DS2057-1-2010US-en_US.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "FireCuda 530",
+   "kind": "nvme",
+   "capacity_gb": 500,
+   "model_patterns": [
+    "ZP500GM3"
+   ],
+   "tbw_tb": 640,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.seagate.com/files/www-content/datasheets/pdfs/firecuda-530-ssd-DS2059-3-2112US-en_US.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "FireCuda 530",
+   "kind": "nvme",
+   "capacity_gb": 1000,
+   "model_patterns": [
+    "ZP1000GM3"
+   ],
+   "tbw_tb": 1275,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.seagate.com/files/www-content/datasheets/pdfs/firecuda-530-ssd-DS2059-3-2112US-en_US.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "FireCuda 530",
+   "kind": "nvme",
+   "capacity_gb": 2000,
+   "model_patterns": [
+    "ZP2000GM3"
+   ],
+   "tbw_tb": 2550,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.seagate.com/files/www-content/datasheets/pdfs/firecuda-530-ssd-DS2059-3-2112US-en_US.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "FireCuda 530",
+   "kind": "nvme",
+   "capacity_gb": 4000,
+   "model_patterns": [
+    "ZP4000GM3"
+   ],
+   "tbw_tb": 5100,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.seagate.com/files/www-content/datasheets/pdfs/firecuda-530-ssd-DS2059-3-2112US-en_US.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "IronWolf",
+   "kind": "hdd",
+   "capacity_gb": 2000,
+   "model_patterns": [
+    "^ST2000VN003",
+    "^ST2000VN004"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.seagate.com/content/dam/seagate/en/content-fragments/products/datasheets/ironwolf-12tb/ironwolf-16tb-DS1904-22-2404US-en_US.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "IronWolf",
+   "kind": "hdd",
+   "capacity_gb": 3000,
+   "model_patterns": [
+    "^ST3000VN006",
+    "^ST3000VN007"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.seagate.com/content/dam/seagate/en/content-fragments/products/datasheets/ironwolf-12tb/ironwolf-16tb-DS1904-22-2404US-en_US.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "IronWolf",
+   "kind": "hdd",
+   "capacity_gb": 4000,
+   "model_patterns": [
+    "^ST4000VN006",
+    "^ST4000VN008"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.seagate.com/content/dam/seagate/en/content-fragments/products/datasheets/ironwolf-12tb/ironwolf-16tb-DS1904-22-2404US-en_US.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "IronWolf",
+   "kind": "hdd",
+   "capacity_gb": 10000,
+   "model_patterns": [
+    "^ST10000VN000",
+    "^ST10000VN0008"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.seagate.com/content/dam/seagate/en/content-fragments/products/datasheets/ironwolf-12tb/ironwolf-16tb-DS1904-22-2404US-en_US.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "IronWolf",
+   "kind": "hdd",
+   "capacity_gb": 12000,
+   "model_patterns": [
+    "^ST12000VN0008"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.seagate.com/content/dam/seagate/en/content-fragments/products/datasheets/ironwolf-12tb/ironwolf-16tb-DS1904-22-2404US-en_US.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "IronWolf",
+   "kind": "hdd",
+   "capacity_gb": 14000,
+   "model_patterns": [
+    "^ST14000VN0008"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.seagate.com/content/dam/seagate/en/content-fragments/products/datasheets/ironwolf-12tb/ironwolf-16tb-DS1904-22-2404US-en_US.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "IronWolf",
+   "kind": "hdd",
+   "capacity_gb": 16000,
+   "model_patterns": [
+    "^ST16000VN003",
+    "^ST16000VN001"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.seagate.com/content/dam/seagate/en/content-fragments/products/datasheets/ironwolf-12tb/ironwolf-16tb-DS1904-22-2404US-en_US.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "IronWolf 125 SSD",
+   "kind": "sata_ssd",
+   "capacity_gb": 250,
+   "model_patterns": [
+    "^ZA250NM10002"
+   ],
+   "tbw_tb": 300,
+   "workload_tb_per_year": null,
+   "source_url": "https://seagate.com/www-content/datasheets/pdfs/ironwolf-125-ssd-DS2052-2-2011GB-en_GB.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "IronWolf 125 SSD",
+   "kind": "sata_ssd",
+   "capacity_gb": 500,
+   "model_patterns": [
+    "^ZA500NM10002"
+   ],
+   "tbw_tb": 700,
+   "workload_tb_per_year": null,
+   "source_url": "https://seagate.com/www-content/datasheets/pdfs/ironwolf-125-ssd-DS2052-2-2011GB-en_GB.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "IronWolf 125 SSD",
+   "kind": "sata_ssd",
+   "capacity_gb": 1000,
+   "model_patterns": [
+    "^ZA1000NM10002"
+   ],
+   "tbw_tb": 1400,
+   "workload_tb_per_year": null,
+   "source_url": "https://seagate.com/www-content/datasheets/pdfs/ironwolf-125-ssd-DS2052-2-2011GB-en_GB.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "IronWolf 125 SSD",
+   "kind": "sata_ssd",
+   "capacity_gb": 2000,
+   "model_patterns": [
+    "^ZA2000NM10002"
+   ],
+   "tbw_tb": 2800,
+   "workload_tb_per_year": null,
+   "source_url": "https://seagate.com/www-content/datasheets/pdfs/ironwolf-125-ssd-DS2052-2-2011GB-en_GB.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "IronWolf 125 SSD",
+   "kind": "sata_ssd",
+   "capacity_gb": 4000,
+   "model_patterns": [
+    "^ZA4000NM10002"
+   ],
+   "tbw_tb": 5600,
+   "workload_tb_per_year": null,
+   "source_url": "https://seagate.com/www-content/datasheets/pdfs/ironwolf-125-ssd-DS2052-2-2011GB-en_GB.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "IronWolf Pro",
+   "kind": "hdd",
+   "capacity_gb": 18000,
+   "model_patterns": [
+    "^ST18000NT001"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.seagate.com/content/dam/seagate/en_em/content-fragments/products/datasheets/ironwolf-pro-12tb/ironwolf-pro-20tb-DS2129-4-2311US-en_EM.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "IronWolf Pro",
+   "kind": "hdd",
+   "capacity_gb": 20000,
+   "model_patterns": [
+    "^ST20000NT001"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.seagate.com/content/dam/seagate/en_em/content-fragments/products/datasheets/ironwolf-pro-12tb/ironwolf-pro-20tb-DS2129-4-2311US-en_EM.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "IronWolf Pro",
+   "kind": "hdd",
+   "capacity_gb": 22000,
+   "model_patterns": [
+    "^ST22000NT001"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.seagate.com/content/dam/seagate/en_em/content-fragments/products/datasheets/ironwolf-pro-12tb/ironwolf-pro-20tb-DS2129-4-2311US-en_EM.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "IronWolf Pro",
+   "kind": "hdd",
+   "capacity_gb": 24000,
+   "model_patterns": [
+    "^ST24000NT002"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.seagate.com/content/dam/seagate/en_em/content-fragments/products/datasheets/ironwolf-pro-12tb/ironwolf-pro-20tb-DS2129-4-2311US-en_EM.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "IronWolf Pro",
+   "kind": "hdd",
+   "capacity_gb": 28000,
+   "model_patterns": [
+    "^ST28000NT000"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.seagate.com/content/dam/seagate/en_em/content-fragments/products/datasheets/ironwolf-pro-32-tb/ironwolf-pro-32-tb-DS2129-7-2510US-en_EM.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "IronWolf Pro",
+   "kind": "hdd",
+   "capacity_gb": 30000,
+   "model_patterns": [
+    "^ST30000NT011"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.seagate.com/content/dam/seagate/en_em/content-fragments/products/datasheets/ironwolf-pro-32-tb/ironwolf-pro-32-tb-DS2129-7-2510US-en_EM.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "IronWolf Pro",
+   "kind": "hdd",
+   "capacity_gb": 32000,
+   "model_patterns": [
+    "^ST32000NT000"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.seagate.com/content/dam/seagate/en_em/content-fragments/products/datasheets/ironwolf-pro-32-tb/ironwolf-pro-32-tb-DS2129-7-2510US-en_EM.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "IronWolf Pro 125 SSD",
+   "kind": "sata_ssd",
+   "capacity_gb": 240,
+   "model_patterns": [
+    "^ZA240NX10001"
+   ],
+   "tbw_tb": 435,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.seagate.com/files/www-content/datasheets/pdfs/ironwolf-pro-125-ssd-DS2053-2-2011GB-en_AS.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "IronWolf Pro 125 SSD",
+   "kind": "sata_ssd",
+   "capacity_gb": 480,
+   "model_patterns": [
+    "^ZA480NX10001"
+   ],
+   "tbw_tb": 875,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.seagate.com/files/www-content/datasheets/pdfs/ironwolf-pro-125-ssd-DS2053-2-2011GB-en_AS.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "IronWolf Pro 125 SSD",
+   "kind": "sata_ssd",
+   "capacity_gb": 960,
+   "model_patterns": [
+    "^ZA960NX10001"
+   ],
+   "tbw_tb": 1750,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.seagate.com/files/www-content/datasheets/pdfs/ironwolf-pro-125-ssd-DS2053-2-2011GB-en_AS.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "IronWolf Pro 125 SSD",
+   "kind": "sata_ssd",
+   "capacity_gb": 1920,
+   "model_patterns": [
+    "^ZA1920NX10001"
+   ],
+   "tbw_tb": 3500,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.seagate.com/files/www-content/datasheets/pdfs/ironwolf-pro-125-ssd-DS2053-2-2011GB-en_AS.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "IronWolf Pro 125 SSD",
+   "kind": "sata_ssd",
+   "capacity_gb": 3840,
+   "model_patterns": [
+    "^ZA3840NX10001"
+   ],
+   "tbw_tb": 7000,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.seagate.com/files/www-content/datasheets/pdfs/ironwolf-pro-125-ssd-DS2053-2-2011GB-en_AS.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "IronWolf Pro [ST10000NE0008]",
+   "kind": "hdd",
+   "capacity_gb": 10000,
+   "model_patterns": [
+    "^ST10000NE0008"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 300,
+   "source_url": "https://www.seagate.com/www-content/datasheets/pdfs/ironwolf-pro-16tb-DS1914-12-2004US-en_CA.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "IronWolf Pro [ST10000NT001]",
+   "kind": "hdd",
+   "capacity_gb": 10000,
+   "model_patterns": [
+    "^ST10000NT001"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.seagate.com/content/dam/seagate/en_em/content-fragments/products/datasheets/ironwolf-pro-12tb/ironwolf-pro-20tb-DS2129-4-2311US-en_EM.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "IronWolf Pro [ST12000NE0008]",
+   "kind": "hdd",
+   "capacity_gb": 12000,
+   "model_patterns": [
+    "^ST12000NE0008"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 300,
+   "source_url": "https://www.seagate.com/www-content/datasheets/pdfs/ironwolf-pro-16tb-DS1914-12-2004US-en_CA.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "IronWolf Pro [ST12000NT001]",
+   "kind": "hdd",
+   "capacity_gb": 12000,
+   "model_patterns": [
+    "^ST12000NT001"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.seagate.com/content/dam/seagate/en_em/content-fragments/products/datasheets/ironwolf-pro-12tb/ironwolf-pro-20tb-DS2129-4-2311US-en_EM.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "IronWolf Pro [ST14000NE0008]",
+   "kind": "hdd",
+   "capacity_gb": 14000,
+   "model_patterns": [
+    "^ST14000NE0008"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 300,
+   "source_url": "https://www.seagate.com/www-content/datasheets/pdfs/ironwolf-pro-16tb-DS1914-12-2004US-en_CA.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "IronWolf Pro [ST14000NT001]",
+   "kind": "hdd",
+   "capacity_gb": 14000,
+   "model_patterns": [
+    "^ST14000NT001"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.seagate.com/content/dam/seagate/en_em/content-fragments/products/datasheets/ironwolf-pro-12tb/ironwolf-pro-20tb-DS2129-4-2311US-en_EM.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "IronWolf Pro [ST16000NE000]",
+   "kind": "hdd",
+   "capacity_gb": 16000,
+   "model_patterns": [
+    "^ST16000NE000"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 300,
+   "source_url": "https://www.seagate.com/www-content/datasheets/pdfs/ironwolf-pro-16tb-DS1914-12-2004US-en_CA.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "IronWolf Pro [ST16000NT001]",
+   "kind": "hdd",
+   "capacity_gb": 16000,
+   "model_patterns": [
+    "^ST16000NT001"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.seagate.com/content/dam/seagate/en_em/content-fragments/products/datasheets/ironwolf-pro-12tb/ironwolf-pro-20tb-DS2129-4-2311US-en_EM.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "IronWolf Pro [ST2000NE0025]",
+   "kind": "hdd",
+   "capacity_gb": 2000,
+   "model_patterns": [
+    "^ST2000NE0025"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 300,
+   "source_url": "https://www.seagate.com/www-content/datasheets/pdfs/ironwolf-pro-16tb-DS1914-12-2004US-en_CA.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "IronWolf Pro [ST2000NT001]",
+   "kind": "hdd",
+   "capacity_gb": 2000,
+   "model_patterns": [
+    "^ST2000NT001"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.seagate.com/content/dam/seagate/en_em/content-fragments/products/datasheets/ironwolf-pro-12tb/ironwolf-pro-20tb-DS2129-4-2311US-en_EM.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "IronWolf Pro [ST4000NE001]",
+   "kind": "hdd",
+   "capacity_gb": 4000,
+   "model_patterns": [
+    "^ST4000NE001"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 300,
+   "source_url": "https://www.seagate.com/www-content/datasheets/pdfs/ironwolf-pro-16tb-DS1914-12-2004US-en_CA.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "IronWolf Pro [ST4000NE0025]",
+   "kind": "hdd",
+   "capacity_gb": 4000,
+   "model_patterns": [
+    "^ST4000NE0025"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 300,
+   "source_url": "https://www.seagate.com/www-content/datasheets/pdfs/ironwolf-pro-16tb-DS1914-12-2004US-en_CA.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "IronWolf Pro [ST4000NT001]",
+   "kind": "hdd",
+   "capacity_gb": 4000,
+   "model_patterns": [
+    "^ST4000NT001"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.seagate.com/content/dam/seagate/en_em/content-fragments/products/datasheets/ironwolf-pro-12tb/ironwolf-pro-20tb-DS2129-4-2311US-en_EM.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "IronWolf Pro [ST6000NE000]",
+   "kind": "hdd",
+   "capacity_gb": 6000,
+   "model_patterns": [
+    "^ST6000NE000"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 300,
+   "source_url": "https://www.seagate.com/www-content/datasheets/pdfs/ironwolf-pro-16tb-DS1914-12-2004US-en_CA.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "IronWolf Pro [ST6000NE0023]",
+   "kind": "hdd",
+   "capacity_gb": 6000,
+   "model_patterns": [
+    "^ST6000NE0023"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 300,
+   "source_url": "https://www.seagate.com/www-content/datasheets/pdfs/ironwolf-pro-16tb-DS1914-12-2004US-en_CA.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "IronWolf Pro [ST6000NT001]",
+   "kind": "hdd",
+   "capacity_gb": 6000,
+   "model_patterns": [
+    "^ST6000NT001"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.seagate.com/content/dam/seagate/en_em/content-fragments/products/datasheets/ironwolf-pro-12tb/ironwolf-pro-20tb-DS2129-4-2311US-en_EM.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "IronWolf Pro [ST8000NE001]",
+   "kind": "hdd",
+   "capacity_gb": 8000,
+   "model_patterns": [
+    "^ST8000NE001"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 300,
+   "source_url": "https://www.seagate.com/www-content/datasheets/pdfs/ironwolf-pro-16tb-DS1914-12-2004US-en_CA.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "IronWolf Pro [ST8000NE0021]",
+   "kind": "hdd",
+   "capacity_gb": 8000,
+   "model_patterns": [
+    "^ST8000NE0021"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 300,
+   "source_url": "https://www.seagate.com/www-content/datasheets/pdfs/ironwolf-pro-16tb-DS1914-12-2004US-en_CA.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "IronWolf Pro [ST8000NT001]",
+   "kind": "hdd",
+   "capacity_gb": 8000,
+   "model_patterns": [
+    "^ST8000NT001"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.seagate.com/content/dam/seagate/en_em/content-fragments/products/datasheets/ironwolf-pro-12tb/ironwolf-pro-20tb-DS2129-4-2311US-en_EM.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "IronWolf [ST1000VN002]",
+   "kind": "hdd",
+   "capacity_gb": 1000,
+   "model_patterns": [
+    "^ST1000VN002"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.seagate.com/content/dam/seagate/en/content-fragments/products/datasheets/ironwolf-12tb/ironwolf-16tb-DS1904-22-2404US-en_US.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "IronWolf [ST1000VN008]",
+   "kind": "hdd",
+   "capacity_gb": 1000,
+   "model_patterns": [
+    "^ST1000VN008"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.seagate.com/content/dam/seagate/en/content-fragments/products/datasheets/ironwolf-12tb/ironwolf-16tb-DS1904-22-2404US-en_US.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "IronWolf [ST6000VN001]",
+   "kind": "hdd",
+   "capacity_gb": 6000,
+   "model_patterns": [
+    "^ST6000VN001"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.seagate.com/content/dam/seagate/en/content-fragments/products/datasheets/ironwolf-12tb/ironwolf-16tb-DS1904-22-2404US-en_US.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "IronWolf [ST6000VN0033]",
+   "kind": "hdd",
+   "capacity_gb": 6000,
+   "model_patterns": [
+    "^ST6000VN0033"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.seagate.com/www-content/datasheets/pdfs/ironwolf-14tb-DS1904-10-1807US-en_US.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "IronWolf [ST6000VN006]",
+   "kind": "hdd",
+   "capacity_gb": 6000,
+   "model_patterns": [
+    "^ST6000VN006"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.seagate.com/content/dam/seagate/en/content-fragments/products/datasheets/ironwolf-12tb/ironwolf-16tb-DS1904-22-2404US-en_US.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "IronWolf [ST8000VN0022]",
+   "kind": "hdd",
+   "capacity_gb": 8000,
+   "model_patterns": [
+    "^ST8000VN0022"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.seagate.com/www-content/datasheets/pdfs/ironwolf-14tb-DS1904-10-1807US-en_US.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "IronWolf [ST8000VN002]",
+   "kind": "hdd",
+   "capacity_gb": 8000,
+   "model_patterns": [
+    "^ST8000VN002"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.seagate.com/content/dam/seagate/en/content-fragments/products/datasheets/ironwolf-12tb/ironwolf-16tb-DS1904-22-2404US-en_US.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "IronWolf [ST8000VN004]",
+   "kind": "hdd",
+   "capacity_gb": 8000,
+   "model_patterns": [
+    "^ST8000VN004"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.seagate.com/content/dam/seagate/en/content-fragments/products/datasheets/ironwolf-12tb/ironwolf-16tb-DS1904-22-2404US-en_US.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "Nytro 1351",
+   "kind": "sata_ssd",
+   "capacity_gb": 240,
+   "model_patterns": [
+    "^XA240LE100"
+   ],
+   "tbw_tb": 438,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.seagate.com/www-content/datasheets/pdfs/nytro-1351-1551-sata-ssdDS1992-3-1811GB-en_AS.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "Nytro 1351",
+   "kind": "sata_ssd",
+   "capacity_gb": 480,
+   "model_patterns": [
+    "^XA480LE100"
+   ],
+   "tbw_tb": 876,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.seagate.com/www-content/datasheets/pdfs/nytro-1351-1551-sata-ssdDS1992-3-1811GB-en_AS.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "Nytro 1351",
+   "kind": "sata_ssd",
+   "capacity_gb": 960,
+   "model_patterns": [
+    "^XA960LE100"
+   ],
+   "tbw_tb": 1752,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.seagate.com/www-content/datasheets/pdfs/nytro-1351-1551-sata-ssdDS1992-3-1811GB-en_AS.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "Nytro 1351",
+   "kind": "sata_ssd",
+   "capacity_gb": 1920,
+   "model_patterns": [
+    "^XA1920LE100"
+   ],
+   "tbw_tb": 3504,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.seagate.com/www-content/datasheets/pdfs/nytro-1351-1551-sata-ssdDS1992-3-1811GB-en_AS.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "Nytro 1351",
+   "kind": "sata_ssd",
+   "capacity_gb": 3840,
+   "model_patterns": [
+    "^XA3840LE100"
+   ],
+   "tbw_tb": 7008,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.seagate.com/www-content/datasheets/pdfs/nytro-1351-1551-sata-ssdDS1992-3-1811GB-en_AS.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "Nytro 1551",
+   "kind": "sata_ssd",
+   "capacity_gb": 240,
+   "model_patterns": [
+    "^XA240ME100"
+   ],
+   "tbw_tb": 1314,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.seagate.com/www-content/datasheets/pdfs/nytro-1351-1551-sata-ssdDS1992-3-1811GB-en_AS.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "Nytro 1551",
+   "kind": "sata_ssd",
+   "capacity_gb": 480,
+   "model_patterns": [
+    "^XA480ME100"
+   ],
+   "tbw_tb": 2628,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.seagate.com/www-content/datasheets/pdfs/nytro-1351-1551-sata-ssdDS1992-3-1811GB-en_AS.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "Nytro 1551",
+   "kind": "sata_ssd",
+   "capacity_gb": 960,
+   "model_patterns": [
+    "^XA960ME100"
+   ],
+   "tbw_tb": 5256,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.seagate.com/www-content/datasheets/pdfs/nytro-1351-1551-sata-ssdDS1992-3-1811GB-en_AS.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "Nytro 1551",
+   "kind": "sata_ssd",
+   "capacity_gb": 1920,
+   "model_patterns": [
+    "^XA1920ME100"
+   ],
+   "tbw_tb": 10512,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.seagate.com/www-content/datasheets/pdfs/nytro-1351-1551-sata-ssdDS1992-3-1811GB-en_AS.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "Nytro 1551",
+   "kind": "sata_ssd",
+   "capacity_gb": 3840,
+   "model_patterns": [
+    "^XA3840ME100"
+   ],
+   "tbw_tb": 21024,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.seagate.com/www-content/datasheets/pdfs/nytro-1351-1551-sata-ssdDS1992-3-1811GB-en_AS.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "Nytro 3350",
+   "kind": "sas_ssd",
+   "capacity_gb": 960,
+   "model_patterns": [
+    "^XS960SE700"
+   ],
+   "tbw_tb": 1700,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.seagate.com/files/www-content/datasheets/pdfs/nytro-3050-sas-ssd-DS2101-2206GB-en_AS.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "Nytro 3350",
+   "kind": "sas_ssd",
+   "capacity_gb": 1920,
+   "model_patterns": [
+    "^XS1920SE700"
+   ],
+   "tbw_tb": 3500,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.seagate.com/files/www-content/datasheets/pdfs/nytro-3050-sas-ssd-DS2101-2206GB-en_AS.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "Nytro 3350",
+   "kind": "sas_ssd",
+   "capacity_gb": 3840,
+   "model_patterns": [
+    "^XS3840SE700"
+   ],
+   "tbw_tb": 7000,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.seagate.com/files/www-content/datasheets/pdfs/nytro-3050-sas-ssd-DS2101-2206GB-en_AS.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "Nytro 3350",
+   "kind": "sas_ssd",
+   "capacity_gb": 7680,
+   "model_patterns": [
+    "^XS7680SE700"
+   ],
+   "tbw_tb": 14000,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.seagate.com/files/www-content/datasheets/pdfs/nytro-3050-sas-ssd-DS2101-2206GB-en_AS.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "Nytro 3350",
+   "kind": "sas_ssd",
+   "capacity_gb": 15360,
+   "model_patterns": [
+    "^XS15360SE700"
+   ],
+   "tbw_tb": 28000,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.seagate.com/files/www-content/datasheets/pdfs/nytro-3050-sas-ssd-DS2101-2206GB-en_AS.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "Nytro 3550",
+   "kind": "sas_ssd",
+   "capacity_gb": 800,
+   "model_patterns": [
+    "^XS800LE700"
+   ],
+   "tbw_tb": 4400,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.seagate.com/files/www-content/datasheets/pdfs/nytro-3050-sas-ssd-DS2101-2206GB-en_AS.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "Nytro 3550",
+   "kind": "sas_ssd",
+   "capacity_gb": 1600,
+   "model_patterns": [
+    "^XS1600LE700"
+   ],
+   "tbw_tb": 8700,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.seagate.com/files/www-content/datasheets/pdfs/nytro-3050-sas-ssd-DS2101-2206GB-en_AS.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "Nytro 3550",
+   "kind": "sas_ssd",
+   "capacity_gb": 3200,
+   "model_patterns": [
+    "^XS3200LE700"
+   ],
+   "tbw_tb": 17500,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.seagate.com/files/www-content/datasheets/pdfs/nytro-3050-sas-ssd-DS2101-2206GB-en_AS.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "Nytro 3550",
+   "kind": "sas_ssd",
+   "capacity_gb": 6400,
+   "model_patterns": [
+    "^XS6400LE700"
+   ],
+   "tbw_tb": 35000,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.seagate.com/files/www-content/datasheets/pdfs/nytro-3050-sas-ssd-DS2101-2206GB-en_AS.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "Nytro 5350H",
+   "kind": "nvme",
+   "capacity_gb": 1920,
+   "model_patterns": [
+    "^XP1920SE"
+   ],
+   "tbw_tb": 3500,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.seagate.com/files/www-content/datasheets/pdfs/nytro-5550-5350-ssd-DS2099-2-2209GB-en_EM.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "Nytro 5350H",
+   "kind": "nvme",
+   "capacity_gb": 3840,
+   "model_patterns": [
+    "^XP3840SE"
+   ],
+   "tbw_tb": 7000,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.seagate.com/files/www-content/datasheets/pdfs/nytro-5550-5350-ssd-DS2099-2-2209GB-en_EM.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "Nytro 5350H",
+   "kind": "nvme",
+   "capacity_gb": 7680,
+   "model_patterns": [
+    "^XP7680SE"
+   ],
+   "tbw_tb": 14000,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.seagate.com/files/www-content/datasheets/pdfs/nytro-5550-5350-ssd-DS2099-2-2209GB-en_EM.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "Nytro 5350H",
+   "kind": "nvme",
+   "capacity_gb": 15360,
+   "model_patterns": [
+    "^XP15360SE"
+   ],
+   "tbw_tb": 28000,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.seagate.com/files/www-content/datasheets/pdfs/nytro-5550-5350-ssd-DS2099-2-2209GB-en_EM.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "Nytro 5550H",
+   "kind": "nvme",
+   "capacity_gb": 800,
+   "model_patterns": [
+    "^XP800LE7000"
+   ],
+   "tbw_tb": 4300,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.seagate.com/files/www-content/datasheets/pdfs/nytro-5550-5350-ssd-DS2099-2-2209GB-en_EM.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "Nytro 5550H",
+   "kind": "nvme",
+   "capacity_gb": 1600,
+   "model_patterns": [
+    "^XP1600LE7000"
+   ],
+   "tbw_tb": 8700,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.seagate.com/files/www-content/datasheets/pdfs/nytro-5550-5350-ssd-DS2099-2-2209GB-en_EM.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "Nytro 5550H",
+   "kind": "nvme",
+   "capacity_gb": 3200,
+   "model_patterns": [
+    "^XP3200LE7000"
+   ],
+   "tbw_tb": 17500,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.seagate.com/files/www-content/datasheets/pdfs/nytro-5550-5350-ssd-DS2099-2-2209GB-en_EM.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "Nytro 5550H",
+   "kind": "nvme",
+   "capacity_gb": 6400,
+   "model_patterns": [
+    "^XP6400LE7000"
+   ],
+   "tbw_tb": 35000,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.seagate.com/files/www-content/datasheets/pdfs/nytro-5550-5350-ssd-DS2099-2-2209GB-en_EM.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "Nytro 5550H",
+   "kind": "nvme",
+   "capacity_gb": 12800,
+   "model_patterns": [
+    "^XP12800LE7000"
+   ],
+   "tbw_tb": 70000,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.seagate.com/files/www-content/datasheets/pdfs/nytro-5550-5350-ssd-DS2099-2-2209GB-en_EM.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "SkyHawk",
+   "kind": "hdd",
+   "capacity_gb": 1000,
+   "model_patterns": [
+    "^ST1000VX005"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.seagate.com/files/www-content/datasheets/pdfs/skyhawk-3-5-hdd-DS1902-16-2106US-en_US.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "SkyHawk",
+   "kind": "hdd",
+   "capacity_gb": 3000,
+   "model_patterns": [
+    "^ST3000VX009"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.seagate.com/files/www-content/datasheets/pdfs/skyhawk-3-5-hdd-DS1902-16-2106US-en_US.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "SkyHawk",
+   "kind": "hdd",
+   "capacity_gb": 6000,
+   "model_patterns": [
+    "^ST6000VX001"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.seagate.com/files/www-content/datasheets/pdfs/skyhawk-3-5-hdd-DS1902-16-2106US-en_US.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "SkyHawk",
+   "kind": "hdd",
+   "capacity_gb": 8000,
+   "model_patterns": [
+    "^ST8000VX004"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.seagate.com/files/www-content/datasheets/pdfs/skyhawk-3-5-hdd-DS1902-16-2106US-en_US.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "SkyHawk [ST2000VX008]",
+   "kind": "hdd",
+   "capacity_gb": 2000,
+   "model_patterns": [
+    "^ST2000VX008"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.seagate.com/files/www-content/datasheets/pdfs/skyhawk-3-5-hdd-DS1902-16-2106US-en_US.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "SkyHawk [ST2000VX015]",
+   "kind": "hdd",
+   "capacity_gb": 2000,
+   "model_patterns": [
+    "^ST2000VX015"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.seagate.com/files/www-content/datasheets/pdfs/skyhawk-3-5-hdd-DS1902-16-2106US-en_US.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "SkyHawk [ST4000VX007]",
+   "kind": "hdd",
+   "capacity_gb": 4000,
+   "model_patterns": [
+    "^ST4000VX007"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.seagate.com/files/www-content/datasheets/pdfs/skyhawk-3-5-hdd-DS1902-16-2106US-en_US.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Seagate",
+   "series": "SkyHawk [ST4000VX013]",
+   "kind": "hdd",
+   "capacity_gb": 4000,
+   "model_patterns": [
+    "^ST4000VX013"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.seagate.com/files/www-content/datasheets/pdfs/skyhawk-3-5-hdd-DS1902-16-2106US-en_US.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "TeamGroup",
+   "series": "MP44",
+   "kind": "nvme",
+   "capacity_gb": 512,
+   "model_patterns": [
+    "TM8FPW512G0C101"
+   ],
+   "tbw_tb": 250,
+   "workload_tb_per_year": null,
+   "source_url": "https://images.teamgroupinc.com/products/ssd/m2/mp44/spec-sheet/mp44-en.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "TeamGroup",
+   "series": "MP44",
+   "kind": "nvme",
+   "capacity_gb": 1000,
+   "model_patterns": [
+    "TM8FPW001T0C101"
+   ],
+   "tbw_tb": 500,
+   "workload_tb_per_year": null,
+   "source_url": "https://images.teamgroupinc.com/products/ssd/m2/mp44/spec-sheet/mp44-en.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "TeamGroup",
+   "series": "MP44",
+   "kind": "nvme",
+   "capacity_gb": 2000,
+   "model_patterns": [
+    "TM8FPW002T0C101"
+   ],
+   "tbw_tb": 1000,
+   "workload_tb_per_year": null,
+   "source_url": "https://images.teamgroupinc.com/products/ssd/m2/mp44/spec-sheet/mp44-en.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "TeamGroup",
+   "series": "MP44",
+   "kind": "nvme",
+   "capacity_gb": 4000,
+   "model_patterns": [
+    "TM8FPW004T0C101"
+   ],
+   "tbw_tb": 2000,
+   "workload_tb_per_year": null,
+   "source_url": "https://images.teamgroupinc.com/products/ssd/m2/mp44/spec-sheet/mp44-en.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "TeamGroup",
+   "series": "MP44",
+   "kind": "nvme",
+   "capacity_gb": 8000,
+   "model_patterns": [
+    "TM8FPW008T0C101"
+   ],
+   "tbw_tb": 4000,
+   "workload_tb_per_year": null,
+   "source_url": "https://images.teamgroupinc.com/products/ssd/m2/mp44/spec-sheet/mp44-en.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Toshiba",
+   "series": "MG Series",
+   "kind": "hdd",
+   "capacity_gb": 1000,
+   "model_patterns": [
+    "^TOSHIBA MG10ADA100N"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.toshiba-storage.com/wp/wp-content/uploads/2018/04/TOSHIBA-Datasheet-14-07-2026-MGSeries-accessible-EN-1.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Toshiba",
+   "series": "MG Series",
+   "kind": "hdd",
+   "capacity_gb": 2000,
+   "model_patterns": [
+    "^TOSHIBA MG10SDA200E",
+    "^TOSHIBA MG10SDA200N",
+    "^TOSHIBA MG10ADA200E",
+    "^TOSHIBA MG10ADA200N"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.toshiba-storage.com/wp/wp-content/uploads/2018/04/TOSHIBA-Datasheet-14-07-2026-MGSeries-accessible-EN-1.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Toshiba",
+   "series": "MG Series",
+   "kind": "hdd",
+   "capacity_gb": 4000,
+   "model_patterns": [
+    "^TOSHIBA MG10SDA400E",
+    "^TOSHIBA MG10SDA400N",
+    "^TOSHIBA MG10ADA400E",
+    "^TOSHIBA MG10ADA400N"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.toshiba-storage.com/wp/wp-content/uploads/2018/04/TOSHIBA-Datasheet-14-07-2026-MGSeries-accessible-EN-1.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Toshiba",
+   "series": "MG Series",
+   "kind": "hdd",
+   "capacity_gb": 6000,
+   "model_patterns": [
+    "^TOSHIBA MG10SDA600E",
+    "^TOSHIBA MG10ADA600E"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.toshiba-storage.com/wp/wp-content/uploads/2018/04/TOSHIBA-Datasheet-14-07-2026-MGSeries-accessible-EN-1.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Toshiba",
+   "series": "MG Series",
+   "kind": "hdd",
+   "capacity_gb": 8000,
+   "model_patterns": [
+    "^TOSHIBA MG10SDA800E",
+    "^TOSHIBA MG10ADA800E"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.toshiba-storage.com/wp/wp-content/uploads/2018/04/TOSHIBA-Datasheet-14-07-2026-MGSeries-accessible-EN-1.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Toshiba",
+   "series": "MG Series",
+   "kind": "hdd",
+   "capacity_gb": 10000,
+   "model_patterns": [
+    "^TOSHIBA MG10SDA10TE",
+    "^TOSHIBA MG10ADA10TE"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.toshiba-storage.com/wp/wp-content/uploads/2018/04/TOSHIBA-Datasheet-14-07-2026-MGSeries-accessible-EN-1.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Toshiba",
+   "series": "MG Series",
+   "kind": "hdd",
+   "capacity_gb": 12000,
+   "model_patterns": [
+    "^TOSHIBA MG09SCA12TE",
+    "^TOSHIBA MG09SCA12TA",
+    "^TOSHIBA MG09ACA12TE",
+    "^TOSHIBA MG09ACA12TA"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.toshiba-storage.com/wp/wp-content/uploads/2018/04/TOSHIBA-Datasheet-14-07-2026-MGSeries-accessible-EN-1.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Toshiba",
+   "series": "MG Series",
+   "kind": "hdd",
+   "capacity_gb": 14000,
+   "model_patterns": [
+    "^TOSHIBA MG11SCA14TE",
+    "^TOSHIBA MG09SCA14TE",
+    "^TOSHIBA MG09SCA14TA",
+    "^TOSHIBA MG11ACA14TE",
+    "^TOSHIBA MG09ACA14TE",
+    "^TOSHIBA MG09ACA14TA"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.toshiba-storage.com/wp/wp-content/uploads/2018/04/TOSHIBA-Datasheet-14-07-2026-MGSeries-accessible-EN-1.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Toshiba",
+   "series": "MG Series",
+   "kind": "hdd",
+   "capacity_gb": 16000,
+   "model_patterns": [
+    "^TOSHIBA MG11SCA16TE",
+    "^TOSHIBA MG09SCA16TE",
+    "^TOSHIBA MG09SCA16TA",
+    "^TOSHIBA MG11ACA16TE",
+    "^TOSHIBA MG09ACA16TE",
+    "^TOSHIBA MG09ACA16TA"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.toshiba-storage.com/wp/wp-content/uploads/2018/04/TOSHIBA-Datasheet-14-07-2026-MGSeries-accessible-EN-1.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Toshiba",
+   "series": "MG Series",
+   "kind": "hdd",
+   "capacity_gb": 18000,
+   "model_patterns": [
+    "^TOSHIBA MG11SCA18TE",
+    "^TOSHIBA MG09SCA18TE",
+    "^TOSHIBA MG09SCA18TA",
+    "^TOSHIBA MG11ACA18TE",
+    "^TOSHIBA MG09ACA18TE",
+    "^TOSHIBA MG09ACA18TA"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.toshiba-storage.com/wp/wp-content/uploads/2018/04/TOSHIBA-Datasheet-14-07-2026-MGSeries-accessible-EN-1.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Toshiba",
+   "series": "MG Series",
+   "kind": "hdd",
+   "capacity_gb": 20000,
+   "model_patterns": [
+    "^TOSHIBA MG11SCA20TE",
+    "^TOSHIBA MG10SCA20TE",
+    "^TOSHIBA MG10SCA20TA",
+    "^TOSHIBA MG11ACA20TE",
+    "^TOSHIBA MG10ACA20TE",
+    "^TOSHIBA MG10ACA20TA"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.toshiba-storage.com/wp/wp-content/uploads/2018/04/TOSHIBA-Datasheet-14-07-2026-MGSeries-accessible-EN-1.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Toshiba",
+   "series": "MG Series",
+   "kind": "hdd",
+   "capacity_gb": 22000,
+   "model_patterns": [
+    "^TOSHIBA MG11SCA22TE",
+    "^TOSHIBA MG11ACA22TE"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.toshiba-storage.com/wp/wp-content/uploads/2018/04/TOSHIBA-Datasheet-14-07-2026-MGSeries-accessible-EN-1.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Toshiba",
+   "series": "MG Series",
+   "kind": "hdd",
+   "capacity_gb": 24000,
+   "model_patterns": [
+    "^TOSHIBA MG11SCA24TE",
+    "^TOSHIBA MG11ACA24TE"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.toshiba-storage.com/wp/wp-content/uploads/2018/04/TOSHIBA-Datasheet-14-07-2026-MGSeries-accessible-EN-1.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Toshiba",
+   "series": "N300",
+   "kind": "hdd",
+   "capacity_gb": 4000,
+   "model_patterns": [
+    "^TOSHIBA HDWG740EZSTC",
+    "^TOSHIBA MN10ADA400E"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.toshiba-storage.com/wp/wp-content/uploads/2024/11/TOSHIBA-Datasheet-2026-N300-barrierfree-EN_180526.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Toshiba",
+   "series": "N300",
+   "kind": "hdd",
+   "capacity_gb": 6000,
+   "model_patterns": [
+    "^TOSHIBA HDWG760EZSTA",
+    "^TOSHIBA MN10ADA600"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.toshiba-storage.com/wp/wp-content/uploads/2024/11/TOSHIBA-Datasheet-2026-N300-barrierfree-EN_180526.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Toshiba",
+   "series": "N300",
+   "kind": "hdd",
+   "capacity_gb": 8000,
+   "model_patterns": [
+    "^TOSHIBA HDWG780EZSTA",
+    "^TOSHIBA MN10ADA800"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.toshiba-storage.com/wp/wp-content/uploads/2024/11/TOSHIBA-Datasheet-2026-N300-barrierfree-EN_180526.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Toshiba",
+   "series": "N300",
+   "kind": "hdd",
+   "capacity_gb": 10000,
+   "model_patterns": [
+    "^TOSHIBA HDWG71AEZSTA",
+    "^TOSHIBA MN10ADA10T"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.toshiba-storage.com/wp/wp-content/uploads/2024/11/TOSHIBA-Datasheet-2026-N300-barrierfree-EN_180526.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Toshiba",
+   "series": "N300",
+   "kind": "hdd",
+   "capacity_gb": 12000,
+   "model_patterns": [
+    "^TOSHIBA HDWG51CEZSTA",
+    "^TOSHIBA HDWG51CUZSVA"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.toshiba-storage.com/wp/wp-content/uploads/2024/11/TOSHIBA-Datasheet-2026-N300-barrierfree-EN_180526.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Toshiba",
+   "series": "N300",
+   "kind": "hdd",
+   "capacity_gb": 16000,
+   "model_patterns": [
+    "^TOSHIBA MN11ACA16T"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.toshiba-storage.com/wp/wp-content/uploads/2024/11/TOSHIBA-Datasheet-2026-N300-barrierfree-EN_180526.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Toshiba",
+   "series": "N300",
+   "kind": "hdd",
+   "capacity_gb": 18000,
+   "model_patterns": [
+    "^TOSHIBA MN11ACA18T"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.toshiba-storage.com/wp/wp-content/uploads/2024/11/TOSHIBA-Datasheet-2026-N300-barrierfree-EN_180526.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Toshiba",
+   "series": "N300",
+   "kind": "hdd",
+   "capacity_gb": 20000,
+   "model_patterns": [
+    "^TOSHIBA MN11ACA20T"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.toshiba-storage.com/wp/wp-content/uploads/2024/11/TOSHIBA-Datasheet-2026-N300-barrierfree-EN_180526.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Toshiba",
+   "series": "N300",
+   "kind": "hdd",
+   "capacity_gb": 22000,
+   "model_patterns": [
+    "^TOSHIBA MN11ACA22T"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.toshiba-storage.com/wp/wp-content/uploads/2024/11/TOSHIBA-Datasheet-2026-N300-barrierfree-EN_180526.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Toshiba",
+   "series": "N300 [HDWG51EEZSTA]",
+   "kind": "hdd",
+   "capacity_gb": 14000,
+   "model_patterns": [
+    "^TOSHIBA HDWG51EEZSTA"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.toshiba-storage.com/wp/wp-content/uploads/2024/11/TOSHIBA-Datasheet-2026-N300-barrierfree-EN_180526.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Toshiba",
+   "series": "N300 [MN11ACA14T]",
+   "kind": "hdd",
+   "capacity_gb": 14000,
+   "model_patterns": [
+    "^TOSHIBA MN11ACA14T"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.toshiba-storage.com/wp/wp-content/uploads/2024/11/TOSHIBA-Datasheet-2026-N300-barrierfree-EN_180526.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Toshiba",
+   "series": "S300",
+   "kind": "hdd",
+   "capacity_gb": 2000,
+   "model_patterns": [
+    "^TOSHIBA HDWT720UZSVA"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.toshiba-storage.com/wp/wp-content/uploads/2025/05/TOSHIBA-Datasheet-S300-barrierfree-EN.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Toshiba",
+   "series": "S300",
+   "kind": "hdd",
+   "capacity_gb": 4000,
+   "model_patterns": [
+    "^TOSHIBA HDWT840UZSVA"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.toshiba-storage.com/wp/wp-content/uploads/2025/05/TOSHIBA-Datasheet-S300-barrierfree-EN.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Toshiba",
+   "series": "S300",
+   "kind": "hdd",
+   "capacity_gb": 6000,
+   "model_patterns": [
+    "^TOSHIBA HDWT860UZSVA"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.toshiba-storage.com/wp/wp-content/uploads/2025/05/TOSHIBA-Datasheet-S300-barrierfree-EN.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Toshiba",
+   "series": "S300 AI",
+   "kind": "hdd",
+   "capacity_gb": 8000,
+   "model_patterns": [
+    "^TOSHIBA HDWTA80EZSTA",
+    "^TOSHIBA MG10ADA800E"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.toshiba-storage.com/wp/wp-content/uploads/2025/11/TOSH-16604_DS_S300-AI_GB_08-2026.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Toshiba",
+   "series": "S300 AI",
+   "kind": "hdd",
+   "capacity_gb": 10000,
+   "model_patterns": [
+    "^TOSHIBA HDWTA1AEZSTA",
+    "^TOSHIBA MG10ADA10TE"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.toshiba-storage.com/wp/wp-content/uploads/2025/11/TOSH-16604_DS_S300-AI_GB_08-2026.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Toshiba",
+   "series": "S300 AI",
+   "kind": "hdd",
+   "capacity_gb": 14000,
+   "model_patterns": [
+    "^TOSHIBA HDWTB1EEZSTA",
+    "^TOSHIBA MG11ACA14TE"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.toshiba-storage.com/wp/wp-content/uploads/2025/11/TOSH-16604_DS_S300-AI_GB_08-2026.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Toshiba",
+   "series": "S300 AI",
+   "kind": "hdd",
+   "capacity_gb": 16000,
+   "model_patterns": [
+    "^TOSHIBA HDWTB1GEZSTA",
+    "^TOSHIBA MG11ACA16TE"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.toshiba-storage.com/wp/wp-content/uploads/2025/11/TOSH-16604_DS_S300-AI_GB_08-2026.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Toshiba",
+   "series": "S300 AI",
+   "kind": "hdd",
+   "capacity_gb": 18000,
+   "model_patterns": [
+    "^TOSHIBA HDWTB1JEZSTA",
+    "^TOSHIBA MG11ACA18TE"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.toshiba-storage.com/wp/wp-content/uploads/2025/11/TOSH-16604_DS_S300-AI_GB_08-2026.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Toshiba",
+   "series": "S300 AI",
+   "kind": "hdd",
+   "capacity_gb": 20000,
+   "model_patterns": [
+    "^TOSHIBA HDWTB2AEZSTA",
+    "^TOSHIBA MG11ACA20TE"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.toshiba-storage.com/wp/wp-content/uploads/2025/11/TOSH-16604_DS_S300-AI_GB_08-2026.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Toshiba",
+   "series": "S300 AI",
+   "kind": "hdd",
+   "capacity_gb": 22000,
+   "model_patterns": [
+    "^TOSHIBA HDWTB2CEZSTA",
+    "^TOSHIBA MG11ACA22TE"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.toshiba-storage.com/wp/wp-content/uploads/2025/11/TOSH-16604_DS_S300-AI_GB_08-2026.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Toshiba",
+   "series": "S300 AI",
+   "kind": "hdd",
+   "capacity_gb": 24000,
+   "model_patterns": [
+    "^TOSHIBA HDWTB2EEZSTA",
+    "^TOSHIBA MG11ACA24TE"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.toshiba-storage.com/wp/wp-content/uploads/2025/11/TOSH-16604_DS_S300-AI_GB_08-2026.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Transcend",
+   "series": "MTE712A",
+   "kind": "nvme",
+   "capacity_gb": 2000,
+   "model_patterns": [
+    "^(Transcend )?TS2TMTE712A"
+   ],
+   "tbw_tb": 4000,
+   "workload_tb_per_year": null,
+   "source_url": "https://jp.transcend-info.com/products/images/modelpic/1266/Transcend-MTE712A_MTE712A-I_202409.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Transcend",
+   "series": "MTE712P",
+   "kind": "nvme",
+   "capacity_gb": 2000,
+   "model_patterns": [
+    "^(Transcend )?TS2TMTE712P"
+   ],
+   "tbw_tb": 4320,
+   "workload_tb_per_year": null,
+   "source_url": "https://cdn.transcend-info.com/products/images/modelpic/1300/Transcend-MTE712P_202408.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Transcend",
+   "series": "SSD452K",
+   "kind": "sata_ssd",
+   "capacity_gb": 2000,
+   "model_patterns": [
+    "^TS2TSSD452K"
+   ],
+   "tbw_tb": 3520,
+   "workload_tb_per_year": null,
+   "source_url": "https://cdn.transcend-info.com/products/images/modelpic/1044/Embedded_PS_SSD452K.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "WD",
+   "series": "Blue 3D NAND SATA",
+   "kind": "sata_ssd",
+   "capacity_gb": 250,
+   "model_patterns": [
+    "WDS250G2B0[AB]"
+   ],
+   "tbw_tb": 100,
+   "workload_tb_per_year": null,
+   "source_url": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/western-digital/product/internal-drives/wd-blue-ssd/product-brief-wd-blue-3d-nand-sata-ssd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "WD",
+   "series": "Blue 3D NAND SATA",
+   "kind": "sata_ssd",
+   "capacity_gb": 500,
+   "model_patterns": [
+    "WDS500G2B0[AB]"
+   ],
+   "tbw_tb": 200,
+   "workload_tb_per_year": null,
+   "source_url": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/western-digital/product/internal-drives/wd-blue-ssd/product-brief-wd-blue-3d-nand-sata-ssd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "WD",
+   "series": "Blue 3D NAND SATA",
+   "kind": "sata_ssd",
+   "capacity_gb": 1000,
+   "model_patterns": [
+    "WDS100T2B0[AB]"
+   ],
+   "tbw_tb": 400,
+   "workload_tb_per_year": null,
+   "source_url": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/western-digital/product/internal-drives/wd-blue-ssd/product-brief-wd-blue-3d-nand-sata-ssd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "WD",
+   "series": "Blue 3D NAND SATA",
+   "kind": "sata_ssd",
+   "capacity_gb": 2000,
+   "model_patterns": [
+    "WDS200T2B0[AB]"
+   ],
+   "tbw_tb": 500,
+   "workload_tb_per_year": null,
+   "source_url": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/western-digital/product/internal-drives/wd-blue-ssd/product-brief-wd-blue-3d-nand-sata-ssd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "WD",
+   "series": "Blue 3D NAND SATA",
+   "kind": "sata_ssd",
+   "capacity_gb": 4000,
+   "model_patterns": [
+    "WDS400T2B0[AB]"
+   ],
+   "tbw_tb": 600,
+   "workload_tb_per_year": null,
+   "source_url": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/western-digital/product/internal-drives/wd-blue-ssd/product-brief-wd-blue-3d-nand-sata-ssd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "WD",
+   "series": "Blue SA510 SATA",
+   "kind": "sata_ssd",
+   "capacity_gb": 500,
+   "model_patterns": [
+    "^WD Blue SA510 .*500GB",
+    "WDS500G5B0A"
+   ],
+   "tbw_tb": 300,
+   "workload_tb_per_year": null,
+   "source_url": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/sandisk/product/internal-drives/wd-blue-ssd/data-sheet-wd-blue-sa510-sata-ssd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "WD",
+   "series": "Blue SA510 SATA",
+   "kind": "sata_ssd",
+   "capacity_gb": 1000,
+   "model_patterns": [
+    "^WD Blue SA510 .*1000GB",
+    "WDS100T5B0A"
+   ],
+   "tbw_tb": 400,
+   "workload_tb_per_year": null,
+   "source_url": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/sandisk/product/internal-drives/wd-blue-ssd/data-sheet-wd-blue-sa510-sata-ssd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "WD",
+   "series": "Blue SA510 SATA",
+   "kind": "sata_ssd",
+   "capacity_gb": 2000,
+   "model_patterns": [
+    "^WD Blue SA510 .*2000GB",
+    "WDS200T5B0A"
+   ],
+   "tbw_tb": 700,
+   "workload_tb_per_year": null,
+   "source_url": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/sandisk/product/internal-drives/wd-blue-ssd/data-sheet-wd-blue-sa510-sata-ssd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "WD",
+   "series": "Blue SA510 SATA",
+   "kind": "sata_ssd",
+   "capacity_gb": 4000,
+   "model_patterns": [
+    "^WD Blue SA510 .*4000GB",
+    "WDS400T5B0A"
+   ],
+   "tbw_tb": 1000,
+   "workload_tb_per_year": null,
+   "source_url": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/sandisk/product/internal-drives/wd-blue-ssd/data-sheet-wd-blue-sa510-sata-ssd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "WD",
+   "series": "Blue SN500",
+   "kind": "nvme",
+   "capacity_gb": 250,
+   "model_patterns": [
+    "^WDC? ?(WD )?Blue SN500 .*250GB",
+    "WDS250G1B0C"
+   ],
+   "tbw_tb": 150,
+   "workload_tb_per_year": null,
+   "source_url": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/western-digital/product/internal-drives/wd-blue-nvme-ssd/product-brief-wd-blue-sn500-nvme-ssd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "WD",
+   "series": "Blue SN500",
+   "kind": "nvme",
+   "capacity_gb": 500,
+   "model_patterns": [
+    "^WDC? ?(WD )?Blue SN500 .*500GB",
+    "WDS500G1B0C"
+   ],
+   "tbw_tb": 300,
+   "workload_tb_per_year": null,
+   "source_url": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/western-digital/product/internal-drives/wd-blue-nvme-ssd/product-brief-wd-blue-sn500-nvme-ssd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "WD",
+   "series": "Blue SN5000",
+   "kind": "nvme",
+   "capacity_gb": 500,
+   "model_patterns": [
+    "^WD Blue SN5000 .*500GB",
+    "WDS500G4B0E"
+   ],
+   "tbw_tb": 300,
+   "workload_tb_per_year": null,
+   "source_url": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/western-digital/product/internal-drives/wd-blue-nvme-ssd/data-sheet-wd-blue-sn5000-nvme-ssd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "WD",
+   "series": "Blue SN5000",
+   "kind": "nvme",
+   "capacity_gb": 1000,
+   "model_patterns": [
+    "^WD Blue SN5000 .*1000GB",
+    "WDS100T4B0E"
+   ],
+   "tbw_tb": 600,
+   "workload_tb_per_year": null,
+   "source_url": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/western-digital/product/internal-drives/wd-blue-nvme-ssd/data-sheet-wd-blue-sn5000-nvme-ssd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "WD",
+   "series": "Blue SN5000",
+   "kind": "nvme",
+   "capacity_gb": 2000,
+   "model_patterns": [
+    "^WD Blue SN5000 .*2000GB",
+    "WDS200T4B0E"
+   ],
+   "tbw_tb": 900,
+   "workload_tb_per_year": null,
+   "source_url": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/western-digital/product/internal-drives/wd-blue-nvme-ssd/data-sheet-wd-blue-sn5000-nvme-ssd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "WD",
+   "series": "Blue SN5000",
+   "kind": "nvme",
+   "capacity_gb": 4000,
+   "model_patterns": [
+    "^WD Blue SN5000 .*4000GB",
+    "WDS400T4B0E"
+   ],
+   "tbw_tb": 1200,
+   "workload_tb_per_year": null,
+   "source_url": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/western-digital/product/internal-drives/wd-blue-nvme-ssd/data-sheet-wd-blue-sn5000-nvme-ssd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "WD",
+   "series": "Blue SN550",
+   "kind": "nvme",
+   "capacity_gb": 250,
+   "model_patterns": [
+    "^WD Blue SN550 .*250GB",
+    "WDS250G2B0C"
+   ],
+   "tbw_tb": 150,
+   "workload_tb_per_year": null,
+   "source_url": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/western-digital/product/internal-drives/wd-blue-nvme-ssd/product-brief-wd-blue-sn550-nvme-ssd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "WD",
+   "series": "Blue SN550",
+   "kind": "nvme",
+   "capacity_gb": 500,
+   "model_patterns": [
+    "^WD Blue SN550 .*500GB",
+    "WDS500G2B0C"
+   ],
+   "tbw_tb": 300,
+   "workload_tb_per_year": null,
+   "source_url": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/western-digital/product/internal-drives/wd-blue-nvme-ssd/product-brief-wd-blue-sn550-nvme-ssd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "WD",
+   "series": "Blue SN580",
+   "kind": "nvme",
+   "capacity_gb": 250,
+   "model_patterns": [
+    "^WD Blue SN580 .*250GB",
+    "WDS250G3B0E"
+   ],
+   "tbw_tb": 150,
+   "workload_tb_per_year": null,
+   "source_url": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/western-digital/product/internal-drives/wd-blue-ssd/product-brief-wd-blue-sn580-nvme-ssd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "WD",
+   "series": "Blue SN580",
+   "kind": "nvme",
+   "capacity_gb": 500,
+   "model_patterns": [
+    "^WD Blue SN580 .*500GB",
+    "WDS500G3B0E"
+   ],
+   "tbw_tb": 300,
+   "workload_tb_per_year": null,
+   "source_url": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/western-digital/product/internal-drives/wd-blue-ssd/product-brief-wd-blue-sn580-nvme-ssd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "WD",
+   "series": "Blue SN580",
+   "kind": "nvme",
+   "capacity_gb": 1000,
+   "model_patterns": [
+    "^WD Blue SN580 .*1000GB",
+    "WDS100T3B0E"
+   ],
+   "tbw_tb": 600,
+   "workload_tb_per_year": null,
+   "source_url": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/western-digital/product/internal-drives/wd-blue-ssd/product-brief-wd-blue-sn580-nvme-ssd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "WD",
+   "series": "Blue SN580",
+   "kind": "nvme",
+   "capacity_gb": 2000,
+   "model_patterns": [
+    "^WD Blue SN580 .*2000GB",
+    "WDS200T3B0E"
+   ],
+   "tbw_tb": 900,
+   "workload_tb_per_year": null,
+   "source_url": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/western-digital/product/internal-drives/wd-blue-ssd/product-brief-wd-blue-sn580-nvme-ssd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "WD",
+   "series": "Green SN350 QLC",
+   "kind": "nvme",
+   "capacity_gb": 1000,
+   "model_patterns": [
+    "WDS100T3G0C"
+   ],
+   "tbw_tb": 100,
+   "workload_tb_per_year": null,
+   "source_url": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/western-digital/product/internal-drives/wd-green-ssd/product-brief-wd-green-sn350-nvme-ssd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "WD",
+   "series": "Green SN350 QLC",
+   "kind": "nvme",
+   "capacity_gb": 2000,
+   "model_patterns": [
+    "WDS200T3G0C"
+   ],
+   "tbw_tb": 100,
+   "workload_tb_per_year": null,
+   "source_url": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/western-digital/product/internal-drives/wd-green-ssd/product-brief-wd-green-sn350-nvme-ssd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "WD",
+   "series": "Green SN350 TLC",
+   "kind": "nvme",
+   "capacity_gb": 250,
+   "model_patterns": [
+    "WDS250G2G0C"
+   ],
+   "tbw_tb": 40,
+   "workload_tb_per_year": null,
+   "source_url": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/western-digital/product/internal-drives/wd-green-ssd/product-brief-wd-green-sn350-nvme-ssd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "WD",
+   "series": "Green SN350 TLC",
+   "kind": "nvme",
+   "capacity_gb": 500,
+   "model_patterns": [
+    "WDS500G2G0C"
+   ],
+   "tbw_tb": 60,
+   "workload_tb_per_year": null,
+   "source_url": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/western-digital/product/internal-drives/wd-green-ssd/product-brief-wd-green-sn350-nvme-ssd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "WD",
+   "series": "Green SN350 TLC",
+   "kind": "nvme",
+   "capacity_gb": 1000,
+   "model_patterns": [
+    "WDS100T2G0C"
+   ],
+   "tbw_tb": 80,
+   "workload_tb_per_year": null,
+   "source_url": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/western-digital/product/internal-drives/wd-green-ssd/product-brief-wd-green-sn350-nvme-ssd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "WD",
+   "series": "WD_BLACK SN750",
+   "kind": "nvme",
+   "capacity_gb": 250,
+   "model_patterns": [
+    "^(WDC )?WD_BLACK SN750(?! SE).* 250GB"
+   ],
+   "tbw_tb": 200,
+   "workload_tb_per_year": null,
+   "source_url": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/western-digital/product/internal-drives/wd-black-ssd/product-brief-wd-black-sn750-nvme-ssd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "WD",
+   "series": "WD_BLACK SN750",
+   "kind": "nvme",
+   "capacity_gb": 500,
+   "model_patterns": [
+    "^(WDC )?WD_BLACK SN750(?! SE).* 500GB"
+   ],
+   "tbw_tb": 300,
+   "workload_tb_per_year": null,
+   "source_url": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/western-digital/product/internal-drives/wd-black-ssd/product-brief-wd-black-sn750-nvme-ssd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "WD",
+   "series": "WD_BLACK SN750",
+   "kind": "nvme",
+   "capacity_gb": 1000,
+   "model_patterns": [
+    "^(WDC )?WD_BLACK SN750(?! SE).* 1000GB"
+   ],
+   "tbw_tb": 600,
+   "workload_tb_per_year": null,
+   "source_url": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/western-digital/product/internal-drives/wd-black-ssd/product-brief-wd-black-sn750-nvme-ssd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "WD",
+   "series": "WD_BLACK SN750",
+   "kind": "nvme",
+   "capacity_gb": 2000,
+   "model_patterns": [
+    "^(WDC )?WD_BLACK SN750(?! SE).* 2000GB"
+   ],
+   "tbw_tb": 1200,
+   "workload_tb_per_year": null,
+   "source_url": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/western-digital/product/internal-drives/wd-black-ssd/product-brief-wd-black-sn750-nvme-ssd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "WD",
+   "series": "WD_BLACK SN750",
+   "kind": "nvme",
+   "capacity_gb": 4000,
+   "model_patterns": [
+    "^(WDC )?WD_BLACK SN750(?! SE).* 4000GB"
+   ],
+   "tbw_tb": 2400,
+   "workload_tb_per_year": null,
+   "source_url": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/western-digital/product/internal-drives/wd-black-ssd/product-brief-wd-black-sn750-nvme-ssd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "WD",
+   "series": "WD_BLACK SN750 SE",
+   "kind": "nvme",
+   "capacity_gb": 250,
+   "model_patterns": [
+    "^WD_BLACK SN750 SE .*250GB",
+    "WDS250G1B0E"
+   ],
+   "tbw_tb": 200,
+   "workload_tb_per_year": null,
+   "source_url": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/western-digital/product/internal-drives/wd-black-ssd/data-sheet-wd-black-sn750-se-nvme-ssd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "WD",
+   "series": "WD_BLACK SN750 SE",
+   "kind": "nvme",
+   "capacity_gb": 500,
+   "model_patterns": [
+    "^WD_BLACK SN750 SE .*500GB",
+    "WDS500G1B0E"
+   ],
+   "tbw_tb": 300,
+   "workload_tb_per_year": null,
+   "source_url": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/western-digital/product/internal-drives/wd-black-ssd/data-sheet-wd-black-sn750-se-nvme-ssd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "WD",
+   "series": "WD_BLACK SN750 SE",
+   "kind": "nvme",
+   "capacity_gb": 1000,
+   "model_patterns": [
+    "^WD_BLACK SN750 SE .*1000GB",
+    "WDS100T1B0E"
+   ],
+   "tbw_tb": 600,
+   "workload_tb_per_year": null,
+   "source_url": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/western-digital/product/internal-drives/wd-black-ssd/data-sheet-wd-black-sn750-se-nvme-ssd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "WD",
+   "series": "WD_BLACK SN770",
+   "kind": "nvme",
+   "capacity_gb": 250,
+   "model_patterns": [
+    "^WD_BLACK SN770 .*250GB",
+    "WDS250G3X0E"
+   ],
+   "tbw_tb": 200,
+   "workload_tb_per_year": null,
+   "source_url": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/western-digital/product/internal-drives/wd-black-ssd/product-brief-wd-black-sn770-nvme-ssd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "WD",
+   "series": "WD_BLACK SN770",
+   "kind": "nvme",
+   "capacity_gb": 500,
+   "model_patterns": [
+    "^WD_BLACK SN770 .*500GB",
+    "WDS500G3X0E"
+   ],
+   "tbw_tb": 300,
+   "workload_tb_per_year": null,
+   "source_url": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/western-digital/product/internal-drives/wd-black-ssd/product-brief-wd-black-sn770-nvme-ssd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "WD",
+   "series": "WD_BLACK SN770",
+   "kind": "nvme",
+   "capacity_gb": 1000,
+   "model_patterns": [
+    "^WD_BLACK SN770 .*1000GB",
+    "WDS100T3X0E"
+   ],
+   "tbw_tb": 600,
+   "workload_tb_per_year": null,
+   "source_url": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/western-digital/product/internal-drives/wd-black-ssd/product-brief-wd-black-sn770-nvme-ssd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "WD",
+   "series": "WD_BLACK SN770",
+   "kind": "nvme",
+   "capacity_gb": 2000,
+   "model_patterns": [
+    "^WD_BLACK SN770 .*2000GB",
+    "WDS200T3X0E"
+   ],
+   "tbw_tb": 1200,
+   "workload_tb_per_year": null,
+   "source_url": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/western-digital/product/internal-drives/wd-black-ssd/product-brief-wd-black-sn770-nvme-ssd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "WD",
+   "series": "WD_BLACK SN850",
+   "kind": "nvme",
+   "capacity_gb": 500,
+   "model_patterns": [
+    "^WD_BLACK SN850 .*500GB",
+    "WDS500G1X0E"
+   ],
+   "tbw_tb": 300,
+   "workload_tb_per_year": null,
+   "source_url": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/western-digital/product/internal-drives/wd-black-ssd/data-sheet-wd-black-sn850-nvme-ssd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "WD",
+   "series": "WD_BLACK SN850",
+   "kind": "nvme",
+   "capacity_gb": 1000,
+   "model_patterns": [
+    "^WD_BLACK SN850 .*1000GB",
+    "WDS100T1X0E"
+   ],
+   "tbw_tb": 600,
+   "workload_tb_per_year": null,
+   "source_url": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/western-digital/product/internal-drives/wd-black-ssd/data-sheet-wd-black-sn850-nvme-ssd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "WD",
+   "series": "WD_BLACK SN850",
+   "kind": "nvme",
+   "capacity_gb": 2000,
+   "model_patterns": [
+    "^WD_BLACK SN850 .*2000GB",
+    "WDS200T1X0E"
+   ],
+   "tbw_tb": 1200,
+   "workload_tb_per_year": null,
+   "source_url": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/western-digital/product/internal-drives/wd-black-ssd/data-sheet-wd-black-sn850-nvme-ssd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "WD",
+   "series": "WD_BLACK SN850X",
+   "kind": "nvme",
+   "capacity_gb": 1000,
+   "model_patterns": [
+    "^WD_BLACK SN850X 1000GB",
+    "WDS100T2X(0|H)E"
+   ],
+   "tbw_tb": 600,
+   "workload_tb_per_year": null,
+   "source_url": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/western-digital/product/internal-drives/wd-black-ssd/data-sheet-wd-black-sn850x-nvme-ssd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "WD",
+   "series": "WD_BLACK SN850X",
+   "kind": "nvme",
+   "capacity_gb": 2000,
+   "model_patterns": [
+    "^WD_BLACK SN850X 2000GB",
+    "WDS200T2X(0|H)E"
+   ],
+   "tbw_tb": 1200,
+   "workload_tb_per_year": null,
+   "source_url": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/western-digital/product/internal-drives/wd-black-ssd/data-sheet-wd-black-sn850x-nvme-ssd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "WD",
+   "series": "WD_BLACK SN850X",
+   "kind": "nvme",
+   "capacity_gb": 4000,
+   "model_patterns": [
+    "^WD_BLACK SN850X 4000GB",
+    "WDS400T2X(0|H)E"
+   ],
+   "tbw_tb": 2400,
+   "workload_tb_per_year": null,
+   "source_url": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/western-digital/product/internal-drives/wd-black-ssd/data-sheet-wd-black-sn850x-nvme-ssd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "WD",
+   "series": "WD_BLACK SN850X",
+   "kind": "nvme",
+   "capacity_gb": 8000,
+   "model_patterns": [
+    "^WD_BLACK SN850X 8000GB",
+    "WDS800T2X(0|H)E"
+   ],
+   "tbw_tb": 4800,
+   "workload_tb_per_year": null,
+   "source_url": "https://documents.sandisk.com/content/dam/asset-library/en_us/assets/public/western-digital/product/internal-drives/wd-black-ssd/data-sheet-wd-black-sn850x-nvme-ssd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "Red SA500",
+   "kind": "sata_ssd",
+   "capacity_gb": 500,
+   "model_patterns": [
+    "^WDC WDS500G1R0[AB]"
+   ],
+   "tbw_tb": 350,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.farnell.com/datasheets/4416988.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "Red SA500",
+   "kind": "sata_ssd",
+   "capacity_gb": 1000,
+   "model_patterns": [
+    "^WDC WDS100T1R0[AB]"
+   ],
+   "tbw_tb": 600,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.farnell.com/datasheets/4416988.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "Red SA500",
+   "kind": "sata_ssd",
+   "capacity_gb": 2000,
+   "model_patterns": [
+    "^WDC WDS200T[12]R0[AB]"
+   ],
+   "tbw_tb": 1300,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.farnell.com/datasheets/4416988.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "Red SA500",
+   "kind": "sata_ssd",
+   "capacity_gb": 4000,
+   "model_patterns": [
+    "^WDC WDS400T2R0[AB]"
+   ],
+   "tbw_tb": 2500,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.farnell.com/datasheets/4416988.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "Ultrastar DC HC550",
+   "kind": "hdd",
+   "capacity_gb": 14000,
+   "model_patterns": [
+    "^WDC WUH721814AL"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://documents.westerndigital.com/content/dam/doc-library/en_us/assets/public/western-digital/product/data-center-drives/ultrastar-dc-hc500-series/data-sheet-ultrastar-dc-hc550.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "Ultrastar DC HC550",
+   "kind": "hdd",
+   "capacity_gb": 16000,
+   "model_patterns": [
+    "^WDC WUH721816AL"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://documents.westerndigital.com/content/dam/doc-library/en_us/assets/public/western-digital/product/data-center-drives/ultrastar-dc-hc500-series/data-sheet-ultrastar-dc-hc550.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "Ultrastar DC HC550",
+   "kind": "hdd",
+   "capacity_gb": 18000,
+   "model_patterns": [
+    "^WDC WUH721818AL"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://documents.westerndigital.com/content/dam/doc-library/en_us/assets/public/western-digital/product/data-center-drives/ultrastar-dc-hc500-series/data-sheet-ultrastar-dc-hc550.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "Ultrastar DC SA210",
+   "kind": "sata_ssd",
+   "capacity_gb": 120,
+   "model_patterns": [
+    "^HBS3A1912A(7E6|4M4)B1"
+   ],
+   "tbw_tb": 21,
+   "workload_tb_per_year": null,
+   "source_url": "https://cdn.blueally.com/hdstorageworks/datasheets/internal-storage/data-sheet-ultrastar-dc-sa210.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "Ultrastar DC SA210",
+   "kind": "sata_ssd",
+   "capacity_gb": 240,
+   "model_patterns": [
+    "^HBS3A1924A(7E6|4M4)B1"
+   ],
+   "tbw_tb": 43,
+   "workload_tb_per_year": null,
+   "source_url": "https://cdn.blueally.com/hdstorageworks/datasheets/internal-storage/data-sheet-ultrastar-dc-sa210.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "Ultrastar DC SA210",
+   "kind": "sata_ssd",
+   "capacity_gb": 480,
+   "model_patterns": [
+    "^HBS3A1948A(7E6|4M4)B1"
+   ],
+   "tbw_tb": 87,
+   "workload_tb_per_year": null,
+   "source_url": "https://cdn.blueally.com/hdstorageworks/datasheets/internal-storage/data-sheet-ultrastar-dc-sa210.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "Ultrastar DC SA210",
+   "kind": "sata_ssd",
+   "capacity_gb": 960,
+   "model_patterns": [
+    "^HBS3A1996A(7E6|4M4)B1"
+   ],
+   "tbw_tb": 175,
+   "workload_tb_per_year": null,
+   "source_url": "https://cdn.blueally.com/hdstorageworks/datasheets/internal-storage/data-sheet-ultrastar-dc-sa210.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "Ultrastar DC SA210",
+   "kind": "sata_ssd",
+   "capacity_gb": 1920,
+   "model_patterns": [
+    "^HBS3A1919A(7E6|4M4)B1"
+   ],
+   "tbw_tb": 350,
+   "workload_tb_per_year": null,
+   "source_url": "https://cdn.blueally.com/hdstorageworks/datasheets/internal-storage/data-sheet-ultrastar-dc-sa210.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "Ultrastar DC SN640 0.8DW/D",
+   "kind": "nvme",
+   "capacity_gb": 960,
+   "model_patterns": [
+    "^WUS4BB096D7P3E"
+   ],
+   "tbw_tb": 1400,
+   "workload_tb_per_year": null,
+   "source_url": "https://cdn.shopify.com/s/files/1/0060/8894/9794/files/data-sheet-ultrastar-dc-sn640.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "Ultrastar DC SN640 0.8DW/D",
+   "kind": "nvme",
+   "capacity_gb": 1920,
+   "model_patterns": [
+    "^WUS4BB019D7P3E"
+   ],
+   "tbw_tb": 2800,
+   "workload_tb_per_year": null,
+   "source_url": "https://cdn.shopify.com/s/files/1/0060/8894/9794/files/data-sheet-ultrastar-dc-sn640.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "Ultrastar DC SN640 0.8DW/D",
+   "kind": "nvme",
+   "capacity_gb": 3840,
+   "model_patterns": [
+    "^WUS4BB038D7P3E"
+   ],
+   "tbw_tb": 5610,
+   "workload_tb_per_year": null,
+   "source_url": "https://cdn.shopify.com/s/files/1/0060/8894/9794/files/data-sheet-ultrastar-dc-sn640.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "Ultrastar DC SN640 0.8DW/D",
+   "kind": "nvme",
+   "capacity_gb": 7680,
+   "model_patterns": [
+    "^WUS4BB076D7P3E"
+   ],
+   "tbw_tb": 11210,
+   "workload_tb_per_year": null,
+   "source_url": "https://cdn.shopify.com/s/files/1/0060/8894/9794/files/data-sheet-ultrastar-dc-sn640.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "Ultrastar DC SN640 2DW/D",
+   "kind": "nvme",
+   "capacity_gb": 800,
+   "model_patterns": [
+    "^WUS4CB080D7P3E"
+   ],
+   "tbw_tb": 2920,
+   "workload_tb_per_year": null,
+   "source_url": "https://cdn.shopify.com/s/files/1/0060/8894/9794/files/data-sheet-ultrastar-dc-sn640.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "Ultrastar DC SN640 2DW/D",
+   "kind": "nvme",
+   "capacity_gb": 1600,
+   "model_patterns": [
+    "^WUS4CB016D7P3E"
+   ],
+   "tbw_tb": 5840,
+   "workload_tb_per_year": null,
+   "source_url": "https://cdn.shopify.com/s/files/1/0060/8894/9794/files/data-sheet-ultrastar-dc-sn640.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "Ultrastar DC SN640 2DW/D",
+   "kind": "nvme",
+   "capacity_gb": 3200,
+   "model_patterns": [
+    "^WUS4CB032D7P3E"
+   ],
+   "tbw_tb": 11680,
+   "workload_tb_per_year": null,
+   "source_url": "https://cdn.shopify.com/s/files/1/0060/8894/9794/files/data-sheet-ultrastar-dc-sn640.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "Ultrastar DC SN640 2DW/D",
+   "kind": "nvme",
+   "capacity_gb": 6400,
+   "model_patterns": [
+    "^WUS4CB064D7P3E"
+   ],
+   "tbw_tb": 23360,
+   "workload_tb_per_year": null,
+   "source_url": "https://cdn.shopify.com/s/files/1/0060/8894/9794/files/data-sheet-ultrastar-dc-sn640.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "Ultrastar DC SN840 1DW/D",
+   "kind": "nvme",
+   "capacity_gb": 1920,
+   "model_patterns": [
+    "^WUS4BA119DSP3X"
+   ],
+   "tbw_tb": 3504,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.colfax-intl.com/downloads/data-sheet-ultrastar-dc-sn840.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "Ultrastar DC SN840 1DW/D",
+   "kind": "nvme",
+   "capacity_gb": 3840,
+   "model_patterns": [
+    "^WUS4BA138DSP3X"
+   ],
+   "tbw_tb": 7008,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.colfax-intl.com/downloads/data-sheet-ultrastar-dc-sn840.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "Ultrastar DC SN840 1DW/D",
+   "kind": "nvme",
+   "capacity_gb": 7680,
+   "model_patterns": [
+    "^WUS4BA176DSP3X"
+   ],
+   "tbw_tb": 14016,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.colfax-intl.com/downloads/data-sheet-ultrastar-dc-sn840.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "Ultrastar DC SN840 1DW/D",
+   "kind": "nvme",
+   "capacity_gb": 15360,
+   "model_patterns": [
+    "^WUS4BA1A1DSP3X"
+   ],
+   "tbw_tb": 28032,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.colfax-intl.com/downloads/data-sheet-ultrastar-dc-sn840.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "Ultrastar DC SN840 3DW/D",
+   "kind": "nvme",
+   "capacity_gb": 1600,
+   "model_patterns": [
+    "^WUS4C6416DSP3X"
+   ],
+   "tbw_tb": 8760,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.colfax-intl.com/downloads/data-sheet-ultrastar-dc-sn840.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "Ultrastar DC SN840 3DW/D",
+   "kind": "nvme",
+   "capacity_gb": 3200,
+   "model_patterns": [
+    "^WUS4C6432DSP3X"
+   ],
+   "tbw_tb": 17520,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.colfax-intl.com/downloads/data-sheet-ultrastar-dc-sn840.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "Ultrastar DC SN840 3DW/D",
+   "kind": "nvme",
+   "capacity_gb": 6400,
+   "model_patterns": [
+    "^WUS4C6464DSP3X"
+   ],
+   "tbw_tb": 35040,
+   "workload_tb_per_year": null,
+   "source_url": "https://www.colfax-intl.com/downloads/data-sheet-ultrastar-dc-sn840.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "Ultrastar DC SS540 10DW/D",
+   "kind": "sas_ssd",
+   "capacity_gb": 400,
+   "model_patterns": [
+    "^WUSTM3240ASS20"
+   ],
+   "tbw_tb": 7630,
+   "workload_tb_per_year": null,
+   "source_url": "https://cdn.shopify.com/s/files/1/0011/8675/8756/files/WUSTR6464ASS204_0P40502-data-sheet.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "Ultrastar DC SS540 10DW/D",
+   "kind": "sas_ssd",
+   "capacity_gb": 800,
+   "model_patterns": [
+    "^WUSTM3280ASS20"
+   ],
+   "tbw_tb": 15220,
+   "workload_tb_per_year": null,
+   "source_url": "https://cdn.shopify.com/s/files/1/0011/8675/8756/files/WUSTR6464ASS204_0P40502-data-sheet.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "Ultrastar DC SS540 10DW/D",
+   "kind": "sas_ssd",
+   "capacity_gb": 1600,
+   "model_patterns": [
+    "^WUSTM3216ASS20"
+   ],
+   "tbw_tb": 29410,
+   "workload_tb_per_year": null,
+   "source_url": "https://cdn.shopify.com/s/files/1/0011/8675/8756/files/WUSTR6464ASS204_0P40502-data-sheet.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "Ultrastar DC SS540 10DW/D",
+   "kind": "sas_ssd",
+   "capacity_gb": 3200,
+   "model_patterns": [
+    "^WUSTM3232ASS20"
+   ],
+   "tbw_tb": 59690,
+   "workload_tb_per_year": null,
+   "source_url": "https://cdn.shopify.com/s/files/1/0011/8675/8756/files/WUSTR6464ASS204_0P40502-data-sheet.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "Ultrastar DC SS540 1DW/D",
+   "kind": "sas_ssd",
+   "capacity_gb": 480,
+   "model_patterns": [
+    "^WUSTR1548ASS20"
+   ],
+   "tbw_tb": 940,
+   "workload_tb_per_year": null,
+   "source_url": "https://cdn.shopify.com/s/files/1/0011/8675/8756/files/WUSTR6464ASS204_0P40502-data-sheet.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "Ultrastar DC SS540 1DW/D",
+   "kind": "sas_ssd",
+   "capacity_gb": 960,
+   "model_patterns": [
+    "^WUSTR1596ASS20"
+   ],
+   "tbw_tb": 1880,
+   "workload_tb_per_year": null,
+   "source_url": "https://cdn.shopify.com/s/files/1/0011/8675/8756/files/WUSTR6464ASS204_0P40502-data-sheet.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "Ultrastar DC SS540 1DW/D",
+   "kind": "sas_ssd",
+   "capacity_gb": 1920,
+   "model_patterns": [
+    "^WUSTR1519ASS20"
+   ],
+   "tbw_tb": 3760,
+   "workload_tb_per_year": null,
+   "source_url": "https://cdn.shopify.com/s/files/1/0011/8675/8756/files/WUSTR6464ASS204_0P40502-data-sheet.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "Ultrastar DC SS540 1DW/D",
+   "kind": "sas_ssd",
+   "capacity_gb": 3840,
+   "model_patterns": [
+    "^WUSTR1538ASS20"
+   ],
+   "tbw_tb": 7000,
+   "workload_tb_per_year": null,
+   "source_url": "https://cdn.shopify.com/s/files/1/0011/8675/8756/files/WUSTR6464ASS204_0P40502-data-sheet.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "Ultrastar DC SS540 1DW/D",
+   "kind": "sas_ssd",
+   "capacity_gb": 7680,
+   "model_patterns": [
+    "^WUSTR1576ASS20"
+   ],
+   "tbw_tb": 15050,
+   "workload_tb_per_year": null,
+   "source_url": "https://cdn.shopify.com/s/files/1/0011/8675/8756/files/WUSTR6464ASS204_0P40502-data-sheet.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "Ultrastar DC SS540 1DW/D",
+   "kind": "sas_ssd",
+   "capacity_gb": 15360,
+   "model_patterns": [
+    "^WUSTR1515ASS20"
+   ],
+   "tbw_tb": 30110,
+   "workload_tb_per_year": null,
+   "source_url": "https://cdn.shopify.com/s/files/1/0011/8675/8756/files/WUSTR6464ASS204_0P40502-data-sheet.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "Ultrastar DC SS540 3DW/D",
+   "kind": "sas_ssd",
+   "capacity_gb": 400,
+   "model_patterns": [
+    "^WUSTR6440ASS20"
+   ],
+   "tbw_tb": 2350,
+   "workload_tb_per_year": null,
+   "source_url": "https://cdn.shopify.com/s/files/1/0011/8675/8756/files/WUSTR6464ASS204_0P40502-data-sheet.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "Ultrastar DC SS540 3DW/D",
+   "kind": "sas_ssd",
+   "capacity_gb": 800,
+   "model_patterns": [
+    "^WUSTR6480ASS20"
+   ],
+   "tbw_tb": 4700,
+   "workload_tb_per_year": null,
+   "source_url": "https://cdn.shopify.com/s/files/1/0011/8675/8756/files/WUSTR6464ASS204_0P40502-data-sheet.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "Ultrastar DC SS540 3DW/D",
+   "kind": "sas_ssd",
+   "capacity_gb": 1600,
+   "model_patterns": [
+    "^WUSTR6416ASS20"
+   ],
+   "tbw_tb": 9410,
+   "workload_tb_per_year": null,
+   "source_url": "https://cdn.shopify.com/s/files/1/0011/8675/8756/files/WUSTR6464ASS204_0P40502-data-sheet.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "Ultrastar DC SS540 3DW/D",
+   "kind": "sas_ssd",
+   "capacity_gb": 3200,
+   "model_patterns": [
+    "^WUSTR6432ASS20"
+   ],
+   "tbw_tb": 17520,
+   "workload_tb_per_year": null,
+   "source_url": "https://cdn.shopify.com/s/files/1/0011/8675/8756/files/WUSTR6464ASS204_0P40502-data-sheet.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "Ultrastar DC SS540 3DW/D",
+   "kind": "sas_ssd",
+   "capacity_gb": 6400,
+   "model_patterns": [
+    "^WUSTR6464ASS20"
+   ],
+   "tbw_tb": 36170,
+   "workload_tb_per_year": null,
+   "source_url": "https://cdn.shopify.com/s/files/1/0011/8675/8756/files/WUSTR6464ASS204_0P40502-data-sheet.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "WD Purple",
+   "kind": "hdd",
+   "capacity_gb": 1000,
+   "model_patterns": [
+    "^WDC WD11PURZ",
+    "^WDC WD10PURZ"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.westerndigital.com/content/dam/doc-library/en_us/assets/public/western-digital/product/internal-drives/wd-purple-hdd/data-sheet-wd-purple-hdd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "WD Purple",
+   "kind": "hdd",
+   "capacity_gb": 2000,
+   "model_patterns": [
+    "^WDC WD23PURZ",
+    "^WDC WD22PURZ"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.westerndigital.com/content/dam/doc-library/en_us/assets/public/western-digital/product/internal-drives/wd-purple-hdd/data-sheet-wd-purple-hdd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "WD Purple",
+   "kind": "hdd",
+   "capacity_gb": 3000,
+   "model_patterns": [
+    "^WDC WD34PURZ",
+    "^WDC WD33PURZ"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.westerndigital.com/content/dam/doc-library/en_us/assets/public/western-digital/product/internal-drives/wd-purple-hdd/data-sheet-wd-purple-hdd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "WD Purple",
+   "kind": "hdd",
+   "capacity_gb": 4000,
+   "model_patterns": [
+    "^WDC WD44PURZ",
+    "^WDC WD43PURZ",
+    "^WDC WD42PURZ"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.westerndigital.com/content/dam/doc-library/en_us/assets/public/western-digital/product/internal-drives/wd-purple-hdd/data-sheet-wd-purple-hdd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "WD Purple",
+   "kind": "hdd",
+   "capacity_gb": 6000,
+   "model_patterns": [
+    "^WDC WD64PURZ",
+    "^WDC WD63PURZ"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.westerndigital.com/content/dam/doc-library/en_us/assets/public/western-digital/product/internal-drives/wd-purple-hdd/data-sheet-wd-purple-hdd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "WD Purple",
+   "kind": "hdd",
+   "capacity_gb": 8000,
+   "model_patterns": [
+    "^WDC WD85PURZ",
+    "^WDC WD84PURZ"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.westerndigital.com/content/dam/doc-library/en_us/assets/public/western-digital/product/internal-drives/wd-purple-hdd/data-sheet-wd-purple-hdd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "WD Red Plus",
+   "kind": "hdd",
+   "capacity_gb": 1000,
+   "model_patterns": [
+    "^WDC WD10EFRX"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.farnell.com/datasheets/3934375.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "WD Red Plus",
+   "kind": "hdd",
+   "capacity_gb": 3000,
+   "model_patterns": [
+    "^WDC WD30EFZX",
+    "^WDC WD30EFPX"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.farnell.com/datasheets/3934375.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "WD Red Plus",
+   "kind": "hdd",
+   "capacity_gb": 6000,
+   "model_patterns": [
+    "^WDC WD60EFPX",
+    "^WDC WD60EFZX"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.farnell.com/datasheets/4794666.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "WD Red Plus",
+   "kind": "hdd",
+   "capacity_gb": 14000,
+   "model_patterns": [
+    "^WDC WD140EFGX",
+    "^WDC WD140EFFX"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.farnell.com/datasheets/3934375.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "WD Red Plus [WD100EFGX]",
+   "kind": "hdd",
+   "capacity_gb": 10000,
+   "model_patterns": [
+    "^WDC WD100EFGX"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.farnell.com/datasheets/4794666.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "WD Red Plus [WD101EFAX]",
+   "kind": "hdd",
+   "capacity_gb": 10000,
+   "model_patterns": [
+    "^WDC WD101EFAX"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.farnell.com/datasheets/4000187.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "WD Red Plus [WD101EFBX]",
+   "kind": "hdd",
+   "capacity_gb": 10000,
+   "model_patterns": [
+    "^WDC WD101EFBX"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.farnell.com/datasheets/4794666.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "WD Red Plus [WD120EFAX]",
+   "kind": "hdd",
+   "capacity_gb": 12000,
+   "model_patterns": [
+    "^WDC WD120EFAX"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.farnell.com/datasheets/4000187.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "WD Red Plus [WD120EFBX]",
+   "kind": "hdd",
+   "capacity_gb": 12000,
+   "model_patterns": [
+    "^WDC WD120EFBX"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.farnell.com/datasheets/4794666.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "WD Red Plus [WD120EFGX]",
+   "kind": "hdd",
+   "capacity_gb": 12000,
+   "model_patterns": [
+    "^WDC WD120EFGX"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.farnell.com/datasheets/4794666.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "WD Red Plus [WD20EFPX]",
+   "kind": "hdd",
+   "capacity_gb": 2000,
+   "model_patterns": [
+    "^WDC WD20EFPX"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.farnell.com/datasheets/4794666.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "WD Red Plus [WD20EFZX]",
+   "kind": "hdd",
+   "capacity_gb": 2000,
+   "model_patterns": [
+    "^WDC WD20EFZX"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.farnell.com/datasheets/3934375.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "WD Red Plus [WD40EFPX]",
+   "kind": "hdd",
+   "capacity_gb": 4000,
+   "model_patterns": [
+    "^WDC WD40EFPX"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.farnell.com/datasheets/4794666.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "WD Red Plus [WD40EFZX]",
+   "kind": "hdd",
+   "capacity_gb": 4000,
+   "model_patterns": [
+    "^WDC WD40EFZX"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.farnell.com/datasheets/3934375.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "WD Red Plus [WD40EFZZ]",
+   "kind": "hdd",
+   "capacity_gb": 4000,
+   "model_patterns": [
+    "^WDC WD40EFZZ"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.farnell.com/datasheets/4794666.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "WD Red Plus [WD80EFAX]",
+   "kind": "hdd",
+   "capacity_gb": 8000,
+   "model_patterns": [
+    "^WDC WD80EFAX"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.farnell.com/datasheets/4000187.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "WD Red Plus [WD80EFBX]",
+   "kind": "hdd",
+   "capacity_gb": 8000,
+   "model_patterns": [
+    "^WDC WD80EFBX"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.farnell.com/datasheets/3934375.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "WD Red Plus [WD80EFPX]",
+   "kind": "hdd",
+   "capacity_gb": 8000,
+   "model_patterns": [
+    "^WDC WD80EFPX"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.farnell.com/datasheets/4794666.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "WD Red Plus [WD80EFZX]",
+   "kind": "hdd",
+   "capacity_gb": 8000,
+   "model_patterns": [
+    "^WDC WD80EFZX"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.farnell.com/datasheets/4000187.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "WD Red Plus [WD80EFZZ]",
+   "kind": "hdd",
+   "capacity_gb": 8000,
+   "model_patterns": [
+    "^WDC WD80EFZZ"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 180,
+   "source_url": "https://www.farnell.com/datasheets/4794666.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "WD Red Pro",
+   "kind": "hdd",
+   "capacity_gb": 2000,
+   "model_patterns": [
+    "^WDC WD2002FFSX"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.westerndigital.com/content/dam/doc-library/en_us/assets/public/western-digital/product/internal-drives/wd-red-pro-hdd/data-sheet-wd-red-pro-hdd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "WD Red Pro",
+   "kind": "hdd",
+   "capacity_gb": 14000,
+   "model_patterns": [
+    "^WDC WD142KFGX",
+    "^WDC WD141KFGX"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.westerndigital.com/content/dam/doc-library/en_us/assets/public/western-digital/product/internal-drives/wd-red-pro-hdd/data-sheet-wd-red-pro-hdd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "WD Red Pro",
+   "kind": "hdd",
+   "capacity_gb": 16000,
+   "model_patterns": [
+    "^WDC WD161KFGX"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.westerndigital.com/content/dam/doc-library/en_us/assets/public/western-digital/product/internal-drives/wd-red-pro-hdd/data-sheet-wd-red-pro-hdd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "WD Red Pro",
+   "kind": "hdd",
+   "capacity_gb": 18000,
+   "model_patterns": [
+    "^WDC WD181KFGX"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.westerndigital.com/content/dam/doc-library/en_us/assets/public/western-digital/product/internal-drives/wd-red-pro-hdd/data-sheet-wd-red-pro-hdd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "WD Red Pro",
+   "kind": "hdd",
+   "capacity_gb": 22000,
+   "model_patterns": [
+    "^WDC WD221KFGX"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.westerndigital.com/content/dam/doc-library/en_us/assets/public/western-digital/product/internal-drives/wd-red-pro-hdd/data-sheet-wd-red-pro-hdd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "WD Red Pro",
+   "kind": "hdd",
+   "capacity_gb": 24000,
+   "model_patterns": [
+    "^WDC WD241KFGX",
+    "^WDC WD240KFGX"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.westerndigital.com/content/dam/doc-library/en_us/assets/public/western-digital/product/internal-drives/wd-red-pro-hdd/data-sheet-wd-red-pro-hdd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "WD Red Pro",
+   "kind": "hdd",
+   "capacity_gb": 26000,
+   "model_patterns": [
+    "^WDC WD260KFGX"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.westerndigital.com/content/dam/doc-library/en_us/assets/public/western-digital/product/internal-drives/wd-red-pro-hdd/data-sheet-wd-red-pro-hdd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "WD Red Pro [WD101KFBX]",
+   "kind": "hdd",
+   "capacity_gb": 10000,
+   "model_patterns": [
+    "^WDC WD101KFBX"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 300,
+   "source_url": "https://www.farnell.com/datasheets/2867068.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "WD Red Pro [WD102KFBX]",
+   "kind": "hdd",
+   "capacity_gb": 10000,
+   "model_patterns": [
+    "^WDC WD102KFBX"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.westerndigital.com/content/dam/doc-library/en_us/assets/public/western-digital/product/internal-drives/wd-red-pro-hdd/data-sheet-wd-red-pro-hdd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "WD Red Pro [WD103KFBX]",
+   "kind": "hdd",
+   "capacity_gb": 10000,
+   "model_patterns": [
+    "^WDC WD103KFBX"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.westerndigital.com/content/dam/doc-library/en_us/assets/public/western-digital/product/internal-drives/wd-red-pro-hdd/data-sheet-wd-red-pro-hdd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "WD Red Pro [WD121KFBX]",
+   "kind": "hdd",
+   "capacity_gb": 12000,
+   "model_patterns": [
+    "^WDC WD121KFBX"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.westerndigital.com/content/dam/doc-library/en_us/assets/public/western-digital/product/internal-drives/wd-red-pro-hdd/data-sheet-wd-red-pro-hdd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "WD Red Pro [WD122KFBX]",
+   "kind": "hdd",
+   "capacity_gb": 12000,
+   "model_patterns": [
+    "^WDC WD122KFBX"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.westerndigital.com/content/dam/doc-library/en_us/assets/public/western-digital/product/internal-drives/wd-red-pro-hdd/data-sheet-wd-red-pro-hdd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "WD Red Pro [WD201KFGX]",
+   "kind": "hdd",
+   "capacity_gb": 20000,
+   "model_patterns": [
+    "^WDC WD201KFGX"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.westerndigital.com/content/dam/doc-library/en_us/assets/public/western-digital/product/internal-drives/wd-red-pro-hdd/data-sheet-wd-red-pro-hdd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "WD Red Pro [WD202KFGX]",
+   "kind": "hdd",
+   "capacity_gb": 20000,
+   "model_patterns": [
+    "^WDC WD202KFGX"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.westerndigital.com/content/dam/doc-library/en_us/assets/public/western-digital/product/internal-drives/wd-red-pro-hdd/data-sheet-wd-red-pro-hdd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "WD Red Pro [WD4003FFBX]",
+   "kind": "hdd",
+   "capacity_gb": 4000,
+   "model_patterns": [
+    "^WDC WD4003FFBX"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.westerndigital.com/content/dam/doc-library/en_us/assets/public/western-digital/product/internal-drives/wd-red-pro-hdd/data-sheet-wd-red-pro-hdd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "WD Red Pro [WD4005FFBX]",
+   "kind": "hdd",
+   "capacity_gb": 4000,
+   "model_patterns": [
+    "^WDC WD4005FFBX"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.westerndigital.com/content/dam/doc-library/en_us/assets/public/western-digital/product/internal-drives/wd-red-pro-hdd/data-sheet-wd-red-pro-hdd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "WD Red Pro [WD6003FFBX]",
+   "kind": "hdd",
+   "capacity_gb": 6000,
+   "model_patterns": [
+    "^WDC WD6003FFBX"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.westerndigital.com/content/dam/doc-library/en_us/assets/public/western-digital/product/internal-drives/wd-red-pro-hdd/data-sheet-wd-red-pro-hdd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "WD Red Pro [WD6005FFBX]",
+   "kind": "hdd",
+   "capacity_gb": 6000,
+   "model_patterns": [
+    "^WDC WD6005FFBX"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.westerndigital.com/content/dam/doc-library/en_us/assets/public/western-digital/product/internal-drives/wd-red-pro-hdd/data-sheet-wd-red-pro-hdd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "WD Red Pro [WD8003FFBX]",
+   "kind": "hdd",
+   "capacity_gb": 8000,
+   "model_patterns": [
+    "^WDC WD8003FFBX"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.westerndigital.com/content/dam/doc-library/en_us/assets/public/western-digital/product/internal-drives/wd-red-pro-hdd/data-sheet-wd-red-pro-hdd.pdf",
+   "confidence": "high"
+  },
+  {
+   "brand": "Western Digital",
+   "series": "WD Red Pro [WD8005FFBX]",
+   "kind": "hdd",
+   "capacity_gb": 8000,
+   "model_patterns": [
+    "^WDC WD8005FFBX"
+   ],
+   "tbw_tb": null,
+   "workload_tb_per_year": 550,
+   "source_url": "https://www.westerndigital.com/content/dam/doc-library/en_us/assets/public/western-digital/product/internal-drives/wd-red-pro-hdd/data-sheet-wd-red-pro-hdd.pdf",
+   "confidence": "high"
+  }
+ ]
+}
