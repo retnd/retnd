@@ -244,6 +244,31 @@ network link rather than the space the copies occupy, this engine does not
 solve that problem, and the honest answer is a smaller source root, an
 exclude list, or a longer interval.
 
+### What the default costs, measured
+
+These cells are copied from [`docs/perf/epic-w-incremental.md`](perf/epic-w-incremental.md),
+which holds medians of five from the benchmark host and the method that
+produced them (#1706). The recorded run is the owner's to start, so until it is
+committed every cell reads `not yet measured`, and this page quotes no other
+figure for what a run costs in seconds or in memory. A test fails if a cell
+here says anything the baseline page does not.
+
+| metric | `wide-100k` | `wide-1m` | `mostly-directories-1m` |
+|---|---|---|---|
+| first full run, seconds | not yet measured | not yet measured | not yet measured |
+| steady-state run, seconds | not yet measured | not yet measured | not yet measured |
+| source bytes read, steady-state run | not yet measured | not yet measured | not yet measured |
+| repository bytes written, steady-state run | not yet measured | not yet measured | not yet measured |
+| peak resident memory, bytes | not yet measured | not yet measured | not yet measured |
+| full maintenance window, seconds | not yet measured | not yet measured | not yet measured |
+| retention apply, seconds | not yet measured | not yet measured | not yet measured |
+| restore throughput, MB/s | not yet measured | not yet measured | not yet measured |
+
+What is true without a measurement is the shape: the first run reads the whole
+tree and stores all of it, and every later run reads the whole tree again and
+stores what changed. How long that takes on a NAS-class disk is the part nobody
+has measured, and the enumeration figures below were taken on a laptop.
+
 `source_bytes_read` is therefore close to `logical_bytes` on every run,
 and the gap that matters is between `source_bytes_read` and
 `repository_bytes_written`. `content_reused_bytes` is that gap, stated
@@ -1207,6 +1232,15 @@ Stated as limitations rather than left to be discovered:
   owner's (#1706), on the benchmark host, and nothing in this document quotes
   a number from it. The enumeration figures in ADR 0008 were taken on a
   laptop and are not a NAS-class answer.
+- **Going back to 0.8.1 needs the journal copy, and only the daemon keeps one.**
+  0.8.1 refuses a `state.db` this build has migrated (migrations 0024 to
+  0027). The daemon's own start keeps a `pre-migration-<time>-schema23` copy
+  of the journal beside it, and putting that copy back is the way back
+  ([runbook 6](incremental-runbooks.md#runbook-6-upgrading-from-081-and-rolling-back)).
+  A command-line command such as `retnd check` run on this build before the
+  daemon migrates the journal and keeps no copy, and the copy does not list
+  the snapshots taken since (0.8.1 restores them with `--snapshot <id>`). The
+  proof is the EPIC W upgrade case on amd64 only, with a read-only artifact set.
 - **No provider fleet.** Of the eleven apps, only the CasaOS, Portainer and
   ZimaOS stacks carry the one change EPIC W makes to the canonical deployment
   (the `RETND_INCREMENTAL_ENGINE` passthrough), Dockge and Generic Docker run

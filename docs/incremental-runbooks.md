@@ -966,10 +966,15 @@ backups aren't affected by any of that...
 
 The proof for everything below is the upgrade and rollback test in the EPIC W
 suite, `TestUpgradingFrom081AndRollingBackLosesNothing_1707`
-(retnd/retnd-tests#112). It builds 0.8.1 from source, writes a 0.8.1
-configuration by hand, runs 0.8.1, starts this build on the same state, then
-runs 0.8.1 again on what this build left, and checks the artifact sets lost
-nothing at either step.
+(retnd/retnd-tests#112, reworked in retnd/retnd-tests#117). It builds 0.8.1
+from source, writes a 0.8.1 configuration by hand, runs 0.8.1, starts this
+build's daemon on the same state, checks the configuration is the file 0.8.1
+wrote, then runs 0.8.1 again on what this build left. It expects 0.8.1 to refuse
+the journal, puts the pre-migration copy back, and checks the artifact sets
+lost nothing, the incremental set refuses with its one sentence, and a snapshot
+this build took restores byte for byte under 0.8.1. A last step starts this
+build again and checks it lists those snapshots. A configuration key 0.8.1
+can't read, or an upgrade that keeps no journal copy, turns that test red.
 
 ### What changes on the first start
 
@@ -1009,10 +1014,19 @@ there if something wrote it:
 | `maintenance` under a repository domain | you, or `repository create --owner another-instance` | delete it from the domain |
 | `retention.selection` | `--selection additional` | delete the key |
 | `medium` under a repository domain | `repository create --medium` | see below, taking the key out is not enough |
+| `drives` | pressing Save on the Drives card in Settings | delete the block |
+| `storage_costs` | pressing Save on the Storage prices card in Settings | delete the block |
+| `assurance.priority`, globally or in a backup set's own `assurance` block | choosing `integrity`, or pinning `drive_life` on a set | delete the key |
+| `assurance.scrub.read_budget_per_day` | you | delete the key |
+| `assurance.scrub.max_read_rate` | you | delete the key; reads are paced at 40 MB/s by default on this build, and 0.8.1 reads unpaced |
 
 A deployment that set none of them needs no edit. Check with `retnd check`
 under 0.8.1: it names the first key it refuses (`field repository_maintenance
-not found`).
+not found`). I ran 0.8.1's `check` on a config with each of `drives`,
+`storage_costs`, `assurance.priority`, `assurance.scrub.read_budget_per_day`,
+`assurance.scrub.max_read_rate` and `repository_maintenance` on 2026-12-25 (MARS,
+amd64, 0.8.1 built from a2b0ee26): each one is refused as `field <name> not
+found`.
 
 **`medium` is different.** A domain on an s3 medium keeps its repository in the
 bucket, and 0.8.1 looks for a repository under the backup root and finds
@@ -1021,7 +1035,43 @@ repository down from the bucket into
 `<backup_root>/.retnd/repositories/<domain>/` first, then take the key out,
 or leave a deployment whose domains name a medium on this build.
 
-Once the file is clean, 0.8.1 starts, and:
+### The journal is a one-way door too
+
+Taking the keys out is not enough. This build carries migrations 0024 to 0027,
+and 0.8.1 refuses a `state.db` that has been migrated past it:
+
+    retnd: state: state: database schema is newer than this binary's migrations: version 24 ...
+
+The way back is the copy of the journal the daemon keeps when it migrates one,
+a directory next to `state.db` called `pre-migration-<UTC time>-schema23` (23 is
+what 0.8.1 holds). `docs/install.md` describes the copies and how many are kept.
+
+1. Stop the daemon, so nothing writes the journal.
+2. Find the copy: `ls -d <state dir>/pre-migration-*-schema23`. Take the newest,
+   and check its `MANIFEST` says schema 23. No such directory means the journal
+   was migrated by something other than the daemon's own start (a command such
+   as `retnd check` run first on the new build migrates and keeps nothing) or
+   there was no room to write one (`retnd status` says which). Then only an
+   archive you took yourself is a way back, and without one there isn't one.
+3. Move `state.db`, `state.db-wal` and `state.db-shm` out of the way (rename them,
+   keep them: they hold what this build recorded since the upgrade) and copy
+   the copy's `state.db`, and its `state.db-wal` if it has one, into their place.
+4. Take the keys above out of `config.yaml`, then run `retnd check` under 0.8.1.
+
+What you get back is the journal as it was when the upgrade started. Artifact
+sets keep running and the files that arrived since are found again by the next
+cycle. The proof covers a read-only artifact set. A set that removes its remote
+copy after a verified backup is not covered: I haven't run that case, so read
+[`docs/recovery.md`](recovery.md) before you roll one of those back.
+
+The snapshots this build took are in the repository and not in the copy, so
+0.8.1's `snapshot list` says the set has taken none. `snapshot restore --snapshot
+<id>` still restores any of them under 0.8.1, because the repository format did
+not move, and the proof compares one byte for byte. When you go forward again,
+the new build adopts what its repository holds for the set and lists those
+snapshots again.
+
+Once the file is clean and the journal is back, 0.8.1 starts, and:
 
 - the artifact sets keep running, with the artifacts and journal rows they
   had;
@@ -1031,4 +1081,6 @@ Once the file is clean, 0.8.1 starts, and:
 - the repository opens under either build, because its format did not move,
   so nothing is lost and no snapshot is unreadable by the older binary.
 
-Going forward again is the first-start table above.
+Going forward again is the first-start table above, and the journal migrates again
+from the copy you put back (it keeps a new `pre-migration` copy when the daemon
+does it).

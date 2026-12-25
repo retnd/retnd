@@ -238,10 +238,10 @@ Dependency order: this specification, then #1698, then {#1699, #1700, #1701}, th
 ### Phase 1 entry gate
 
 - [ ] The letter `W` is held by nothing else. Checked 2026-12-17 against `docs/EPIC-*.md`, every `epic-*` label and every issue title.
-- [ ] FR-108 through FR-115 collide with nothing.
-- [ ] `docs/adr/` has no `0037`, and `core/migrations/` ends at `0023`.
+- [x] FR-108 through FR-115 collide with nothing. Checked 2026-12-25 on the Mac with `git grep` over `docs/` at 3adfc00b, the base this spec was measured at: the only hits are EPIC V and its design note saying FR-108 is the next free number.
+- [x] `docs/adr/` has no `0037`, and `core/migrations/` ends at `0023`. Checked 2026-12-25 on the Mac with `git ls-tree` at 3adfc00b. It is a statement about that base: main carries migrations 0024 to 0027 now, from other work, and the closing check reads migrations only up to `EPIC_W_TIP`.
 - [ ] The design review is done and its decisions are in section 4.
-- [ ] The matrix is merged (#1698), every row `BLOCKED` and naming the issue it waits on, except FR-110, whose rows are `PASS` on the merged #1709 to #1712 tests and #1711's.
+- [x] The matrix is merged (#1698), every row `BLOCKED` and naming the issue it waits on, except FR-110, whose rows are `PASS` on the merged #1709 to #1712 tests and #1711's. Checked 2026-12-25 on the Mac against `git show 156ec54de:docs/conformance/epic-w-matrix.md`: every row names its issue except W1.1, WV.4 and WV.5, which read `PASS` (W1.1 is that commit's own ADR).
 
 ### Phase 1 exit gate
 
@@ -263,7 +263,7 @@ Dependency order: this specification, then #1698, then {#1699, #1700, #1701}, th
 ### Phase 2 entry gate
 
 - [ ] Phase 1's exit gate holds on `main`.
-- [ ] The design note for #1703 is merged before any UI commit.
+- [x] The design note for #1703 is merged before any UI commit. Checked 2026-12-25 on the Mac with `git log`: the design note merged as #1748 (b749ae419, 2026-12-18 11:09 -0700), and the first #1703 commit after it is the red Playwright specs, 04b84d296 at 12:05, then the UI, 6adb81849 at 12:59.
 
 ### Phase 2 exit gate
 

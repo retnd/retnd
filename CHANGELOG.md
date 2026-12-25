@@ -50,7 +50,7 @@ Worth reading before you upgrade:
 - Saving the Drives or Storage prices card in Settings writes the new `drives` or `storage_costs`
   key. 0.8.1 and older refuse those as unknown keys, so take them out before rolling back. Nothing
   writes them until you press Save, and an install that never does is untouched.
-- A config that carries the new `drives:` block is refused by 0.8.1 and older as an unknown key. A deployment without the block is untouched and reads no drive. To roll back, delete the block by hand. The new journal table `drive_readings` (migration 0025) stays behind and older releases never read it. See `docs/drive-life.md`.
+- A config that carries the new `drives:` block is refused by 0.8.1 and older as an unknown key. A deployment without the block is untouched and reads no drive. To roll back, delete the block by hand. The new journal table `drive_readings` (migration 0025) belongs to the journal change named below, and that one is a door of its own. See `docs/drive-life.md`.
 
 - A config that carries the new `assurance.priority` key (global, or in a backup set's own `assurance`
   block) is refused by 0.8.1 and older as an unknown key. The key is only written when somebody
@@ -60,8 +60,8 @@ Worth reading before you upgrade:
 - A config that carries the new `assurance.scrub.read_budget_per_day` key is refused by 0.8.1 and
   older as an unknown key. Only a config somebody wrote it into has it, so a deployment that
   never did is untouched; to roll back, delete the key by hand. This release also adds
-  migrations (`0026_scrub_budget_ledger.sql`, `0027_scrub_budget_changed_bytes.sql`) that an older build does not know about, so roll back
-  from a copy of the state directory, as you would for any migration.
+  migrations (`0026_scrub_budget_ledger.sql`, `0027_scrub_budget_changed_bytes.sql`) that an older build does not know about, and the
+  migrations bullet below says how to go back from them.
 
 - A config that carries the new `assurance.scrub.max_read_rate` key is refused by 0.8.1 and older as an
   unknown key. Nothing writes it unless you set it, so a deployment that never did is untouched; to
@@ -115,10 +115,20 @@ Worth reading before you upgrade:
   the bucket, and an older build looks for it under the backup root and finds nothing. Roll back
   only a deployment whose domains don't name a medium, or copy the repository down first. A
   config that doesn't set it is untouched.
-- This release adds migration 0024 (`local_content_checks`, #1821), one additive table. A build
-  older than this one refuses a `state.db` that has been migrated past it, so to roll back put
-  back the `pre-migration-<UTC time>-schema23/` copy of the journal that the upgrade keeps beside
-  `state.db`. Nothing else is rewritten: no backup, hash or manifest changes.
+- This release adds migrations 0024 to 0027 (`local_content_checks` #1821, `drive_readings` #1826, and
+  the scrub budget ledger #1823 with its `changed_bytes` column), all additive. That is a one-way door
+  for the journal: 0.8.1 and older refuse a `state.db` that has been migrated past them with
+  "database schema is newer than this binary's migrations", whatever `config.yaml` says. The way back is
+  the `pre-migration-<UTC time>-schema23/` copy of the journal that the first start of the daemon keeps
+  beside `state.db`: stop everything, put its `state.db` back (and its `state.db-wal` if it has one),
+  take out the config keys named above, and start 0.8.1 (runbook 6 has the steps). Three things to know
+  first. Only the daemon's own start keeps the copy, so a command such as `retnd check` run on the new
+  build before the daemon migrates the journal and keeps nothing: take an archive (`docs/install.md`)
+  when you can't be sure the daemon came first. The copy is the journal as it was before the upgrade, so
+  it doesn't list the snapshots taken since. 0.8.1 still restores any of them with
+  `snapshot restore --snapshot <id>`, because the repository format didn't move, and the new build lists
+  them again once it starts on that journal. Nothing else is rewritten: no backup, hash or manifest
+  changes.
 
 ### Added
 
