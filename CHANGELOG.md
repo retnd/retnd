@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- The retention preview now says, in one sentence, which backup is read in full before the first delete
+  of an apply, and the apply result lists any backup that read turned up as changed or unreadable and
+  set aside (`restore_point_read` and `set_aside` on the retention plan, the prune preview screen and
+  `retnd retention apply`). Older clients ignore both fields (#1831).
+
 - Every read of a local backup file (reconcile, scrub, recovery tests, validators, transfers, the
   pre-delete check) is counted: `retnd_bytes_read_total{op}`, `bytes_read` on `cycle_end`, and the
   coverage gauges `retnd_last_full_coverage_timestamp_seconds` and

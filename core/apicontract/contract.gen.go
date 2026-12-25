@@ -37,7 +37,7 @@ const (
 // hashes api/v1/openapi.json and compares. The full byte-for-byte
 // comparison still lives in scripts/api/check-contract-drift.sh, which is
 // the only thing that can also catch a hand edit to the body of this file.
-const ContractSHA256 = "9d8904c1d03a0ed1cf3c3a0aebb53c796b54a4468acd733f7a86b700785d4a1c"
+const ContractSHA256 = "4781b73239416dd2ba5e940700345ba88fd61a716abfe64954bc6a1e5c643f9e"
 
 // ErrorCode is a stable, machine-readable failure token. The human-readable
 // message beside it on the wire MAY change without notice; this may not.
@@ -5128,8 +5128,10 @@ type RetentionPlan struct {
 	OperationID           string               `json:"operation_id,omitempty"`
 	PlanID                string               `json:"plan_id"`
 	ReclaimBytes          int64                `json:"reclaim_bytes"`
+	RestorePointRead      string               `json:"restore_point_read,omitempty"`
 	Retention             RetentionSettings    `json:"retention"`
 	RetentionIsOverride   bool                 `json:"retention_is_override"`
+	SetAside              []string             `json:"set_aside,omitempty"`
 	Slots                 []RetentionTierSlots `json:"slots,omitempty"`
 	UnconfirmedPlacements []string             `json:"unconfirmed_placements,omitempty"`
 	Verdicts              []RetentionVerdict   `json:"verdicts"`

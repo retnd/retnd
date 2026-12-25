@@ -1981,6 +1981,19 @@
               "$ref": "#/components/schemas/RetentionTierSlots"
             },
             "x-go-omitempty": true
+          },
+          "restore_point_read": {
+            "type": "string",
+            "description": "One sentence naming the backup that is read in full, and compared with the journal, before the first delete of an apply: the restore point the set would be left with. A preview only says so and reads nothing. Absent when the plan deletes nothing or the restore point lives on a storage medium.",
+            "x-go-omitempty": true
+          },
+          "set_aside": {
+            "type": "array",
+            "description": "The backups an apply found unreadable or changed when it read the restore point, and so quarantined and set aside before deleting anything. The plan is then made again without them. Absent on a preview and on an apply that set nothing aside.",
+            "items": {
+              "type": "string"
+            },
+            "x-go-omitempty": true
           }
         },
         "required": [
