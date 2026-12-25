@@ -181,6 +181,19 @@ describe("#1825 the Assurance page shows what was read", () => {
     expect(await screen.findByTestId("reads-coverage-production/postgres-primary")).toHaveAttribute("data-overdue", "true");
   });
 
+  it("says since when the count started after midnight, and nothing when it did not", async () => {
+    const api = createMockApi("default") as RetndApi;
+    const base = await api.getAssuranceReads();
+    const noon = new Date();
+    noon.setHours(14, 5, 0, 0);
+    api.getAssuranceReads = () => Promise.resolve({ ...base, generatedAt: new Date(noon.getTime() + 3_600_000).toISOString(), since: noon.toISOString() });
+    const view = render(<MemoryRouter><ApiProvider api={api}><AssuranceReadsCard /></ApiProvider></MemoryRouter>);
+    expect(await screen.findByRole("heading", { name: /since 14:05/ })).toBeInTheDocument();
+    view.unmount();
+    mount(<AssuranceReadsCard />);
+    expect(await screen.findByRole("heading", { name: "Bytes read today" })).toBeInTheDocument();
+  });
+
   it("says plainly when the server does not report reads", async () => {
     const api = createMockApi("default") as RetndApi;
     api.getAssuranceReads = () => Promise.reject(new Error("no route"));

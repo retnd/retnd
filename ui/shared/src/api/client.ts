@@ -3295,6 +3295,7 @@ function fromWireAssurancePolicy(s: Pick<WireAssuranceSettingsResponse, "priorit
 function fromWireAssuranceReads(r: WireAssuranceReadsResponse): AssuranceReads {
   return {
     generatedAt: r.generated_at ?? "",
+    since: (r as { since?: string }).since ?? null,
     bytesToday: (r.bytes_today ?? []).map((x) => ({ op: x.op ?? "", bytes: x.bytes ?? 0 })),
     budget: {
       bytesPerDay: r.read_budget_per_day_bytes ? r.read_budget_per_day_bytes : null,

@@ -2847,6 +2847,7 @@ export interface AssuranceReadsMode {
 
 export interface AssuranceReads {
   generatedAt: string;
+  since: string | null;
   bytesToday: Array<{ op: string; bytes: number }>;
   budget: { bytesPerDay: number | null; remainingBytes: number | null };
   readRateLimit: number | null;

@@ -7130,6 +7130,7 @@ export function createMockApi(
       const drive = scenario === "io-no-drive" ? undefined : scenario === "io-ssd" ? { kind: "ssd" as const } : { kind: "hdd" as const, ratedWorkloadTbPerYear: 180 };
       return delay({
         generatedAt: new Date().toISOString(),
+        since: null,
         bytesToday,
         budget: { bytesPerDay: budget > 0 ? budget : null, remainingBytes: budget > 0 ? Math.max(0, budget - spent) : null },
         readRateLimit: rate > 0 ? rate : null,

@@ -2,7 +2,7 @@ import "./assurance.css";
 import { useEffect, useState } from "react";
 import { useApi } from "@shared/api/ApiContext";
 import type { AssuranceReads } from "@shared/api/contracts";
-import { bytes, relativeAge } from "@shared/utilities/format";
+import { bytes, clock, relativeAge } from "@shared/utilities/format";
 import { coverageWarning, daysOrHours } from "./readPlan";
 
 const LABEL: Record<string, string> = {
@@ -28,10 +28,12 @@ export function AssuranceReadsCard() {
 
   const total = reads ? reads.bytesToday.reduce((n, r) => n + r.bytes, 0) : 0;
   const warning = reads ? coverageWarning(reads) : null;
+  const midnight = reads ? new Date(reads.generatedAt).setHours(0, 0, 0, 0) : 0;
+  const since = reads?.since && new Date(reads.since).getTime() > midnight ? reads.since : null;
 
   return (
     <section className="card" aria-label="Bytes read" data-testid="assurance-reads">
-      <div className="card__header"><h2 className="eyebrow">Bytes read today</h2></div>
+      <div className="card__header"><h2 className="eyebrow">{"Bytes read today" + (since ? " since " + clock(since) : "")}</h2></div>
       <div className="card__body" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         {failed ? <p style={{ margin: 0 }} data-testid="reads-unavailable">This server does not report what retnd reads yet, so nothing is claimed here.</p> : null}
         {reads ? (

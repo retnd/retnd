@@ -49,6 +49,7 @@ describe("#1825 the client's wire for priority, read rate and budget", () => {
     expect(r.bytesToday).toEqual([{ op: "reconcile", bytes: 5 }, { op: "scrub", bytes: 7 }]);
     expect(r.budget).toEqual({ bytesPerDay: 100, remainingBytes: 93 });
     expect(r.readRateLimit).toBeNull();
+    expect(r.since).toBeNull();
     expect(r.sets[0]).toMatchObject({ backupSetId: "a/b", coverageAgeSeconds: 86400, priority: "integrity", localBytes: 400 });
     expect(r.modes[0]).toMatchObject({ priority: "integrity", bytesPerDayIsUpperBound: true, longestUndetectedIsLowerBound: true });
   });

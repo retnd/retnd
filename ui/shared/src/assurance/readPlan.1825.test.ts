@@ -3,7 +3,7 @@ import type { AssuranceReads } from "@shared/api/contracts";
 import { coverageWarning, parseByteSize, yearlyShare } from "./readPlan";
 
 const reads = (over: Partial<AssuranceReads> = {}, lifeUndetected = 7 * 86_400 + 5940): AssuranceReads => ({
-  generatedAt: "2026-12-24T00:00:00Z", bytesToday: [], budget: { bytesPerDay: 100e9, remainingBytes: 50e9 }, readRateLimit: null,
+  generatedAt: "2026-12-24T00:00:00Z", since: null, bytesToday: [], budget: { bytesPerDay: 100e9, remainingBytes: 50e9 }, readRateLimit: null,
   pollIntervalSeconds: 5940, scrubCadenceSeconds: 7 * 86_400, localBytes: 686e9, lastFullCoverageAt: null, sets: [],
   modes: [{ priority: "drive_life", bytesPerDay: 100e9, bytesPerDayIsUpperBound: false, mostBytesPerDay: 100e9, longestUndetectedSeconds: lifeUndetected, longestUndetectedIsLowerBound: false, metadataChangeFoundWithinSeconds: 5940 }],
   ...over
