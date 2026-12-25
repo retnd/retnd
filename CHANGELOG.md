@@ -51,6 +51,15 @@ Worth reading before you upgrade:
 
 ### Added
 
+- **A tree of the Settings panels in the side panel** (#1820). On Settings, the entry in the left
+  panel opens a list of every panel on the page. A click or Enter scrolls to the panel and moves
+  focus there, the entry for the panel in view follows the scroll, and the URL hash follows it, so
+  a panel can be linked to. The panel list comes from the anchors on the page itself, so a new
+  panel appears without anything else being edited. The side panel stays in place while the page
+  scrolls, scrolls on its own when it is taller than the window, and its right border can be
+  dragged (or moved with the arrow keys, Home and End) between 160 and 420 px. The width is kept
+  in the browser. Nothing changes in the config or the API.
+
 - **A cycle that outruns its poll interval says so** (#1822). The poll clock of a backup set now starts when its pass ends, not when it begins, so `poll_interval` is the rest between passes. Before, a pass longer than the interval left the next one 5 seconds away, and a deployment with an hour-long interval and a 99 minute pass ran back to back. A cycle that takes longer than the shortest interval among the sets it visited writes one `cycle_overran` warning, and `/metrics` gets `retnd_cycle_duration_seconds` and `retnd_cycle_overrun_total`. The cost is drift: a set with a short pass now starts about every interval plus that pass, so an hourly set with a 2 minute pass runs every 62 minutes. Nothing is written to the config or the journal, so rolling back needs nothing.
 
 - **The release e2e runs suite-w and suite-d** (#1707, #1517). `run-tests-repo-gate.sh --full`
