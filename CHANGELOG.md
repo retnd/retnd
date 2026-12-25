@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- Every read of a local backup file (reconcile, scrub, recovery tests, validators, transfers, the
+  pre-delete check) is counted: `retnd_bytes_read_total{op}`, `bytes_read` on `cycle_end`, and the
+  coverage gauges `retnd_last_full_coverage_timestamp_seconds` and
+  `retnd_scrub_coverage_age_seconds{backup_set}` (#1824). The verification reads share one paced
+  bucket, `assurance.scrub.max_read_rate` (default 40 MB/s, `0` is unlimited), so reconcile can no
+  longer saturate the disks it protects (#1823).
+
 Worth reading before you upgrade:
 
 - A config that carries the new `assurance.scrub.read_budget_per_day` key is refused by 0.8.1 and
@@ -9,6 +16,12 @@ Worth reading before you upgrade:
   never did is untouched; to roll back, delete the key by hand. This release also adds a
   migration (`0026_scrub_budget_ledger.sql`) that an older build does not know about, so roll back
   from a copy of the state directory, as you would for any migration.
+
+- A config that carries the new `assurance.scrub.max_read_rate` key is refused by 0.8.1 and older as an
+  unknown key. Nothing writes it unless you set it, so a deployment that never did is untouched; to
+  roll back, delete the key by hand. Reads are now paced at 40 MB/s by default even without the key
+  (`0` means unlimited, which is what the old releases did), so a first full pass over a large set
+  takes longer than it used to.
 
 - A config that carries the new `retained_copy_encryption.previous_external_keys` key is refused by
   0.8.1 and older as an unknown key. Only `--keep-previous` (or `keep_previous` on the API) writes
@@ -54,6 +67,10 @@ Worth reading before you upgrade:
   the bucket, and an older build looks for it under the backup root and finds nothing. Roll back
   only a deployment whose domains don't name a medium, or copy the repository down first. A
   config that doesn't set it is untouched.
+- This release adds migration 0024 (`local_content_checks`, #1821), one additive table. A build
+  older than this one refuses a `state.db` that has been migrated past it, so to roll back put
+  back the `pre-migration-<UTC time>-schema23/` copy of the journal that the upgrade keeps beside
+  `state.db`. Nothing else is rewritten: no backup, hash or manifest changes.
 
 ### Added
 
@@ -415,6 +432,17 @@ Worth reading before you upgrade:
 
 ### Fixed
 
+- **A cycle that finds nothing new no longer reads every backup in full** (#1821). Reconciliation
+  hashed every local copy on every cycle: on a 678 GB set that never changed, that was 8.6 TB read
+  in 21 hours. It now checks each copy from a `stat` against the file identity (inode, size, mtime,
+  ctime) recorded for it, reads no content, and still quarantines a missing or resized file as
+  before. A copy whose identity moved without its size moving stays valid, is marked as changed
+  since it was verified, and goes to the front of the scrub's queue. The scrub is now the only
+  thing that reads local content, and it records the identity it read and what it found. The first
+  cycle after the upgrade takes a baseline from `stat` and does not claim the content was
+  verified. What this costs is stated in `docs/design/1821-reconcile-metadata.md`: rot that leaves
+  size, mtime, ctime and inode alone is found by the scrub within its cadence (7 days by default),
+  not within the poll interval. The check before a remote delete still hashes the whole file.
 - **Checking a backup set's hooks no longer fails as "could not reach the retnd service" when the check is slow** (#1446). The check reads and hashes every script and opens a connection to the Host Workflow Runner and to the source, and the engine gives it five minutes, but the UI host's proxy cut every route off at five seconds, so a slow check came back as a bare 502. That route gets 25 seconds to start answering now; every other route keeps five.
 - **An incremental set reads as restore points, never as artifacts** (#1707). A set on the
   incremental engine was judged from its artifact journal, which it never writes, so after

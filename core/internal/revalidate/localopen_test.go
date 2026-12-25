@@ -8,6 +8,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/retnd/retnd/core/internal/state"
 )
 
 // Panel finding C11 for the scrub's own reader: the local hash opened the
@@ -20,7 +22,7 @@ func TestHashLocalCopyOnAFifoReturnsInsteadOfBlocking_C11(t *testing.T) {
 	}
 	done := make(chan error, 1)
 	go func() {
-		_, err := hashLocalCopy(context.Background(), Deps{}, artifactNamed(t, "fifo.dump"), p)
+		_, err := hashLocalCopy(context.Background(), Deps{}, artifactNamed(t, "fifo.dump"), p, state.FileIdentity{}, state.LocalContentCheck{}, false, "", "")
 		done <- err
 	}()
 	select {

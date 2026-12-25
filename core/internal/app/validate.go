@@ -2,16 +2,14 @@ package app
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
-	"io"
 	"os"
 	"strings"
 	"time"
 
 	"github.com/retnd/retnd/core/internal/config"
 	"github.com/retnd/retnd/core/internal/lifecycle"
+	"github.com/retnd/retnd/core/internal/localread"
 	"github.com/retnd/retnd/core/internal/model"
 	"github.com/retnd/retnd/core/internal/state"
 	"github.com/retnd/retnd/core/internal/transport"
@@ -271,7 +269,7 @@ func (s *Service) runValidationChecks(ctx context.Context, rec state.Record, val
 		if !strings.EqualFold(rec.LocalHashAlg, string(transport.SHA256)) {
 			return checkOutcome{Checked: true, Reason: fmt.Sprintf("cannot verify local identity: unsupported recorded hash algorithm %q", rec.LocalHashAlg)}, nil
 		}
-		sum, hashErr := sha256File(localPath)
+		sum, _, hashErr := s.Reads.SHA256(ctx, localread.OpValidator, localPath)
 		if hashErr != nil {
 			return checkOutcome{Checked: true, Reason: fmt.Sprintf("hashing %s: %v", localPath, hashErr)}, nil
 		}
@@ -343,27 +341,6 @@ func (o checkOutcome) evidence() lifecycle.ReinstatementEvidence {
 		AnyCheckFailed:  !o.Passed,
 		Summary:         o.Reason,
 	}
-}
-
-// sha256File duplicates the small (open, io.Copy into a hasher, hex-encode)
-// helper that already exists, independently, in internal/lifecycle's
-// verify.go, internal/reconcile's localcheck.go and
-// internal/revalidate's checks.go: each package that has ever needed this
-// has kept its own copy rather than reach across a package boundary for
-// ten lines, and this package follows the same, already-established
-// convention.
-func sha256File(path string) (string, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
-
-	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
 // ParseArtifactID parses the "source/set/name" rendering

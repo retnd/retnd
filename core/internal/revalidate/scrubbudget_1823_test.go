@@ -5,7 +5,6 @@ import (
 	"math/rand"
 	"os"
 	"path/filepath"
-	"sync"
 	"testing"
 	"time"
 
@@ -23,56 +22,53 @@ func scrubBytes(seed int64, n int64) []byte {
 
 func perDay(n int64) *int64 { return &n }
 
-type memCursors struct {
-	mu      sync.Mutex
-	saved   map[string]ScrubCursor
-	changed map[string]bool
+type cursorProbe struct {
+	t   *testing.T
+	j   *state.Journal
+	set model.BackupSetID
 }
 
-func newMemCursors() *memCursors {
-	return &memCursors{saved: map[string]ScrubCursor{}, changed: map[string]bool{}}
-}
-
-func (m *memCursors) LoadScrubCursor(_ context.Context, a model.ArtifactID, path string) (ScrubCursor, bool, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	c, ok := m.saved[a.String()+"|"+path]
-	return c, ok, nil
-}
-
-func (m *memCursors) SaveScrubCursor(_ context.Context, a model.ArtifactID, path string, c ScrubCursor) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.saved[a.String()+"|"+path] = c
-	return nil
-}
-
-func (m *memCursors) DropScrubCursor(_ context.Context, a model.ArtifactID, path string) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	delete(m.saved, a.String()+"|"+path)
-	return nil
-}
-
-func (m *memCursors) ChangedCopy(_ context.Context, a model.ArtifactID, _ string) (bool, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.changed[a.Name], nil
-}
-
-func (m *memCursors) offsets() []int64 {
-	m.mu.Lock()
-	defer m.mu.Unlock()
+func (p cursorProbe) offsets() []int64 {
+	p.t.Helper()
+	recs, err := p.j.ListByBackupSet(context.Background(), p.set)
+	if err != nil {
+		p.t.Fatalf("ListByBackupSet: %v", err)
+	}
 	var out []int64
-	for _, c := range m.saved {
-		out = append(out, c.Offset)
+	for _, r := range recs {
+		path, ok := r.ReadableLocalPath()
+		if !ok {
+			continue
+		}
+		row, had, err := p.j.LocalContentCheck(context.Background(), r.Artifact, path)
+		if err != nil {
+			p.t.Fatalf("LocalContentCheck: %v", err)
+		}
+		if had && row.CursorOffset > 0 {
+			out = append(out, row.CursorOffset)
+		}
 	}
 	return out
 }
 
-func budgetDeps(j *state.Journal, now time.Time, b *Budget, c ScrubCursors) Deps {
+func flagChanged(t *testing.T, j *state.Journal, a model.ArtifactID, path string, at time.Time) {
+	t.Helper()
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := state.IdentityOf(info)
+	if err := j.RecordLocalContentCheck(context.Background(), state.LocalContentCheck{Artifact: a, Path: path, Identity: id, HashAlg: "sha256", Hash: "x", ContentVerifiedAt: at.Add(-time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := j.MarkLocalContentChanged(context.Background(), a, path, id, at); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func budgetDeps(j *state.Journal, now time.Time, b *Budget) Deps {
 	return Deps{
-		Journal: j, Budget: b, Cursors: c,
+		Journal: j, Budget: b,
 		Now:    func() time.Time { return now },
 		Bounds: Bounds{GlobalConcurrency: 1, Rand: func() float64 { return 0 }},
 	}
@@ -111,8 +107,8 @@ func TestScrub_StopsAtDailyBudget(t *testing.T) {
 		a, _, _ := commitSized(t, j, name, int64(i+1), 40*mib, long)
 		set = a.Set
 	}
-	cursors := newMemCursors()
-	deps := budgetDeps(j, now, &Budget{Ledger: j, PerDay: perDay(100 * mib)}, cursors)
+	cursors := cursorProbe{t, j, set}
+	deps := budgetDeps(j, now, &Budget{Ledger: j, PerDay: perDay(100 * mib)})
 
 	report, err := Run(ctx, deps, set, scrubCfg)
 	if err != nil {
@@ -148,9 +144,9 @@ func TestScrub_ResumesMidFileFromCursor(t *testing.T) {
 	j := openJournal(t)
 	now := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
 	a, _, _ := commitSized(t, j, "big.dump", 7, 40*mib, now.Add(-90*24*time.Hour))
-	cursors := newMemCursors()
+	cursors := cursorProbe{t, j, a.Set}
 
-	first, err := Run(ctx, budgetDeps(j, now, &Budget{Ledger: j, PerDay: perDay(25 * mib)}, cursors), a.Set, scrubCfg)
+	first, err := Run(ctx, budgetDeps(j, now, &Budget{Ledger: j, PerDay: perDay(25 * mib)}), a.Set, scrubCfg)
 	if err != nil {
 		t.Fatalf("first pass: %v", err)
 	}
@@ -162,7 +158,7 @@ func TestScrub_ResumesMidFileFromCursor(t *testing.T) {
 	}
 
 	later := now.Add(25 * time.Hour)
-	second, err := Run(ctx, budgetDeps(j, later, &Budget{Ledger: j, PerDay: perDay(25 * mib)}, cursors), a.Set, scrubCfg)
+	second, err := Run(ctx, budgetDeps(j, later, &Budget{Ledger: j, PerDay: perDay(25 * mib)}), a.Set, scrubCfg)
 	if err != nil {
 		t.Fatalf("second pass: %v", err)
 	}
@@ -182,9 +178,9 @@ func TestScrub_CursorDiscardedWhenFileIdentityChanges(t *testing.T) {
 	j := openJournal(t)
 	now := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
 	a, path, content := commitSized(t, j, "swap.dump", 9, 40*mib, now.Add(-90*24*time.Hour))
-	cursors := newMemCursors()
+	cursors := cursorProbe{t, j, a.Set}
 
-	if _, err := Run(ctx, budgetDeps(j, now, &Budget{Ledger: j, PerDay: perDay(25 * mib)}, cursors), a.Set, scrubCfg); err != nil {
+	if _, err := Run(ctx, budgetDeps(j, now, &Budget{Ledger: j, PerDay: perDay(25 * mib)}), a.Set, scrubCfg); err != nil {
 		t.Fatalf("first pass: %v", err)
 	}
 	if got := cursors.offsets(); len(got) != 1 || got[0] != 25*mib {
@@ -202,7 +198,7 @@ func TestScrub_CursorDiscardedWhenFileIdentityChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	second, err := Run(ctx, budgetDeps(j, now.Add(48*time.Hour), &Budget{Ledger: j, PerDay: perDay(0)}, cursors), a.Set, scrubCfg)
+	second, err := Run(ctx, budgetDeps(j, now.Add(48*time.Hour), &Budget{Ledger: j, PerDay: perDay(0)}), a.Set, scrubCfg)
 	if err != nil {
 		t.Fatalf("second pass: %v", err)
 	}
@@ -314,14 +310,15 @@ func TestScrub_ChangedCopyComesFirst(t *testing.T) {
 	long := now.Add(-90 * 24 * time.Hour)
 	var set model.BackupSetID
 	for i, name := range []string{"a.dump", "b.dump", "c.dump", "d.dump"} {
-		a, _, _ := commitSized(t, j, name, int64(i+20), mib, long)
+		a, path, _ := commitSized(t, j, name, int64(i+20), mib, long)
 		set = a.Set
+		if name == "d.dump" {
+			flagChanged(t, j, a, path, now.Add(-time.Minute))
+		}
 	}
-	cursors := newMemCursors()
-	cursors.changed["d.dump"] = true
 
 	var order []string
-	deps := budgetDeps(j, now, nil, cursors)
+	deps := budgetDeps(j, now, nil)
 	deps.OnResult = func(f Finding) { order = append(order, f.Artifact.Name) }
 	if _, err := Run(ctx, deps, set, scrubCfg); err != nil {
 		t.Fatalf("Run: %v", err)
@@ -352,7 +349,7 @@ func TestScrub_AnExhaustedBudgetCostsAnIdlePollNothing(t *testing.T) {
 	}
 
 	counting := &listCounting{Journal: j}
-	deps := budgetDeps(j, now.Add(time.Hour), b, newMemCursors())
+	deps := budgetDeps(j, now.Add(time.Hour), b)
 	deps.Journal = counting
 	report, err := Run(ctx, deps, a.Set, scrubCfg)
 	if err != nil {
@@ -387,7 +384,7 @@ func TestScrub_NoBudgetReadsEverything(t *testing.T) {
 		a, _, _ := commitSized(t, j, name, int64(i+40), 4*mib, now.Add(-90*24*time.Hour))
 		set = a.Set
 	}
-	report, err := Run(ctx, budgetDeps(j, now, &Budget{Ledger: j, PerDay: perDay(0)}, newMemCursors()), set, scrubCfg)
+	report, err := Run(ctx, budgetDeps(j, now, &Budget{Ledger: j, PerDay: perDay(0)}), set, scrubCfg)
 	if err != nil || report.BytesRead != 8*mib || passedCopies(t, j, set) != 2 {
 		t.Errorf("read %d bytes, %d passed, err %v; want everything read with budget 0", report.BytesRead, passedCopies(t, j, set), err)
 	}

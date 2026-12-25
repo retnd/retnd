@@ -74,16 +74,14 @@ package lifecycle
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"strings"
 	"time"
 
 	"github.com/retnd/retnd/core/internal/config"
+	"github.com/retnd/retnd/core/internal/localread"
 	"github.com/retnd/retnd/core/internal/model"
 	"github.com/retnd/retnd/core/internal/state"
 	"github.com/retnd/retnd/core/internal/transport"
@@ -343,7 +341,7 @@ func DeleteRemote(ctx context.Context, d Deps, req DeleteRemoteRequest) (state.O
 	// a pure, side-effect-free filesystem check, so it runs before any
 	// journal write: there is no reason to record intent to delete the
 	// remote copy of a local file that may not even be there.
-	if err := verifyLocalFinal(rec); err != nil {
+	if err := verifyLocalFinal(ctx, d.Reads, rec); err != nil {
 		return state.Outcome{}, &RemoteDeleteRefusalError{
 			Artifact: req.Artifact,
 			Check:    "local file",
@@ -630,7 +628,7 @@ func checkStableSafetyDelay(ctx context.Context, d Deps, req DeleteRemoteRequest
 // and the moment a delete is finally attempted; COMMITTED only proves the
 // file was correct at the moment it was durably renamed, not that it still
 // is now.
-func verifyLocalFinal(rec state.Record) error {
+func verifyLocalFinal(ctx context.Context, reads *localread.Reader, rec state.Record) error {
 	// The path comes from the artifact's own ACTIVE local placement (EPIC
 	// E, FR-29), not from rec.LocalPath directly. In Phase 1 the two are
 	// the same value for every artifact that has one, so this changes
@@ -683,7 +681,7 @@ func verifyLocalFinal(rec state.Record) error {
 		if !strings.EqualFold(rec.LocalHashAlg, string(transport.SHA256)) {
 			return fmt.Errorf("cannot revalidate local identity: unsupported recorded local hash algorithm %q", rec.LocalHashAlg)
 		}
-		sum, err := sha256File(localPath)
+		sum, _, err := reads.SHA256(ctx, localread.OpDeleteGate, localPath)
 		if err != nil {
 			return fmt.Errorf("hashing local final file %s: %w", localPath, err)
 		}
@@ -717,26 +715,6 @@ func expectedLocalSize(rec state.Record) (size int64, source string, err error) 
 	default:
 		return 0, "", fmt.Errorf("no recorded size, neither the remote identity captured at discovery nor a transfer result, to confirm the local file against")
 	}
-}
-
-// sha256File reads path in full and returns its SHA-256, in hex.
-//
-// This is the same ten lines internal/reconcile's sha256File already has,
-// kept as another copy on the convention this tree already follows: a
-// package that needs to hash a file keeps its own reader rather than growing
-// a dependency on another package for it.
-func sha256File(path string) (string, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
-
-	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
 // discoveredIdentity builds the model.RemoteIdentity FR-16 comparison needs

@@ -752,6 +752,8 @@ var exemptFromIsolationFixture = map[string]string{
 	"Assurance.Priority":                          "the RESOLVED assurance priority (#1825), same footing as the cadence",
 	"Assurance.Scrub.Cadence":                     "the RESOLVED scrub cadence, filled in by Validate from AssuranceConfig and the deployment's block and carrying yaml:\"-\", so it is never on disk to compare",
 	"Assurance.Scrub.Strategy":                    "the RESOLVED scrub strategy, same footing as the cadence",
+	"Assurance.Scrub.ReadBudgetPerDay":            "the budget is deployment-wide and refused on a set, so a set never carries one on disk",
+	"Assurance.Scrub.MaxReadRate":                 "the RESOLVED read rate, which is one bucket for the host: it is only ever written in the deployment's assurance block, so a set carries a copy of that value and has none on disk",
 	"Assurance.RecoveryTest.Mode":                 "the RESOLVED recovery-test mode, same footing",
 	"Assurance.RecoveryTest.Cadence":              "the RESOLVED recovery-test cadence, same footing",
 	"Assurance.RecoveryTest.ValidatorID":          "the RESOLVED recovery-test validator, same footing",
