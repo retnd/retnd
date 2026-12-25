@@ -37,7 +37,7 @@ const (
 // hashes api/v1/openapi.json and compares. The full byte-for-byte
 // comparison still lives in scripts/api/check-contract-drift.sh, which is
 // the only thing that can also catch a hand edit to the body of this file.
-const ContractSHA256 = "3a4043d88dc2e2d87dbd34f9a664a9cf2306589d9e1ff625c8512161dc22888e"
+const ContractSHA256 = "452327512d4e69d41f8f6fca8d151712b2f5900ffc5e5bd3120061c4bd362ab3"
 
 // ErrorCode is a stable, machine-readable failure token. The human-readable
 // message beside it on the wire MAY change without notice; this may not.
@@ -749,6 +749,17 @@ var Endpoints = []Endpoint{
 			401: {ErrorCodeUnauthenticated},
 			403: {ErrorCodeCSRFTokenMissing, ErrorCodeCSRFTokenMismatch},
 			404: {ErrorCodeOperationNotFound},
+			500: {ErrorCodeInternal},
+			503: {ErrorCodeNotConfigured},
+		},
+	},
+	{
+		ID: "getAssuranceReads", Method: "GET", Path: "/assurance/reads",
+		Authenticated: true, CSRFRequired: false, IdempotencyKey: "none", DestructiveGate: false, InsecureTransportAck: false, Concurrency: "",
+		RequestSchema: "", ResponseSchema: "AssuranceReadsResponse", SuccessStatus: 200,
+		ErrorCodes: map[int][]ErrorCode{
+			401: {ErrorCodeUnauthenticated},
+			404: {ErrorCodeBackupSetNotFound},
 			500: {ErrorCodeInternal},
 			503: {ErrorCodeNotConfigured},
 		},
@@ -2051,6 +2062,28 @@ var Endpoints = []Endpoint{
 		},
 	},
 	{
+		ID: "getDrivesSettings", Method: "GET", Path: "/settings/drives",
+		Authenticated: true, CSRFRequired: false, IdempotencyKey: "none", DestructiveGate: false, InsecureTransportAck: false, Concurrency: "",
+		RequestSchema: "", ResponseSchema: "DrivesSettings", SuccessStatus: 200,
+		ErrorCodes: map[int][]ErrorCode{
+			401: {ErrorCodeUnauthenticated},
+			500: {ErrorCodeInternal},
+			503: {ErrorCodeNotConfigured},
+		},
+	},
+	{
+		ID: "updateDrivesSettings", Method: "PATCH", Path: "/settings/drives",
+		Authenticated: true, CSRFRequired: true, IdempotencyKey: "none", DestructiveGate: false, InsecureTransportAck: false, Concurrency: "",
+		RequestSchema: "UpdateDrivesSettingsRequest", ResponseSchema: "DrivesSettings", SuccessStatus: 200,
+		ErrorCodes: map[int][]ErrorCode{
+			400: {ErrorCodeInvalidRequest},
+			401: {ErrorCodeUnauthenticated},
+			403: {ErrorCodeCSRFTokenMissing, ErrorCodeCSRFTokenMismatch},
+			500: {ErrorCodeInternal},
+			503: {ErrorCodeNotConfigured},
+		},
+	},
+	{
 		ID: "getObservabilitySettings", Method: "GET", Path: "/settings/observability",
 		Authenticated: true, CSRFRequired: false, IdempotencyKey: "none", DestructiveGate: false, InsecureTransportAck: false, Concurrency: "",
 		RequestSchema: "", ResponseSchema: "ObservabilitySettingsResponse", SuccessStatus: 200,
@@ -2079,6 +2112,28 @@ var Endpoints = []Endpoint{
 		ErrorCodes: map[int][]ErrorCode{
 			401: {ErrorCodeUnauthenticated},
 			403: {ErrorCodeCSRFTokenMissing, ErrorCodeCSRFTokenMismatch, ErrorCodeInsecureTransportAckRequired, ErrorCodeAgentRouteDenied},
+			500: {ErrorCodeInternal},
+			503: {ErrorCodeNotConfigured},
+		},
+	},
+	{
+		ID: "getStorageCostSettings", Method: "GET", Path: "/settings/storage-costs",
+		Authenticated: true, CSRFRequired: false, IdempotencyKey: "none", DestructiveGate: false, InsecureTransportAck: false, Concurrency: "",
+		RequestSchema: "", ResponseSchema: "StorageCostSettings", SuccessStatus: 200,
+		ErrorCodes: map[int][]ErrorCode{
+			401: {ErrorCodeUnauthenticated},
+			500: {ErrorCodeInternal},
+			503: {ErrorCodeNotConfigured},
+		},
+	},
+	{
+		ID: "updateStorageCostSettings", Method: "PATCH", Path: "/settings/storage-costs",
+		Authenticated: true, CSRFRequired: true, IdempotencyKey: "none", DestructiveGate: false, InsecureTransportAck: false, Concurrency: "",
+		RequestSchema: "UpdateStorageCostSettingsRequest", ResponseSchema: "StorageCostSettings", SuccessStatus: 200,
+		ErrorCodes: map[int][]ErrorCode{
+			400: {ErrorCodeInvalidRequest},
+			401: {ErrorCodeUnauthenticated},
+			403: {ErrorCodeCSRFTokenMissing, ErrorCodeCSRFTokenMismatch},
 			500: {ErrorCodeInternal},
 			503: {ErrorCodeNotConfigured},
 		},
@@ -2189,6 +2244,17 @@ var Endpoints = []Endpoint{
 		ErrorCodes: map[int][]ErrorCode{
 			401: {ErrorCodeUnauthenticated},
 			500: {ErrorCodeInternal},
+		},
+	},
+	{
+		ID: "getStorageCosts", Method: "GET", Path: "/storage-costs",
+		Authenticated: true, CSRFRequired: false, IdempotencyKey: "none", DestructiveGate: false, InsecureTransportAck: false, Concurrency: "",
+		RequestSchema: "", ResponseSchema: "StorageCostsResponse", SuccessStatus: 200,
+		ErrorCodes: map[int][]ErrorCode{
+			401: {ErrorCodeUnauthenticated},
+			404: {ErrorCodeBackupSetNotFound},
+			500: {ErrorCodeInternal},
+			503: {ErrorCodeNotConfigured},
 		},
 	},
 	{
@@ -2800,6 +2866,50 @@ type AssuranceOperationRecord struct {
 	State       string              `json:"state"`
 }
 
+// AssuranceReadByOp is bytes the engine read from local copies for one kind of work.
+type AssuranceReadByOp struct {
+	Bytes int64  `json:"bytes"`
+	Op    string `json:"op"`
+}
+
+// AssuranceReadsMode is what one priority would cost the enabled backup sets, from their
+// current size and the current settings. Both modes are always
+// listed, so a screen can show the choice before it is saved.
+type AssuranceReadsMode struct {
+	BytesPerDay                      int64  `json:"bytes_per_day"`
+	BytesPerDayIsUpperBound          bool   `json:"bytes_per_day_is_upper_bound"`
+	LongestUndetectedIsLowerBound    bool   `json:"longest_undetected_is_lower_bound"`
+	LongestUndetectedSeconds         int64  `json:"longest_undetected_seconds"`
+	MetadataChangeFoundWithinSeconds int64  `json:"metadata_change_found_within_seconds"`
+	MostBytesPerDay                  int64  `json:"most_bytes_per_day"`
+	Priority                         string `json:"priority"`
+}
+
+// AssuranceReadsResponse is what the engine has read from local copies and what the settings
+// would have it read.
+type AssuranceReadsResponse struct {
+	BytesToday                  []AssuranceReadByOp  `json:"bytes_today"`
+	GeneratedAt                 string               `json:"generated_at"`
+	LastFullCoverageAt          string               `json:"last_full_coverage_at,omitempty"`
+	LocalBytes                  int64                `json:"local_bytes"`
+	Modes                       []AssuranceReadsMode `json:"modes"`
+	PollIntervalSeconds         int64                `json:"poll_interval_seconds"`
+	ReadBudgetPerDayBytes       int64                `json:"read_budget_per_day_bytes"`
+	ReadBudgetRemainingBytes    int64                `json:"read_budget_remaining_bytes,omitempty"`
+	ReadRateLimitBytesPerSecond int64                `json:"read_rate_limit_bytes_per_second"`
+	ScrubCadenceSeconds         int64                `json:"scrub_cadence_seconds"`
+	Sets                        []AssuranceReadsSet  `json:"sets"`
+	Since                       string               `json:"since"`
+}
+
+// AssuranceReadsSet is one backup set's place in the read plan.
+type AssuranceReadsSet struct {
+	BackupSetID        string `json:"backup_set_id"`
+	CoverageAgeSeconds int64  `json:"coverage_age_seconds,omitempty"`
+	LocalBytes         int64  `json:"local_bytes"`
+	Priority           string `json:"priority"`
+}
+
 // AssuranceRecoveryTestPolicy is A resolved recovery-test policy.
 type AssuranceRecoveryTestPolicy struct {
 	BuiltinCheck         string `json:"builtin_check"`
@@ -2814,8 +2924,12 @@ type AssuranceRecoveryTestPolicy struct {
 // AssuranceScrubPolicy is A resolved scrub policy: how often a copy is re-read and how much
 // of it is read.
 type AssuranceScrubPolicy struct {
-	CadenceSeconds int64  `json:"cadence_seconds"`
-	Strategy       string `json:"strategy"`
+	CadenceSeconds            int64  `json:"cadence_seconds"`
+	MaxReadRateBytesPerSecond int64  `json:"max_read_rate_bytes_per_second"`
+	MaxReadRateWritten        bool   `json:"max_read_rate_written"`
+	ReadBudgetPerDayBytes     int64  `json:"read_budget_per_day_bytes"`
+	ReadBudgetPerDayWritten   bool   `json:"read_budget_per_day_written"`
+	Strategy                  string `json:"strategy"`
 }
 
 // AssuranceSettingsResponse is the deployment-wide assurance policy, RESOLVED. A config that
@@ -2827,6 +2941,7 @@ type AssuranceSettingsResponse struct {
 	MaxConcurrentFullReads int64                       `json:"max_concurrent_full_reads"`
 	MaxDownloadStreams     int64                       `json:"max_download_streams"`
 	MaxPerDestination      int64                       `json:"max_per_destination"`
+	Priority               string                      `json:"priority"`
 	RecoveryTest           AssuranceRecoveryTestPolicy `json:"recovery_test"`
 	Scrub                  AssuranceScrubPolicy        `json:"scrub"`
 	StagingRoot            string                      `json:"staging_root"`
@@ -2946,6 +3061,7 @@ type BackupSet struct {
 type BackupSetAssurance struct {
 	BackupSetID  string                      `json:"backup_set_id"`
 	IsOverride   bool                        `json:"is_override"`
+	Priority     string                      `json:"priority"`
 	RecoveryTest AssuranceRecoveryTestPolicy `json:"recovery_test"`
 	Scrub        AssuranceScrubPolicy        `json:"scrub"`
 }
@@ -3434,29 +3550,45 @@ type DestructiveOperationsStatus struct {
 // Drive is one drive. Every number that the drive or the kernel did not give
 // is null, never zero, and missing says why.
 type Drive struct {
-	Health          string          `json:"health"`
-	ID              string          `json:"id"`
-	Kind            string          `json:"kind"`
-	Missing         []DriveMissing  `json:"missing"`
-	Model           string          `json:"model"`
-	Path            string          `json:"path"`
-	PowerOnDays     *float64        `json:"power_on_days"`
-	Rates           *DriveRates     `json:"rates,omitempty"`
-	RatingSource    *string         `json:"rating_source"`
-	RatingSourceURL *string         `json:"rating_source_url"`
-	RatingTbw       *float64        `json:"rating_tbw"`
-	ReadBytes       *int64          `json:"read_bytes"`
-	ReadOps         *int64          `json:"read_ops"`
-	Sets            []string        `json:"sets"`
-	SizeBytes       *int64          `json:"size_bytes"`
-	TemperatureC    *int64          `json:"temperature_c"`
-	Warnings        []DriveWarning  `json:"warnings"`
-	WearUsed        *int64          `json:"wear_used"`
-	Workload        *DriveWorkload  `json:"workload,omitempty"`
-	WriteOps        *int64          `json:"write_ops"`
-	WrittenBytes    *int64          `json:"written_bytes"`
-	YearsLeft       *DriveYearsLeft `json:"years_left,omitempty"`
-	YearsLeftReason *string         `json:"years_left_reason"`
+	Health            string          `json:"health"`
+	ID                string          `json:"id"`
+	Kind              string          `json:"kind"`
+	Missing           []DriveMissing  `json:"missing"`
+	Model             string          `json:"model"`
+	Path              string          `json:"path"`
+	PowerOnDays       *float64        `json:"power_on_days"`
+	Rates             *DriveRates     `json:"rates,omitempty"`
+	RatingSource      *string         `json:"rating_source"`
+	RatingSourceURL   *string         `json:"rating_source_url"`
+	RatingTbw         *float64        `json:"rating_tbw"`
+	ReadBytes         *int64          `json:"read_bytes"`
+	ReadOps           *int64          `json:"read_ops"`
+	RetndCountedSince *string         `json:"retnd_counted_since"`
+	RetndReadBytes    *int64          `json:"retnd_read_bytes"`
+	RetndWrittenBytes *int64          `json:"retnd_written_bytes"`
+	Sets              []string        `json:"sets"`
+	SizeBytes         *int64          `json:"size_bytes"`
+	TemperatureC      *int64          `json:"temperature_c"`
+	Warnings          []DriveWarning  `json:"warnings"`
+	WearUsed          *int64          `json:"wear_used"`
+	Workload          *DriveWorkload  `json:"workload,omitempty"`
+	WriteOps          *int64          `json:"write_ops"`
+	WrittenBytes      *int64          `json:"written_bytes"`
+	YearsLeft         *DriveYearsLeft `json:"years_left,omitempty"`
+	YearsLeftReason   *string         `json:"years_left_reason"`
+}
+
+// DriveDeviceSetting is one drive retnd may read, as written under drives.devices in the
+// configuration.
+type DriveDeviceSetting struct {
+	Bought          string   `json:"bought"`
+	BoughtFor       *float64 `json:"bought_for"`
+	Currency        string   `json:"currency"`
+	LifeLimitMonths *int64   `json:"life_limit_months"`
+	Path            string   `json:"path"`
+	RatedTbw        *float64 `json:"rated_tbw"`
+	Type            string   `json:"type"`
+	Watts           *float64 `json:"watts"`
 }
 
 // DriveMissing is something that stops a number from being shown, and what to do
@@ -3511,6 +3643,17 @@ type DrivesResponse struct {
 	Missing []DriveMissing `json:"missing"`
 	ReadAt  *string        `json:"read_at"`
 	Reader  string         `json:"reader"`
+}
+
+// DrivesSettings is the drives block as this process is running it. enabled is false
+// when the configuration has no drives block, and the rest is then
+// the defaults.
+type DrivesSettings struct {
+	Devices          []DriveDeviceSetting `json:"devices"`
+	Enabled          bool                 `json:"enabled"`
+	ReadEverySeconds int64                `json:"read_every_seconds"`
+	ReportFile       string               `json:"report_file"`
+	Smartctl         string               `json:"smartctl"`
 }
 
 // EncryptExistingCandidate is one plaintext copy and what a run would do with it. verdict is
@@ -5703,6 +5846,116 @@ type StartReencryptRequest struct {
 	SuiteID           string `json:"suite_id,omitempty"`
 }
 
+// StorageCostCell is one figure in the comparison. value is an exact decimal in the
+// column's currency, or null when it cannot be worked out, and then
+// reason says why. A null is never a zero. at_least is only set on a
+// total with some of its parts missing, and is what the known parts
+// add up to.
+type StorageCostCell struct {
+	AtLeast *string `json:"at_least"`
+	Reason  *string `json:"reason"`
+	Value   *string `json:"value"`
+}
+
+// StorageCostCells is the rows of the comparison table for one column.
+type StorageCostCells struct {
+	FullRestore      StorageCostCell `json:"full_restore"`
+	MonthlyForSet    StorageCostCell `json:"monthly_for_set"`
+	Per1000Reads     StorageCostCell `json:"per_1000_reads"`
+	Per1000Writes    StorageCostCell `json:"per_1000_writes"`
+	PerGbRead        StorageCostCell `json:"per_gb_read"`
+	PerGbSentOut     StorageCostCell `json:"per_gb_sent_out"`
+	PerGbWritten     StorageCostCell `json:"per_gb_written"`
+	StoredPerGbMonth StorageCostCell `json:"stored_per_gb_month"`
+}
+
+// StorageCostColumn is one owned drive (or pool) or one provider and storage class. Each
+// column keeps its own currency, and columns in different currencies
+// are never added together.
+type StorageCostColumn struct {
+	Caveats            []string              `json:"caveats"`
+	Cells              StorageCostCells      `json:"cells"`
+	Converted          *string               `json:"converted"`
+	Copies             *int                  `json:"copies"`
+	Currency           string                `json:"currency"`
+	EarlyDeleteCharged bool                  `json:"early_delete_charged"`
+	ID                 string                `json:"id"`
+	Kind               string                `json:"kind"`
+	Label              string                `json:"label"`
+	LimitedBy          *string               `json:"limited_by"`
+	Lines              []StorageCostLine     `json:"lines"`
+	MinimumStorageDays *int                  `json:"minimum_storage_days"`
+	Places             *int                  `json:"places"`
+	PricesFrom         *string               `json:"prices_from"`
+	Redundancy         StorageCostRedundancy `json:"redundancy"`
+	SourceURL          *string               `json:"source_url"`
+}
+
+// StorageCostLine is one part of a monthly figure.
+type StorageCostLine struct {
+	Item   string  `json:"item"`
+	Reason *string `json:"reason"`
+	Value  *string `json:"value"`
+}
+
+// StorageCostProvider is one provider class the price file offers.
+type StorageCostProvider struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+}
+
+// StorageCostRedundancy is what the provider's own documentation says about how many copies
+// it keeps and where, quoted. Every field is null when the
+// documentation does not say. The numbers are only filled where the
+// quote states them.
+type StorageCostRedundancy struct {
+	CopiesReason       *string `json:"copies_reason"`
+	DesignedDurability *string `json:"designed_durability"`
+	PlacesAtLeast      *bool   `json:"places_at_least"`
+	PlacesKind         *string `json:"places_kind"`
+	Quote              *string `json:"quote"`
+	Scheme             *string `json:"scheme"`
+	SourceURL          *string `json:"source_url"`
+}
+
+// StorageCostSettings is GET and PATCH /settings/storage-costs. The storage_costs block as
+// the engine reads it. A key the operator never set shows its
+// default, or null where there is none.
+type StorageCostSettings struct {
+	AvailableProviders []StorageCostProvider `json:"available_providers"`
+	Compare            []string              `json:"compare"`
+	Currency           string                `json:"currency"`
+	HostSharePerMonth  *float64              `json:"host_share_per_month"`
+	PowerPricePerKwh   *float64              `json:"power_price_per_kwh"`
+	PriceFile          *string               `json:"price_file"`
+}
+
+// StorageCostUsage is what the comparison was worked out for, in bytes and counts per
+// month, from the catalog.
+type StorageCostUsage struct {
+	Objects              int64 `json:"objects"`
+	PutOpsPerMonth       int64 `json:"put_ops_per_month"`
+	ReadBytesPerMonth    int64 `json:"read_bytes_per_month"`
+	RestoreBytes         int64 `json:"restore_bytes"`
+	RestoreObjects       int64 `json:"restore_objects"`
+	StoredBytes          int64 `json:"stored_bytes"`
+	WrittenBytesPerMonth int64 `json:"written_bytes_per_month"`
+}
+
+// StorageCostsResponse is GET /storage-costs. What it costs to keep these backups on the
+// operator's own drives and on the providers they picked, per month
+// and for one full restore. An estimate: it leaves out taxes and
+// discounts, and a drive at home is one copy in one place where a
+// provider keeps several.
+type StorageCostsResponse struct {
+	Columns   []StorageCostColumn `json:"columns"`
+	Currency  string              `json:"currency"`
+	Note      string              `json:"note"`
+	PriceFile StoragePriceFile    `json:"price_file"`
+	Set       *string             `json:"set"`
+	Usage     StorageCostUsage    `json:"usage"`
+}
+
 // StorageMediumCredentialsReference is where one storage medium's credentials come from. Exactly one of
 // the four must be set, and none of them is credential MATERIAL:
 // this is a reference in all four spellings. credentials_id is the
@@ -5782,6 +6035,13 @@ type StorageMediumUsageResponse struct {
 	BackupSets []StorageMediumUsageBySet `json:"backup_sets"`
 	Medium     string                    `json:"medium"`
 	Placements int                       `json:"placements"`
+}
+
+// StoragePriceFile is the price file the provider columns came from.
+type StoragePriceFile struct {
+	CollectedOn string  `json:"collected_on"`
+	Problem     *string `json:"problem"`
+	Source      string  `json:"source"`
 }
 
 // StorageSchema is the closed value sets and the consent text a storage-medium
@@ -5900,16 +6160,19 @@ type UnregisteredBackend struct {
 // zero or empty value clears it back to its default. A body that
 // names nothing is refused.
 type UpdateAssuranceSettingsRequest struct {
-	MaxConcurrentFullReads     *int64  `json:"max_concurrent_full_reads"`
-	MaxPerDestination          *int64  `json:"max_per_destination"`
-	RecoveryTestBuiltinCheck   *string `json:"recovery_test_builtin_check"`
-	RecoveryTestCadenceSeconds *int64  `json:"recovery_test_cadence_seconds"`
-	RecoveryTestMode           *string `json:"recovery_test_mode"`
-	RecoveryTestValidatorID    *string `json:"recovery_test_validator_id"`
-	ScrubCadenceSeconds        *int64  `json:"scrub_cadence_seconds"`
-	ScrubStrategy              *string `json:"scrub_strategy"`
-	StagingRoot                *string `json:"staging_root"`
-	StagingTtlSeconds          *int64  `json:"staging_ttl_seconds"`
+	MaxConcurrentFullReads         *int64  `json:"max_concurrent_full_reads"`
+	MaxPerDestination              *int64  `json:"max_per_destination"`
+	Priority                       *string `json:"priority"`
+	RecoveryTestBuiltinCheck       *string `json:"recovery_test_builtin_check"`
+	RecoveryTestCadenceSeconds     *int64  `json:"recovery_test_cadence_seconds"`
+	RecoveryTestMode               *string `json:"recovery_test_mode"`
+	RecoveryTestValidatorID        *string `json:"recovery_test_validator_id"`
+	ScrubCadenceSeconds            *int64  `json:"scrub_cadence_seconds"`
+	ScrubMaxReadRateBytesPerSecond *int64  `json:"scrub_max_read_rate_bytes_per_second"`
+	ScrubReadBudgetPerDayBytes     *int64  `json:"scrub_read_budget_per_day_bytes"`
+	ScrubStrategy                  *string `json:"scrub_strategy"`
+	StagingRoot                    *string `json:"staging_root"`
+	StagingTtlSeconds              *int64  `json:"staging_ttl_seconds"`
 }
 
 // UpdateBackupSetAssuranceRequest is PATCH one backup set's own assurance block. Omitted leaves a field
@@ -5917,6 +6180,7 @@ type UpdateAssuranceSettingsRequest struct {
 // again. Clearing every field is the same as a reset. A body that
 // names nothing is refused.
 type UpdateBackupSetAssuranceRequest struct {
+	Priority                   *string `json:"priority"`
 	RecoveryTestBuiltinCheck   *string `json:"recovery_test_builtin_check"`
 	RecoveryTestCadenceSeconds *int64  `json:"recovery_test_cadence_seconds"`
 	RecoveryTestMode           *string `json:"recovery_test_mode"`
@@ -6005,6 +6269,18 @@ type UpdateCustomValidatorRequest struct {
 	ScriptSha256 string `json:"script_sha256"`
 }
 
+// UpdateDrivesSettingsRequest is PATCH the drives block. Omitted fields are left alone. A body that
+// names nothing is refused. devices replaces the whole list. enabled
+// false removes the block, which turns the feature off and keeps
+// nothing.
+type UpdateDrivesSettingsRequest struct {
+	Devices          *[]DriveDeviceSetting `json:"devices,omitempty"`
+	Enabled          *bool                 `json:"enabled"`
+	ReadEverySeconds *int64                `json:"read_every_seconds"`
+	ReportFile       *string               `json:"report_file"`
+	Smartctl         *string               `json:"smartctl"`
+}
+
 // UpdateObservabilitySettingsRequest is PATCH the deployment-wide observability block. Every field is
 // nullable because this is a PATCH: omitted leaves the setting
 // alone. A body that names nothing is refused. The scrape credential
@@ -6045,6 +6321,19 @@ type UpdateSettingsRequest struct {
 	Capacity                    *UpdateCapacitySettings  `json:"capacity"`
 	Retention                   *UpdateRetentionSettings `json:"retention"`
 	Service                     *UpdateServiceSettings   `json:"service"`
+}
+
+// UpdateStorageCostSettingsRequest is PATCH the storage_costs block. Every field is optional: omitted
+// leaves the setting alone, and a negative power price or host
+// share, an empty currency or price file, or an empty compare list
+// clears it back to its default. A body that names nothing is
+// refused.
+type UpdateStorageCostSettingsRequest struct {
+	Compare           []string `json:"compare"`
+	Currency          *string  `json:"currency"`
+	HostSharePerMonth *float64 `json:"host_share_per_month"`
+	PowerPricePerKwh  *float64 `json:"power_price_per_kwh"`
+	PriceFile         *string  `json:"price_file"`
 }
 
 // UpdateWorkflowSettingsRequest is PATCH the deployment-wide workflow block. Every field is nullable
@@ -6474,6 +6763,10 @@ var SchemaTypes = map[string]any{
 	"AssuranceHostKnob":                  AssuranceHostKnob{},
 	"AssuranceOperationCancelled":        AssuranceOperationCancelled{},
 	"AssuranceOperationRecord":           AssuranceOperationRecord{},
+	"AssuranceReadByOp":                  AssuranceReadByOp{},
+	"AssuranceReadsMode":                 AssuranceReadsMode{},
+	"AssuranceReadsResponse":             AssuranceReadsResponse{},
+	"AssuranceReadsSet":                  AssuranceReadsSet{},
 	"AssuranceRecoveryTestPolicy":        AssuranceRecoveryTestPolicy{},
 	"AssuranceScrubPolicy":               AssuranceScrubPolicy{},
 	"AssuranceSettingsResponse":          AssuranceSettingsResponse{},
@@ -6519,12 +6812,14 @@ var SchemaTypes = map[string]any{
 	"CycleOutcome":                       CycleOutcome{},
 	"DestructiveOperationsStatus":        DestructiveOperationsStatus{},
 	"Drive":                              Drive{},
+	"DriveDeviceSetting":                 DriveDeviceSetting{},
 	"DriveMissing":                       DriveMissing{},
 	"DriveRates":                         DriveRates{},
 	"DriveWarning":                       DriveWarning{},
 	"DriveWorkload":                      DriveWorkload{},
 	"DriveYearsLeft":                     DriveYearsLeft{},
 	"DrivesResponse":                     DrivesResponse{},
+	"DrivesSettings":                     DrivesSettings{},
 	"EncryptExistingCandidate":           EncryptExistingCandidate{},
 	"EncryptExistingPlan":                EncryptExistingPlan{},
 	"EncryptionCopy":                     EncryptionCopy{},
@@ -6700,11 +6995,21 @@ var SchemaTypes = map[string]any{
 	"StartEncryptExistingRequest":        StartEncryptExistingRequest{},
 	"StartRecoveryTestRequest":           StartRecoveryTestRequest{},
 	"StartReencryptRequest":              StartReencryptRequest{},
+	"StorageCostCell":                    StorageCostCell{},
+	"StorageCostCells":                   StorageCostCells{},
+	"StorageCostColumn":                  StorageCostColumn{},
+	"StorageCostLine":                    StorageCostLine{},
+	"StorageCostProvider":                StorageCostProvider{},
+	"StorageCostRedundancy":              StorageCostRedundancy{},
+	"StorageCostSettings":                StorageCostSettings{},
+	"StorageCostUsage":                   StorageCostUsage{},
+	"StorageCostsResponse":               StorageCostsResponse{},
 	"StorageMediumCredentialsReference":  StorageMediumCredentialsReference{},
 	"StorageMediumRequest":               StorageMediumRequest{},
 	"StorageMediumSummary":               StorageMediumSummary{},
 	"StorageMediumUsageBySet":            StorageMediumUsageBySet{},
 	"StorageMediumUsageResponse":         StorageMediumUsageResponse{},
+	"StoragePriceFile":                   StoragePriceFile{},
 	"StorageSchema":                      StorageSchema{},
 	"StorageStatus":                      StorageStatus{},
 	"SubmitOperationRequest":             SubmitOperationRequest{},
@@ -6719,10 +7024,12 @@ var SchemaTypes = map[string]any{
 	"UpdateBackupSetWorkflowRequest":     UpdateBackupSetWorkflowRequest{},
 	"UpdateCapacitySettings":             UpdateCapacitySettings{},
 	"UpdateCustomValidatorRequest":       UpdateCustomValidatorRequest{},
+	"UpdateDrivesSettingsRequest":        UpdateDrivesSettingsRequest{},
 	"UpdateObservabilitySettingsRequest": UpdateObservabilitySettingsRequest{},
 	"UpdateRetentionSettings":            UpdateRetentionSettings{},
 	"UpdateServiceSettings":              UpdateServiceSettings{},
 	"UpdateSettingsRequest":              UpdateSettingsRequest{},
+	"UpdateStorageCostSettingsRequest":   UpdateStorageCostSettingsRequest{},
 	"UpdateWorkflowSettingsRequest":      UpdateWorkflowSettingsRequest{},
 	"Validator":                          Validator{},
 	"ValidatorScriptResponse":            ValidatorScriptResponse{},

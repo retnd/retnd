@@ -4,7 +4,7 @@ import { useApi } from "@shared/api/ApiContext";
 import { useAsync } from "@shared/hooks/useAsync";
 import { describeFailure, isNothingThereYet } from "@shared/api/failure";
 import {
-  basisSentence, driveKindLabel, formatCount, formatSize, formatTerabytes, formatYearsLeft, MISSING, ratesLine, ratingSentence,
+  basisSentence, driveKindLabel, formatCount, formatSize, formatTerabytes, formatYearsLeft, MISSING, ratesLine, retndTotalsLine, ratingSentence,
   workloadSentence, yearsLeftReasonSentence
 } from "./driveText";
 import type { DriveMissing, DriveReading } from "./types";
@@ -50,6 +50,7 @@ function Drive({ d }: { d: DriveReading }) {
         </ul>
       ) : null}
       {d.rates ? <p className="drive__note" data-testid="drive-rates">{ratesLine(d.rates)}</p> : null}
+      {d.kind === "virtual" || d.kind === "network" ? null : <p className="drive__note" data-testid="drive-retnd-totals">{retndTotalsLine(d)}</p>}
       {d.yearsLeft ? (
         <div>
           <div className="drive__years-label">Years left</div>
@@ -90,6 +91,11 @@ export function DrivesCard() {
               <p key={m.what} className="drive__note">{m.allow}</p>
             ))}
           </div>
+        ) : null}
+        {report.data?.enabled && report.data.reader === "none" ? (
+          <p className="drive__note" data-testid="drives-smartctl">
+            There are no readings because smartctl is not available to retnd here. Give it a smartctl on the path or a report file the host writes, and pass the devices in. The two ways are in <span className="mono">docs/drive-life.md</span>.
+          </p>
         ) : null}
         {report.data?.enabled ? (
           <>

@@ -34,7 +34,7 @@ describe("the drive settings (#1826)", () => {
     await userEvent.type(price, "120");
     expect(save).toBeEnabled();
     await userEvent.click(save);
-    await waitFor(async () => expect((await api.getDriveSettings()).devices[0].price).toBe(120));
+    await waitFor(async () => expect((await api.getDriveSettings()).devices[0].boughtFor).toBe(120));
   });
 
   it("adds and removes a device", async () => {

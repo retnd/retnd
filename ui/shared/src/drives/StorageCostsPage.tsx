@@ -5,9 +5,9 @@ import { describeFailure, isNothingThereYet, nothingThereYetCopy } from "@shared
 import { PageHeader } from "@shared/components/PageHeader";
 import { settingsLink } from "@shared/utilities/routes";
 import { Link } from "react-router-dom";
-import { cellText, formatMoney, minimumStorageText } from "./costFormat";
+import { formatMoney, minimumStorageText } from "./costFormat";
 import { MISSING } from "./driveText";
-import type { CostColumn, CostRowKey, StorageCostTable } from "./types";
+import type { CostCell, CostColumn, CostRowKey, StorageCostTable } from "./types";
 
 const ROWS: Array<{ key: CostRowKey; label: (all: boolean) => string }> = [
   { key: "storedPerGbMonth", label: () => "Stored, per GB and month" },
@@ -20,7 +20,38 @@ const ROWS: Array<{ key: CostRowKey; label: (all: boolean) => string }> = [
   { key: "fullRestore", label: () => "One full restore" }
 ];
 
-const countText = (n: number | null) => (n === null ? MISSING : String(n));
+function copiesCell(c: CostColumn) {
+  if (c.copies !== null) return <>{c.copies}</>;
+  return c.redundancy.copiesReason ? <>{c.redundancy.copiesReason}</> : <Missing />;
+}
+
+function placesCell(c: CostColumn) {
+  if (c.places === null) return <Missing />;
+  const kind = c.redundancy.placesKind ? " " + c.redundancy.placesKind : "";
+  return <>{c.redundancy.placesAtLeast ? "at least " : ""}{c.places}{kind}</>;
+}
+
+function redundancyCell(c: CostColumn) {
+  const r = c.redundancy;
+  if (!r.scheme && !r.designedDurability && !r.quote) return <>not stated</>;
+  return (
+    <>
+      {r.scheme ? <span>{r.scheme}</span> : null}
+      {r.designedDurability ? <span className="cost-table__why">designed durability {r.designedDurability}</span> : null}
+      {r.quote ? <span className="cost-table__why">"{r.quote}"{r.sourceUrl ? <> (<a className="alink" href={r.sourceUrl}>source</a>)</> : null}</span> : null}
+    </>
+  );
+}
+
+function figure(cell: CostCell, currency: string) {
+  if (cell.value !== null) return <Value text={formatMoney(cell.value, currency)} />;
+  return (
+    <>
+      {cell.atLeast !== null ? <span>at least {formatMoney(cell.atLeast, currency)}</span> : <Missing />}
+      {cell.reason ? <span className="cost-table__why">{cell.reason}</span> : null}
+    </>
+  );
+}
 
 function Missing({ children }: { children?: string }) {
   return <span className="cost-table__missing">{children ?? MISSING}</span>;
@@ -61,19 +92,22 @@ function CostTable({ table }: { table: StorageCostTable }) {
           <tbody>
             <tr>
               <th scope="row">Copies</th>
-              {table.columns.map((c) => <td key={c.id}><Value text={countText(c.copies)} /></td>)}
+              {table.columns.map((c) => <td key={c.id}>{copiesCell(c)}</td>)}
             </tr>
             <tr>
               <th scope="row">Places</th>
-              {table.columns.map((c) => <td key={c.id}><Value text={countText(c.places)} /></td>)}
+              {table.columns.map((c) => <td key={c.id}>{placesCell(c)}</td>)}
+            </tr>
+            <tr>
+              <th scope="row">What the provider says about redundancy</th>
+              {table.columns.map((c) => <td key={c.id}>{c.kind === "drive" ? <>not applicable</> : redundancyCell(c)}</td>)}
             </tr>
             {ROWS.slice(0, 6).map((r) => (
               <tr key={r.key}>
                 <th scope="row">{r.label(all)}</th>
                 {table.columns.map((c) => (
                   <td key={c.id}>
-                    <Value text={cellText(c.cells[r.key], table.currency)} />
-                    {c.cells[r.key].value === null && c.cells[r.key].reason ? <span className="cost-table__why">{c.cells[r.key].reason}</span> : null}
+                    {figure(c.cells[r.key], c.currency)}
                   </td>
                 ))}
               </tr>
@@ -86,13 +120,39 @@ function CostTable({ table }: { table: StorageCostTable }) {
               <th scope="row">What limits a drive's life</th>
               {table.columns.map((c) => <td key={c.id}>{lifeCell(c)}</td>)}
             </tr>
+            <tr>
+              <th scope="row">Prices from</th>
+              {table.columns.map((c) => (
+                <td key={c.id}>
+                  {c.pricesFrom ?? "not applicable"}
+                  {c.sourceUrl ? <span className="cost-table__why"><a className="alink" href={c.sourceUrl}>price page</a></span> : null}
+                </td>
+              ))}
+            </tr>
+            <tr>
+              <th scope="row">Notes</th>
+              {table.columns.map((c) => (
+                <td key={c.id}>
+                  {c.caveats.length === 0 && !c.converted ? <>none</> : null}
+                  {c.caveats.map((t) => <span key={t} className="cost-table__why">{t}</span>)}
+                  {c.converted ? <span className="cost-table__why">{c.converted}</span> : null}
+                </td>
+              ))}
+            </tr>
             {ROWS.slice(6).map((r) => (
               <tr key={r.key}>
                 <th scope="row">{r.label(all)}</th>
                 {table.columns.map((c) => (
                   <td key={c.id}>
-                    <b><Value text={formatMoney(c.cells[r.key].value, table.currency)} /></b>
-                    {c.cells[r.key].value === null && c.cells[r.key].reason ? <span className="cost-table__why">{c.cells[r.key].reason}</span> : null}
+                    <b>{figure(c.cells[r.key], c.currency)}</b>
+                    {r.key === "monthlyForSet" && c.lines.length > 0 ? (
+                      <details>
+                        <summary>What is in it</summary>
+                        <ul className="cost-note">
+                          {c.lines.map((l) => <li key={l.item}>{l.item}: {l.value === null ? <>{MISSING}{l.reason ? " (" + l.reason + ")" : ""}</> : formatMoney(l.value, c.currency)}</li>)}
+                        </ul>
+                      </details>
+                    ) : null}
                   </td>
                 ))}
               </tr>
@@ -126,6 +186,7 @@ export function StorageCostsPage({ readOnly }: { readOnly: boolean }) {
                 ? "These come from your own price file. Nothing is fetched from the internet on its own."
                 : "These come from the price file that ships with retnd. Nothing is fetched from the internet on its own."}
             </p>
+            {first.priceFile.problem ? <p className="cost-note" role="alert" data-testid="price-file-problem">{first.priceFile.problem}</p> : null}
             <p className="cost-note" data-testid="cost-caveat">
               A drive at home is one copy in one place, while object storage keeps several copies in separate buildings. They are not the same product, so read the copies and places rows beside the price. This is an estimate: taxes and discounts are left out.
             </p>

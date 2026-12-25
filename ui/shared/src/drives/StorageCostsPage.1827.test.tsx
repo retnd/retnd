@@ -50,10 +50,10 @@ describe("the cost comparison (#1827)", () => {
 
   it("shows copies and places beside the price", async () => {
     const all = await show();
-    const copies = within(all).getByRole("row", { name: /copies/i });
+    const copies = within(all).getByRole("row", { name: /^copies/i });
     expect(copies).toHaveTextContent("1");
-    expect(copies).toHaveTextContent("3");
-    expect(within(all).getByRole("row", { name: /places/i })).toBeInTheDocument();
+    expect(copies).toHaveTextContent("not stated by the provider");
+    expect(within(all).getByRole("row", { name: /^places/i })).toHaveTextContent("at least 3 zones");
   });
 
   it("shows a missing price as missing and gives the reason", async () => {
@@ -85,6 +85,25 @@ describe("the cost comparison (#1827)", () => {
   it("says the price file is the operator's own when it is", async () => {
     await show("costs-custom-file");
     expect(await screen.findByTestId("price-file-note")).toHaveTextContent(/your own price file/i);
+  });
+
+  it("shows what a provider says about redundancy, with its source, and never a zero for copies", async () => {
+    const all = await show();
+    const row = within(all).getByRole("row", { name: /what the provider says about redundancy/i });
+    expect(row).toHaveTextContent("designed durability 99.999999999%");
+    expect(row.querySelector("a")).toHaveAttribute("href", "https://example.com/durability");
+    expect(within(all).getByRole("row", { name: /^copies/i })).not.toHaveTextContent(/\b0\b/);
+  });
+
+  it("shows a total with some parts missing as at least, with the reason", async () => {
+    const all = await show();
+    expect(all).toHaveTextContent(/at least 0\.60 USD/);
+  });
+
+  it("lists what a provider's monthly figure is made of and where its prices come from", async () => {
+    const all = await show();
+    expect(within(all).getAllByText("What is in it").length).toBeGreaterThan(0);
+    expect(within(all).getByRole("row", { name: /prices from/i })).toHaveTextContent("2026-12-24");
   });
 
   it("says when no drives or providers are set up", async () => {

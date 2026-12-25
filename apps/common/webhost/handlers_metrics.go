@@ -179,6 +179,11 @@ func (h *handlers) metrics(w http.ResponseWriter, r *http.Request) {
 	if workflow := scrape.WorkflowMetrics(); workflow != "" {
 		body.WriteString("\n" + workflow)
 	}
+	if source, ok := scrape.(drivesMetricsSource); ok {
+		if drives := source.DrivesMetrics(r.Context()); drives != "" {
+			body.WriteString("\n" + drives)
+		}
+	}
 	body.WriteString("\n" + scrape.ScrapeRejectedMetrics())
 
 	w.Header().Set("Content-Type", service.ScrapeContentType)

@@ -183,13 +183,7 @@ describe("the preflight step list is the contract's, not a second one", () => {
  * Nothing may be added here. A path the contract does not declare is a
  * path a real backend answers with a 404 or a 405.
  */
-const UNIMPLEMENTED_CLIENT_PATHS: string[] = [
-  "GET /api/v1/settings/drives",
-  "GET /api/v1/settings/storage-costs",
-  "GET /api/v1/storage-costs?set=src%2Fset-1",
-  "PATCH /api/v1/settings/drives",
-  "PATCH /api/v1/settings/storage-costs"
-];
+const UNIMPLEMENTED_CLIENT_PATHS: string[] = [];
 
 /**
  * Turns a contract path into a matcher for a concrete URL.
@@ -535,6 +529,7 @@ describe("every request the shared client makes is a declared operation", () => 
       ["getAssuranceOperation", () => httpApi.getAssuranceOperation("op-1")],
       // EPIC Q's assurance surface (Q1.4, #982).
       ["getAssuranceSettings", () => httpApi.getAssuranceSettings()],
+      ["getAssuranceReads", () => httpApi.getAssuranceReads()],
       ["listStagingDirectories", () => httpApi.listStagingDirectories("daily/2026 10")],
       ["patchAssuranceSettings", () => httpApi.patchAssuranceSettings({ scrubCadenceSeconds: 43_200 })],
       ["getDrives", () => httpApi.getDrives()],
@@ -624,7 +619,9 @@ describe("every request the shared client makes is a declared operation", () => 
     // answer that getSet does, and for the same reason: an edit can
     // genuinely change the freshness verdict, and a page showing a new
     // value beside the old verdict would be showing two moments at once.
-    const MULTI_REQUEST_METHODS = ["listSets", "getSet", "updateBackupSet"];
+    // getAssuranceReads also reads GET /drives, so the reads card can say how
+    // much of a hard disk's yearly rating the reads use (#1826).
+    const MULTI_REQUEST_METHODS = ["listSets", "getSet", "updateBackupSet", "getAssuranceReads"];
     expect(observed.length).toBe(calls.length + MULTI_REQUEST_METHODS.length);
 
     // Nothing above asserted that `calls` covers httpApi, so a client

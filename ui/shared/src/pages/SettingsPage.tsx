@@ -43,6 +43,7 @@ import { StorageDestinationsCard } from "@shared/pages/StorageDestinationsCard";
 import { AssuranceSettingsCard } from "@shared/assurance/AssuranceSettingsCard";
 import { DriveSettingsCard } from "@shared/drives/DriveSettingsCard";
 import { StorageCostSettingsCard } from "@shared/drives/StorageCostSettingsCard";
+import { AssuranceReadsCard } from "@shared/assurance/AssuranceReadsCard";
 import { CustomValidatorsCard } from "@shared/assurance/CustomValidatorsCard";
 import { WorkflowSettingsCard } from "@shared/pages/WorkflowSettingsCard";
 import { EncryptionCard } from "@shared/encryption/EncryptionCard";
@@ -211,6 +212,7 @@ export function SettingsPage({ readOnly }: { readOnly: boolean }) {
               host-scoped knobs shown as readouts. Additive: nothing above
               or below it moved. */}
           <Anchored section="assurance"><AssuranceSettingsCard readOnly={readOnly} /></Anchored>
+          <AssuranceReadsCard />
 
           <Anchored section="drives"><DriveSettingsCard readOnly={readOnly} /></Anchored>
 

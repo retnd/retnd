@@ -105,6 +105,19 @@ describe("the drives on the Assurance page (#1826)", () => {
     expect(within(card).queryAllByTestId(/^drive-(?!missing)/)).toHaveLength(0);
   });
 
+  it("shows retnd's own reads and writes of each drive since it started counting, and missing where it has not", async () => {
+    const card = await show("default");
+    const totals = await within(card).findAllByTestId("drive-retnd-totals");
+    expect(totals[0]).toHaveTextContent(/Since 2026-12-01 retnd itself read/);
+    expect(totals[0]).toHaveTextContent(/and wrote/);
+  });
+
+  it("says where to look when smartctl is not there", async () => {
+    const card = await show("drives-no-smartctl");
+    expect(await within(card).findByTestId("drives-smartctl")).toHaveTextContent("docs/drive-life.md");
+    expect(within(card).getByTestId("drive-missing")).toHaveTextContent(/smartctl: missing/);
+  });
+
   it("links to the cost comparison", async () => {
     const card = await show();
     expect(await within(card).findByRole("link", { name: /compare with storage prices/i })).toHaveAttribute("href", "/storage-costs");

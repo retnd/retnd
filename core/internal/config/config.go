@@ -196,6 +196,8 @@ type Config struct {
 	// filled by Validate. Read this, never the pointer above.
 	RetainedCopyEncryption RetainedCopyEncryption `yaml:"-"`
 
+	StorageCosts *StorageCosts `yaml:"storage_costs,omitempty"`
+
 	Capacity      Capacity      `yaml:"capacity,omitempty"`
 	KeyEncryption KeyEncryption `yaml:"key_encryption,omitempty"`
 

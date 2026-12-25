@@ -1,41 +1,44 @@
 import type { RetndApi } from "@shared/api/contracts";
 import { COST_ROWS } from "./types";
 import type {
-  CostCell, CostColumn, CostRowKey, DriveDeviceSetting, DriveReading, DriveSettings, DrivesReport,
+  CostCell, CostColumn, CostRedundancy, CostRowKey, DriveDeviceSetting, DriveReading, DriveSettings, DrivesReport,
   StorageCostSettings, StorageCostTable
 } from "./types";
 
-export const DRIVES_SCENARIOS = ["drives-off", "drives-missing", "drives-warning", "costs-custom-file", "costs-empty"] as const;
+export const DRIVES_SCENARIOS = ["drives-no-smartctl", "drives-off", "drives-missing", "drives-warning", "costs-custom-file", "costs-empty"] as const;
 
-const PROVIDERS: Record<string, { label: string; copies: number | null; places: number | null; minDays: number; early: boolean; prices: Record<CostRowKey, number> }> = {
+const PROVIDERS: Record<string, { label: string; places: number | null; placesKind: string | null; minDays: number; early: boolean; prices: Record<CostRowKey, number> }> = {
   "aws/standard/us-east-1": {
-    label: "AWS S3 Standard, us-east-1", copies: 3, places: 3, minDays: 0, early: false,
+    label: "AWS S3 Standard, us-east-1", places: 3, placesKind: "zones", minDays: 0, early: false,
     prices: { storedPerGbMonth: 0.023, perThousandWrites: 0.005, perThousandReads: 0.0004, perGbWritten: 0, perGbReadBack: 0, perGbSentOut: 0.09, monthlyForSet: 21.51, fullRestore: 61.2 }
   },
   "backblaze/b2": {
-    label: "Backblaze B2", copies: null, places: null, minDays: 0, early: false,
+    label: "Backblaze B2", places: null, placesKind: null, minDays: 0, early: false,
     prices: { storedPerGbMonth: 0.006, perThousandWrites: 0.004, perThousandReads: 0.0004, perGbWritten: 0, perGbReadBack: 0.01, perGbSentOut: 0.01, monthlyForSet: 6.88, fullRestore: 11.4 }
   },
   "cloudflare/r2": {
-    label: "Cloudflare R2 Standard", copies: null, places: null, minDays: 0, early: false,
+    label: "Cloudflare R2 Standard", places: null, placesKind: null, minDays: 0, early: false,
     prices: { storedPerGbMonth: 0.015, perThousandWrites: 0.0045, perThousandReads: 0.00036, perGbWritten: 0, perGbReadBack: 0, perGbSentOut: 0, monthlyForSet: 14.85, fullRestore: 0 }
   },
   "wasabi/standard/us-east-1": {
-    label: "Wasabi, North America", copies: null, places: null, minDays: 90, early: true,
+    label: "Wasabi, North America", places: null, placesKind: null, minDays: 90, early: true,
     prices: { storedPerGbMonth: 0.0069, perThousandWrites: 0, perThousandReads: 0, perGbWritten: 0, perGbReadBack: 0, perGbSentOut: 0, monthlyForSet: 7.99, fullRestore: 0 }
   },
   "azure/hot-lrs/eastus": {
-    label: "Azure Hot LRS, eastus", copies: 3, places: 1, minDays: 0, early: false,
+    label: "Azure Hot LRS, eastus", places: 1, placesKind: "data center", minDays: 0, early: false,
     prices: { storedPerGbMonth: 0.0184, perThousandWrites: 0.065, perThousandReads: 0.0052, perGbWritten: 0, perGbReadBack: 0, perGbSentOut: 0.087, monthlyForSet: 19.46, fullRestore: 52.1 }
   },
   "google/standard/us-central1": {
-    label: "Google Standard, us-central1", copies: 1, places: 1, minDays: 0, early: false,
+    label: "Google Standard, us-central1", places: 1, placesKind: "region", minDays: 0, early: false,
     prices: { storedPerGbMonth: 0.02, perThousandWrites: 0.005, perThousandReads: 0.0004, perGbWritten: 0, perGbReadBack: 0, perGbSentOut: 0.12, monthlyForSet: 18.57, fullRestore: 70.4 }
   }
 };
 
-const noCell = (reason: string): CostCell => ({ value: null, reason });
-const cell = (value: number): CostCell => ({ value, reason: null });
+const noCell = (reason: string): CostCell => ({ value: null, atLeast: null, reason });
+const cell = (value: number): CostCell => ({ value, atLeast: null, reason: null });
+const noRedundancy: CostRedundancy = {
+  copiesReason: null, scheme: null, placesAtLeast: null, placesKind: null, designedDurability: null, quote: null, sourceUrl: null
+};
 
 const missingAll = (reason: string): Record<CostRowKey, CostCell> =>
   Object.fromEntries(COST_ROWS.map((k) => [k, noCell(reason)])) as Record<CostRowKey, CostCell>;
@@ -46,6 +49,7 @@ const defaultDrives = (): DriveReading[] => [
     sets: ["production/postgres-primary", "production/auth-config"],
     readBytes: 48.2e12, writtenBytes: 31.4e12, readOps: 1.2e9, writeOps: 0.9e9,
     rates: { readBytesPerSecond: 12e6, writeBytesPerSecond: 3e6, readOpsPerSecond: 150, writeOpsPerSecond: 40, retndReadBytesPerSecond: 0.5e6, retndWriteBytesPerSecond: 1e6 },
+    retndReadBytes: 2e11, retndWrittenBytes: 5e11, retndCountedSince: "2026-12-01T00:00:00Z",
     wearPercent: 5, powerOnDays: 412, temperatureC: 41, health: "passed",
     ratingTbw: 600, ratingSource: "table", ratingSourceUrl: "https://example.com/990pro-datasheet",
     yearsLeftReason: null,
@@ -56,6 +60,7 @@ const defaultDrives = (): DriveReading[] => [
     sets: ["production/billing-mysql"],
     readBytes: 9.1e12, writtenBytes: 4.4e12, readOps: 210e6, writeOps: 120e6,
     rates: { readBytesPerSecond: 2e6, writeBytesPerSecond: 1e6, readOpsPerSecond: 20, writeOpsPerSecond: 8, retndReadBytesPerSecond: 0.2e6, retndWriteBytesPerSecond: 0.5e6 },
+    retndReadBytes: 4e10, retndWrittenBytes: 9e10, retndCountedSince: "2026-12-01T00:00:00Z",
     wearPercent: 2, powerOnDays: 19, temperatureC: 36, health: "passed",
     ratingTbw: 180, ratingSource: "setting", ratingSourceUrl: null,
     yearsLeftReason: null,
@@ -66,6 +71,7 @@ const defaultDrives = (): DriveReading[] => [
     sets: ["production/legacy-redis"],
     readBytes: 190e12, writtenBytes: 60e12, readOps: 3.1e9, writeOps: 0.6e9,
     rates: { readBytesPerSecond: 20e6, writeBytesPerSecond: 2e6, readOpsPerSecond: 90, writeOpsPerSecond: 10, retndReadBytesPerSecond: 18e6, retndWriteBytesPerSecond: 1e6 },
+    retndReadBytes: 6e12, retndWrittenBytes: 1e12, retndCountedSince: "2026-12-10T00:00:00Z",
     wearPercent: null, powerOnDays: 1320, temperatureC: 33, health: "passed",
     ratingTbw: null, ratingSource: null, ratingSourceUrl: null,
     yearsLeftReason: "hard_disk",
@@ -75,6 +81,7 @@ const defaultDrives = (): DriveReading[] => [
     id: "vda", path: "/dev/vda", model: "QEMU HARDDISK", kind: "virtual", sizeBytes: 2e11,
     sets: [],
     readBytes: null, writtenBytes: null, readOps: null, writeOps: null, rates: null,
+    retndReadBytes: null, retndWrittenBytes: null, retndCountedSince: null,
     wearPercent: null, powerOnDays: null, temperatureC: null, health: "unknown",
     ratingTbw: null, ratingSource: null, ratingSourceUrl: null, yearsLeft: null, yearsLeftReason: "not_available", workload: null, warnings: [],
     missing: [{ what: "SMART readings", why: "A virtual disk does not report the drive underneath it.", allow: null }]
@@ -82,6 +89,12 @@ const defaultDrives = (): DriveReading[] => [
 ];
 
 const reportFor = (scenario: string): DrivesReport => {
+  if (scenario === "drives-no-smartctl") {
+    return {
+      enabled: true, reader: "none", readAt: null, drives: [],
+      missing: [{ what: "smartctl", why: "smartctl is not in this image, so no drive can be read.", allow: "Mount a smartctl binary and pass the device in." }]
+    };
+  }
   if (scenario === "drives-off") {
     return {
       enabled: false, reader: "none", readAt: null, drives: [],
@@ -112,7 +125,7 @@ const defaultDriveSettings = (scenario: string): DriveSettings =>
     ? { configured: false, readEvery: "24h", devices: [] }
     : {
         configured: true, readEvery: "24h",
-        devices: [{ path: "/dev/nvme0", ratedTbw: 600, price: 100, currency: "USD", bought: "2025-03-01", lifeLimitMonths: 60, watts: 5 }]
+        devices: [{ path: "/dev/nvme0", type: "", ratedTbw: 600, boughtFor: 100, currency: "USD", bought: "2025-03-01", lifeLimitMonths: 60, watts: 5 }]
       };
 
 const defaultCostSettings = (): StorageCostSettings => ({
@@ -131,21 +144,22 @@ export function createMockDrives(scenario: string, setIds: () => string[]) {
   const costsFor = (set: string | undefined): StorageCostTable => {
     const scale = set === undefined ? 1 : 0.2 + 0.1 * (setIds().indexOf(set) + 1);
     const drives = reportFor(scenario).drives.filter((d) => d.kind === "nvme" || d.kind === "hdd");
-    const driveColumns: CostColumn[] = costSettings.compare.length === 0 && scenario === "costs-empty" ? [] : drives.map((d) =>
+    const base = { currency: costSettings.currency, minimumStorageDays: null, earlyDeleteCharged: false, pricesFrom: null, sourceUrl: null, converted: null, lines: [] };
+    const driveColumns: CostColumn[] = scenario === "costs-empty" ? [] : drives.map((d) =>
       d.kind === "nvme"
         ? {
-            id: d.id, kind: "drive", label: d.model + " (" + d.path + ")", copies: 1, places: 1,
-            minimumStorageDays: null, earlyDeleteCharged: null, limitedBy: "writes",
+            ...base, id: d.id, kind: "drive", label: d.model + " (" + d.path + ")", copies: 1, places: 1, limitedBy: "writes",
+            caveats: ["One copy in one place."], redundancy: noRedundancy,
             cells: {
               storedPerGbMonth: cell(0.0011), perThousandWrites: cell(0.0042), perThousandReads: cell(0),
-              perGbWritten: cell(0.00017), perGbReadBack: cell(0), perGbSentOut: cell(0),
+              perGbWritten: cell(0.00017), perGbReadBack: cell(0), perGbSentOut: noCell("a drive at home has no egress price"),
               monthlyForSet: cell(+(2.4 * scale).toFixed(2)), fullRestore: cell(0)
             }
           }
         : {
-            id: d.id, kind: "drive", label: d.model + " (" + d.path + ")", copies: 1, places: 1,
-            minimumStorageDays: null, earlyDeleteCharged: null, limitedBy: "age",
-            cells: missingAll("no price has been entered for this drive")
+            ...base, id: d.id, kind: "drive", label: d.model + " (" + d.path + ")", copies: 1, places: 1, limitedBy: "age",
+            caveats: [], redundancy: noRedundancy,
+            cells: { ...missingAll("no price has been entered for this drive"), monthlyForSet: { value: null, atLeast: 0.6, reason: "no price has been entered for this drive" } }
           }
     );
     const providerColumns: CostColumn[] = costSettings.compare.flatMap((id) => {
@@ -153,13 +167,20 @@ export function createMockDrives(scenario: string, setIds: () => string[]) {
       if (!p) return [];
       const cells = Object.fromEntries(COST_ROWS.map((k) => [k, cell(k === "monthlyForSet" ? +(p.prices[k] * scale).toFixed(2) : p.prices[k])])) as Record<CostRowKey, CostCell>;
       return [{
-        id, kind: "provider" as const, label: id, copies: p.copies, places: p.places,
-        minimumStorageDays: p.minDays, earlyDeleteCharged: p.early, limitedBy: null, cells
+        ...base, id, kind: "provider" as const, label: id, copies: null, places: p.places,
+        minimumStorageDays: p.minDays, earlyDeleteCharged: p.early, limitedBy: null, pricesFrom: "2026-12-24",
+        sourceUrl: "https://example.com/prices", caveats: [],
+        lines: [{ item: "Storage", value: p.prices.monthlyForSet * scale * 0.9, reason: null }, { item: "Requests", value: p.prices.monthlyForSet * scale * 0.1, reason: null }],
+        redundancy: {
+          copiesReason: "not stated by the provider", scheme: p.places === null ? null : "stored across several zones", placesAtLeast: p.places === null ? null : true,
+          placesKind: p.placesKind, designedDurability: "99.999999999%", quote: "designed for 99.999999999% durability", sourceUrl: "https://example.com/durability"
+        },
+        cells
       }];
     });
     return {
-      set: set ?? null, currency: costSettings.currency,
-      priceFile: { collectedOn: "2026-12-24", source: costSettings.priceFile === "" ? "shipped" : "custom" },
+      set: set ?? null, currency: costSettings.currency, note: "An estimate: taxes and discounts are left out.",
+      priceFile: { collectedOn: "2026-12-24", source: costSettings.priceFile === "" ? "shipped" : "custom", problem: null },
       columns: [...driveColumns, ...providerColumns]
     };
   };

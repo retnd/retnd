@@ -4,6 +4,7 @@ import (
 	"context"
 	"github.com/retnd/retnd/core/cliecho"
 	"log/slog"
+	"sort"
 	"strings"
 	"time"
 )
@@ -318,6 +319,11 @@ const (
 	// enumerate, so a quiet unknown-object count is never read as a clean one.
 	EventScrubUnlisted = "scrub_unlisted"
 
+	// EventScrubBudgetShort records that assurance.scrub.read_budget_per_day
+	// is smaller than what the sets owe at their scrub cadence, so some copies
+	// will be read less often than the cadence promises.
+	EventScrubBudgetShort = "scrub_budget_short"
+
 	// EventWorkflowRunStart and EventWorkflowRunEnd bracket one EPIC L
 	// workflow run: the five-stage lifecycle internal/workflowrun drives
 	// around a backup set's backup (#811), whether or not that set
@@ -511,12 +517,24 @@ func (l *Logger) CycleStart(ctx context.Context, cycleID string) {
 // LevelInfo, since a cycle that ended in error is exactly the kind of line
 // an operator's alerting should be able to key off of by level alone,
 // without also having to know to check for an error field's presence.
-func (l *Logger) CycleEnd(ctx context.Context, cycleID string, duration time.Duration, err error) {
+func (l *Logger) CycleEnd(ctx context.Context, cycleID string, duration time.Duration, bytesRead map[string]int64, err error) {
 	result := ResultSuccess
 	msg := "cycle finished"
 	attrs := []slog.Attr{
 		slog.String("cycle_id", cycleID),
 		slog.Duration("duration", duration),
+	}
+	if len(bytesRead) > 0 {
+		ops := make([]string, 0, len(bytesRead))
+		for op := range bytesRead {
+			ops = append(ops, op)
+		}
+		sort.Strings(ops)
+		perOp := make([]any, 0, len(ops))
+		for _, op := range ops {
+			perOp = append(perOp, slog.Int64(op, bytesRead[op]))
+		}
+		attrs = append(attrs, slog.Group("bytes_read", perOp...))
 	}
 	if err != nil {
 		result = ResultError
@@ -1289,6 +1307,15 @@ func (l *Logger) ScrubUnlisted(ctx context.Context, set, medium, reason string) 
 		slog.String("set", set),
 		slog.String("medium", medium),
 		slog.String("reason", scrubText(reason)),
+	)
+}
+
+// ScrubBudgetShort logs EventScrubBudgetShort with what the sets owe a day and
+// what the budget allows.
+func (l *Logger) ScrubBudgetShort(ctx context.Context, needBytesPerDay, budgetBytesPerDay int64) {
+	l.emitMarked(ctx, ResultWarn.Level(), mark{result: ResultWarn}, EventScrubBudgetShort, "the scrub read budget cannot cover the sets within their cadence",
+		slog.Int64("need_bytes_per_day", needBytesPerDay),
+		slog.Int64("budget_bytes_per_day", budgetBytesPerDay),
 	)
 }
 

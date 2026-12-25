@@ -1,4 +1,5 @@
-import type { DriveKind, DriveRates, DriveWorkload, DriveYearsLeft, RatingSource } from "./types";
+import type { DriveKind, DriveRates, DriveWorkload, DriveYearsLeft, RatingSource, DriveReading } from "./types";
+import { bytes } from "@shared/utilities/format";
 
 export const MISSING = "missing";
 
@@ -101,4 +102,15 @@ export const driveKindLabel = (k: DriveKind): string => KIND_LABEL[k];
 export function formatSize(bytes: number | null): string {
   if (bytes === null) return MISSING;
   return bytes >= 1e12 ? (bytes / 1e12).toFixed(bytes % 1e12 === 0 ? 0 : 1) + " TB" : Math.round(bytes / 1e9) + " GB";
+}
+export function retndTotalsLine(d: Pick<DriveReading, "readBytes" | "writtenBytes" | "retndReadBytes" | "retndWrittenBytes" | "retndCountedSince">): string {
+  if (d.retndCountedSince === null || (d.retndReadBytes === null && d.retndWrittenBytes === null)) {
+    return "retnd's own reads and writes on this drive: " + MISSING + ", retnd has not counted any for it yet.";
+  }
+  const part = (own: number | null, all: number | null) =>
+    own === null ? MISSING : bytes(own) + (retndShare(own, all) === MISSING ? "" : " (" + retndShare(own, all) + " of the lifetime total)");
+  return (
+    "Since " + d.retndCountedSince.slice(0, 10) + " retnd itself read " + part(d.retndReadBytes, d.readBytes) +
+    " and wrote " + part(d.retndWrittenBytes, d.writtenBytes) + " on this drive."
+  );
 }

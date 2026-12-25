@@ -623,7 +623,7 @@ When S3 reports the restore's expiry date, you see it. Until it does, the surfac
 says a restore is in progress and that the provider reports no progress, which is
 the truth. No ETA is invented, because there is none to compute.
 
-**No cost figures appear anywhere.** The manager has no price list and no
+**No cost figures appear on a medium or a restore.** (The one place money is shown is the storage cost comparison, #1827: cited list prices and your own entries, see `docs/storage-costs.md`.) The manager has no price list and no
 knowledge of your negotiated rates, so it serves what it holds: bytes, storage
 class, and a plain statement that retrieval from this class is billed by your
 provider. Multiplying a guess by a guess and printing it in an operator console

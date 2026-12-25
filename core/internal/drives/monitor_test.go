@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/retnd/retnd/core/apicontract"
 	"github.com/retnd/retnd/core/internal/state"
 )
 
@@ -378,38 +379,115 @@ const statsAt60 = `   8       0 sda 1600 0 32000 0 560 0 9200 0 0 0 0
    8      16 sdb 0 0 0 0 0 0 0 0 0 0 0
 `
 
-func TestReportRatesCountTheWholeDriveOnceAndRetndsShareOnlyWithOneHolder(t *testing.T) {
+func TestReportRatesCountTheWholeDriveOnce(t *testing.T) {
 	c := &clock{now: time.Date(2026, 12, 1, 6, 0, 0, 0, time.UTC)}
 	sda := Device{Name: "sda", Path: "/dev/sda"}
-	sdb := Device{Name: "sdb", Path: "/dev/sdb"}
-	m, _ := newMonitor(t, c, map[string]Location{"/one": {Drives: []Device{sda}}, "/two": {Drives: []Device{sda, sdb}}}, nil)
+	m, _ := newMonitor(t, c, map[string]Location{"/one": {Drives: []Device{sda}}}, nil)
 	text := statsAt0
-	retnd := int64(0)
 	m.Diskstats = func() (string, error) { return text, nil }
-	m.RetndReadBytes = func() (int64, bool) { return retnd, true }
-
 	single := []SetPath{{"s/one", "/one"}}
 	if resp, _ := m.Report(context.Background(), nil, single, time.Hour); resp.Drives[0].Rates != nil {
 		t.Fatal("one sample is not a rate")
 	}
 	c.now = c.now.Add(60 * time.Second)
-	text, retnd = statsAt60, 3_000_000
+	text = statsAt60
 	resp, _ := m.Report(context.Background(), nil, single, time.Hour)
 	r := resp.Drives[0].Rates
 	if r == nil || r.ReadBps != 12000.0*512/60 || r.WriteBps != 1200.0*512/60 || r.ReadOpsPs != 10 || r.WriteOpsPs != 1 {
 		t.Fatalf("a drive behind a partition and a mapper layer is counted once: %+v", r)
 	}
-	if r.RetndReadBps == nil || *r.RetndReadBps != 50000 {
-		t.Fatalf("%+v", r)
+	if r.RetndReadBps != nil || resp.Drives[0].RetndReadBytes != nil {
+		t.Fatalf("no counters from retnd, so no share: %+v", resp.Drives[0])
+	}
+}
+
+func TestReportRetndsOwnShareIsPerDriveAndNotAvailableWhereAVolumeCannotBeMapped(t *testing.T) {
+	c := &clock{now: time.Date(2026, 12, 1, 6, 0, 0, 0, time.UTC)}
+	sda := Device{Name: "sda", Path: "/dev/sda"}
+	sdb := Device{Name: "sdb", Path: "/dev/sdb"}
+	locate := map[string]Location{
+		"/one":   {Drives: []Device{sda}},
+		"/two":   {Drives: []Device{sdb}},
+		"/share": {Unavailable: "network share"},
+	}
+	m, _ := newMonitor(t, c, locate, nil)
+	sets := []SetPath{{"s/one", "/one"}, {"s/two", "/two"}, {"s/nas", "/share"}}
+	m.SetPaths = func() []SetPath { return sets }
+	since := c.now.Add(-time.Hour)
+	counters := Attributed{Since: since, Read: map[string]int64{}, Written: map[string]int64{}}
+	m.Retnd = func() Attributed { return counters }
+	text := "   8 0 sda 1000 0 20000 0 500 0 8000 0 0 0 0\n   8 16 sdb 10 0 200 0 5 0 80 0 0 0 0\n"
+	m.Diskstats = func() (string, error) { return text, nil }
+
+	if got := m.KeyFor("/one/daily/a.tar"); got != "sda" {
+		t.Fatalf("a file under a set on one drive is that drive's: %q", got)
+	}
+	if got := m.KeyFor("/two/b.tar"); got != "sdb" {
+		t.Fatalf("%q", got)
+	}
+	if got := m.KeyFor("/share/c.tar"); got != "" {
+		t.Fatalf("a volume with no drive is nobody's: %q", got)
+	}
+	if got := m.KeyFor("/elsewhere/d.tar"); got != "" {
+		t.Fatalf("%q", got)
+	}
+	if got := m.KeyFor("/onefoo/e.tar"); got != "" {
+		t.Fatalf("a sibling directory with the same prefix is not under the set: %q", got)
 	}
 
-	resp, _ = m.Report(context.Background(), nil, []SetPath{{"s/two", "/two"}}, time.Hour)
+	_, _ = m.Report(context.Background(), nil, sets, time.Hour)
+	c.now = c.now.Add(100 * time.Second)
+	counters = Attributed{Since: since, Read: map[string]int64{"sda": 5_000_000, "": 777}, Written: map[string]int64{"sdb": 2_000_000}}
+	text = "   8 0 sda 1600 0 32000 0 560 0 9200 0 0 0 0\n   8 16 sdb 20 0 400 0 10 0 160 0 0 0 0\n"
+	resp, _ := m.Report(context.Background(), nil, sets, time.Hour)
+	byID := map[string]apicontract.Drive{}
 	for _, d := range resp.Drives {
-		if d.Rates != nil && d.Rates.RetndReadBps != nil {
-			t.Fatalf("with two drives the counters cannot say which one retnd read: %s %+v", d.ID, d.Rates)
+		byID[d.ID] = d
+	}
+	a, b := byID["sda"], byID["sdb"]
+	if a.RetndReadBytes == nil || *a.RetndReadBytes != 5_000_000 || *a.RetndWrittenBytes != 0 || a.RetndCountedSince == nil || *a.RetndCountedSince != since.Format(time.RFC3339) {
+		t.Fatalf("%+v", a)
+	}
+	if a.Rates == nil || a.Rates.RetndReadBps == nil || *a.Rates.RetndReadBps != 50000 || *a.Rates.RetndWriteBps != 0 {
+		t.Fatalf("%+v", a.Rates)
+	}
+	if b.RetndWrittenBytes == nil || *b.RetndWrittenBytes != 2_000_000 || *b.RetndReadBytes != 0 || *b.Rates.RetndWriteBps != 20000 {
+		t.Fatalf("%+v %+v", b, b.Rates)
+	}
+	nas := byID["unmapped-s/nas"]
+	if nas.RetndReadBytes != nil || nas.RetndWrittenBytes != nil || nas.RetndCountedSince != nil {
+		t.Fatalf("no figure for a volume without a drive: %+v", nas)
+	}
+	found := false
+	for _, mi := range nas.Missing {
+		if mi.What == "retnd_share" && strings.Contains(mi.Why, "network share") {
+			found = true
 		}
 	}
-	if len(resp.Drives) != 2 {
-		t.Fatalf("%+v", resp.Drives)
+	if !found {
+		t.Fatalf("the unmapped volume must say its share is not available: %+v", nas.Missing)
+	}
+}
+
+func TestReportADriveSharedByOneSetsMembersHasNoShare(t *testing.T) {
+	c := &clock{now: time.Date(2026, 12, 1, 6, 0, 0, 0, time.UTC)}
+	locate := map[string]Location{"/raid": {Drives: []Device{{Name: "sda", Path: "/dev/sda"}, {Name: "sdb", Path: "/dev/sdb"}}}}
+	m, _ := newMonitor(t, c, locate, nil)
+	sets := []SetPath{{"s/raid", "/raid"}}
+	m.SetPaths = func() []SetPath { return sets }
+	m.Retnd = func() Attributed {
+		return Attributed{Since: c.now, Read: map[string]int64{"": 10}, Written: map[string]int64{}}
+	}
+	m.Diskstats = func() (string, error) {
+		return "   8 0 sda 1 0 2 0 1 0 2 0 0 0 0\n   8 16 sdb 1 0 2 0 1 0 2 0 0 0 0\n", nil
+	}
+	if got := m.KeyFor("/raid/x"); got != "" {
+		t.Fatalf("%q", got)
+	}
+	resp, _ := m.Report(context.Background(), nil, sets, time.Hour)
+	for _, d := range resp.Drives {
+		if d.RetndReadBytes != nil || len(d.Missing) == 0 || d.Missing[len(d.Missing)-1].What != "retnd_share" {
+			t.Fatalf("%+v", d)
+		}
 	}
 }

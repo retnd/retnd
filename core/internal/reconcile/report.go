@@ -69,4 +69,6 @@ func (e ArtifactError) Unwrap() error { return e.Err }
 type Report struct {
 	Findings []Finding
 	Errors   []ArtifactError
+
+	BytesRead int64
 }

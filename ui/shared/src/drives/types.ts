@@ -48,6 +48,9 @@ export interface DriveReading {
   readOps: number | null;
   writeOps: number | null;
   rates: DriveRates | null;
+  retndReadBytes: number | null;
+  retndWrittenBytes: number | null;
+  retndCountedSince: string | null;
   wearPercent: number | null;
   powerOnDays: number | null;
   temperatureC: number | null;
@@ -85,37 +88,64 @@ export type CostRowKey = (typeof COST_ROWS)[number];
 
 export interface CostCell {
   value: number | null;
+  atLeast: number | null;
   reason: string | null;
+}
+
+export interface CostLine {
+  item: string;
+  value: number | null;
+  reason: string | null;
+}
+
+export interface CostRedundancy {
+  copiesReason: string | null;
+  scheme: string | null;
+  placesAtLeast: boolean | null;
+  placesKind: string | null;
+  designedDurability: string | null;
+  quote: string | null;
+  sourceUrl: string | null;
 }
 
 export interface CostColumn {
   id: string;
   kind: "drive" | "provider";
   label: string;
+  currency: string;
   copies: number | null;
   places: number | null;
   minimumStorageDays: number | null;
   earlyDeleteCharged: boolean | null;
   limitedBy: "writes" | "age" | null;
+  pricesFrom: string | null;
+  sourceUrl: string | null;
+  converted: string | null;
+  caveats: string[];
+  lines: CostLine[];
+  redundancy: CostRedundancy;
   cells: Record<CostRowKey, CostCell>;
 }
 
 export interface PriceFileInfo {
   collectedOn: string | null;
   source: "shipped" | "custom";
+  problem: string | null;
 }
 
 export interface StorageCostTable {
   set: string | null;
   currency: string;
+  note: string;
   priceFile: PriceFileInfo;
   columns: CostColumn[];
 }
 
 export interface DriveDeviceSetting {
   path: string;
+  type: string;
   ratedTbw: number | null;
-  price: number | null;
+  boughtFor: number | null;
   currency: string;
   bought: string | null;
   lifeLimitMonths: number | null;

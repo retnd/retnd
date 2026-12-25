@@ -3,7 +3,11 @@ import type {
   DriveSettings, DriveSettingsPatch, DrivesReport, StorageCostSettings, StorageCostSettingsPatch, StorageCostTable
 } from "./types";
 import { COST_ROWS } from "./types";
-import type { WireDrive, WireDriveMissing, WireDrivesResponse } from "@shared/api/generated/contract";
+import { formatCadence, parseCadence } from "../assurance/duration";
+import type {
+  WireDrive, WireDriveDeviceSetting, WireDriveMissing, WireDrivesSettings, WireUpdateDrivesSettingsRequest, WireDrivesResponse, WireStorageCostCell, WireStorageCostCells, WireStorageCostColumn,
+  WireStorageCostSettings, WireStorageCostsResponse, WireUpdateStorageCostSettingsRequest
+} from "@shared/api/generated/contract";
 
 const n = (v: number | null | undefined): number | null => v ?? null;
 const fromMissing = (m: WireDriveMissing): DriveMissing => ({ what: m.what ?? "", why: m.why ?? "", allow: m.allow ?? null });
@@ -18,6 +22,7 @@ const fromDrive = (d: WireDrive): DriveReading => ({
         retndReadBytesPerSecond: n(d.rates.retnd_read_bps), retndWriteBytesPerSecond: n(d.rates.retnd_write_bps)
       }
     : null,
+  retndReadBytes: n(d.retnd_read_bytes), retndWrittenBytes: n(d.retnd_written_bytes), retndCountedSince: d.retnd_counted_since ?? null,
   wearPercent: n(d.wear_used), powerOnDays: n(d.power_on_days), temperatureC: n(d.temperature_c),
   health: d.health ?? "unknown", ratingTbw: n(d.rating_tbw), ratingSource: d.rating_source ?? null, ratingSourceUrl: d.rating_source_url ?? null,
   yearsLeft: d.years_left && d.years_left.mean !== undefined
@@ -34,74 +39,69 @@ export const fromWireDrives = (r: WireDrivesResponse): DrivesReport => ({
   drives: (r.drives ?? []).map(fromDrive), missing: (r.missing ?? []).map(fromMissing)
 });
 
-interface WireCell { value?: number | null; reason?: string | null }
-interface WireColumn {
-  id: string; kind: "drive" | "provider"; label: string; copies?: number | null; places?: number | null;
-  minimum_storage_days?: number | null; early_delete_charged?: boolean | null; limited_by?: "writes" | "age" | null;
-  cells: Record<string, WireCell>;
-}
-export interface WireStorageCostsResponse {
-  set?: string | null; currency: string; price_file: { collected_on?: string | null; source: "shipped" | "custom" }; columns: WireColumn[];
-}
-
-const WIRE_ROW: Record<CostRowKey, string> = {
+const WIRE_ROW: Record<CostRowKey, keyof WireStorageCostCells> = {
   storedPerGbMonth: "stored_per_gb_month", perThousandWrites: "per_1000_writes", perThousandReads: "per_1000_reads",
   perGbWritten: "per_gb_written", perGbReadBack: "per_gb_read", perGbSentOut: "per_gb_sent_out",
   monthlyForSet: "monthly_for_set", fullRestore: "full_restore"
 };
 
-const fromCell = (c: WireCell | undefined): CostCell =>
-  c && c.value !== null && c.value !== undefined
-    ? { value: c.value, reason: null }
-    : { value: null, reason: c?.reason ?? "the server gave no reason" };
+const dec = (s: string | null | undefined): number | null => (s === null || s === undefined || s === "" ? null : Number(s));
 
-const fromColumn = (c: WireColumn): CostColumn => ({
-  id: c.id, kind: c.kind, label: c.label, copies: n(c.copies), places: n(c.places),
-  minimumStorageDays: n(c.minimum_storage_days), earlyDeleteCharged: c.early_delete_charged ?? null, limitedBy: c.limited_by ?? null,
+const fromCell = (c: WireStorageCostCell | undefined): CostCell => {
+  const value = dec(c?.value);
+  return {
+    value, atLeast: dec(c?.at_least),
+    reason: value === null ? c?.reason ?? "the server gave no reason" : null
+  };
+};
+
+const fromColumn = (c: WireStorageCostColumn): CostColumn => ({
+  id: c.id, kind: c.kind, label: c.label, currency: c.currency, copies: n(c.copies), places: n(c.places),
+  minimumStorageDays: n(c.minimum_storage_days), earlyDeleteCharged: c.early_delete_charged, limitedBy: c.limited_by === "writes" || c.limited_by === "age" ? c.limited_by : null,
+  pricesFrom: c.prices_from ?? null, sourceUrl: c.source_url ?? null, converted: c.converted ?? null, caveats: c.caveats ?? [],
+  lines: (c.lines ?? []).map((l) => ({ item: l.item, value: dec(l.value), reason: l.reason ?? null })),
+  redundancy: {
+    copiesReason: c.redundancy?.copies_reason ?? null, scheme: c.redundancy?.scheme ?? null,
+    placesAtLeast: c.redundancy?.places_at_least ?? null, placesKind: c.redundancy?.places_kind ?? null,
+    designedDurability: c.redundancy?.designed_durability ?? null, quote: c.redundancy?.quote ?? null, sourceUrl: c.redundancy?.source_url ?? null
+  },
   cells: Object.fromEntries(COST_ROWS.map((k) => [k, fromCell(c.cells[WIRE_ROW[k]])])) as Record<CostRowKey, CostCell>
 });
 
 export const fromWireStorageCosts = (r: WireStorageCostsResponse): StorageCostTable => ({
-  set: r.set ?? null, currency: r.currency,
-  priceFile: { collectedOn: r.price_file.collected_on ?? null, source: r.price_file.source },
+  set: r.set ?? null, currency: r.currency, note: r.note,
+  priceFile: { collectedOn: r.price_file.collected_on || null, source: r.price_file.source, problem: r.price_file.problem ?? null },
   columns: r.columns.map(fromColumn)
 });
 
-interface WireDevice {
-  path: string; rated_tbw?: number | null; price?: number | null; currency?: string; bought?: string | null;
-  life_limit_months?: number | null; watts?: number | null;
-}
-export interface WireDriveSettingsResponse { configured: boolean; read_every: string; devices: WireDevice[] }
-
-const fromDevice = (d: WireDevice): DriveDeviceSetting => ({
-  path: d.path, ratedTbw: n(d.rated_tbw), price: n(d.price), currency: d.currency ?? "", bought: d.bought ?? null,
-  lifeLimitMonths: n(d.life_limit_months), watts: n(d.watts)
+const fromDevice = (d: WireDriveDeviceSetting): DriveDeviceSetting => ({
+  path: d.path ?? "", type: d.type ?? "", ratedTbw: n(d.rated_tbw), boughtFor: n(d.bought_for), currency: d.currency ?? "",
+  bought: d.bought ? d.bought : null, lifeLimitMonths: n(d.life_limit_months), watts: n(d.watts)
 });
-const toDevice = (d: DriveDeviceSetting): WireDevice => ({
-  path: d.path, rated_tbw: d.ratedTbw, price: d.price, currency: d.currency, bought: d.bought,
+const toDevice = (d: DriveDeviceSetting): WireDriveDeviceSetting => ({
+  path: d.path, type: d.type, rated_tbw: d.ratedTbw, bought_for: d.boughtFor, currency: d.currency, bought: d.bought ?? "",
   life_limit_months: d.lifeLimitMonths, watts: d.watts
 });
 
-export const fromWireDriveSettings = (r: WireDriveSettingsResponse): DriveSettings => ({
-  configured: r.configured, readEvery: r.read_every, devices: r.devices.map(fromDevice)
+export const fromWireDriveSettings = (r: WireDrivesSettings): DriveSettings => ({
+  configured: r.enabled ?? false, readEvery: formatCadence(r.read_every_seconds ?? 0), devices: (r.devices ?? []).map(fromDevice)
 });
-export const wireDrivePatch = (p: DriveSettingsPatch): Record<string, unknown> => ({
-  ...(p.readEvery !== undefined ? { read_every: p.readEvery } : {}),
+
+export const wireDrivePatch = (p: DriveSettingsPatch): WireUpdateDrivesSettingsRequest => ({
+  ...(p.readEvery !== undefined && parseCadence(p.readEvery) !== null ? { read_every_seconds: parseCadence(p.readEvery) as number } : {}),
   ...(p.devices !== undefined ? { devices: p.devices.map(toDevice) } : {})
 });
 
-export interface WireStorageCostSettingsResponse {
-  configured: boolean; power_price_per_kwh?: number | null; currency: string; host_share_per_month?: number | null;
-  compare: string[]; price_file: string; available_providers: Array<{ id: string; label: string }>;
-}
-export const fromWireStorageCostSettings = (r: WireStorageCostSettingsResponse): StorageCostSettings => ({
-  configured: r.configured, powerPricePerKwh: n(r.power_price_per_kwh), currency: r.currency,
-  hostSharePerMonth: n(r.host_share_per_month), compare: r.compare, priceFile: r.price_file, availableProviders: r.available_providers
+export const fromWireStorageCostSettings = (r: WireStorageCostSettings): StorageCostSettings => ({
+  configured: true, powerPricePerKwh: n(r.power_price_per_kwh), currency: r.currency,
+  hostSharePerMonth: n(r.host_share_per_month), compare: r.compare, priceFile: r.price_file ?? "",
+  availableProviders: r.available_providers.map((p) => ({ id: p.id, label: p.label }))
 });
-export const wireStorageCostPatch = (p: StorageCostSettingsPatch): Record<string, unknown> => ({
-  ...(p.powerPricePerKwh !== undefined ? { power_price_per_kwh: p.powerPricePerKwh } : {}),
+
+export const wireStorageCostPatch = (p: StorageCostSettingsPatch): WireUpdateStorageCostSettingsRequest => ({
+  ...(p.powerPricePerKwh !== undefined ? { power_price_per_kwh: p.powerPricePerKwh ?? -1 } : {}),
   ...(p.currency !== undefined ? { currency: p.currency } : {}),
-  ...(p.hostSharePerMonth !== undefined ? { host_share_per_month: p.hostSharePerMonth } : {}),
+  ...(p.hostSharePerMonth !== undefined ? { host_share_per_month: p.hostSharePerMonth ?? -1 } : {}),
   ...(p.compare !== undefined ? { compare: p.compare } : {}),
   ...(p.priceFile !== undefined ? { price_file: p.priceFile } : {})
 });

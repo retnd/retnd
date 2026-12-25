@@ -336,11 +336,6 @@ func hddPool() DriveSpec {
 	}
 }
 
-const (
-	lifeLine = "Drive price over its life (charged to storage)"
-	wearLine = "Drive wear (charged to writes)"
-)
-
 func TestSSDLimitedByAgeChargesTheStorageOnly_1827(t *testing.T) {
 	row := Drive(ssd(), Usage{StoredBytes: 500_000_000_000, WrittenBytes: 100_000_000_000})
 	wantMicro(t, "ssd by age", row.Month, 1_107_271, 111)
@@ -358,8 +353,8 @@ func TestSSDLimitedByWearChargesTheWritesOnly_1827(t *testing.T) {
 	wantLine(t, row, wearLine, 3_333_333)
 	wantLine(t, row, "Power", 273_938)
 	noLine(t, row, lifeLine)
-	if row.LimitedBy != "wear" {
-		t.Fatalf("limited by %q, want wear", row.LimitedBy)
+	if row.LimitedBy != "writes" {
+		t.Fatalf("limited by %q, want writes", row.LimitedBy)
 	}
 }
 
@@ -407,8 +402,8 @@ func TestHDDReadsCountAgainstTheWorkloadRating_1827(t *testing.T) {
 	d := hddPool()
 	d.RatedWorkloadBytesPerYear = i64(24_000_000_000_000)
 	row := Drive(d, Usage{StoredBytes: 2_000_000_000_000, WrittenBytes: 2_000_000_000_000, ReadBytes: 4_000_000_000_000, RestoreBytes: 1_000_000_000_000})
-	if row.LimitedBy != "wear" {
-		t.Fatalf("limited by %q, want wear", row.LimitedBy)
+	if row.LimitedBy != "writes" {
+		t.Fatalf("limited by %q, want writes", row.LimitedBy)
 	}
 	wantMicro(t, "hdd by workload", row.Month, 7_490_783, 749)
 	wantLine(t, row, wearLine, 5_333_333)

@@ -385,7 +385,66 @@ func render(report health.Report) string {
 
 	writeRepositoryMaintenance(&b, report.RepositoryMaintenance)
 
+	writeScrubBudget(&b, report.ScrubBudget)
+
+	writeReads(&b, sets, report.Reads)
+
 	return b.String()
+}
+
+func writeScrubBudget(b *strings.Builder, h *health.ScrubBudgetHealth) {
+	if h == nil {
+		return
+	}
+	remaining := namePrefix + "scrub_budget_remaining_bytes"
+	writeHelp(b, remaining, "Bytes the scrub may still read in the rolling 24 hours under assurance.scrub.read_budget_per_day. Absent when there is no budget.")
+	writeType(b, remaining, "gauge")
+	fmt.Fprintf(b, "%s %d\n", remaining, h.RemainingBytes)
+	covers := namePrefix + "scrub_budget_covers_cadence"
+	writeHelp(b, covers, "1 when the scrub read budget covers what the backup sets owe at their scrub cadence, 0 when it does not. Absent when there is no budget.")
+	writeType(b, covers, "gauge")
+	covered := 0
+	if h.CoversCadence {
+		covered = 1
+	}
+	fmt.Fprintf(b, "%s %d\n", covers, covered)
+}
+
+func writeReads(b *strings.Builder, sets []health.BackupSetHealth, r health.ReadsHealth) {
+	bytesRead := namePrefix + "bytes_read_total"
+	writeHelp(b, bytesRead, "Bytes retnd has read from local backup files since it started, by what asked for them. Container BlockIO counts every layer of a RAID or LVM volume, so it reads several times higher than this; this is the number to trust.")
+	writeType(b, bytesRead, "counter")
+	ops := make([]string, 0, len(r.BytesRead))
+	for op := range r.BytesRead {
+		ops = append(ops, op)
+	}
+	sort.Strings(ops)
+	for _, op := range ops {
+		fmt.Fprintf(b, "%s{op=%s} %d\n", bytesRead, quoteLabel(op), r.BytesRead[op])
+	}
+
+	limit := namePrefix + "read_rate_limit_bytes_per_second"
+	writeHelp(b, limit, "The shared read rate for verification reads (reconcile, scrub, recovery tests, validators), in bytes per second. 0 means unlimited.")
+	writeType(b, limit, "gauge")
+	if r.RateLimit != nil {
+		fmt.Fprintf(b, "%s %d\n", limit, *r.RateLimit)
+	}
+
+	last := namePrefix + "last_full_coverage_timestamp_seconds"
+	writeHelp(b, last, "Unix time at which every local copy had last been content-verified at least once since the previous full pass began. Absent until a full pass has completed.")
+	writeType(b, last, "gauge")
+	if r.LastFullCoverage != nil {
+		fmt.Fprintf(b, "%s %d\n", last, r.LastFullCoverage.Unix())
+	}
+
+	age := namePrefix + "scrub_coverage_age_seconds"
+	writeHelp(b, age, "Age of the oldest content check of any local copy in this backup set, in seconds. Absent while nothing in the set has been content-checked.")
+	writeType(b, age, "gauge")
+	for _, s := range sets {
+		if s.ScrubCoverageAge != nil {
+			fmt.Fprintf(b, "%s{backup_set=%s} %s\n", age, quoteLabel(s.Set.String()), formatFloat(s.ScrubCoverageAge.Seconds()))
+		}
+	}
 }
 
 func writeRepositoryMaintenance(b *strings.Builder, repos []health.RepositoryMaintenanceHealth) {

@@ -865,6 +865,69 @@ copy's own record (`next_due_at`), so a reconciliation or a catalog rebuild cann
 the clock on a copy nobody re-read. A **recovery test** is the stronger thing: recover,
 digest, then your validator (or, where you declared none, the built-in structure check).
 
+### Choosing integrity over drive life
+
+`assurance.priority` says what the assurance work is for. `drive_life` (the default, and what a
+config that never mentions it gets) checks a copy's file attributes every cycle and reads its bytes
+on the scrub's cadence, under the daily budget below and the read rate limit, so the drives are read
+as little as possible. `integrity` reads and hashes every byte of every enabled local copy every
+cycle, with no daily budget, so a flipped bit is found within one cycle. The poll interval, the I/O
+priority and the byte counting still apply, so cycles do not run back to back by accident. The
+default read rate of 40 MiB/s does not slow an integrity set, but a `max_read_rate` you wrote holds
+for every set, and a `drive_life` set beside an integrity one keeps the default.
+
+```yaml
+assurance:
+  priority: drive_life
+backup_sets:
+  - name: photos
+    assurance:
+      priority: integrity
+```
+
+A backup set's own value beats the deployment's, and a change counts from the next cycle with no
+restart (`retnd settings assurance patch --priority integrity`, `retnd backup-set assurance
+SOURCE/SET --priority integrity`, or the same on the settings screen). `retnd assurance reads` and
+`GET /api/v1/assurance/reads` give the numbers to decide with: bytes read today (since local midnight or the engine start, whichever is later, shown as `since`) by kind of work, the
+budget in force, and for each priority the bytes a day it would take from your enabled sets and the
+longest a flipped bit can go unnoticed. Where the cycle's length depends on how fast the disk
+reads (integrity with no rate written), both figures are marked as a bound.
+
+What it costs depends on the drive. Hard disks are rated for a yearly workload that counts reads and
+writes together, so integrity does use up that rating. Flash wears from writes, and reads hardly
+count, so on an SSD the cost is bandwidth and heat. Rolling back to 0.8.1 or older needs the
+`priority` key deleted by hand, since those builds refuse unknown keys.
+
+### A daily read budget, so a scrub cannot take the disks over
+
+The scrub re-reads local copies, and on a NAS that is the same pair of disks everything else
+uses. `assurance.scrub.read_budget_per_day` caps how many bytes the scrub reads in any rolling 24
+hours, over every set together:
+
+```yaml
+assurance:
+  scrub:
+    read_budget_per_day: 200000000000
+```
+
+- **Absent:** the budget is 1.5 times what your sets owe a day at their scrub cadence (the size of
+  the local copies, times 24 hours over the cadence). A set of 2 TB read every 7 days owes about
+  290 GB a day and gets about 430 GB. `0` means no budget at all, which is how it behaved before.
+  It is written in bytes, like every other size in the config (`200000000000` is 200 GB), and it is a deployment-wide setting, so a backup set cannot carry its own.
+- **When it runs out,** the pass stops reading. A copy that was part way through keeps the digest
+  it had computed and where it stopped, and the next pass picks up from that byte instead of
+  starting over, so a 16 GB dump is not read from zero every day. That is not a failure of the
+  copy: it has no verdict, no failure streak, and it stays due. If the file is replaced or
+  rewritten in the meantime, the saved position is thrown away and it is read from the start.
+- **It is counted on disk,** not in memory, so a container that restarts every hour does not get
+  a fresh budget each time, and a clock that jumps back does not forget what was already read.
+  The one thing it cannot do is notice a clock that jumps forward: the bytes it spent then age
+  out early. A copy flagged as changed since it was last verified is read before the others.
+- **If the budget is too small** to cover your sets within their cadence, retnd says so in the
+  log (`scrub_budget_short`, once a day) and in the `retnd_scrub_budget_remaining_bytes` gauge
+  next to `retnd_scrub_budget_covers_cadence`, and some copies are read less often than the cadence
+  promises. It does not quietly stretch the cadence.
+
 ### What runs on its own, with nothing configured
 
 Both `retnd serve` and `retnd daemon` run an assurance pass at every poll, with no
@@ -874,7 +937,10 @@ Both `retnd serve` and `retnd daemon` run an assurance pass at every poll, with 
   rebuilt catalog makes every copy due) and checks them, at most 50 per set per pass.
   A copy is due again after `assurance.scrub.cadence`, 7 days unless you say otherwise.
   A local copy is re-read and re-hashed (`auto` and `content`; `existence` only checks it
-  is there), and a copy on a storage medium gets an existence check, whatever the strategy
+  is there), and a local copy whose size, mtime, ctime or inode moved since it was last
+  verified goes first, whether it is due or not. The scrub is the only thing that reads local
+  content on a schedule: reconciliation at the start of each cycle compares file identity and
+  reads nothing, and a copy on a storage medium gets an existence check, whatever the strategy
   says. Reads run under the host's ceilings, two full reads at once and one per
   destination by default.
 - **The recovery test, only where you asked for one.** The default mode is `off`, and with
@@ -948,6 +1014,32 @@ it.** The loader rejects unknown keys, so downgrading after you have added the b
 closed with a message naming the key. That is deliberate, and it is the one thing to know
 before you reach for this feature in the middle of an incident: add the block while
 things are calm.
+
+### Priority, read rate and budget: what checking costs
+
+Settings has three controls for how hard retnd reads your local backups to check them, on the
+Assurance card for the whole deployment and in a backup set's own policy for that set alone. A set's
+own priority wins over the deployment's, and a change counts from the next cycle with no restart.
+
+- **Priority.** `drive_life` is the default. Every cycle checks metadata only, and the scrub reads
+  at most a daily budget. `integrity` re-reads and hashes every local copy every cycle, with no
+  daily budget.
+- **Read rate limit.** The most bytes per second the checks may read together. Empty keeps the
+  default (40MB under `drive_life`, no limit under `integrity`), and 0 means no limit.
+- **Daily read budget.** The most the scrub reads in a day. Empty uses the size of the enabled sets
+  over the cadence, times 1.5, and 0 means no budget. It is not used under `integrity`.
+
+Before you save, the card works out what each priority would read in a day for your enabled sets,
+how long a flipped bit can go unnoticed under each (any write, truncation or replacement is found
+on the next cycle either way), and, when the drive and its rating are known, how that compares
+with the drive's yearly workload. A hard disk is rated for a yearly workload that counts reads and
+writes together, so `integrity` can use up that rating. Flash wears from writes, so on an SSD the
+checks cost bandwidth and heat, not rated life. When the budget over the cadence is smaller than
+the enabled sets, the card and the Assurance page warn that some copies will wait past the cadence.
+
+The Assurance page also shows the bytes retnd read today by operation, what is left of the budget
+and how old the oldest content check is for each set. These come from retnd's own counters, not from
+the container's block I/O, which can count one read at every layer of a RAID or LVM stack.
 
 ### Cost: a scheduled pass never thaws
 
@@ -1224,6 +1316,8 @@ the order to work in is in
 | Scrub: `could not complete` | The endpoint did not answer. It says nothing about the copy | Fix reachability. Three failed or incomplete checks in a row degrade the set's health and raise `SCRUB_FAILING` once through your alert channels, and it clears on a later pass |
 | Scrub: `requires_restore` | The copy is archived | `retnd restore` (billed, hours), then `recover`. A scrub never starts that for you |
 | Scrub skipped for a set | The set is under an edit hold | The skip is visible; release the hold |
+| Scrub pass reads nothing, `budget` as the skip reason | The day's read budget is spent | Nothing is wrong. It resumes when bytes age out of the 24 hours; raise `assurance.scrub.read_budget_per_day` or set it to 0 if you want it faster |
+| `scrub_budget_short` in the log | The budget is below what the sets owe at their cadence | Raise the budget, lengthen `assurance.scrub.cadence`, or accept that coverage takes longer |
 | Recovery test: `Content verified`, `Recovery test failed` | The bytes are right and your validator said no | `RECOVERY_TEST_FAILING` is raised through your alert channels. The browser and `retnd recovery-test <source/backup-set>` show the verdict and the reason the engine recorded, and `retnd recovery-test <source/backup-set> --show-output` shows what the validator printed. The product is telling you the file is intact and your check disagrees |
 | Recovery test: `Recovered, readable` | The built-in structure check read the copy end to end and found it well formed. No validator ran | Nothing is wrong. It is a weaker claim than **Recovery test passed** on purpose, and it does not satisfy `mode: required`. Declare a validator if you need the stronger one |
 | Recovery test: `Recovery test failed` with the built-in check | The copy matched its recorded digest, so it is what was ingested, and it does not read as a complete file of the format it is (truncated, a bad checksum, or not the format its name says) | `RECOVERY_TEST_FAILING` is raised and names the check as the built-in structure check. Look at the source that produced the file, because the bytes are exactly what was backed up |

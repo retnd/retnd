@@ -4,12 +4,12 @@ import { cellText, formatMoney, minimumStorageText } from "./costFormat";
 describe("a price that is not known is missing, never zero (#1827)", () => {
   it("shows null as missing", () => {
     expect(formatMoney(null, "USD")).toBe("missing");
-    expect(cellText({ value: null, reason: "no price for this region" }, "USD")).toBe("missing");
+    expect(cellText({ value: null, atLeast: null, reason: "no price for this region" }, "USD")).toBe("missing");
   });
 
   it("shows a real zero as zero", () => {
     expect(formatMoney(0, "USD")).toBe("0.00 USD");
-    expect(cellText({ value: 0, reason: null }, "USD")).toBe("0.00 USD");
+    expect(cellText({ value: 0, atLeast: null, reason: null }, "USD")).toBe("0.00 USD");
   });
 
   it("keeps the significant digits of a tiny price", () => {

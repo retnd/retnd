@@ -12,6 +12,7 @@ import (
 
 	"github.com/retnd/retnd/core/internal/capacity"
 	"github.com/retnd/retnd/core/internal/fsopen"
+	"github.com/retnd/retnd/core/internal/localread"
 )
 
 // LocalRecoverer stages a copy that lives on local disk by copying its bytes
@@ -34,6 +35,8 @@ type LocalRecoverer struct {
 	// Reserve is the free space that must remain after the copy. Zero means
 	// DefaultStagingReserve.
 	Reserve uint64
+
+	Reads *localread.Reader
 
 	// Available reports the bytes an unprivileged writer can still use on
 	// the filesystem holding path. Nil means the real statfs. It is a seam
@@ -69,7 +72,7 @@ func (r LocalRecoverer) Recover(ctx context.Context, req RecoverRequest) (Staged
 	// OpenRegular, not os.Open: a path that has become a fifo would block this
 	// call for ever (and the tick behind it), and a symlink is a read of
 	// something that was never the copy.
-	src, err := fsopen.OpenRegular(req.Copy.Location)
+	src, err := r.Reads.Open(ctx, localread.OpRecoveryTest, req.Copy.Location)
 	if err != nil {
 		if errors.Is(err, fsopen.ErrNotRegular) {
 			// Its text names the path, and this becomes a stored reason.
@@ -82,7 +85,7 @@ func (r LocalRecoverer) Recover(ctx context.Context, req RecoverRequest) (Staged
 	if err := os.MkdirAll(r.root(), 0o700); err != nil {
 		return Staged{}, fmt.Errorf("the staging root could not be created: %w", pathless(err))
 	}
-	if err := r.roomFor(src, req.Copy.Size); err != nil {
+	if err := r.roomFor(req.Copy.Location, req.Copy.Size); err != nil {
 		return Staged{}, err
 	}
 	dir, err := os.MkdirTemp(r.root(), stagingPrefix+"*")
@@ -100,12 +103,12 @@ func (r LocalRecoverer) Recover(ctx context.Context, req RecoverRequest) (Staged
 // roomFor refuses a copy that would not fit with the reserve to spare. The
 // size that has to fit is the larger of the recorded one and the file's own,
 // so a stale record cannot understate it.
-func (r LocalRecoverer) roomFor(src *os.File, recorded *int64) error {
+func (r LocalRecoverer) roomFor(location string, recorded *int64) error {
 	need := uint64(0)
 	if recorded != nil && *recorded > 0 {
 		need = uint64(*recorded)
 	}
-	if fi, err := src.Stat(); err == nil && fi.Size() > 0 && uint64(fi.Size()) > need {
+	if fi, err := r.Reads.Stat(location); err == nil && fi.Size() > 0 && uint64(fi.Size()) > need {
 		need = uint64(fi.Size())
 	}
 	reserve := r.Reserve

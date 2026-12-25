@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import ts from "typescript";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
 import { Banner } from "@shared/components/Banner";
@@ -261,6 +261,11 @@ describe("dismissing is viewer-side and nothing else (issue #620)", () => {
 
     // Everything the page loads on the way to drawing the banner is
     // allowed; what this pins is that pressing the control adds nothing.
+    await waitFor(async () => {
+      const seen = calls();
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      expect(calls()).toBe(seen);
+    }, { timeout: 8000 });
     const before = calls();
     await user.click(close());
 

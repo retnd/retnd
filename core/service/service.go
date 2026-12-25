@@ -40,6 +40,7 @@ import (
 	"github.com/retnd/retnd/core/internal/backend"
 	"github.com/retnd/retnd/core/internal/backupengine"
 	"github.com/retnd/retnd/core/internal/config"
+	"github.com/retnd/retnd/core/internal/localread"
 	"github.com/retnd/retnd/core/internal/obs"
 	"github.com/retnd/retnd/core/internal/state"
 	"github.com/retnd/retnd/core/internal/transport"
@@ -97,6 +98,8 @@ type BackupService struct {
 	configChanged chan struct{}
 
 	journal *state.Journal
+
+	drives driveHolder
 
 	// keys is key custody for encrypted retained copies (keycustody.go).
 	// It is also what inner.Keys holds, so the engine, a scrub and the
@@ -392,6 +395,7 @@ func New(cfg *config.Config, journal *state.Journal, tr transport.Transport, log
 	// it needs no reconciliation: it runs scripts that are not backups, so
 	// there is no quiesced machine for a startup pass to account for.
 	inner.Stages = b
+	inner.Reads = localread.New(localread.Options{Limiter: localread.NewBucket(cfg.ScrubMaxReadRate(), localread.SystemClock{})})
 	// The recovery test stages a copy through the recovery engine, so a
 	// copy on a storage medium can be tested at all.
 	b.testRecoverer = newEngineRecoverer(b)

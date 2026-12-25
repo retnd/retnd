@@ -49,42 +49,65 @@ describe("the drives wire shape (#1826)", () => {
 });
 
 describe("the storage costs wire shape (#1827)", () => {
+  const cell = (value: string | null, reason: string | null = null, at_least: string | null = null) => ({ value, reason, at_least });
   const cells = {
-    stored_per_gb_month: { value: 0.023 }, per_1000_writes: { value: 0 }, per_1000_reads: { value: null, reason: "no GET price" },
-    per_gb_written: {}, per_gb_read: { value: 0 }, per_gb_sent_out: { value: 0.09 }, monthly_for_set: { value: 21.51 }, full_restore: { value: 61.2 }
+    stored_per_gb_month: cell("0.023"), per_1000_writes: cell("0"), per_1000_reads: cell(null, "no GET price"),
+    per_gb_written: cell(null), per_gb_read: cell("0"), per_gb_sent_out: cell("0.09"),
+    monthly_for_set: cell(null, "no price for one part", "12.40"), full_restore: cell("61.2")
+  };
+  const column = {
+    id: "aws", kind: "provider" as const, label: "aws", currency: "USD", copies: null, places: 3, minimum_storage_days: 0,
+    early_delete_charged: false, limited_by: "" as const, prices_from: "2026-12-24", source_url: null, converted: null,
+    caveats: ["note"], lines: [{ item: "Storage", value: "10.50", reason: null }, { item: "Requests", value: null, reason: "x" }],
+    redundancy: { copies_reason: "not stated by the provider", scheme: null, places_at_least: true, places_kind: "zones", designed_durability: null, quote: null, source_url: null },
+    cells
+  };
+  const wireTable = {
+    currency: "USD", note: "n", set: null, usage: { objects: 1, put_ops_per_month: 1, read_bytes_per_month: 1, restore_bytes: 1, restore_objects: 1, stored_bytes: 1, written_bytes_per_month: 1 },
+    price_file: { collected_on: "2026-12-24", source: "shipped" as const, problem: null }, columns: [column]
   };
 
   it("maps every row, keeps a zero as zero and a null as missing with its reason", () => {
-    const t = fromWireStorageCosts({
-      currency: "USD", price_file: { collected_on: "2026-12-24", source: "shipped" },
-      columns: [{ id: "aws", kind: "provider", label: "aws", copies: 3, places: null, cells }]
-    });
+    const t = fromWireStorageCosts(wireTable);
     const c = t.columns[0];
     expect(t.set).toBeNull();
-    expect(t.priceFile).toEqual({ collectedOn: "2026-12-24", source: "shipped" });
-    expect(c.cells.perThousandWrites).toEqual({ value: 0, reason: null });
-    expect(c.cells.perThousandReads).toEqual({ value: null, reason: "no GET price" });
+    expect(t.priceFile).toEqual({ collectedOn: "2026-12-24", source: "shipped", problem: null });
+    expect(c.cells.perThousandWrites).toEqual({ value: 0, atLeast: null, reason: null });
+    expect(c.cells.perThousandReads).toEqual({ value: null, atLeast: null, reason: "no GET price" });
     expect(c.cells.perGbWritten.value).toBeNull();
     expect(c.cells.perGbWritten.reason).toBeTruthy();
-    expect(c.places).toBeNull();
-    expect(c.copies).toBe(3);
+    expect(c.cells.storedPerGbMonth.value).toBe(0.023);
+  });
+
+  it("carries at least, the copies reason, places, lines and the empty limit", () => {
+    const c = fromWireStorageCosts(wireTable).columns[0];
+    expect(c.cells.monthlyForSet).toEqual({ value: null, atLeast: 12.4, reason: "no price for one part" });
+    expect(c.copies).toBeNull();
+    expect(c.redundancy.copiesReason).toBe("not stated by the provider");
+    expect(c.places).toBe(3);
+    expect(c.redundancy.placesAtLeast).toBe(true);
+    expect(c.limitedBy).toBeNull();
+    expect(c.lines).toEqual([{ item: "Storage", value: 10.5, reason: null }, { item: "Requests", value: null, reason: "x" }]);
+    expect(c.currency).toBe("USD");
   });
 });
 
 describe("the settings wire shapes (#1826, #1827)", () => {
   it("sends only the keys the operator changed", () => {
-    expect(wireDrivePatch({ readEvery: "12h" })).toEqual({ read_every: "12h" });
-    expect(wireStorageCostPatch({ powerPricePerKwh: null })).toEqual({ power_price_per_kwh: null });
+    expect(wireDrivePatch({ readEvery: "12h" })).toEqual({ read_every_seconds: 43200 });
+    expect(wireStorageCostPatch({ powerPricePerKwh: null })).toEqual({ power_price_per_kwh: -1 });
     expect(wireStorageCostPatch({})).toEqual({});
   });
 
   it("round-trips a device", () => {
     const s = fromWireDriveSettings({
-      configured: true, read_every: "24h",
-      devices: [{ path: "/dev/nvme0", rated_tbw: 600, price: 100, currency: "USD", bought: "2025-03-01", life_limit_months: 60, watts: 5 }]
+      enabled: true, read_every_seconds: 86400,
+      devices: [{ path: "/dev/nvme0", type: "nvme", rated_tbw: 600, bought_for: 100, currency: "USD", bought: "2025-03-01", life_limit_months: 60, watts: 5 }]
     });
+    expect(s.configured).toBe(true);
+    expect(s.readEvery).toBe("1d");
     expect(wireDrivePatch({ devices: s.devices })).toEqual({
-      devices: [{ path: "/dev/nvme0", rated_tbw: 600, price: 100, currency: "USD", bought: "2025-03-01", life_limit_months: 60, watts: 5 }]
+      devices: [{ path: "/dev/nvme0", type: "nvme", rated_tbw: 600, bought_for: 100, currency: "USD", bought: "2025-03-01", life_limit_months: 60, watts: 5 }]
     });
   });
 });
