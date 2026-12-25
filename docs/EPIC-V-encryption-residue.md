@@ -217,7 +217,7 @@ Each line names every `docs/epic-checklist.md` section the sub-issue must satisf
 - [x] No key material appears on the new surfaces, with a planted canary turning its own row red and a permanent negative control.
 - [ ] ADR 0036, the CHANGELOG entry naming the issue, what an existing deployment sees and the one-way door sentence for `previous_external_keys`, README, the site pages the change touches, `index.html#honest`, the prose docs, the two procedures and the two sentences in `docs/encrypted-copies.md` have all landed, and the documentation states what re-encryption does not do.
 - [x] The canonical deployment diff is empty across `container/compose.yaml`, the eleven files under `apps/*/compose/`, `apps/unraid/template/`, `apps/truenas/catalog/` and the four `distribution/packaging/*.json`.
-- [ ] `scripts/ci-local.sh` is green with the new check as its own `gate_step` and a stub in `scripts/tests/ci-local-gate.test.sh`; every new guard has a mutation self-test with a negative control.
+- [ ] `scripts/ci-local.sh` is green with the new check as its own `gate_step` and a stub in `scripts/tests/ci-local-gate.test.sh`; every new guard has a mutation self-test with a negative control. One full `scripts/ci-local.sh` run of main at a sha S, before the freeze and with every wiring PR in it, proves this box; the signed release record runs the whole gate again on the final tree.
 - [x] `docs/conformance/epic-v-matrix.md` has no `BLOCKED` row, every `PASS` row's falsification has been run and watched to fail, every `BY HAND` row says who checked what and when, and a closing check in the shape of `scripts/release/check-epic-u-closed.sh` holds the file to that.
 
 ---
