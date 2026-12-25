@@ -1,5 +1,5 @@
 import type { DriveKind, DriveRates, DriveWorkload, DriveYearsLeft, RatingSource, DriveReading } from "./types";
-import { bytes, relativeAge } from "@shared/utilities/format";
+import { decimalBytes, relativeAge } from "@shared/utilities/format";
 
 export const MISSING = "missing";
 
@@ -108,7 +108,7 @@ export function retndTotalsLine(d: Pick<DriveReading, "readBytes" | "writtenByte
     return "retnd's own reads and writes on this drive: " + MISSING + ", retnd has not counted any for it yet.";
   }
   const part = (own: number | null, all: number | null) =>
-    own === null ? MISSING : bytes(own) + (retndShare(own, all) === MISSING ? "" : " (" + retndShare(own, all) + " of the lifetime total)");
+    own === null ? MISSING : decimalBytes(own) + (retndShare(own, all) === MISSING ? "" : " (" + retndShare(own, all) + " of the lifetime total)");
   return (
     "Since " + d.retndCountedSince.slice(0, 10) + " retnd itself read " + part(d.retndReadBytes, d.readBytes) +
     " and wrote " + part(d.retndWrittenBytes, d.writtenBytes) + " on this drive."

@@ -32,6 +32,15 @@ export function bytes(n: number, digits = 1): string {
   return (i === 0 ? v.toFixed(0) : v.toFixed(digits)) + " " + UNITS[i];
 }
 
+const DECIMAL_UNITS = ["B", "kB", "MB", "GB", "TB", "PB"];
+
+export function decimalBytes(n: number, digits = 1): string {
+  if (n === 0) return "0 B";
+  const i = Math.min(Math.floor(Math.log10(n) / 3), DECIMAL_UNITS.length - 1);
+  const v = n / 1000 ** i;
+  return (i === 0 ? v.toFixed(0) : v.toFixed(digits)) + " " + DECIMAL_UNITS[i];
+}
+
 /** A transfer rate. No decimals at all: this number is read off a
  *  progress bar that updates every few seconds, and a moving tenth of a
  *  megabyte is noise an eye has to filter rather than information. */
