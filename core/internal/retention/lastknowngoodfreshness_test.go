@@ -178,7 +178,7 @@ func (p *hookPruner) DeleteFromMedium(_ context.Context, rec state.Record, mediu
 // FR-19 protects goes at artifact four hundred, a confirmation taken once
 // before the loop has nothing to say about the six hundred deletes that
 // follow, and those six hundred are exactly the copies that were still
-// readable. pruneHoldEveryDelete's own doc calls half a pass carried out
+// readable. HoldEveryDelete's own doc calls half a pass carried out
 // the outcome this file is arranged to make impossible, and a per-pass
 // confirmation is the shape that permits it.
 //

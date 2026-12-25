@@ -120,18 +120,15 @@ package lifecycle
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
-	"os"
 	"os/exec"
 	"strings"
 	"syscall"
 	"time"
 
 	"github.com/retnd/retnd/core/internal/config"
+	"github.com/retnd/retnd/core/internal/localread"
 	"github.com/retnd/retnd/core/internal/model"
 	"github.com/retnd/retnd/core/internal/procseam"
 	"github.com/retnd/retnd/core/internal/state"
@@ -462,7 +459,7 @@ func decide(ctx context.Context, d Deps, source transport.Source, rec state.Reco
 	// Layer 1: transfer verification, always. "The copy returned success"
 	// is already established by rec reaching Verifying at all; what remains
 	// is proving the bytes on disk right now still match that record.
-	bytesRead, localHash, err := readAndHashLocal(rec.LocalPath)
+	bytesRead, localHash, err := readAndHashLocal(ctx, d.Reads, rec.LocalPath)
 	if err != nil {
 		return verifyOutcome{to: Failed, detail: fmt.Sprintf("transfer verification: %v", err)}, nil
 	}
@@ -641,19 +638,12 @@ func isCancellation(err error) bool {
 // bytes were read and their SHA-256, in hex. A single pass serves both "the
 // local file opens and reads" and the hash computation layer 2 may need,
 // rather than reading the file twice.
-func readAndHashLocal(path string) (bytesRead int64, sha256Hex string, err error) {
-	f, err := os.Open(path)
+func readAndHashLocal(ctx context.Context, reads *localread.Reader, path string) (bytesRead int64, sha256Hex string, err error) {
+	sum, n, err := reads.SHA256(ctx, localread.OpTransfer, path)
 	if err != nil {
-		return 0, "", fmt.Errorf("local file %q: %w", path, err)
+		return n, "", fmt.Errorf("local file %q: %w", path, err)
 	}
-	defer f.Close()
-
-	h := sha256.New()
-	n, err := io.Copy(h, f)
-	if err != nil {
-		return n, "", fmt.Errorf("reading local file %q failed after %d bytes: %w", path, n, err)
-	}
-	return n, hex.EncodeToString(h.Sum(nil)), nil
+	return n, sum, nil
 }
 
 // expectedSize returns the size the local file is supposed to have, drawn

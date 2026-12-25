@@ -7,7 +7,7 @@
     },
     {
       "path": "ui/shared/src/assurance/assuranceCommands.ts",
-      "sha256": "d8a89cfbf412f7b67f5289b9cae9615b6e38af7a3d8ad2300531bade480b0afe"
+      "sha256": "6d1066839cf619fb9f422c92f644567eae02be5b28cfdd825238d3a4877cd06d"
     },
     {
       "path": "ui/shared/src/assurance/validatorCommands.ts",
@@ -51,7 +51,7 @@
     },
     {
       "path": "ui/shared/src/test/cliTwins.test.ts",
-      "sha256": "ce6c49eb88cecc579f2b95b8f9b0714765ee8833c9410e8c6d59b2f2cbbb6d26"
+      "sha256": "85714c61a655e90897d8258599e4de76b96f6194aec0d441b372c6e8d9456eb2"
     }
   ],
   "twins": [
@@ -376,8 +376,14 @@
     {
       "module": "assurance/assuranceCommands",
       "fn": "settingsCommand",
+      "case": "the rate and budget back to their defaults",
+      "line": "retnd settings assurance patch --scrub-max-read-rate -1 --scrub-read-budget-per-day -1"
+    },
+    {
+      "module": "assurance/assuranceCommands",
+      "fn": "settingsCommand",
       "case": "every field",
-      "line": "retnd settings assurance patch --scrub-cadence 48h --scrub-strategy content --recovery-test-mode custom --recovery-test-cadence 1m30s --recovery-test-validator pg-dump-check --recovery-test-builtin-check structure"
+      "line": "retnd settings assurance patch --priority integrity --scrub-max-read-rate 41943040 --scrub-read-budget-per-day 107374182400 --scrub-cadence 48h --scrub-strategy content --recovery-test-mode custom --recovery-test-cadence 1m30s --recovery-test-validator pg-dump-check --recovery-test-builtin-check structure"
     },
     {
       "module": "assurance/assuranceCommands",
@@ -390,6 +396,12 @@
       "fn": "setAssuranceCommand",
       "case": "own policy",
       "line": "retnd backup-set assurance api-server/var-backups --scrub-cadence 1h --recovery-test-mode builtin"
+    },
+    {
+      "module": "assurance/assuranceCommands",
+      "fn": "setAssuranceCommand",
+      "case": "own priority",
+      "line": "retnd backup-set assurance api-server/var-backups --priority integrity"
     },
     {
       "module": "assurance/assuranceCommands",

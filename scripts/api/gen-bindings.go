@@ -498,6 +498,8 @@ func goType(doc document, s *schema) string {
 			default:
 				fatal("unsupported integer format %q", s.Format)
 			}
+		case "number":
+			return "float64"
 		case "array":
 			return "[]" + goType(doc, s.Items)
 		}
@@ -792,7 +794,7 @@ func tsValueType(doc document, s *schema) string {
 		return "string"
 	case "boolean":
 		return "boolean"
-	case "integer":
+	case "integer", "number":
 		return "number"
 	case "array":
 		inner := tsType(doc, s.Items)

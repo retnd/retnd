@@ -35,9 +35,9 @@ A tree without the table (older than #1497) runs as before: every shard on
 ## Overrides
 
 The command line wins over the table, so losing a host never needs a commit.
-These are options of `gate_shards.py run` and `place`. The recorder does not
-pass them through yet (it refuses an option it doesn't know, #1672); of them it
-takes only `--host`.
+These are options of `gate_shards.py run` and `place`, and
+`record-local-gate.sh --shards` takes all five: `--host`, `--drain`, `--place`,
+`--hosts` and `--hosts-table`.
 
 | Option | Effect |
 |---|---|

@@ -2,9 +2,11 @@ package reconcile
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/retnd/retnd/core/internal/lifecycle"
+	"github.com/retnd/retnd/core/internal/localread"
 	"github.com/retnd/retnd/core/internal/model"
 	"github.com/retnd/retnd/core/internal/state"
 	"github.com/retnd/retnd/core/internal/transport"
@@ -50,6 +52,35 @@ type Deps struct {
 	// transition's OccurredAt is stamped with and the Deletion.DeletedAt
 	// value reconciling to COMPLETE records. Nil means time.Now.
 	Now func() time.Time
+
+	Reads *localread.Reader
+
+	FullContent bool
+
+	ScrubInterval time.Duration
+
+	Prior *Confirmation
+
+	settled *localValidity
+}
+
+type LocalChecks interface {
+	LocalContentCheck(ctx context.Context, artifact model.ArtifactID, path string) (state.LocalContentCheck, bool, error)
+	RecordLocalContentCheck(ctx context.Context, check state.LocalContentCheck) error
+	MarkLocalContentChanged(ctx context.Context, artifact model.ArtifactID, path string, identity state.FileIdentity, at time.Time) error
+}
+
+func (d Deps) checker() localChecker {
+	checks, _ := d.Journal.(LocalChecks)
+	return localChecker{checks: checks, reads: d.Reads, now: d.now, full: d.FullContent, scrubInterval: d.ScrubInterval, settled: d.settled}
+}
+
+func (d Deps) checkLocal(ctx context.Context, rec state.Record) (localValidity, error) {
+	local, err := d.checker().check(ctx, rec)
+	if err == nil && local.Unreadable {
+		return local, fmt.Errorf("the copy could not be read, so it was left as it is and is read again next cycle: %s", local.Reason)
+	}
+	return local, err
 }
 
 func (d Deps) now() time.Time {
@@ -64,5 +95,5 @@ func (d Deps) now() time.Time {
 // so this is just a field-for-field copy, never a fresh interface value
 // wrapping anything.
 func (d Deps) lifecycleDeps() lifecycle.Deps {
-	return lifecycle.Deps{Journal: d.Journal, Transport: d.Transport, Now: d.Now}
+	return lifecycle.Deps{Journal: d.Journal, Transport: d.Transport, Now: d.Now, Reads: d.Reads}
 }

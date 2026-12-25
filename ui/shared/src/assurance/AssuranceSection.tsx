@@ -1,43 +1,8 @@
-/**
- * The per-set Assurance section (issue #985, over #982's routes), beside the
- * Retention card and in its shape: which policy is in force and what it
- * resolves to, then the schedule, then the operations, then what the set
- * currently claims.
- *
- * # What the wire can say about a policy
- *
- * A set either follows the deployment or carries its OWN assurance block
- * (`is_override`). The server cannot say, field by field, which values a set
- * pinned, so this does not pretend to: following shows what the deployment
- * resolves to, and an own policy pins every value it shows. Saving "follow"
- * removes the block, which is what DELETE does.
- *
- * The four host-scoped knobs are not among the fields, and the section says
- * why in words: they belong to the host.
- *
- * # Starting, cancelling and reading
- *
- * Four routes back the controls: POST /backup-sets/{source}/{set}/recovery-test
- * (Run recovery test), POST .../scrub (Scrub now), POST
- * /assurance/operations/{op}/cancel (Cancel) and GET
- * .../recovery-test/output (Show validator output). "Run recovery test" is a
- * real control whenever the server offers it, and the other three are drawn
- * only on a server that offers `operations`; elsewhere this shows the
- * terminal command that exists and says what the schedule does. It never
- * starts a fake run. Each button prints its terminal twin beside it.
- *
- * # What it says the schedule does
- *
- * Only what the engine does by default, read from the code: every poll of the
- * serving process (and of `retnd daemon`) runs a scrub pass over the copies
- * that are due, at the cadence shown, and then the recovery tests that are due
- * for sets whose mode is required or custom. A mode of off runs none.
- */
 import "./assurance.css";
 import { useCallback, useEffect, useState } from "react";
 import { useMounted } from "@shared/hooks/useMounted";
 import { useApi } from "@shared/api/ApiContext";
-import type { AssuranceDue, BackupSetAssurance, BackupSetAssurancePatch } from "@shared/api/contracts";
+import type { AssuranceDue, AssuranceReads, BackupSetAssurance, BackupSetAssurancePatch } from "@shared/api/contracts";
 import { describeFailure } from "@shared/api/failure";
 import { FieldHelp } from "@shared/components/FieldHelp";
 import { FIELD_HELP } from "@shared/components/fieldHelpCopy";
@@ -52,6 +17,9 @@ import { recoveryTestCommand, recoveryTestFollowCommand, scrubCommand, scrubCont
 import { BUILTIN_CHECKS, asBuiltinCheck, builtinOffProblem, reservedValidatorProblem } from "./builtinCheck";
 import { MIN_RECOVERY_TEST_CADENCE_SECONDS, cadenceProblem, formatCadence, parseCadence } from "./duration";
 import { useOperation } from "./useOperation";
+import { ReadPlanFields } from "./ReadPlanFields";
+import { priorityLabel, readPlanChanges, readPlanDraftOf, readPlanProblem } from "./readPlan";
+import type { ReadPlanDraft } from "./readPlan";
 import { assuranceModelSettled, noteAssuranceChanged, useFactsIndex } from "./verificationModel";
 import type { ArtifactAssurance, OperationKind, ValidatorResult } from "./types";
 
@@ -60,7 +28,7 @@ const RECOVERY_DOCS = "https://github.com/retnd/retnd/blob/main/docs/recovery.md
 type Policy = "follow" | "own";
 type TestMode = "off" | "builtin" | "required" | "custom";
 
-interface Draft { policy: Policy; scrubEvery: string; strategy: string; mode: TestMode; testEvery: string; validator: string; builtinCheck: string }
+interface Draft { policy: Policy; scrubEvery: string; strategy: string; mode: TestMode; testEvery: string; validator: string; builtinCheck: string; readPlan: ReadPlanDraft }
 
 const draftOf = (s: BackupSetAssurance): Draft => ({
   policy: s.isOverride ? "own" : "follow",
@@ -69,11 +37,10 @@ const draftOf = (s: BackupSetAssurance): Draft => ({
   mode: s.recoveryTest.mode === "required" || s.recoveryTest.mode === "custom" || s.recoveryTest.mode === "builtin" ? s.recoveryTest.mode : "off",
   testEvery: formatCadence(s.recoveryTest.cadenceSeconds),
   validator: s.recoveryTest.validatorId,
-  builtinCheck: asBuiltinCheck(s.recoveryTest.builtinCheck)
+  builtinCheck: asBuiltinCheck(s.recoveryTest.builtinCheck),
+  readPlan: readPlanDraftOf(s)
 });
 
-/** The validator an own policy sends: none for off, and none for builtin, which
- *  the loader refuses to see one beside ("mode builtin runs no validator"). */
 const ownValidator = (d: Draft): string => (d.mode === "off" || d.mode === "builtin" ? "" : d.validator);
 
 function splitSet(setId: string): [string, string] {
@@ -88,15 +55,12 @@ export function AssuranceSection({ setId, readOnly }: { setId: string; readOnly:
   const [source, setName] = splitSet(setId);
   const [policy, setPolicy] = useState<BackupSetAssurance | null>(null);
   const [due, setDue] = useState<AssuranceDue | null>(null);
+  const [reads, setReads] = useState<AssuranceReads | null>(null);
+  const [resolved, setResolved] = useState<ReadPlanDraft | null>(null);
   const [latest, setLatest] = useState<ArtifactAssurance | undefined>(undefined);
-  // The newest backup, whose claims this card shows. The claims themselves are
-  // the verification model's (issue #1134), so this chip row is the same one the
-  // Backups list and the backup's own page draw for that backup.
   const [newestId, setNewestId] = useState<string | null>(null);
   const model = useFactsIndex();
   const facts = newestId ? model.byArtifact[newestId] ?? null : null;
-  // The newest copy's own recovery record, for a server that does not send
-  // validator_declared: true when every live copy was recorded not_configured.
   const [copyNotConfigured, setCopyNotConfigured] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [opId, setOpId] = useState<string | null>(null);
@@ -107,17 +71,8 @@ export function AssuranceSection({ setId, readOnly }: { setId: string; readOnly:
   const [validatorResult, setValidatorResult] = useState<ValidatorResult | null | undefined>(undefined);
   const operations = !!api?.offers.operations;
   const canRunTest = !!api?.offers.recoveryTest;
-  // Following a run needs either: a scrub run (operations) or a recovery test
-  // run (recoveryTest) both read their progress through the same seam.
   const follow = operations || canRunTest;
-  // A test on a set with no validator can only be refused (#1108). The engine's
-  // own dry run says so before the first press (validatorDeclared); a server
-  // that does not send it is read from the newest copy's recorded state.
   const declared = policy?.recoveryTest.validatorDeclared;
-  // effective_check is the engine's answer to "what would a test run now"
-  // (#1111): "builtin" is a test that can run, so it is never the refusal
-  // state; "none" is, with the engine's reason; absent falls back to the
-  // pre-#1111 reading of validatorDeclared and the newest copy's record.
   const effective = policy?.recoveryTest.effectiveCheck;
   const noValidator = effective === "builtin" || effective === "validator" ? false
     : effective === "none" ? true
@@ -133,9 +88,6 @@ export function AssuranceSection({ setId, readOnly }: { setId: string; readOnly:
       (d) => { if (mountedRef.current) setDue(d); },
       () => { if (mountedRef.current) setDue(null); }
     );
-    // The copies are read before the policy is shown, so the Run recovery test
-    // button is never drawn enabled for the instant before the copy's own
-    // record (the fallback for a server without validator_declared) is known.
     let newestClaim: ArtifactAssurance | undefined;
     let recordedNotConfigured = false;
     if (api) {
@@ -151,11 +103,12 @@ export function AssuranceSection({ setId, readOnly }: { setId: string; readOnly:
     setLatest(newestClaim);
     setNewestId(newestClaim?.artifactId ?? null);
     setCopyNotConfigured(recordedNotConfigured);
+    root.getAssuranceReads().then((r) => { if (mountedRef.current) setReads(r); }, () => undefined);
     setPolicy(p);
+    setResolved(readPlanDraftOf(p));
     setDraft(draftOf(p));
   }, [root, api, setId, source, setName, mountedRef]);
 
-  // Mount: read the set, and attach to a running operation if there is one.
   useEffect(() => {
     let live = true;
     void (async () => {
@@ -170,12 +123,6 @@ export function AssuranceSection({ setId, readOnly }: { setId: string; readOnly:
     return () => { live = false; };
   }, [api, follow, setId, refresh]);
 
-  // The old answer stays marked as "being re-checked" from the start of a
-  // run until the claims have been re-read AFTER it ended, so a failing
-  // scrub never leaves a pass on screen for the gap between the two.
-  // The run ended: every surface that shows this set's claims re-reads together
-  // (the model's subscription), and the chip stops saying "re-checking" only
-  // once that read has landed.
   const op = useOperation(follow ? api : undefined, opId, (o) => {
     noteAssuranceChanged();
     void Promise.all([refresh(), assuranceModelSettled()]).finally(() => { if (mountedRef.current) setSettled(o.id); });
@@ -199,7 +146,6 @@ export function AssuranceSection({ setId, readOnly }: { setId: string; readOnly:
 
   const set = (p: Partial<Draft>) => { setDraft((d) => (d ? { ...d, ...p } : d)); setSaved(false); };
 
-  // A link from a Recovery chip ("This set's own policy") lands here.
   useEffect(() => {
     if (policy && window.location.hash === "#assurance") document.getElementById("assurance")?.scrollIntoView({ block: "start" });
   }, [policy]);
@@ -210,6 +156,7 @@ export function AssuranceSection({ setId, readOnly }: { setId: string; readOnly:
   const validatorMissing = own && !!draft && draft.mode !== "off" && draft.mode !== "builtin" && draft.validator.trim() === "" && !policy?.recoveryTest.validatorId;
   const builtinProblem = own && draft ? builtinOffProblem(draft.mode, draft.builtinCheck) : null;
   const reservedProblem = own && draft && draft.mode !== "off" && draft.mode !== "builtin" ? reservedValidatorProblem(draft.validator) : null;
+  const readPlanIssue = own && draft ? readPlanProblem(draft.readPlan) : null;
   const customNeedsValidator = own && !!draft && draft.mode === "custom" && draft.validator.trim() === "";
 
   const save = async () => {
@@ -226,7 +173,8 @@ export function AssuranceSection({ setId, readOnly }: { setId: string; readOnly:
           recoveryTestMode: draft.mode,
           recoveryTestCadenceSeconds: draft.mode === "custom" ? parseCadence(draft.testEvery) ?? 0 : 0,
           recoveryTestValidatorId: ownValidator(draft),
-          recoveryTestBuiltinCheck: draft.builtinCheck
+          recoveryTestBuiltinCheck: draft.builtinCheck,
+          ...(resolved ? readPlanChanges(draft.readPlan, resolved) : {})
         };
         await root.patchBackupSetAssurance(source, setName, patch);
       }
@@ -281,7 +229,7 @@ export function AssuranceSection({ setId, readOnly }: { setId: string; readOnly:
             </InfoTooltip>
             {draft.policy === "follow" ? (
               <div style={{ color: "var(--text-2)", fontSize: "var(--text-sm)" }} data-testid="resolved-policy">
-                {"Following the deployment: scrub every " + formatCadence(policy.scrub.cadenceSeconds) + ", reading " + (policy.scrub.strategy || "auto") + ". "}
+                {"Following the deployment: scrub every " + formatCadence(policy.scrub.cadenceSeconds) + ", reading " + (policy.scrub.strategy || "auto") + ". Priority " + priorityLabel(policy.priority ?? "drive_life") + ". "}
                 {policy.recoveryTest.mode === "off"
                   ? "Recovery tests are off."
                   : policy.recoveryTest.mode === "builtin"
@@ -361,6 +309,9 @@ export function AssuranceSection({ setId, readOnly }: { setId: string; readOnly:
                     The validator is the name of a script of yours: <span className="mono">NAME.local.sh</span> under <span className="mono">{"recovery-test/" + source + "/" + setName}</span> in the workflow root. Write the name without the <span className="mono">.local.sh</span> suffix. The engine re-reads the recovered copy and checks its digest, then runs the script and records the claim itself.
                   </div>
                 )}
+                <ReadPlanFields draft={draft.readPlan} saved={resolved ?? draft.readPlan} onChange={(patch) => set({ readPlan: { ...draft.readPlan, ...patch } })} readOnly={readOnly}
+                  reads={reads} scope="set" />
+                {readPlanIssue ? <div role="alert">{readPlanIssue}</div> : null}
                 {scrubProblem ? <div role="alert">{scrubProblem}</div> : null}
                 {builtinProblem ? <div role="alert">{builtinProblem}</div> : null}
                 {reservedProblem ? <div role="alert">{reservedProblem}</div> : null}
@@ -370,7 +321,8 @@ export function AssuranceSection({ setId, readOnly }: { setId: string; readOnly:
                   recoveryTestMode: draft.mode,
                   recoveryTestCadenceSeconds: draft.mode === "custom" ? parseCadence(draft.testEvery) ?? 0 : 0,
                   recoveryTestValidatorId: ownValidator(draft),
-                  recoveryTestBuiltinCheck: draft.builtinCheck
+                  recoveryTestBuiltinCheck: draft.builtinCheck,
+                  ...(resolved ? readPlanChanges(draft.readPlan, resolved) : {})
                 })]} />
                 {testProblem ? <div role="alert">{testProblem}</div> : null}
                 {customNeedsValidator || validatorMissing ? (
@@ -383,7 +335,7 @@ export function AssuranceSection({ setId, readOnly }: { setId: string; readOnly:
             </div>
             <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
               <button className="btn btn--sm btn--primary"
-                disabled={readOnly || scrubProblem !== null || testProblem !== null || customNeedsValidator || validatorMissing || builtinProblem !== null || reservedProblem !== null
+                disabled={readOnly || scrubProblem !== null || testProblem !== null || customNeedsValidator || validatorMissing || builtinProblem !== null || reservedProblem !== null || readPlanIssue !== null
                   || (draft.policy === "follow" && !policy.isOverride)}
                 onClick={() => void save()}>Save policy</button>
               {saved ? <span role="status">Saved</span> : null}
