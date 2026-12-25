@@ -258,6 +258,9 @@ type SnapshotRetentionPreview struct {
 	KeepCount         int
 	DeleteCount       int
 	OperationID       string
+
+	RestorePointRead string
+	Running          bool
 }
 
 // RepositoryHealth is one repository domain's own verdict. See

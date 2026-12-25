@@ -25,15 +25,16 @@ const (
 	OpValidator    Op = "validator"
 	OpTransfer     Op = "transfer"
 	OpDeleteGate   Op = "delete_gate"
+	OpSnapshotRead Op = "snapshot_read"
 )
 
 func AllOps() []Op {
-	return []Op{OpReconcile, OpScrub, OpRecoveryTest, OpValidator, OpTransfer, OpDeleteGate}
+	return []Op{OpReconcile, OpScrub, OpRecoveryTest, OpValidator, OpTransfer, OpDeleteGate, OpSnapshotRead}
 }
 
 func (o Op) paced() bool {
 	switch o {
-	case OpReconcile, OpScrub, OpRecoveryTest, OpValidator:
+	case OpReconcile, OpScrub, OpRecoveryTest, OpValidator, OpSnapshotRead:
 		return true
 	}
 	return false
@@ -122,6 +123,20 @@ func New(opts Options) *Reader {
 		r.custom = true
 	}
 	return r
+}
+
+func (r *Reader) Pace(ctx context.Context, op Op, n int) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if r == nil || n <= 0 {
+		return nil
+	}
+	r.add(op, "", n)
+	if r.limiter != nil && op.paced() {
+		return r.limiter.Wait(ctx, op, n)
+	}
+	return nil
 }
 
 func (r *Reader) Open(ctx context.Context, op Op, path string) (io.ReadSeekCloser, error) {

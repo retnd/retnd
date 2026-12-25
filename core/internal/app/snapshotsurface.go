@@ -10,6 +10,7 @@ import (
 
 	"github.com/retnd/retnd/core/internal/backupengine"
 	"github.com/retnd/retnd/core/internal/config"
+	"github.com/retnd/retnd/core/internal/localread"
 	"github.com/retnd/retnd/core/internal/model"
 	"github.com/retnd/retnd/core/internal/retention"
 	"github.com/retnd/retnd/core/internal/snapshotretention"
@@ -371,21 +372,37 @@ func (s *Service) SnapshotRetentionPreview(ctx context.Context, sourceName, setN
 	if err != nil {
 		return SnapshotRetentionPreview{}, err
 	}
-	return SnapshotRetentionPreview{Verdicts: verdicts, Slots: slots, Selection: bs.Retention.Selection}, nil
+	sentence, err := pruner.RestorePointRead(ctx, at, bs, verdicts)
+	if err != nil {
+		return SnapshotRetentionPreview{}, err
+	}
+	return SnapshotRetentionPreview{Verdicts: verdicts, Slots: slots, Selection: bs.Retention.Selection, RestorePointRead: sentence}, nil
 }
 
-func (s *Service) SnapshotRetentionApply(ctx context.Context, sourceName, setName string, at time.Time, confirmed []snapshotretention.Verdict) ([]snapshotretention.Verdict, error) {
+func (s *Service) SnapshotReadRestorePoint(ctx context.Context, sourceName, setName string, at time.Time, confirmed []snapshotretention.Verdict, onLimit func(snapshot backupengine.SnapshotID, why string)) (snapshotretention.Reading, error) {
+	bs, pruner, closeRepo, err := s.snapshotPruner(ctx, sourceName, setName)
+	if err != nil {
+		return snapshotretention.Reading{}, err
+	}
+	defer closeRepo()
+	pruner.OnLimit = onLimit
+
+	return pruner.ReadRestorePoint(ctx, at, bs, confirmed)
+}
+
+func (s *Service) SnapshotRetentionApplyAfterRead(ctx context.Context, sourceName, setName string, at time.Time, confirmed []snapshotretention.Verdict, reading snapshotretention.Reading, stop context.Context) ([]snapshotretention.Verdict, error) {
 	bs, pruner, closeRepo, err := s.snapshotPruner(ctx, sourceName, setName)
 	if err != nil {
 		return nil, err
 	}
 	defer closeRepo()
+	pruner.Cancelled = func() bool { return stop.Err() != nil }
 
 	if s.MaintenanceFence != nil {
 		pruner.Repository = s.MaintenanceFence.GuardSnapshots(bs.Repository.Domain, pruner.Repository)
 	}
 
-	return pruner.Apply(ctx, at, bs, confirmed)
+	return pruner.ApplyAfterRead(ctx, at, bs, confirmed, reading)
 }
 
 func (s *Service) snapshotPruner(ctx context.Context, sourceName, setName string) (config.BackupSet, snapshotretention.Pruner, func(), error) {
@@ -404,7 +421,20 @@ func (s *Service) snapshotPruner(ctx context.Context, sourceName, setName string
 		return config.BackupSet{}, snapshotretention.Pruner{}, nil, err
 	}
 
-	return bs, snapshotretention.Pruner{Catalog: catalog, Repository: repo}, closeRepo, nil
+	pruner := snapshotretention.Pruner{
+		Catalog:    catalog,
+		Repository: repo,
+		Now:        s.now,
+		IdleLimit:  s.SnapshotReadIdleLimit,
+	}
+	if loc, err := s.repositoryLocation(bs); err == nil && loc.Kind == backupengine.LocationLocal && s.Reads != nil {
+		pruner.Pace = func(ctx context.Context, bytes int) error {
+			return s.Reads.Pace(ctx, localread.OpSnapshotRead, bytes)
+		}
+		pruner.Rate = s.Reads.Rate
+	}
+
+	return bs, pruner, closeRepo, nil
 }
 
 // SnapshotRetentionPreview is the verdicts plus, under selection:
@@ -415,6 +445,8 @@ type SnapshotRetentionPreview struct {
 	Verdicts  []snapshotretention.Verdict
 	Slots     []retention.GFSTierSlots
 	Selection string
+
+	RestorePointRead string
 }
 
 // VerifySnapshotRequest is one on-demand verification.
@@ -527,6 +559,7 @@ func (s *Service) VerifySnapshot(ctx context.Context, req VerifySnapshotRequest)
 		SamplePercent: sample,
 		RestoreTarget: target,
 	})
+	s.recordVerification(ctx, run.RunID, started, report, verr)
 
 	// The restored tree goes, and only on success. Both halves are
 	// snapshotlifecycle.discardDrillOutput's reasoning applied to the
@@ -557,6 +590,26 @@ func (s *Service) VerifySnapshot(ctx context.Context, req VerifySnapshotRequest)
 	}
 
 	return result, nil
+}
+
+func (s *Service) recordVerification(ctx context.Context, runID string, started time.Time, report backupengine.VerifyReport, verr error) {
+	catalog, ok := s.Journal.(snapshotretention.Catalog)
+	if !ok {
+		return
+	}
+	outcome, why := snapshotretention.ClassifyRead(report, verr)
+	if outcome == snapshotretention.ReadIncomplete || (outcome == snapshotretention.ReadGood && !report.Level.AtLeast(model.LevelContentFull)) {
+		return
+	}
+	recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	err := catalog.RecordSnapshotRead(recordCtx, state.SnapshotRead{
+		RunID: runID, Outcome: state.SnapshotReadOutcome(outcome), Level: string(report.Level),
+		StartedAt: started, FinishedAt: s.now(), BytesRead: report.BytesVerified, FilesRead: report.FilesVerified, Reason: why,
+	})
+	if err != nil {
+		s.Logger.Error(recordCtx, "record-snapshot-verification", err)
+	}
 }
 
 // drillDirectoryFor reserves the directory ONE on-demand restore drill

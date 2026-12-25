@@ -361,6 +361,7 @@ func (f *Fence) forgetIfIdle(domain model.RepositoryDomainID, g *gate) {
 type SnapshotRepository interface {
 	LookupSnapshot(ctx context.Context, id backupengine.SnapshotID) (backupengine.SnapshotInfo, error)
 	DeleteSnapshot(ctx context.Context, id backupengine.SnapshotID) error
+	Verify(ctx context.Context, id backupengine.SnapshotID, req backupengine.VerifyRequest) (backupengine.VerifyReport, error)
 }
 
 // GuardSnapshots wraps a repository so that every manifest delete against
@@ -386,6 +387,10 @@ type guarded struct {
 
 func (g guarded) LookupSnapshot(ctx context.Context, id backupengine.SnapshotID) (backupengine.SnapshotInfo, error) {
 	return g.repo.LookupSnapshot(ctx, id)
+}
+
+func (g guarded) Verify(ctx context.Context, id backupengine.SnapshotID, req backupengine.VerifyRequest) (backupengine.VerifyReport, error) {
+	return g.repo.Verify(ctx, id, req)
 }
 
 func (g guarded) DeleteSnapshot(ctx context.Context, id backupengine.SnapshotID) error {
