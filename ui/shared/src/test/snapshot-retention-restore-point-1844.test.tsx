@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 import { ApiProvider } from "@shared/api/ApiContext";
@@ -222,15 +222,16 @@ describe("snapshot retention reads the restore point before it deletes (#1844)",
 
     const notice = await screen.findByTestId("apply-busy");
     expect(notice.textContent).toBe(STILL + " Nothing was deleted.");
-    expect(screen.getByRole("button", { name: "Preview again" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Apply plan" })).toBeNull();
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByRole("button", { name: "Preview again" })).toBeTruthy();
+    expect(dialog.queryByRole("button", { name: "Apply plan" })).toBeNull();
   });
 
   it("does not send the spent plan a second time after that refusal (#1859)", async () => {
     const apply = await refusedWithStillRunning();
     await screen.findByTestId("apply-busy");
 
-    fireEvent.click(screen.getByRole("button", { name: "Preview again" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Preview again" }));
 
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(apply).toHaveBeenCalledTimes(1);

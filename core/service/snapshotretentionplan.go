@@ -336,7 +336,7 @@ func (b *BackupService) executeSnapshotRetentionApply(opCtx context.Context, req
 		b.logger.SnapshotRestorePointUnfinished(context.Background(), stored.set.String(), string(snapshot), 0, why)
 	})
 	if errors.Is(err, snapshotretention.ErrReadStillRunning) {
-		b.failSnapshotRetentionApply(run, fmt.Errorf("service: apply snapshot retention: %w", err), err.Error()+"; no snapshots were deleted")
+		b.failSnapshotRetentionApply(run, err, err.Error()+" No snapshots were deleted.")
 		return
 	}
 	if err != nil {

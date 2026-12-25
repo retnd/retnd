@@ -31,7 +31,7 @@ import { snapshotTierSelections, unplacedSelections } from "@shared/pages/snapsh
 
 type ApplyOutcome =
   | { kind: "stale" }
-  | { kind: "busy" }
+  | { kind: "busy"; message?: string }
   | { kind: "failed"; message: string }
   | null;
 
@@ -241,8 +241,9 @@ export function SnapshotRetentionPage({ readOnly }: { readOnly: boolean }) {
         setApplyBusy(false);
         setReading(null);
         const code = apiErrorOf(e)?.code;
-        if (code === "RETENTION_PLAN_STALE" || code === "RETENTION_APPLY_BUSY") setSpent({ planId, why: "refused" });
-        if (followed && code !== "RETENTION_PLAN_STALE" && code !== "RETENTION_APPLY_BUSY") {
+        const busyCode = code === "RETENTION_APPLY_BUSY" || code === "RETENTION_READ_STILL_RUNNING";
+        if (code === "RETENTION_PLAN_STALE" || busyCode) setSpent({ planId, why: "refused" });
+        if (followed && code !== "RETENTION_PLAN_STALE" && !busyCode) {
           setSpent({ planId, why: "refused" });
           setFailedAfter(
             e instanceof RetndError
@@ -254,9 +255,11 @@ export function SnapshotRetentionPage({ readOnly }: { readOnly: boolean }) {
         setApplyOutcome(
           code === "RETENTION_PLAN_STALE"
             ? { kind: "stale" }
-            : code === "RETENTION_APPLY_BUSY"
-              ? { kind: "busy" }
-              : { kind: "failed", message: describeFailure(e, "Could not apply the plan.").message }
+            : code === "RETENTION_READ_STILL_RUNNING"
+              ? { kind: "busy", message: apiErrorOf(e)?.message }
+              : code === "RETENTION_APPLY_BUSY"
+                ? { kind: "busy" }
+                : { kind: "failed", message: describeFailure(e, "Could not apply the plan.").message }
         );
       }
     );
@@ -584,7 +587,9 @@ export function SnapshotRetentionPage({ readOnly }: { readOnly: boolean }) {
         ) : null}
         {applyOutcome?.kind === "busy" ? (
           <p data-testid="apply-busy" style={{ margin: 0, color: "var(--text)" }}>
-            {"Another apply is running for this set. Nothing was deleted. Wait for it to finish, then preview again."}
+            {applyOutcome.message !== undefined
+              ? applyOutcome.message + " Nothing was deleted."
+              : "Another apply is running for this set. Nothing was deleted. Wait for it to finish, then preview again."}
           </p>
         ) : null}
         {applyOutcome?.kind === "failed" ? (

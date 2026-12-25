@@ -38,7 +38,7 @@ type Reading struct {
 	Limited    bool
 }
 
-var ErrReadStillRunning = errors.New("snapshotretention: an earlier read of this backup set's restore point was given up on and is still running, so no new read is started until the storage answers it or the daemon restarts")
+var ErrReadStillRunning = errors.New("An earlier read of this backup set's restore point was given up on and is still running, so no new read is started until the storage answers it or the daemon restarts.") //nolint:staticcheck
 
 var abandonedReads sync.Map
 
