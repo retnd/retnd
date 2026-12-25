@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { SettingsTree } from "@shared/layouts/SettingsTree";
@@ -34,7 +34,19 @@ function renderTree(panels: Array<[string, string]>) {
 
 const PANELS: Array<[string, string]> = [["alpha", "Alpha"], ["beta", "Beta"], ["gamma", "Gamma"]];
 
-afterEach(() => window.localStorage.clear());
+const scrolledTo: string[] = [];
+
+beforeEach(() => {
+  scrolledTo.length = 0;
+  Element.prototype.scrollIntoView = vi.fn(function (this: Element) {
+    scrolledTo.push(this.id);
+  });
+});
+
+afterEach(() => {
+  Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+  window.localStorage.clear();
+});
 
 describe("SettingsTree (#1820)", () => {
   it("lists every anchored panel from the page, named by its heading", () => {
@@ -75,12 +87,14 @@ describe("SettingsTree (#1820)", () => {
     expect(items[0]).toHaveFocus();
   });
 
-  it("Enter on an entry puts the panel's id in the URL hash", async () => {
+  it("Enter on an entry puts the panel's id in the URL hash and moves to the panel", async () => {
     const user = userEvent.setup();
     renderTree(PANELS);
     screen.getByRole("treeitem", { name: "Beta" }).focus();
     await user.keyboard("{Enter}");
     expect(screen.getByTestId("hash")).toHaveTextContent("#beta");
+    await waitFor(() => expect(document.getElementById("beta")).toHaveFocus());
+    expect(scrolledTo).toEqual(["beta"]);
   });
 
   it("renders nothing when the page has no anchored panels", () => {
