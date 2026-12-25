@@ -31,12 +31,12 @@ const fromDrive = (d: WireDrive): DriveReading => ({
   yearsLeftReason: d.years_left_reason ?? null,
   workload: d.workload ? { tbPerYear: n(d.workload.tb_per_year), ratedTbPerYear: n(d.workload.rated_tb_per_year) } : null,
   warnings: (d.warnings ?? []).map((w) => ({ code: w.code ?? "", message: w.message ?? "" })),
-  missing: (d.missing ?? []).map(fromMissing)
+  missing: (d.missing ?? []).map(fromMissing),
+  lastGoodReadAt: "last_good_read_at" in d ? d.last_good_read_at ?? null : undefined
 });
 
 export const fromWireDrives = (r: WireDrivesResponse): DrivesReport => ({
   enabled: r.enabled ?? false, reader: r.reader ?? "none", readAt: r.read_at ?? null,
-  lastGoodReadAt: "last_good_read_at" in r ? (r as WireDrivesResponse & { last_good_read_at?: string | null }).last_good_read_at ?? null : undefined,
   drives: (r.drives ?? []).map(fromDrive), missing: (r.missing ?? []).map(fromMissing)
 });
 
@@ -71,6 +71,11 @@ const fromColumn = (c: WireStorageCostColumn): CostColumn => ({
 
 export const fromWireStorageCosts = (r: WireStorageCostsResponse): StorageCostTable => ({
   set: r.set ?? null, currency: r.currency, note: r.note,
+  usage: {
+    storedBytes: r.usage.stored_bytes, objects: r.usage.objects, writtenBytesPerMonth: r.usage.written_bytes_per_month,
+    putOpsPerMonth: r.usage.put_ops_per_month, readBytesPerMonth: r.usage.read_bytes_per_month,
+    restoreBytes: r.usage.restore_bytes, restoreObjects: r.usage.restore_objects
+  },
   priceFile: { collectedOn: r.price_file.collected_on || null, source: r.price_file.source, problem: r.price_file.problem ?? null },
   columns: r.columns.map(fromColumn)
 });
