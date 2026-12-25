@@ -244,7 +244,7 @@ copy on it is encrypted. Copies already stored in plaintext are encrypted only w
 `retnd encryption reencrypt`. An external key provider writes copies, but its key is not in the bundle; moving to a new external key, retiring the old one and what to do after a compromise are
 `retnd encryption policy patch --keep-previous`, `key supersede`, `reencrypt --key`, `key retire` and `--forget-previous`, in the order
 [`docs/encrypted-copies.md`](docs/encrypted-copies.md#retiring-an-external-key) gives. `retnd encryption decrypt` opens a copy into a file from the bundle and
-the sidecar (the stock `age` tool still works as the independent fallback), and
+the sidecar or the artifact's SHA-256 (with only the bundle, the stock `age` tool is the route, with no digest check), and
 `retnd encryption key import` registers a key from a bundle on a rebuilt host. The whole picture is in
 [`docs/encrypted-copies.md`](docs/encrypted-copies.md), the recovery steps are in
 [`docs/recovery-without-a-terminal.md`](docs/recovery-without-a-terminal.md#6-an-encrypted-copy-has-to-be-opened-on-a-machine-with-no-state),

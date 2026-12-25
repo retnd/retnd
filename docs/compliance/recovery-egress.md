@@ -10,12 +10,14 @@ holds it.
 
 ## What leaves
 
-The bytes of one artifact, to exactly one of three places the requester named
+The bytes of one artifact, to exactly one of four places the requester named
 when the grant was minted:
 
 - the HTTP client that redeems the grant (`download`),
 - a new file under the configured recovery staging root (`staging`),
-- another storage destination the operator has already configured (`storage`).
+- another storage destination the operator has already configured (`storage`),
+- the source host the backup came from, over SFTP, into a new folder under the source's
+  path (`source`, the default of `retnd recover`).
 
 Nothing else. A recovery returns no credential, no key, no source host and no
 path from outside the staging root: its responses carry the artifact id, the

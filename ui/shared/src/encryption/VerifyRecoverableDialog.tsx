@@ -126,7 +126,7 @@ export function VerifyRecoverableDialog({
           <p data-egress="" style={{ margin: 0 }}>
             <strong>Reading this copy back costs egress.</strong>{" "}
             {(copy.storedSize !== null ? bytes(copy.storedSize) + " read. " : "") +
-              "The provider bills it at its rate; I hold no price list. Nothing in this product runs this check on its own."}
+              "The provider bills it at its rate, which I do not know. Nothing in this product runs this check on its own."}
           </p>
           <InfoTooltip id="encryption.verify.acceptCost" block>
             <Acknowledgement checked={ack} onChange={setAck}>I accept this read</Acknowledgement>

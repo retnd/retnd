@@ -32,10 +32,12 @@ it sends nothing unless the operator selected that channel and named its URL (se
 "Alert delivery" below).
 
 The app does open outbound network connections, and it opens exactly the ones
-the operator configured. There are four kinds, the alert webhook being the fourth
-and the one EPIC O added. SFTP sessions to the hosts named
+the operator configured. There are five kinds. SFTP sessions to the hosts named
 in the operator's own backup sets, made by the pinned rclone packages compiled
-into `/retnd`; connections to a storage destination (an S3 bucket, or any endpoint
+into `/retnd` (they read from the source and, when a recovery goes back to it or a write
+check runs, write to it); SSH sessions to the hosts the operator listed under
+`workflows.exec_connections`, which need not be a backup source, where a workflow hook runs
+and receives its script and its environment; connections to a storage destination (an S3 bucket, or any endpoint
 speaking the S3 API) the operator configured to hold retained copies, which carry
 the copies themselves (encrypted, if the operator turned that on, as described below);
 and, if the operator configured account recovery,
@@ -54,8 +56,9 @@ anywhere until the operator supplies a server to send it through.
 Recovering an artifact is the one feature that moves retained backup data out of the
 deployment, so it is stated here rather than left to be inferred. A recovery delivers one
 retained copy to exactly one target the signed-in operator named: a download in their own
-browser, a path under the host's recovery staging root, or another storage destination they
-configured. When several backups are recovered to a storage destination at once, a
+browser, a path under the host's recovery staging root, another storage destination they
+configured, or the source host the backup came from, over SFTP (the default of `retnd recover`,
+into a new folder under the source's path). When several backups are recovered to a storage destination or to the source host at once, a
 `recovery-manifest.json` is written there beside the recovered files, listing each file's name,
 size and SHA-256. It sends nothing to us, to a vendor or to any destination nobody configured.
 The grant that authorises a download is short-lived, single-use and tied to the session

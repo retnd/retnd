@@ -324,7 +324,7 @@ const (
 		"reports no progress while it waits."
 
 	retrievalDisclosureText = "Reading a copy back off a storage medium is billed by your provider. " +
-		"I hold no price list and no knowledge of your rates, so I report the bytes and the " +
+		"I do not know your rates, so I report the bytes and the " +
 		"storage class and stop there rather than showing you a number I made up."
 )
 

@@ -1,0 +1,51 @@
+# Everything that connects out, and what it sends
+
+This is the list behind the privacy disclosure's "what does it connect to" and "does any of it leave the NAS" sections. I wrote it from the code (every package that dials, sends mail, opens an SSH session, runs an operator program or serves a download), not from memory. `core/tests/privacygate` holds it: it fails when a Go package outside the tests starts dialling out without a row here, when a row names a package that no longer does, when the UI gains a `fetch`, `WebSocket`, `EventSource`, `sendBeacon` or an absolute URL in a file not listed below, and when the privacy pages stop saying the kinds listed here.
+
+What the guard sees is a call to `net.Dial`, `net.Dialer`, `.DialContext`, `net.Lookup*`, `net.DefaultResolver`, `net.Listen`, an `http.Client`, `http.DefaultClient`, `http.DefaultTransport`, `http.Get/Post/Head/PostForm`, `ReverseProxy`, `exec.Command*`, `procseam.Command*`, `sftp.NewClient`, or an import of `golang.org/x/crypto/ssh`, `net/smtp`, an rclone backend or `kopia/repo/blob/s3`. A package that reaches the network only through another listed package (the lifecycle engine uploading through the rclone adapter, say) has no row of its own; the package that dials does. What the guard cannot see is what a dependency does inside itself (rclone's S3 and SFTP code, the AWS SDK's own calls, kopia's S3 blob store); the rows for those packages say what retnd asks them to do.
+
+## Go packages
+
+| Id | What | Where (package, then the file that holds the call) | What is sent | When | Packages |
+|---|---|---|---|---|---|
+| OUT-1 | Retained copies to and from a storage destination (S3 or an S3-speaking endpoint) | `core/internal/transport/rclone` (`adapter.go`, `medium.go`) | The copy's bytes (an age file when encryption is on), object keys and sizes, listings, and the credentials as the request signature; a fixed probe object on a connection check | Backup placement and moves, scrub and restore tests (reads), a medium's connection check | `core/internal/transport/rclone` |
+| OUT-2 | An incremental (kopia) repository in a bucket | `core/internal/backupengine/kopia` (`s3connection.go`) | Kopia's encrypted blobs, bucket and prefix, credentials as the signature | Backup runs and repository maintenance | `core/internal/backupengine/kopia` |
+| OUT-3 | Reading a backup source over SFTP | `core/internal/transport/rclone` (`ssh.go`, `sourcestream.go`, `enumerate.go`) | Listings and stat requests, a `sha256sum` run on the host, the file bytes read back, and the key that authenticates | Discovery and ingest | `core/internal/transport/rclone` |
+| OUT-4 | A write check on a source | `core/internal/transport/rclone` (`sourcewriteprobe.go`) | A tiny probe file under the source's remote path, then its deletion | An operator's connection or write check (cached five minutes) | `core/internal/transport/rclone` |
+| OUT-5 | Recovery back to the source host, the default of `retnd recover` (target kind `source`) | `core/service` (`recover_run.go`, `recover_source.go`), `core/internal/transport/rclone` (`sourceupload.go`) | The verified recovered file into a new `retnd-recovered-*` folder under the source's path, SFTP only, never over an existing file; for a recovery of several, also `recovery-manifest.json` (names, sizes, SHA-256, placements, key ids) | An operator's recovery action | `core/service` |
+| OUT-6 | Recovery to a storage destination (target kind `storage`) | `core/service` (`recover_run.go` `uploadRecovered`, `recovermany.go`) | The recovered file and, for several, `recovery-manifest.json` | An operator's recovery action | `core/service` |
+| OUT-7 | Recovery as a browser download (target kind `download`) | `apps/common/webhost` (`handlers_recovery.go`), `apps/common/webhost/serve` (`ui.go`) | The verified recovered bytes, staged on the engine host first, to the signed-in browser session that minted the grant (single use, sixty seconds, session-bound) | An operator's click | `apps/common/webhost/serve` |
+| OUT-8 | Recovery into the staging folder (target kind `staging`) | `core/service` (`recover_run.go`) | A local file under the recovery staging root; nothing leaves the host | An operator's recovery action | `core/service` |
+| OUT-9 | Alert webhook | `core/internal/alert` (`httpsink.go`) | One JSON request per alert (kind, scope, title, message, time), never a credential or script output; HTTPS unless the operator allowed plain HTTP; no redirects | When an alert fires or refreshes, only with delivery `webhook` and a URL | `core/internal/alert` |
+| OUT-10 | Account mail | `apps/common/email` (`email.go`), `apps/common/auth/local` | A verification, password-reset or test message with a one-time link, to the operator's own address through the SMTP host they nominated | An operator's action | `apps/common/email` |
+| OUT-11 | Workflow hooks on a remote host | `core/internal/remoteexec` (`client.go`, `run.go`), `core/service` (`workflowpreflight.go`, `workflowengine.go`) | The hook's script and its resolved environment, secrets included, on the SSH session's standard input; the client pins the host key. The host comes from `workflows.exec_connections` and need not be a backup source | Each workflow run with remote steps, plus preflight and health probes | `core/internal/remoteexec`, `core/service` |
+| OUT-12 | Connection tests and the host-key probe | `core/internal/sourcecheck`, `core/internal/transport/rclone` (`hostkeyprobe.go`), `core/service` (`connectiontest.go`, `backupsethostkey.go`) | A DNS lookup, a TCP connect and an SSH key exchange with no credentials, to a host the operator typed or configured | A connection test or the wizard's host-key step | `core/internal/sourcecheck` |
+| OUT-13 | DNS lookups for redaction | `core/internal/obs` (`redact.go`) | A name lookup of each configured host, to learn which strings to redact; nothing else | Config load and reload | `core/internal/obs` |
+| OUT-14 | An operator's own program | `core/internal/secretref`, `core/internal/lifecycle` (`verify.go`, `restorecheck.go`), `core/internal/transport/rclone` (`keysource.go`, `passphrase.go`, `keyencryption.go`) | An argument vector the operator configured (key and secret commands, validators): a path or nothing. What such a program does on the network is the operator's | When the secret is needed, and on verify and restore tests | `core/internal/secretref`, `core/internal/lifecycle` |
+| OUT-15 | Validator and restore-check hooks in a local container, and drive health | `core/internal/hostrunner`, `core/internal/drives` (`smartctl`) | A local docker invocation with no network by default; a local `smartctl` read | Verify and restore tests, drive health | `core/internal/hostrunner`, `core/internal/drives` |
+| OUT-16 | The command line and the agent server talking to the engine | `core/internal/apiclient`, `core/cmd/retnd` | API calls with the session or token, to `RETND_API_URL` or the local deployment; plain HTTP to a non-loopback address needs an acknowledgement | When the operator runs a verb | `core/internal/apiclient`, `core/cmd/retnd` |
+| OUT-17 | The web host proxying to the engine, and its health check | `apps/common/webhost/serve` (`ui.go`), `apps/generic/cmd/retnd-web` (`main.go`) | Every UI request, forwarded to the engine upstream on the compose network; a GET to its own loopback | Each request; the container health check | `apps/common/webhost/serve`, `apps/generic/cmd/retnd-web` |
+| OUT-18 | In-process replays and local sockets | `apps/common/webhost` (`agentmcp.go`), `apps/common/auth/local` (`forwarded.go`), `core/internal/procseam` | Nothing leaves the process: an agent's tool call replayed into the router, a forwarded-header parse, the one wrapper over `exec.Command` | Agent calls | `core/internal/procseam` |
+| OUT-19 | Tools that ship in the repository and not in the product | `core/cmd/gotestwatch`, `core/internal/copycrypt/suitetest`, `apps/common/email/emailtest`, `core/internal/testtier` | Nothing in a deployment | Development and tests | `core/cmd/gotestwatch`, `core/internal/copycrypt/suitetest`, `apps/common/email/emailtest` |
+
+Metrics are pulled, not pushed: `GET /metrics` answers a scraper that holds its own credential, and nothing in the code pushes or remote-writes. The sidecar beside a local copy is not uploaded (`recovery.ManifestObjectKey` has no caller outside tests). Searched and not found in non-test Go: update checks, telemetry, analytics, ACME, price or exchange-rate fetches, `ssh.Dial`, `sftp.NewClient`, `exec.Command("ssh"…)`, other mail paths, WebSocket or gRPC imports (the last one by the `net` and `http` patterns above, not by a separate grep).
+
+## The UI
+
+The one API client is `ui/shared/src/api/client.ts` and it sends same-origin requests to `/api/v1`. The only other `fetch` calls are the session probe and the liveness probe, both same-origin. Absolute URLs in the UI sources are links the operator clicks (nothing is fetched), examples, or fixtures:
+
+| Id | File | What it holds |
+|---|---|---|
+| UI-1 | `ui/shared/src/api/client.ts` | The one `fetch`, to `BASE + path` |
+| UI-2 | `ui/shared/src/platform/localSession.ts` | A same-origin session probe |
+| UI-3 | `ui/shared/src/utilities/useServiceRecovery.ts` | A same-origin liveness probe |
+| UI-4 | `ui/shared/src/assurance/AssuranceSection.tsx` | A link to the recovery documentation |
+| UI-5 | `ui/shared/src/components/RecoveryFields.tsx` | Links to two mail-provider help pages, opened on click with `rel="noreferrer"` |
+| UI-7 | `ui/shared/src/pages/S3DestinationWizard.tsx` | Endpoint examples in presets |
+| UI-9 | `ui/shared/src/components/fieldHelpCopy.ts` | An example URL in help text |
+| UI-10 | `ui/shared/src/components/ActivityDock.tsx` | The default origin `http://127.0.0.1:8080` printed in a command the operator copies |
+| UI-11 | `ui/shared/src/design-system/icons.tsx` | The SVG namespace |
+| UI-12 | `ui/shared/src/components/stepterminal/hostile.ts` | Hostile-input fixtures that prove the sanitiser, never fetched |
+| UI-13 | `ui/shared/src/drives/mockDrives.ts`, `ui/shared/src/agents/mockAgents.ts` | Mock data |
+
+The fonts are served from the app's own `/fonts`, the page loads no external script or stylesheet, and the build has no telemetry.
