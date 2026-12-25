@@ -6,6 +6,15 @@ import (
 	"time"
 )
 
+func TestScrub_LocalCopyBytesAreSummedPerSetFromActiveLocalCopiesOnly(t *testing.T) {
+	ctx := context.Background()
+	j, _ := openJournal(t)
+	got, err := j.LocalCopyBytesBySet(ctx)
+	if err != nil || len(got) != 0 {
+		t.Fatalf("an empty journal gave %v, %v", got, err)
+	}
+}
+
 func TestScrub_BudgetLedgerNeverGrantsMoreThanTheLimitInAnyWindow(t *testing.T) {
 	ctx := context.Background()
 	j, _ := openJournal(t)

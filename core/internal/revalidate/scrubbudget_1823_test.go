@@ -251,6 +251,10 @@ func TestScrub_DefaultBudgetIsOneAndAHalfTimesTheDailyNeed(t *testing.T) {
 	if got, err := b.Limit(ctx); err != nil || got != 150*mib {
 		t.Errorf("default limit = %d, %v; want %d", got, err, 150*mib)
 	}
+	tiny := &Budget{Ledger: j, Need: func(context.Context) (int64, error) { return 10, nil }}
+	if got, _ := tiny.Limit(ctx); got != MinDefaultBudget {
+		t.Errorf("a default budget for 10 bytes a day is %d, want the floor %d so a small file can finish", got, MinDefaultBudget)
+	}
 	b.PerDay = perDay(0)
 	if got, _ := b.Limit(ctx); got != 0 {
 		t.Errorf("an explicit 0 gave limit %d, want 0 meaning no budget", got)
@@ -359,6 +363,18 @@ func TestScrub_AnExhaustedBudgetCostsAnIdlePollNothing(t *testing.T) {
 	}
 	if len(report.Skipped) != 1 || report.Skipped[0].Reason != SkipBudget {
 		t.Errorf("skipped = %+v, want the budget named as the reason", report.Skipped)
+	}
+}
+
+func TestScrub_LocalCopyBytesBySetSumsActiveLocalCopies(t *testing.T) {
+	ctx := context.Background()
+	j := openJournal(t)
+	now := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
+	a, _, _ := commitSized(t, j, "a.dump", 1, 3*mib, now)
+	commitSized(t, j, "b.dump", 2, 2*mib, now)
+	got, err := j.LocalCopyBytesBySet(ctx)
+	if err != nil || len(got) != 1 || got[a.Set] != 5*mib {
+		t.Errorf("sizes = %v, %v; want %d for the one set", got, err, 5*mib)
 	}
 }
 

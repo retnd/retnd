@@ -865,6 +865,36 @@ copy's own record (`next_due_at`), so a reconciliation or a catalog rebuild cann
 the clock on a copy nobody re-read. A **recovery test** is the stronger thing: recover,
 digest, then your validator (or, where you declared none, the built-in structure check).
 
+### A daily read budget, so a scrub cannot take the disks over
+
+The scrub re-reads local copies, and on a NAS that is the same pair of disks everything else
+uses. `assurance.scrub.read_budget_per_day` caps how many bytes the scrub reads in any rolling 24
+hours, over every set together:
+
+```yaml
+assurance:
+  scrub:
+    read_budget_per_day: 200000000000
+```
+
+- **Absent:** the budget is 1.5 times what your sets owe a day at their scrub cadence (the size of
+  the local copies, times 24 hours over the cadence). A set of 2 TB read every 7 days owes about
+  290 GB a day and gets about 430 GB. `0` means no budget at all, which is how it behaved before.
+  It is written in bytes, like every other size in the config (`200000000000` is 200 GB), and it is a deployment-wide setting, so a backup set cannot carry its own.
+- **When it runs out,** the pass stops reading. A copy that was part way through keeps the digest
+  it had computed and where it stopped, and the next pass picks up from that byte instead of
+  starting over, so a 16 GB dump is not read from zero every day. That is not a failure of the
+  copy: it has no verdict, no failure streak, and it stays due. If the file is replaced or
+  rewritten in the meantime, the saved position is thrown away and it is read from the start.
+- **It is counted on disk,** not in memory, so a container that restarts every hour does not get
+  a fresh budget each time, and a clock that jumps back does not forget what was already read.
+  The one thing it cannot do is notice a clock that jumps forward: the bytes it spent then age
+  out early. A copy flagged as changed since it was last verified is read before the others.
+- **If the budget is too small** to cover your sets within their cadence, retnd says so in the
+  log (`scrub_budget_short`, once a day) and in the `retnd_scrub_budget_remaining_bytes` gauge
+  next to `retnd_scrub_budget_covers_cadence`, and some copies are read less often than the cadence
+  promises. It does not quietly stretch the cadence.
+
 ### What runs on its own, with nothing configured
 
 Both `retnd serve` and `retnd daemon` run an assurance pass at every poll, with no
@@ -1224,6 +1254,8 @@ the order to work in is in
 | Scrub: `could not complete` | The endpoint did not answer. It says nothing about the copy | Fix reachability. Three failed or incomplete checks in a row degrade the set's health and raise `SCRUB_FAILING` once through your alert channels, and it clears on a later pass |
 | Scrub: `requires_restore` | The copy is archived | `retnd restore` (billed, hours), then `recover`. A scrub never starts that for you |
 | Scrub skipped for a set | The set is under an edit hold | The skip is visible; release the hold |
+| Scrub pass reads nothing, `budget` as the skip reason | The day's read budget is spent | Nothing is wrong. It resumes when bytes age out of the 24 hours; raise `assurance.scrub.read_budget_per_day` or set it to 0 if you want it faster |
+| `scrub_budget_short` in the log | The budget is below what the sets owe at their cadence | Raise the budget, lengthen `assurance.scrub.cadence`, or accept that coverage takes longer |
 | Recovery test: `Content verified`, `Recovery test failed` | The bytes are right and your validator said no | `RECOVERY_TEST_FAILING` is raised through your alert channels. The browser and `retnd recovery-test <source/backup-set>` show the verdict and the reason the engine recorded, and `retnd recovery-test <source/backup-set> --show-output` shows what the validator printed. The product is telling you the file is intact and your check disagrees |
 | Recovery test: `Recovered, readable` | The built-in structure check read the copy end to end and found it well formed. No validator ran | Nothing is wrong. It is a weaker claim than **Recovery test passed** on purpose, and it does not satisfy `mode: required`. Declare a validator if you need the stronger one |
 | Recovery test: `Recovery test failed` with the built-in check | The copy matched its recorded digest, so it is what was ingested, and it does not read as a complete file of the format it is (truncated, a bad checksum, or not the format its name says) | `RECOVERY_TEST_FAILING` is raised and names the check as the built-in structure check. Look at the source that produced the file, because the bytes are exactly what was backed up |

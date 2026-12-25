@@ -700,6 +700,13 @@ type Report struct {
 	KeyCustody KeyCustodyHealth
 
 	RepositoryMaintenance []RepositoryMaintenanceHealth
+
+	ScrubBudget *ScrubBudgetHealth
+}
+
+type ScrubBudgetHealth struct {
+	RemainingBytes int64
+	CoversCadence  bool
 }
 
 // NewReport bundles an already-computed ProcessHealth and set of

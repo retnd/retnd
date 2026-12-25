@@ -151,6 +151,16 @@ type Deps struct {
 	// scheduler and a manual scrub so they conflict instead of renewing.
 	Holder string
 
+	// Budget is the daily read budget every scrub in this process draws on.
+	// Nil means no budget. Share one across every Run so the day's bytes are
+	// counted once, whichever set or trigger read them.
+	Budget *Budget
+
+	// Cursors remembers how far a copy was read when the budget ran out, and
+	// which copies were found changed. Nil means a copy is always read from
+	// its start and nothing is flagged.
+	Cursors ScrubCursors
+
 	// OnResult, when non-nil, is called with each artifact's finding as it
 	// is concluded. It is the live-progress seam: per-copy progress is
 	// delivered here and never persisted.
@@ -213,6 +223,10 @@ type CopyResult struct {
 	// Refused is true when the read was not made because it would have
 	// spent money nobody acknowledged. A refusal is reported, not recorded.
 	Refused bool
+	// Deferred is true when the read stopped because the day's budget ran
+	// out. The copy keeps its place and resumes from where it stopped. It
+	// has no verdict, and it is not a failure.
+	Deferred bool
 }
 
 // Finding is one artifact Run examined.
@@ -321,6 +335,8 @@ const (
 	SkipHeld SkipReason = "held"
 	// SkipLeased means another scrubber holds the copy right now.
 	SkipLeased SkipReason = "leased"
+	// SkipBudget means the day's read budget is spent, so nothing was read.
+	SkipBudget SkipReason = "budget"
 )
 
 // Skip is one copy a pass did not scrub, and why.
@@ -413,17 +429,28 @@ func RunWith(ctx context.Context, deps Deps, set model.BackupSetID, cfg config.R
 		return report, nil
 	}
 
+	now := deps.now()
+	if !opts.Force {
+		spent, err := deps.Budget.Exhausted(ctx, now)
+		if err != nil {
+			return Report{}, fmt.Errorf("revalidate: reading the read budget: %w", err)
+		}
+		if spent {
+			report.Skipped = append(report.Skipped, Skip{Reason: SkipBudget})
+			return report, nil
+		}
+	}
+
 	records, err := deps.Journal.ListByBackupSet(ctx, set)
 	if err != nil {
 		return Report{}, fmt.Errorf("revalidate: listing %s: %w", set, err)
 	}
 
-	now := deps.now()
 	var due []state.Record
 	if opts.Force {
 		due = SelectEligible(records)
 	} else {
-		due = SelectDue(records, cfg, now)
+		due = changedAndStartedFirst(ctx, deps, records, cfg, now)
 	}
 	if opts.Only != nil {
 		kept := due[:0:0]
@@ -794,7 +821,7 @@ func otherVerifiedCopy(rec state.Record, copies []copyOutcome) (string, bool) {
 func copyResults(cs []copyOutcome) []CopyResult {
 	out := make([]CopyResult, 0, len(cs))
 	for _, c := range cs {
-		out = append(out, CopyResult{Medium: c.medium, Verdict: c.verdict, Class: c.class, Reason: c.reason, Refused: c.refused})
+		out = append(out, CopyResult{Medium: c.medium, Verdict: c.verdict, Class: c.class, Reason: c.reason, Refused: c.refused, Deferred: c.deferred})
 	}
 	return out
 }
@@ -813,7 +840,7 @@ func recordCopies(ctx context.Context, deps Deps, cfg config.Revalidation, rec s
 	}
 	for i := range copies {
 		c := copies[i]
-		if c.refused {
+		if c.refused || c.deferred {
 			continue
 		}
 		prior := byMedium[c.medium]
