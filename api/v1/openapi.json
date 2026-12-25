@@ -1001,6 +1001,521 @@
           "level"
         ]
       },
+      "StorageCostSettings": {
+        "type": "object",
+        "description": "GET and PATCH /settings/storage-costs. The storage_costs block as the engine reads it. A key the operator never set shows its default, or null where there is none.",
+        "additionalProperties": false,
+        "properties": {
+          "power_price_per_kwh": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "What a kilowatt hour costs, in the currency below. Null means it is not entered, so a drive's power is left out and said so."
+          },
+          "currency": {
+            "type": "string",
+            "description": "The currency of the operator's own costs, as a three letter code. USD when never set."
+          },
+          "host_share_per_month": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "The monthly share of the machine the drives sit in, in the currency above. Null means it is not entered."
+          },
+          "compare": {
+            "type": "array",
+            "description": "The provider classes in the table, by price file id. The default three when never set.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "price_file": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A price file of the operator's own. Null means the one that ships with the engine."
+          },
+          "available_providers": {
+            "type": "array",
+            "description": "Every provider class in the price file in use, to pick compare from.",
+            "items": {
+              "$ref": "#/components/schemas/StorageCostProvider"
+            }
+          }
+        },
+        "required": [
+          "power_price_per_kwh",
+          "currency",
+          "host_share_per_month",
+          "compare",
+          "price_file",
+          "available_providers"
+        ]
+      },
+      "StorageCostProvider": {
+        "type": "object",
+        "description": "One provider class the price file offers.",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The id to put in compare, such as aws/standard/us-east-1."
+          },
+          "label": {
+            "type": "string",
+            "description": "The provider and class as a person reads them."
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ]
+      },
+      "UpdateStorageCostSettingsRequest": {
+        "type": "object",
+        "description": "PATCH the storage_costs block. Every field is optional: omitted leaves the setting alone, and a negative power price or host share, an empty currency or price file, or an empty compare list clears it back to its default. A body that names nothing is refused.",
+        "additionalProperties": false,
+        "properties": {
+          "power_price_per_kwh": {
+            "type": "number",
+            "description": "What a kilowatt hour costs. Negative clears it.",
+            "x-go-pointer": true
+          },
+          "currency": {
+            "type": "string",
+            "description": "A three letter code. Empty clears it back to USD.",
+            "x-go-pointer": true
+          },
+          "host_share_per_month": {
+            "type": "number",
+            "description": "The monthly share of the host. Negative clears it.",
+            "x-go-pointer": true
+          },
+          "compare": {
+            "type": "array",
+            "description": "The provider classes to compare, by id. An empty list clears it back to the default three.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "price_file": {
+            "type": "string",
+            "description": "The path of a price file. Empty clears it back to the shipped one.",
+            "x-go-pointer": true
+          }
+        }
+      },
+      "StorageCostRedundancy": {
+        "type": "object",
+        "description": "What the provider's own documentation says about how many copies it keeps and where, quoted. Every field is null when the documentation does not say. The numbers are only filled where the quote states them.",
+        "additionalProperties": false,
+        "properties": {
+          "copies_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the number of copies is null, such as not stated by the provider. Null when copies is a number."
+          },
+          "scheme": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The redundancy in words, such as copies across three zones or erasure coding."
+          },
+          "places_at_least": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "True when the number of places is a lower bound, such as at least three."
+          },
+          "places_kind": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What a place is: zone, data center, region or the like."
+          },
+          "designed_durability": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The durability the provider states, as it states it."
+          },
+          "quote": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The sentence of the documentation the rest rests on."
+          },
+          "source_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the quote was read."
+          }
+        },
+        "required": [
+          "copies_reason",
+          "scheme",
+          "places_at_least",
+          "places_kind",
+          "designed_durability",
+          "quote",
+          "source_url"
+        ]
+      },
+      "StorageCostsResponse": {
+        "type": "object",
+        "description": "GET /storage-costs. What it costs to keep these backups on the operator's own drives and on the providers they picked, per month and for one full restore. An estimate: it leaves out taxes and discounts, and a drive at home is one copy in one place where a provider keeps several.",
+        "additionalProperties": false,
+        "properties": {
+          "set": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The backup set the table is for, or null for everything."
+          },
+          "currency": {
+            "type": "string",
+            "description": "The currency the operator's own costs are in."
+          },
+          "price_file": {
+            "$ref": "#/components/schemas/StoragePriceFile"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/StorageCostUsage"
+          },
+          "note": {
+            "type": "string",
+            "description": "The sentence that says what this is and is not."
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorageCostColumn"
+            }
+          }
+        },
+        "required": [
+          "set",
+          "currency",
+          "price_file",
+          "usage",
+          "note",
+          "columns"
+        ]
+      },
+      "StorageCostColumn": {
+        "type": "object",
+        "description": "One owned drive (or pool) or one provider and storage class. Each column keeps its own currency, and columns in different currencies are never added together.",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The id from the price file (aws/standard/us-east-1) or the configured drive."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "drive",
+              "provider"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string",
+            "description": "ISO 4217 code every figure in this column is in."
+          },
+          "copies": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "How many copies the product keeps, or null when the source does not say."
+          },
+          "places": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "In how many separate places, or null when the source does not say."
+          },
+          "redundancy": {
+            "$ref": "#/components/schemas/StorageCostRedundancy"
+          },
+          "minimum_storage_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The provider's minimum storage time, or null for a drive or when it is not published."
+          },
+          "early_delete_charged": {
+            "type": "boolean",
+            "description": "Whether deleting before the minimum storage time is billed."
+          },
+          "limited_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "writes",
+              "age",
+              null
+            ],
+            "description": "For a drive: what ends its life first. writes means the rated endurance, and the price is charged to writes. age means the life limit, and the price is charged to storage. Never both."
+          },
+          "prices_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The date these prices came into force, when the file says."
+          },
+          "source_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the provider's price was read."
+          },
+          "cells": {
+            "$ref": "#/components/schemas/StorageCostCells"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorageCostLine"
+            },
+            "description": "What the monthly figure is made of."
+          },
+          "caveats": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Things the figure leaves out or could not apply, in plain words."
+          },
+          "converted": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The monthly figure in the report currency, only when the operator gave a rate for this currency. Otherwise null."
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "label",
+          "currency",
+          "copies",
+          "places",
+          "redundancy",
+          "minimum_storage_days",
+          "early_delete_charged",
+          "limited_by",
+          "prices_from",
+          "source_url",
+          "cells",
+          "lines",
+          "caveats",
+          "converted"
+        ]
+      },
+      "StorageCostCells": {
+        "type": "object",
+        "description": "The rows of the comparison table for one column.",
+        "additionalProperties": false,
+        "properties": {
+          "stored_per_gb_month": {
+            "$ref": "#/components/schemas/StorageCostCell"
+          },
+          "per_1000_writes": {
+            "$ref": "#/components/schemas/StorageCostCell"
+          },
+          "per_1000_reads": {
+            "$ref": "#/components/schemas/StorageCostCell"
+          },
+          "per_gb_written": {
+            "$ref": "#/components/schemas/StorageCostCell"
+          },
+          "per_gb_read": {
+            "$ref": "#/components/schemas/StorageCostCell"
+          },
+          "per_gb_sent_out": {
+            "$ref": "#/components/schemas/StorageCostCell"
+          },
+          "monthly_for_set": {
+            "$ref": "#/components/schemas/StorageCostCell"
+          },
+          "full_restore": {
+            "$ref": "#/components/schemas/StorageCostCell"
+          }
+        },
+        "required": [
+          "stored_per_gb_month",
+          "per_1000_writes",
+          "per_1000_reads",
+          "per_gb_written",
+          "per_gb_read",
+          "per_gb_sent_out",
+          "monthly_for_set",
+          "full_restore"
+        ]
+      },
+      "StorageCostCell": {
+        "type": "object",
+        "description": "One figure in the comparison. value is an exact decimal in the column's currency, or null when it cannot be worked out, and then reason says why. A null is never a zero. at_least is only set on a total with some of its parts missing, and is what the known parts add up to.",
+        "additionalProperties": false,
+        "properties": {
+          "value": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The figure as an exact decimal string, or null when it is unknown."
+          },
+          "at_least": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the known parts add up to when value is null because a part is missing, otherwise null."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why value is null, or a short note on a figure that is not what it looks like (flash reads, for example), otherwise null."
+          }
+        },
+        "required": [
+          "value",
+          "at_least",
+          "reason"
+        ]
+      },
+      "StorageCostLine": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "One part of a monthly figure.",
+        "properties": {
+          "item": {
+            "type": "string"
+          },
+          "value": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Exact decimal in the column currency, or null with a reason."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why value is null."
+          }
+        },
+        "required": [
+          "item",
+          "value",
+          "reason"
+        ]
+      },
+      "StorageCostUsage": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "What the comparison was worked out for, in bytes and counts per month, from the catalog.",
+        "properties": {
+          "stored_bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "objects": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "written_bytes_per_month": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes of artifacts discovered in the last 30 days."
+          },
+          "put_ops_per_month": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "read_bytes_per_month": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes read back from the copy in the last 30 days, 0 until the read counters report one."
+          },
+          "restore_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The size of one full restore."
+          },
+          "restore_objects": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "stored_bytes",
+          "objects",
+          "written_bytes_per_month",
+          "put_ops_per_month",
+          "read_bytes_per_month",
+          "restore_bytes",
+          "restore_objects"
+        ]
+      },
+      "StoragePriceFile": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "The price file the provider columns came from.",
+        "properties": {
+          "collected_on": {
+            "type": "string",
+            "description": "The date the prices were read, YYYY-MM-DD."
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "shipped",
+              "custom"
+            ]
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why a configured price file could not be used, in which case the shipped one answered."
+          }
+        },
+        "required": [
+          "collected_on",
+          "source",
+          "problem"
+        ]
+      },
       "ListStorageStatusResponse": {
         "type": "object",
         "description": "GET /system/storage. The manager-wide reading a dashboard gauge is drawn from, plus one entry per configured backup set.",
@@ -1430,6 +1945,11 @@
             "description": "Set on apply, absent on preview.",
             "x-go-omitempty": true
           },
+          "running": {
+            "type": "boolean",
+            "description": "Set on an apply that was still reading its restore point when the call answered 202: the delete has not happened yet, and operation_id is what to follow.",
+            "x-go-omitempty": true
+          },
           "verdicts": {
             "type": "array",
             "items": {
@@ -1464,6 +1984,19 @@
             "description": "Each tier's slots under selection additional, in chain order: which backup every tier holds as its own fallback, and how many slots are still empty. Absent under overlapping, which has windows rather than slots.",
             "items": {
               "$ref": "#/components/schemas/RetentionTierSlots"
+            },
+            "x-go-omitempty": true
+          },
+          "restore_point_read": {
+            "type": "string",
+            "description": "One sentence naming the backup that is read in full, and compared with the journal, before the first delete of an apply: the restore point the set would be left with. A preview only says so and reads nothing. Absent when the plan deletes nothing or the restore point lives on a storage medium.",
+            "x-go-omitempty": true
+          },
+          "set_aside": {
+            "type": "array",
+            "description": "The backups an apply found unreadable or changed when it read the restore point, and so quarantined and set aside before deleting anything. The plan is then made again without them. Absent on a preview and on an apply that set nothing aside.",
+            "items": {
+              "type": "string"
             },
             "x-go-omitempty": true
           }
@@ -8117,6 +8650,24 @@
           "strategy": {
             "type": "string",
             "description": "What a scrub reads: auto lets the engine pick the strongest read the copy's destination allows without cost, existence checks the copy is still there and the right size, content re-reads and re-hashes every byte."
+          },
+          "max_read_rate_bytes_per_second": {
+            "type": "integer",
+            "description": "The most bytes per second the verification reads (reconcile, scrub, recovery test, validator) may take together. 0 is unlimited. RESOLVED: under drive_life an unwritten rate is the product default, under integrity an unwritten rate is 0. Global only: one bucket paces every verification read, so a backup set's answer repeats the deployment's value.",
+            "format": "int64"
+          },
+          "max_read_rate_written": {
+            "type": "boolean",
+            "description": "Whether the operator wrote max_read_rate, as against the product filling it in."
+          },
+          "read_budget_per_day_bytes": {
+            "type": "integer",
+            "description": "The most bytes the scrub may read in a day. 0 means no budget. RESOLVED: an unwritten budget is the enabled sets' size over the scrub cadence, times 1.5, and integrity has none. Global only: the budget is shared by all sets, so a backup set's answer repeats the deployment's value.",
+            "format": "int64"
+          },
+          "read_budget_per_day_written": {
+            "type": "boolean",
+            "description": "Whether the operator wrote read_budget_per_day, as against the product deriving it."
           }
         }
       },
@@ -8197,6 +8748,14 @@
         "description": "The deployment-wide assurance policy, RESOLVED. A config that never mentions assurance reports the defaults here, which is the point: the default is good enough that nobody has to set it.",
         "additionalProperties": false,
         "properties": {
+          "priority": {
+            "type": "string",
+            "enum": [
+              "drive_life",
+              "integrity"
+            ],
+            "description": "What the assurance work is for. drive_life (the default, and what a config that never mentions it gets) checks a copy's file attributes every cycle and reads its bytes on the scrub's cadence, under a daily budget and a read rate limit, so the drives are read as little as possible. integrity reads and hashes every byte of every enabled local copy every cycle, with no daily budget, so a flipped bit is found within one cycle; the poll interval, the I/O priority and the byte counting still apply, and max_read_rate counts only if the operator wrote one. A backup set's own choice beats the deployment's, and a change counts from the next cycle with no restart. Hard disks are rated for a yearly workload that counts reads and writes together, so integrity does use up that rating; on flash, wear comes from writes and reads hardly count."
+          },
           "configured": {
             "type": "boolean",
             "description": "Whether config.yaml carries an assurance block at all. False means every value here is a default nobody had to set."
@@ -8245,6 +8804,11 @@
         "description": "PATCH the deployment-wide assurance block. Every field is nullable because this is a PATCH: omitted leaves the setting alone, and a zero or empty value clears it back to its default. A body that names nothing is refused.",
         "additionalProperties": false,
         "properties": {
+          "priority": {
+            "type": "string",
+            "description": "drive_life or integrity, for the deployment. Empty clears it back to drive_life.",
+            "x-go-pointer": true
+          },
           "scrub_cadence_seconds": {
             "type": "integer",
             "description": "The default scrub cadence. Zero clears it back to the product default. Below the one-hour floor is refused.",
@@ -8299,6 +8863,18 @@
             "description": "Zero clears it back to the default.",
             "format": "int64",
             "x-go-pointer": true
+          },
+          "scrub_max_read_rate_bytes_per_second": {
+            "type": "integer",
+            "description": "The verification read rate limit for the deployment, in bytes per second. 0 is unlimited, a negative value clears it back to its default. There is no per-set spelling.",
+            "format": "int64",
+            "x-go-pointer": true
+          },
+          "scrub_read_budget_per_day_bytes": {
+            "type": "integer",
+            "description": "The scrub's daily read budget for the deployment, in bytes. 0 means no budget, a negative value clears it back to its default. There is no per-set spelling.",
+            "format": "int64",
+            "x-go-pointer": true
           }
         }
       },
@@ -8314,6 +8890,14 @@
             "type": "boolean",
             "description": "True when this set carries its own assurance block. Reported rather than derived by comparing values: a set that pinned the same cadence as the deployment is not inheriting, and a later change to the deployment will not move it."
           },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "drive_life",
+              "integrity"
+            ],
+            "description": "What the assurance work is for. drive_life (the default, and what a config that never mentions it gets) checks a copy's file attributes every cycle and reads its bytes on the scrub's cadence, under a daily budget and a read rate limit, so the drives are read as little as possible. integrity reads and hashes every byte of every enabled local copy every cycle, with no daily budget, so a flipped bit is found within one cycle; the poll interval, the I/O priority and the byte counting still apply, and max_read_rate counts only if the operator wrote one. A backup set's own choice beats the deployment's, and a change counts from the next cycle with no restart. Hard disks are rated for a yearly workload that counts reads and writes together, so integrity does use up that rating; on flash, wear comes from writes and reads hardly count."
+          },
           "scrub": {
             "$ref": "#/components/schemas/AssuranceScrubPolicy"
           },
@@ -8324,6 +8908,7 @@
         "required": [
           "backup_set_id",
           "is_override",
+          "priority",
           "scrub",
           "recovery_test"
         ]
@@ -8333,6 +8918,11 @@
         "description": "PATCH one backup set's own assurance block. Omitted leaves a field alone and a zero or empty value clears it, so the set inherits it again. Clearing every field is the same as a reset. A body that names nothing is refused.",
         "additionalProperties": false,
         "properties": {
+          "priority": {
+            "type": "string",
+            "description": "drive_life or integrity, for this set. Empty clears it so the set follows the deployment's.",
+            "x-go-pointer": true
+          },
           "scrub_cadence_seconds": {
             "type": "integer",
             "description": "This set's scrub cadence. Zero clears it.",
@@ -8510,7 +9100,486 @@
           }
         }
       },
-      "AssuranceDueResponse": {
+      "DrivesResponse": {
+        "type": "object",
+        "description": "What retnd knows about the drives under its backup sets, read from the drives' own health logs once a day and from the kernel's counters on every request. enabled is false, and drives empty, for a deployment that has no drives block in its configuration.",
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "False when the configuration has no drives block."
+          },
+          "read_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the health logs were last tried to be read, whether or not it worked. Null before the first try. The time of the reading a drive shows is last_good_read_at on the drive."
+          },
+          "reader": {
+            "type": "string",
+            "description": "Where the health logs come from: smartctl (the program, found on the path or named in the configuration), report_file (a file the host writes) or none."
+          },
+          "drives": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Drive"
+            },
+            "description": "One row per drive under a backup set, and per configured device that no set uses."
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DriveMissing"
+            },
+            "description": "What is missing for the whole page, such as no smartctl at all, each with the way to allow it."
+          }
+        }
+      },
+      "Drive": {
+        "type": "object",
+        "description": "One drive. Every number that the drive or the kernel did not give is null, never zero, and missing says why.",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The kernel's name for the whole drive, such as sda or nvme0n1. Partitions, md, LVM and device mapper layers are never rows."
+          },
+          "path": {
+            "type": "string",
+            "description": "The device path smartctl is asked about."
+          },
+          "model": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "nvme",
+              "ssd",
+              "hdd",
+              "virtual",
+              "network",
+              "unknown"
+            ],
+            "description": "nvme, ssd, hdd, virtual (a disk a hypervisor presents), network (a share) or unknown."
+          },
+          "size_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "sets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The backup sets whose placements live on this drive, as source/backup-set ids."
+          },
+          "read_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Lifetime bytes read, as the drive counts them."
+          },
+          "written_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Lifetime bytes written, as the drive counts them."
+          },
+          "read_ops": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Lifetime read operations, where the drive counts them."
+          },
+          "write_ops": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Lifetime write operations, where the drive counts them."
+          },
+          "rates": {
+            "$ref": "#/components/schemas/DriveRates",
+            "description": "Current rates from the kernel's counters, read once on every request and compared with the previous read. Absent until two reads exist.",
+            "x-go-omitempty": true,
+            "x-go-pointer": true
+          },
+          "retnd_read_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Bytes retnd itself read from this drive since retnd_counted_since. Null where the volume cannot be mapped to this one drive."
+          },
+          "retnd_written_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Bytes retnd itself wrote to this drive since retnd_counted_since. Null where the volume cannot be mapped to this one drive."
+          },
+          "last_good_read_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the reading shown for this drive was taken. It is older than read_at when the last attempt to read the drive failed; health is unknown once it is older than two read_every."
+          },
+          "retnd_counted_since": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When retnd's own counters started: the start of this process. The counters are not kept across a restart."
+          },
+          "wear_used": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How much of the drive's life the drive says it has used, in percent. SSD and NVMe only."
+          },
+          "power_on_days": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Power-on time in days."
+          },
+          "temperature_c": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "health": {
+            "type": "string",
+            "enum": [
+              "passed",
+              "failing",
+              "unknown"
+            ],
+            "description": "The drive's own verdict: passed, failing or unknown."
+          },
+          "rating_tbw": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Rated endurance in terabytes written (10^12 bytes). SSD and NVMe only. Never set for a hard disk."
+          },
+          "rating_source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "setting",
+              "table",
+              "wear"
+            ],
+            "description": "Where rating_tbw came from: setting, table or wear."
+          },
+          "rating_source_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The maker's page or datasheet behind a table rating."
+          },
+          "years_left": {
+            "$ref": "#/components/schemas/DriveYearsLeft",
+            "description": "Absent for a hard disk, and when there is no rating or no writes to go on; years_left_reason says which.",
+            "x-go-omitempty": true,
+            "x-go-pointer": true
+          },
+          "years_left_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why years_left is absent: no_rating, no_writes, not_enough_data, hard_disk or not_available."
+          },
+          "workload": {
+            "$ref": "#/components/schemas/DriveWorkload",
+            "description": "Hard disks only: the yearly workload against the maker's rating.",
+            "x-go-omitempty": true,
+            "x-go-pointer": true
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DriveWarning"
+            }
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DriveMissing"
+            },
+            "description": "What this drive is missing and how to allow it."
+          }
+        }
+      },
+      "DriveRates": {
+        "type": "object",
+        "description": "Rates over the interval between two reads of the kernel's counters. Only whole drives are counted, never the partitions or layers above them, so nothing is counted twice.",
+        "additionalProperties": false,
+        "properties": {
+          "read_bps": {
+            "type": "number"
+          },
+          "write_bps": {
+            "type": "number"
+          },
+          "read_ops_ps": {
+            "type": "number"
+          },
+          "write_ops_ps": {
+            "type": "number"
+          },
+          "retnd_read_bps": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Bytes per second retnd itself read from this drive, from retnd's own counters of the files it opens. Null until two samples exist, and for a drive retnd cannot attribute reads to."
+          },
+          "retnd_write_bps": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Bytes per second retnd itself wrote to this drive (backups it copied in). Null until two samples exist."
+          }
+        }
+      },
+      "DriveYearsLeft": {
+        "type": "object",
+        "description": "Years until the rated endurance is used up at the rate of the last weeks.",
+        "additionalProperties": false,
+        "properties": {
+          "mean": {
+            "type": "number"
+          },
+          "sd": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "The spread of the weekly writes carried through to years. Null when there are fewer than four full weeks."
+          },
+          "basis": {
+            "type": "string",
+            "enum": [
+              "weekly_writes",
+              "lifetime_average"
+            ],
+            "description": "weekly_writes (the mean of the last full weeks) or lifetime_average (everything the drive has written over its power-on time)."
+          },
+          "weeks": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Full weeks the estimate is built from."
+          }
+        }
+      },
+      "DriveWorkload": {
+        "type": "object",
+        "description": "A hard disk's yearly workload, reads and writes together, against what the maker rates it for.",
+        "additionalProperties": false,
+        "properties": {
+          "tb_per_year": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Terabytes read and written per year at the lifetime rate."
+          },
+          "rated_tb_per_year": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "The maker's workload rating in terabytes per year. Null when no rating is known."
+          }
+        }
+      },
+      "DriveWarning": {
+        "type": "object",
+        "description": "Something to look at.",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "years_below_one, health_failing, workload_over_rating, past_rating, reallocated_sectors, pending_sectors, media_errors or critical_warning."
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "DriveMissing": {
+        "type": "object",
+        "description": "Something that stops a number from being shown, and what to do about it.",
+        "additionalProperties": false,
+        "properties": {
+          "what": {
+            "type": "string",
+            "description": "smartctl, device_access, report_file, rating, not_available or devices."
+          },
+          "why": {
+            "type": "string"
+          },
+          "allow": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The step that would allow it, such as the device to pass into the container."
+          }
+        }
+      },
+      "DriveDeviceSetting": {
+      "type": "object",
+      "description": "One drive retnd may read, as written under drives.devices in the configuration.",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "The whole-drive device path, such as /dev/nvme0n1 or /dev/sda."
+        },
+        "type": {
+          "type": "string",
+          "description": "The smartctl -d type for a disk behind a RAID controller, such as sat+megaraid,0. Empty when smartctl finds it itself."
+        },
+        "rated_tbw": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "The maker's endurance rating in terabytes written. Wins over the built-in table."
+        },
+        "bought_for": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "What the drive was bought for, in currency. For the storage comparison only."
+        },
+        "currency": {
+          "type": "string",
+          "description": "Three-letter currency code of bought_for. Empty when bought_for is null."
+        },
+        "bought": {
+          "type": "string",
+          "description": "The day it was bought, YYYY-MM-DD. Empty when unknown."
+        },
+        "life_limit_months": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "How long the owner expects to keep it, in months."
+        },
+        "watts": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "What it draws, for the storage comparison only."
+        }
+      }
+    },
+    "DrivesSettings": {
+      "type": "object",
+      "description": "The drives block as this process is running it. enabled is false when the configuration has no drives block, and the rest is then the defaults.",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "False when the configuration has no drives block."
+        },
+        "read_every_seconds": {
+          "type": "integer",
+          "format": "int64",
+          "description": "How often the health logs are read."
+        },
+        "report_file": {
+          "type": "string",
+          "description": "A file the host writes smartctl --json output into. Empty when not set."
+        },
+        "smartctl": {
+          "type": "string",
+          "description": "The smartctl program to run. Empty means the one on the path."
+        },
+        "devices": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/DriveDeviceSetting"
+          },
+          "description": "The drives retnd may read."
+        }
+      }
+    },
+    "UpdateDrivesSettingsRequest": {
+      "type": "object",
+      "description": "PATCH the drives block. Omitted fields are left alone. A body that names nothing is refused. devices replaces the whole list. enabled false removes the block, which turns the feature off and keeps nothing.",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Turn the feature on (writes an empty block when there is none) or off (removes the block).",
+          "x-go-pointer": true
+        },
+        "read_every_seconds": {
+          "type": "integer",
+          "description": "At least 3600.",
+          "x-go-pointer": true,
+          "format": "int64"
+        },
+        "report_file": {
+          "type": "string",
+          "description": "An absolute path. The empty string clears it.",
+          "x-go-pointer": true
+        },
+        "smartctl": {
+          "type": "string",
+          "description": "An absolute path. The empty string clears it.",
+          "x-go-pointer": true
+        },
+        "devices": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/DriveDeviceSetting"
+          },
+          "description": "The whole list of devices, replacing the current one.",
+          "x-go-pointer": true,
+          "x-go-omitempty": true
+        }
+      }
+    },
+    "AssuranceDueResponse": {
         "type": "object",
         "description": "The scrub schedule, most overdue first, computed from each set's resolved policy.",
         "additionalProperties": false,
@@ -11852,6 +12921,179 @@
         "required": [
           "error"
         ]
+      },
+      "AssuranceReadByOp": {
+        "type": "object",
+        "description": "Bytes the engine read from local copies for one kind of work.",
+        "additionalProperties": false,
+        "properties": {
+          "op": {
+            "type": "string",
+            "enum": [
+              "reconcile",
+              "scrub",
+              "recovery_test",
+              "validator",
+              "transfer",
+              "delete_gate"
+            ],
+            "description": "What the read was for. reconcile, scrub, recovery_test and validator share the paced read bucket; transfer and delete_gate are counted but not paced."
+          },
+          "bytes": {
+            "type": "integer",
+            "description": "Bytes read for it.",
+            "format": "int64"
+          }
+        }
+      },
+      "AssuranceReadsMode": {
+        "type": "object",
+        "description": "What one priority would cost the enabled backup sets, from their current size and the current settings. Both modes are always listed, so a screen can show the choice before it is saved.",
+        "additionalProperties": false,
+        "properties": {
+          "priority": {
+            "type": "string",
+            "enum": [
+              "drive_life",
+              "integrity"
+            ],
+            "description": "What the assurance work is for. drive_life (the default, and what a config that never mentions it gets) checks a copy's file attributes every cycle and reads its bytes on the scrub's cadence, under a daily budget and a read rate limit, so the drives are read as little as possible. integrity reads and hashes every byte of every enabled local copy every cycle, with no daily budget, so a flipped bit is found within one cycle; the poll interval, the I/O priority and the byte counting still apply, and max_read_rate counts only if the operator wrote one. A backup set's own choice beats the deployment's, and a change counts from the next cycle with no restart. Hard disks are rated for a yearly workload that counts reads and writes together, so integrity does use up that rating; on flash, wear comes from writes and reads hardly count."
+          },
+          "bytes_per_day": {
+            "type": "integer",
+            "description": "Expected bytes read per day from local copies.",
+            "format": "int64"
+          },
+          "bytes_per_day_is_upper_bound": {
+            "type": "boolean",
+            "description": "True when bytes_per_day is the most it could be: integrity with no read rate written, where the cycle's length depends on how fast the drive reads."
+          },
+          "most_bytes_per_day": {
+            "type": "integer",
+            "description": "The ceiling the settings impose, from the daily budget or the read rate. 0 means nothing limits it.",
+            "format": "int64"
+          },
+          "longest_undetected_seconds": {
+            "type": "integer",
+            "description": "The longest a flipped bit can go unnoticed under this priority: the time to read everything once plus the poll interval.",
+            "format": "int64"
+          },
+          "longest_undetected_is_lower_bound": {
+            "type": "boolean",
+            "description": "True when longest_undetected_seconds is the least it could be, because the time to read the sets once is not known."
+          },
+          "metadata_change_found_within_seconds": {
+            "type": "integer",
+            "description": "How soon a write, truncation or replacement of a copy is found: the poll interval.",
+            "format": "int64"
+          }
+        }
+      },
+      "AssuranceReadsSet": {
+        "type": "object",
+        "description": "One backup set's place in the read plan.",
+        "additionalProperties": false,
+        "properties": {
+          "backup_set_id": {
+            "type": "string"
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "drive_life",
+              "integrity"
+            ],
+            "description": "What the assurance work is for. drive_life (the default, and what a config that never mentions it gets) checks a copy's file attributes every cycle and reads its bytes on the scrub's cadence, under a daily budget and a read rate limit, so the drives are read as little as possible. integrity reads and hashes every byte of every enabled local copy every cycle, with no daily budget, so a flipped bit is found within one cycle; the poll interval, the I/O priority and the byte counting still apply, and max_read_rate counts only if the operator wrote one. A backup set's own choice beats the deployment's, and a change counts from the next cycle with no restart. Hard disks are rated for a yearly workload that counts reads and writes together, so integrity does use up that rating; on flash, wear comes from writes and reads hardly count."
+          },
+          "local_bytes": {
+            "type": "integer",
+            "description": "Bytes of the set's enabled local copies.",
+            "format": "int64"
+          },
+          "coverage_age_seconds": {
+            "type": "integer",
+            "description": "How long ago the oldest local copy of the set had its content last verified. Absent when a copy has never been verified.",
+            "format": "int64",
+            "x-go-omitempty": true
+          }
+        }
+      },
+      "AssuranceReadsResponse": {
+        "type": "object",
+        "description": "What the engine has read from local copies and what the settings would have it read.",
+        "additionalProperties": false,
+        "properties": {
+          "generated_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The clock this was computed against."
+          },
+          "bytes_today": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssuranceReadByOp"
+            },
+            "description": "Bytes read since the start of the local day or the engine start, whichever is later (see since), one row per kind of work, in a fixed order."
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Where bytes_today starts counting: the later of local midnight and the engine start, so a restart shows."
+          },
+          "read_budget_per_day_bytes": {
+            "type": "integer",
+            "description": "The scrub's daily budget in force for the deployment. 0 means none. The budget window is a rolling 24 hours, while bytes_today counts from local midnight, so the two are not expected to add up.",
+            "format": "int64"
+          },
+          "read_budget_remaining_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "What is left of the budget in its rolling 24 hours, which is not the same window as bytes_today (local midnight). 0 means the budget is spent. Null when there is no budget.",
+            "format": "int64"
+          },
+          "read_rate_limit_bytes_per_second": {
+            "type": "integer",
+            "description": "The verification read rate limit in force. 0 is unlimited.",
+            "format": "int64"
+          },
+          "poll_interval_seconds": {
+            "type": "integer",
+            "description": "How often a cycle starts, measured from the end of the last one.",
+            "format": "int64"
+          },
+          "scrub_cadence_seconds": {
+            "type": "integer",
+            "description": "How often each copy is owed a content read under drive_life.",
+            "format": "int64"
+          },
+          "local_bytes": {
+            "type": "integer",
+            "description": "Bytes of the enabled sets' local copies this answer covers.",
+            "format": "int64"
+          },
+          "last_full_coverage_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When every enabled local copy had last been content-verified at once. Absent when that has not happened yet.",
+            "x-go-omitempty": true
+          },
+          "sets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssuranceReadsSet"
+            },
+            "description": "One row per enabled set."
+          },
+          "modes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssuranceReadsMode"
+            },
+            "description": "drive_life then integrity, each costed for the enabled sets and the current settings."
+          }
+        }
       }
     },
     "responses": {}
@@ -11935,6 +13177,100 @@
             },
             "x-error-codes": [
               "UNAUTHENTICATED"
+            ]
+          }
+        },
+        "x-destructive-gate": false,
+        "x-idempotency-key": "none",
+        "x-optimistic-concurrency": null,
+        "x-csrf-required": false,
+        "x-authenticated": true
+      }
+    },
+    "/storage-costs": {
+      "get": {
+        "operationId": "getStorageCosts",
+        "summary": "Compare what the operator's own drives cost with object storage providers, per GB, per operation and per month, for one backup set or for everything. Read-only.",
+        "tags": [
+          "assurance"
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "set",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "A backup set as source/set. Omitted or empty means everything."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageCostsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Refused: UNAUTHENTICATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "UNAUTHENTICATED"
+            ]
+          },
+          "404": {
+            "description": "Refused: BACKUP_SET_NOT_FOUND.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "BACKUP_SET_NOT_FOUND"
+            ]
+          },
+          "500": {
+            "description": "Refused: INTERNAL.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "INTERNAL"
+            ]
+          },
+          "503": {
+            "description": "Refused: NOT_CONFIGURED. This deployment has no configuration yet and is serving the first-run setup flow instead of the application. Every operation outside that flow answers this until setup completes, so a client can send the operator to setup rather than interpret a bare 404.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "NOT_CONFIGURED"
             ]
           }
         },
@@ -12472,7 +13808,7 @@
       "post": {
         "operationId": "applyRetention",
         "summary": "Apply a plan the operator already approved, by id. The one operation in this contract that deletes local restore points.",
-        "description": "The destructive gate is open on a local-account profile (issue #1163) and shut on a gateway profile until #92 ships a verified gate, where this route refuses with 403 DESTRUCTIVE_OPERATIONS_DISABLED and retnd-web has no setting that opens it. Where it is open the request still carries the plan_id the operator reviewed; when the session cookie cannot be Secure on this connection and the peer is not loopback it also needs X-Retnd-Insecure-Transport-Ack: acknowledged, refused with 403 INSECURE_TRANSPORT_ACK_REQUIRED otherwise. The terminal does the same work with no gate: `retnd retention apply <source/backup-set> --acknowledge` previews and applies in one invocation.",
+        "description": "The destructive gate is open on a local-account profile (issue #1163) and shut on a gateway profile until #92 ships a verified gate, where this route refuses with 403 DESTRUCTIVE_OPERATIONS_DISABLED and retnd-web has no setting that opens it. Where it is open the request still carries the plan_id the operator reviewed; when the session cookie cannot be Secure on this connection and the peer is not loopback it also needs X-Retnd-Insecure-Transport-Ack: acknowledged, refused with 403 INSECURE_TRANSPORT_ACK_REQUIRED otherwise. The restore point the set would be left with is read in full before the first delete, which takes as long as the file is big, so a call that is still reading after a second answers 202 and the read goes on in the background without holding up backup cycles. Calling again with the same plan_id while it runs returns the same operation. The terminal does the same work with no gate and waits for it: `retnd retention apply <source/backup-set> --acknowledge` previews and applies in one invocation.",
         "tags": [
           "retention"
         ],
@@ -12517,6 +13853,16 @@
         "responses": {
           "200": {
             "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetentionPlan"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted. The apply was still reading its restore point after a second and carries on in the background; the body is the plan as previewed with running and operation_id set. Follow GET /operations/{id} until it is completed or failed. A failed operation whose error starts with RETENTION_PLAN_STALE: found the backup set changed while its restore point was being read, and deleted nothing.",
             "content": {
               "application/json": {
                 "schema": {
@@ -23481,6 +24827,183 @@
         ]
       }
     },
+    "/settings/storage-costs": {
+      "get": {
+        "operationId": "getStorageCostSettings",
+        "summary": "The storage_costs block as the engine reads it: the price of power, the operator's currency, the share of the host, the providers compared, the price file, and the providers the price file offers.",
+        "tags": [
+          "assurance"
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageCostSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Refused: UNAUTHENTICATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "UNAUTHENTICATED"
+            ]
+          },
+          "500": {
+            "description": "Refused: INTERNAL.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "INTERNAL"
+            ]
+          },
+          "503": {
+            "description": "Refused: NOT_CONFIGURED. This deployment has no configuration yet and is serving the first-run setup flow instead of the application. Every operation outside that flow answers this until setup completes, so a client can send the operator to setup rather than interpret a bare 404.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "NOT_CONFIGURED"
+            ]
+          }
+        },
+        "x-destructive-gate": false,
+        "x-idempotency-key": "none",
+        "x-optimistic-concurrency": null,
+        "x-csrf-required": false,
+        "x-authenticated": true
+      },
+      "patch": {
+        "operationId": "updateStorageCostSettings",
+        "summary": "Patch the storage_costs block. The patch is validated, written and hot-reloaded in one step. Only the keys the operator set reach the file.",
+        "tags": [
+          "assurance"
+        ],
+        "security": [
+          {
+            "session": [],
+            "csrf": [],
+            "csrfCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateStorageCostSettingsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success. The whole block as it now stands, rather than an echo of the patch.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageCostSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Refused: INVALID_REQUEST. The configuration validator refused the resulting block, or the patch named nothing. Nothing is written when it does.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "INVALID_REQUEST"
+            ]
+          },
+          "401": {
+            "description": "Refused: UNAUTHENTICATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "UNAUTHENTICATED"
+            ]
+          },
+          "403": {
+            "description": "Refused: CSRF_TOKEN_MISSING, CSRF_TOKEN_MISMATCH.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "CSRF_TOKEN_MISSING",
+              "CSRF_TOKEN_MISMATCH"
+            ]
+          },
+          "500": {
+            "description": "Refused: INTERNAL.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "INTERNAL"
+            ]
+          },
+          "503": {
+            "description": "Refused: NOT_CONFIGURED. This deployment has no configuration yet and is serving the first-run setup flow instead of the application. Every operation outside that flow answers this until setup completes, so a client can send the operator to setup rather than interpret a bare 404.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "NOT_CONFIGURED"
+            ]
+          }
+        },
+        "x-destructive-gate": false,
+        "x-idempotency-key": "none",
+        "x-optimistic-concurrency": null,
+        "x-csrf-required": true,
+        "x-authenticated": true
+      }
+    },
     "/settings/assurance": {
       "get": {
         "operationId": "getAssuranceSettings",
@@ -24445,6 +25968,253 @@
         "x-authenticated": true
       }
     },
+    "/drives": {
+      "get": {
+        "operationId": "listDrives",
+        "summary": "The drives under the backup sets: lifetime reads and writes, rates, wear, temperature, health, and years left as a mean and a standard deviation. Read-only. Never starts a self-test and never writes to a device.",
+        "tags": [
+          "drives"
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DrivesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Refused: UNAUTHENTICATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "UNAUTHENTICATED"
+            ]
+          },
+          "500": {
+            "description": "Refused: INTERNAL.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "INTERNAL"
+            ]
+          },
+          "503": {
+            "description": "Refused: NOT_CONFIGURED. This deployment has no configuration yet and is serving the first-run setup flow instead of the application. Every operation outside that flow answers this until setup completes, so a client can send the operator to setup rather than interpret a bare 404.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "NOT_CONFIGURED"
+            ]
+          }
+        },
+        "x-destructive-gate": false,
+        "x-idempotency-key": "none",
+        "x-optimistic-concurrency": null,
+        "x-csrf-required": false,
+        "x-authenticated": true
+      }
+    },
+    "/settings/drives": {
+      "get": {
+        "operationId": "getDrivesSettings",
+        "summary": "The drives block as this process is running it: where health logs come from, how often they are read and which devices may be read. Read-only.",
+        "tags": [
+          "drives"
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DrivesSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Refused: UNAUTHENTICATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "UNAUTHENTICATED"
+            ]
+          },
+          "500": {
+            "description": "Refused: INTERNAL.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "INTERNAL"
+            ]
+          },
+          "503": {
+            "description": "Refused: NOT_CONFIGURED. This deployment has no configuration file to keep drive settings in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "NOT_CONFIGURED"
+            ]
+          }
+        },
+        "x-destructive-gate": false,
+        "x-idempotency-key": "none",
+        "x-optimistic-concurrency": null,
+        "x-csrf-required": false,
+        "x-authenticated": true
+      },
+      "patch": {
+        "operationId": "updateDrivesSettings",
+        "summary": "Patch the drives block. The patch is validated, written and hot-reloaded in one step. It only chooses which drives retnd reads, never writes to one. A bearer token is refused AGENT_ROUTE_DENIED.",
+        "tags": [
+          "drives"
+        ],
+        "security": [
+          {
+            "session": [],
+            "csrf": [],
+            "csrfCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDrivesSettingsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success. The whole block as it now stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DrivesSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Refused: INVALID_REQUEST. The configuration validator refused the resulting block, or the patch named nothing. Nothing is written when it does.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "INVALID_REQUEST"
+            ]
+          },
+          "401": {
+            "description": "Refused: UNAUTHENTICATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "UNAUTHENTICATED"
+            ]
+          },
+          "403": {
+            "description": "Refused: CSRF_TOKEN_MISSING, CSRF_TOKEN_MISMATCH.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "CSRF_TOKEN_MISSING",
+              "CSRF_TOKEN_MISMATCH"
+            ]
+          },
+          "500": {
+            "description": "Refused: INTERNAL.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "INTERNAL"
+            ]
+          },
+          "503": {
+            "description": "Refused: NOT_CONFIGURED. This deployment has no configuration file to keep drive settings in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "NOT_CONFIGURED"
+            ]
+          }
+        },
+        "x-destructive-gate": false,
+        "x-idempotency-key": "none",
+        "x-optimistic-concurrency": null,
+        "x-csrf-required": true,
+        "x-authenticated": true
+      }
+    },
     "/assurance/due": {
       "get": {
         "operationId": "listAssuranceDue",
@@ -24500,6 +26270,100 @@
             "x-error-codes": [
               "INVALID_REQUEST"
             ]
+          },
+          "401": {
+            "description": "Refused: UNAUTHENTICATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "UNAUTHENTICATED"
+            ]
+          },
+          "404": {
+            "description": "Refused: BACKUP_SET_NOT_FOUND.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "BACKUP_SET_NOT_FOUND"
+            ]
+          },
+          "500": {
+            "description": "Refused: INTERNAL.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "INTERNAL"
+            ]
+          },
+          "503": {
+            "description": "Refused: NOT_CONFIGURED. This deployment has no configuration yet and is serving the first-run setup flow instead of the application. Every operation outside that flow answers this until setup completes, so a client can send the operator to setup rather than interpret a bare 404.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "NOT_CONFIGURED"
+            ]
+          }
+        },
+        "x-destructive-gate": false,
+        "x-idempotency-key": "none",
+        "x-optimistic-concurrency": null,
+        "x-csrf-required": false,
+        "x-authenticated": true
+      }
+    },
+    "/assurance/reads": {
+      "get": {
+        "operationId": "getAssuranceReads",
+        "summary": "What the engine has read from local copies today, the budget and rate limit in force, how old each set's content coverage is, and what each priority would cost the enabled sets in bytes per day and in how long a flipped bit can go unnoticed. Read-only.",
+        "tags": [
+          "assurance"
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "backup_set",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Narrow the answer to one backup set, by its source/backup-set id. Omitted means every enabled set."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssuranceReadsResponse"
+                }
+              }
+            }
           },
           "401": {
             "description": "Refused: UNAUTHENTICATED.",
@@ -27306,7 +29170,8 @@
         "x-csrf-required": true,
         "x-authenticated": true
       }
-    },    "/encryption/keys/{id}/supersede": {
+    },
+    "/encryption/keys/{id}/supersede": {
       "post": {
         "operationId": "supersedeEncryptionKey",
         "summary": "Supersede an external key: nothing new is written under it, and its copies keep opening through any declared reference. Refused while a key provider (the deployment's or any set's, whatever the mode) still yields it, and for a managed key, which a rotation supersedes. Superseding a superseded key changes nothing.",

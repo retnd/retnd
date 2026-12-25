@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -15,6 +16,7 @@ import (
 	"github.com/retnd/retnd/core/internal/app"
 	"github.com/retnd/retnd/core/internal/config"
 	"github.com/retnd/retnd/core/internal/model"
+	"github.com/retnd/retnd/core/internal/obs"
 	"github.com/retnd/retnd/core/internal/retention"
 	"github.com/retnd/retnd/core/internal/snapshotretention"
 	"github.com/retnd/retnd/core/internal/state"
@@ -350,6 +352,12 @@ type RetentionPlan struct {
 	// for Retention's reason: it describes the same decision, so it has to
 	// come from the same pass.
 	Slots []RetentionTierSlots
+
+	RestorePointRead string
+
+	SetAside []string
+
+	Running bool
 }
 
 // ApplyRetentionRequest is what a caller submits to ApplyRetentionPlan.
@@ -371,10 +379,9 @@ type ApplyRetentionRequest struct {
 	Source string
 	Set    string
 
-	// Actor is the authenticated caller's identity, recorded on the
-	// durable operation row (see ActionRetentionApply), exactly like
-	// RunCycleRequest.Actor.
 	Actor string
+
+	Detach bool
 }
 
 // retentionPlanRecord is one previewed plan's bookkeeping: enough to
@@ -390,6 +397,7 @@ type retentionPlanRecord struct {
 	planID            string
 	set               model.BackupSetID
 	inventoryRevision string
+	baseline          []state.Record
 	configRevision    string
 
 	// reviewedRevision fingerprints the whole plan PreviewRetention
@@ -479,6 +487,7 @@ func (b *BackupService) newRetentionPlan(set model.BackupSetID, configRevision s
 		planID:            planID,
 		set:               set,
 		inventoryRevision: inventoryRevision,
+		baseline:          plan.Records,
 		configRevision:    configRevision,
 		reviewedRevision:  computeReviewedRevision(plan),
 		createdAt:         created,
@@ -528,130 +537,128 @@ func (b *BackupService) evictRetentionPlansLocked(nowT time.Time, snapshot bool)
 	}
 }
 
-// ApplyRetentionPlan applies exactly the plan named by req.PlanID, or
-// applies nothing at all.
-//
-// # What "exactly the plan" is asserted against
-//
-// A retention verdict is a function of three inputs, not two: this backup
-// set's journal rows, this BackupService's configuration, and the instant
-// the decision is taken (internal/retention/gfs.go anchors every GFS tier
-// span on the civil date "now" falls in, so a plan previewed at 23:58 and
-// applied at 00:01 is a genuinely different plan, with no concurrency and
-// no configuration change needed). PreviewRetention records a fingerprint
-// of all three: the inventory revision, the configuration revision, and —
-// the one that closes the gap — a fingerprint of the verdict set the
-// administrator was actually shown, moves included
-// (computeReviewedRevision).
-//
-// This method re-derives the verdicts through PrunePreviewAt, which
-// mutates nothing, and refuses with ErrRetentionPlanStale unless the
-// re-derived fingerprint still equals the reviewed one. That is an
-// assertion of the invariant rather than an argument from its inputs: it
-// holds regardless of which input moved, including the clock, and
-// including any input a future change adds that nobody thought to
-// fingerprint. Only once it holds does anything call PruneApply — not
-// "call it and discard its result", never call it — so zero files are
-// deleted on refusal, exactly as docs/EPIC-B-multi-nas.md §15.6 and this
-// issue's own Given/When/Then example require.
-//
-// The delete itself then runs through PruneApplySnapshot against exactly
-// the records snapshot and exactly the instant that comparison was made
-// over, so there is no third derivation between "what was compared" and
-// "what runs". internal/retention.PruneApply's own immediately-before-
-// delete safety re-check still runs against the real current disk state
-// (see that function's doc), so the decision is the reviewed one while the
-// safety check stays fresh.
-//
-// # Serialised against RunCycle
-//
-// A cycle writes the very journal rows the comparison above is computed
-// over, so this method takes the same b.runOnce mutex SubmitRunCycle and
-// the scheduler take, before it claims the plan or reads anything. An
-// apply that arrives while a cycle is executing is refused with
-// ErrRetentionApplyBusy and consumes nothing — see that sentinel's own doc
-// for why a busy server is not reported as a stale plan.
-//
-// # Single-use, claimed once
-//
-// The plan is claimed (looked up and removed) in one critical section, so
-// of two concurrent applies naming the same plan_id exactly one can ever
-// own it and the other gets ErrRetentionPlanNotFound before reaching
-// anything destructive. PlanID is consumed by the claim whether the call
-// then succeeds, is found stale, or fails outright: a second
-// ApplyRetentionPlan call for the same PlanID afterward gets
-// ErrRetentionPlanNotFound, not a replay of the earlier result. A caller
-// that wants to try again must call PreviewRetention again and confirm the
-// new plan, exactly as docs/EPIC-B-multi-nas.md §29.3 step 6 requires ("if
-// stale, abort with no deletions and require re-preview"). The two
-// refusals that happen before the claim (a busy server, and a plan_id
-// submitted against the wrong backup set) deliberately consume nothing.
-//
-// # A successful apply invalidates this backup set's other plans
-//
-// Deleting a file does not change the journal, so the inventory
-// fingerprint of a plan previewed before the apply still matches
-// afterward. Every other outstanding plan for this backup set is therefore
-// dropped on success: single-use is per plan_id, and this makes it per
-// effect too, so a superseded plan cannot be applied against a backup set
-// whose files it no longer describes (this issue's own review, mandatory
-// finding M6; the journal-side record of a pruned artifact is tracked as
-// its own follow-up, since it changes internal/state's schema).
 func (b *BackupService) ApplyRetentionPlan(ctx context.Context, req ApplyRetentionRequest) (RetentionPlan, error) {
-	if req.PlanID == "" {
-		return RetentionPlan{}, fmt.Errorf("%w: retention apply requires a plan_id", ErrInvalidRequest)
-	}
-	want, err := model.NewBackupSetID(req.Source, req.Set)
-	if err != nil {
-		return RetentionPlan{}, fmt.Errorf("%w: %v", ErrInvalidRequest, err)
-	}
-
-	// Before the claim, so a refusal here costs the operator nothing.
-	if !b.runOnce.TryLock() {
-		return RetentionPlan{}, fmt.Errorf("%w: backup set %s", ErrRetentionApplyBusy, want)
-	}
-	defer b.runOnce.Unlock()
-
-	stored, err := b.claimRetentionPlan(req.PlanID, want, false)
+	run, err := b.startRetentionApply(req)
 	if err != nil {
 		return RetentionPlan{}, err
 	}
+	select {
+	case <-run.started:
+	case <-ctx.Done():
+		return RetentionPlan{}, ctx.Err()
+	}
+	if run.startErr != nil {
+		return RetentionPlan{}, run.startErr
+	}
+	var grace <-chan time.Time
+	if req.Detach {
+		grace = time.After(detachGrace)
+	}
+	select {
+	case <-run.done:
+		return run.result, run.err
+	case <-grace:
+		running := run.initial
+		running.Running = true
+		return running, nil
+	case <-ctx.Done():
+		return RetentionPlan{}, ctx.Err()
+	}
+}
 
-	// One instant for the whole rest of this call: the expiry check, the
-	// verdicts the comparison below is made over, the verdicts the delete
-	// is made over, and the operation row all read the same clock, for the
-	// same reason they all read the same configState.
+type retentionRun struct {
+	set      model.BackupSetID
+	started  chan struct{}
+	done     chan struct{}
+	startErr error
+	initial  RetentionPlan
+	result   RetentionPlan
+	err      error
+}
+
+func (b *BackupService) startRetentionApply(req ApplyRetentionRequest) (*retentionRun, error) {
+	if req.PlanID == "" {
+		return nil, fmt.Errorf("%w: retention apply requires a plan_id", ErrInvalidRequest)
+	}
+	want, err := model.NewBackupSetID(req.Source, req.Set)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrInvalidRequest, err)
+	}
+
+	b.retentionMu.Lock()
+	if run, ok := b.retentionRuns[req.PlanID]; ok {
+		b.retentionMu.Unlock()
+		return joinRetentionRun(run, req, want)
+	}
+	b.retentionMu.Unlock()
+
+	if !b.runOnce.TryLock() {
+		return nil, fmt.Errorf("%w: backup set %s", ErrRetentionApplyBusy, want)
+	}
+	b.runOnce.Unlock()
+
+	b.retentionMu.Lock()
+	if run, ok := b.retentionRuns[req.PlanID]; ok {
+		b.retentionMu.Unlock()
+		return joinRetentionRun(run, req, want)
+	}
+	stored, err := b.claimRetentionPlanLocked(req.PlanID, want, false)
+	if err != nil {
+		b.retentionMu.Unlock()
+		return nil, err
+	}
+	run := &retentionRun{set: stored.set, started: make(chan struct{}), done: make(chan struct{})}
+	b.retentionRuns[req.PlanID] = run
+	b.retentionMu.Unlock()
+
+	if err := b.beginRetentionApply(req, stored, run); err != nil {
+		run.startErr = err
+		run.err = err
+		b.finishRetentionRun(req.PlanID, run)
+		close(run.started)
+	}
+	return run, nil
+}
+
+func joinRetentionRun(run *retentionRun, req ApplyRetentionRequest, want model.BackupSetID) (*retentionRun, error) {
+	if run.set != want {
+		return nil, fmt.Errorf("%w: plan %s was not issued for backup set %s", ErrInvalidRequest, req.PlanID, want)
+	}
+	if !req.Detach {
+		return nil, fmt.Errorf("%w: plan %s is already being applied", ErrRetentionPlanNotFound, req.PlanID)
+	}
+	return run, nil
+}
+
+func (b *BackupService) finishRetentionRun(planID string, run *retentionRun) {
+	b.retentionMu.Lock()
+	delete(b.retentionRuns, planID)
+	b.retentionMu.Unlock()
+	close(run.done)
+}
+
+func (b *BackupService) beginRetentionApply(req ApplyRetentionRequest, stored retentionPlanRecord, run *retentionRun) error {
 	nowT := now()
 	if nowT.After(stored.expiresAt) {
-		return RetentionPlan{}, fmt.Errorf("%w: plan %s expired at %s", ErrRetentionPlanStale, req.PlanID, stored.expiresAt.Format(time.RFC3339))
+		return fmt.Errorf("%w: plan %s expired at %s", ErrRetentionPlanStale, req.PlanID, stored.expiresAt.Format(time.RFC3339))
 	}
 
-	// One atomic read of {inner, revision} for the whole rest of this
-	// call: the revision the staleness check below compares against, the
-	// revision written to the operations row, and the internal/app.Service
-	// that ultimately deletes anything must all come from the same
-	// configState. Re-reading b.state at each of those three points would
-	// let a hot-reload land in between and produce exactly the situation
-	// this method exists to prevent, a delete carried out under a
-	// configuration the staleness check never saw.
 	st := b.state.Load()
 	if st.revision != stored.configRevision {
-		return RetentionPlan{}, fmt.Errorf("%w: backup set %s changed since plan %s was previewed", ErrRetentionPlanStale, stored.set, req.PlanID)
+		return fmt.Errorf("%w: backup set %s changed since plan %s was previewed", ErrRetentionPlanStale, stored.set, req.PlanID)
 	}
 
-	current, err := st.inner.PrunePreviewAt(ctx, stored.set, nowT)
+	current, err := st.inner.PrunePreviewAt(b.ctx, stored.set, nowT)
 	if err != nil {
-		// Deliberately not %w-wrapped with err: see PreviewRetention's
-		// identical reasoning above.
-		return RetentionPlan{}, fmt.Errorf("service: apply retention: an internal error occurred")
+		return fmt.Errorf("service: apply retention: an internal error occurred")
 	}
-	if computeInventoryRevision(current.Records) != stored.inventoryRevision ||
+	if decidingChanged(stored.baseline, current.Records) ||
 		computeReviewedRevision(current) != stored.reviewedRevision {
-		return RetentionPlan{}, fmt.Errorf("%w: backup set %s changed since plan %s was previewed", ErrRetentionPlanStale, stored.set, req.PlanID)
+		return fmt.Errorf("%w: backup set %s changed since plan %s was previewed", ErrRetentionPlanStale, stored.set, req.PlanID)
 	}
 
 	opID := "op_" + uuid.New().String()
-	outcome, err := b.journal.CreateOperation(ctx, state.OperationRequest{
+	outcome, err := b.journal.CreateOperation(b.ctx, state.OperationRequest{
 		OperationID:    opID,
 		IdempotencyKey: "retention_apply_" + req.PlanID,
 		Actor:          req.Actor,
@@ -662,41 +669,182 @@ func (b *BackupService) ApplyRetentionPlan(ctx context.Context, req ApplyRetenti
 		CreatedAt:      nowT,
 	})
 	if err != nil {
-		// Deliberately not %w-wrapped: see PreviewRetention's identical
-		// reasoning above.
-		return RetentionPlan{}, fmt.Errorf("service: apply retention: an internal error occurred")
+		return fmt.Errorf("service: apply retention: an internal error occurred")
 	}
 	if !outcome.Created {
-		// internal/state.CreateOperation's own contract: a caller may only
-		// start executing an operation when Created is true. A replay here
-		// means a durable row for this exact plan_id already exists, so
-		// this plan's deletions have already been carried out (by an
-		// earlier process, since the in-memory claim above is what stops a
-		// second one inside this process) and must not run a second time.
-		return RetentionPlan{}, fmt.Errorf("%w: plan %s was already applied", ErrRetentionPlanNotFound, req.PlanID)
+		return fmt.Errorf("%w: plan %s was already applied", ErrRetentionPlanNotFound, req.PlanID)
 	}
 	if err := b.journal.MarkOperationRunning(context.Background(), opID, now()); err != nil {
 		b.logger.Error(context.Background(), "mark-retention-apply-running", err)
 	}
 
-	applied, err := st.inner.PruneApplySnapshot(ctx, stored.set, nowT, current.Records)
-	if err != nil {
-		if failErr := b.journal.FailOperation(context.Background(), opID, now(), "an internal error occurred while applying retention"); failErr != nil {
-			b.logger.Error(context.Background(), "fail-retention-apply", failErr)
+	run.initial = summarizeRetentionPlan(stored.set, req.PlanID, stored.inventoryRevision, stored.configRevision, stored.expiresAt, opID, declaresAStorageMedium(st.inner.Config), current)
+	close(run.started)
+	b.wg.Add(1)
+	go b.executeRetentionApply(req, run, st, stored, nowT, current, opID)
+	return nil
+}
+
+func (b *BackupService) executeRetentionApply(req ApplyRetentionRequest, run *retentionRun, st *configState, stored retentionPlanRecord, at time.Time, current app.PrunePlan, opID string) {
+	defer b.wg.Done()
+	defer b.finishRetentionRun(req.PlanID, run)
+	defer func() {
+		if r := recover(); r != nil {
+			b.logger.Error(context.Background(), "execute-retention-apply-panic", fmt.Errorf("recovered panic: %v", r))
+			b.failRetentionApply(run, opID, fmt.Errorf("service: apply retention: an internal error occurred"), "an internal error occurred while applying retention, "+b.whatWasDeleted(opID))
 		}
-		return RetentionPlan{}, fmt.Errorf("service: apply retention: an internal error occurred")
+	}()
+
+	if err := b.noteRetentionDeletes(opID, nil); err != nil {
+		b.logger.Error(context.Background(), "note-retention-deletes", err)
+		b.failRetentionApply(run, opID, fmt.Errorf("service: apply retention: an internal error occurred"), "the progress of this apply could not be noted first, so no files were deleted")
+		return
+	}
+	records := current.Records
+	baseline := stored.baseline
+	var setAside []model.ArtifactID
+	for pass := 0; pass <= len(current.Records)+1; pass++ {
+		reading, err := st.inner.ReadRestorePoint(b.ctx, stored.set, at, records)
+		if err != nil {
+			b.failRetentionApply(run, opID, fmt.Errorf("service: apply retention: an internal error occurred"), "an internal error occurred while reading the restore point, so no files were deleted")
+			return
+		}
+		next, done := b.applyAfterRead(run, st, stored, at, opID, reading, baseline, pass == 0, &setAside)
+		if done {
+			return
+		}
+		records, baseline = next, next
+	}
+	b.failRetentionApply(run, opID, fmt.Errorf("service: apply retention: no restore point could be confirmed"), "no restore point could be confirmed, so no files were deleted")
+}
+
+func (b *BackupService) applyAfterRead(run *retentionRun, st *configState, stored retentionPlanRecord, at time.Time, opID string, reading *app.RestorePointReading, baseline []state.Record, first bool, setAside *[]model.ArtifactID) (next []state.Record, done bool) {
+	for !b.runOnce.TryLock() {
+		select {
+		case <-b.ctx.Done():
+			b.failRetentionApply(run, opID, fmt.Errorf("service: apply retention: the service is stopping"), "the service stopped before the delete, so no files were deleted")
+			return nil, true
+		case <-time.After(retentionLockPoll):
+		}
+	}
+	defer b.runOnce.Unlock()
+
+	stale := func() error {
+		return fmt.Errorf("%w: backup set %s changed while its restore point was being read, so nothing was deleted", ErrRetentionPlanStale, stored.set)
+	}
+	if b.state.Load().revision != stored.configRevision {
+		b.failRetentionApply(run, opID, stale(), "RETENTION_PLAN_STALE: the configuration changed while the restore point was being read, so nothing was deleted")
+		return nil, true
+	}
+	again, err := st.inner.PrunePreviewAt(b.ctx, stored.set, at)
+	if err != nil {
+		b.failRetentionApply(run, opID, fmt.Errorf("service: apply retention: an internal error occurred"), "an internal error occurred while applying retention, so no files were deleted")
+		return nil, true
+	}
+	if decidingChanged(baseline, again.Records) || (first && computeReviewedRevision(again) != stored.reviewedRevision) {
+		b.failRetentionApply(run, opID, stale(), "RETENTION_PLAN_STALE: the backup set changed while the restore point was being read, so nothing was deleted")
+		return nil, true
 	}
 
+	if err := b.noteRetentionDeletes(opID, plannedDeletes(again)); err != nil {
+		b.logger.Error(context.Background(), "note-retention-deletes", err)
+		b.failRetentionApply(run, opID, fmt.Errorf("service: apply retention: an internal error occurred"), "the files this apply would delete could not be noted first, so no files were deleted")
+		return nil, true
+	}
+	applied, err := st.inner.PruneApplyAfterRead(b.ctx, stored.set, at, again.Records, reading)
+	if errors.Is(err, app.ErrReadFirst) {
+		if err := b.noteRetentionDeletes(opID, nil); err != nil {
+			b.logger.Error(context.Background(), "note-retention-deletes", err)
+		}
+		*setAside = append(*setAside, applied.SetAside...)
+		return applied.Records, false
+	}
+	if err != nil {
+		b.failRetentionApply(run, opID, fmt.Errorf("service: apply retention: an internal error occurred"), "an internal error occurred while applying retention, some files may already have been deleted: "+strings.Join(plannedDeletes(again), ", "))
+		return nil, true
+	}
+	applied.SetAside = append(*setAside, applied.SetAside...)
 	b.invalidateRetentionPlansFor(stored.set)
-
-	result := summarizeRetentionPlan(stored.set, req.PlanID, stored.inventoryRevision, stored.configRevision, stored.expiresAt, opID, declaresAStorageMedium(st.inner.Config), applied)
-
-	if err := b.journal.CompleteOperation(context.Background(), opID, now(), summarizeRetentionApply(result)); err != nil {
+	run.result = summarizeRetentionPlan(stored.set, run.initial.PlanID, stored.inventoryRevision, stored.configRevision, stored.expiresAt, opID, declaresAStorageMedium(st.inner.Config), applied)
+	if err := b.journal.CompleteOperation(context.Background(), opID, now(), summarizeRetentionApply(run.result)); err != nil {
 		b.logger.Error(context.Background(), "complete-retention-apply", err)
 	}
-
-	return result, nil
+	return nil, true
 }
+
+func interruptedRetentionApplies(journal *state.Journal, logger *obs.Logger) {
+	ops, err := journal.ListOperations(context.Background(), 500)
+	if err != nil {
+		logger.Error(context.Background(), "list-interrupted-retention-applies", err)
+		return
+	}
+	for _, op := range ops {
+		if op.Action != ActionRetentionApply || (op.Status != state.OperationQueued && op.Status != state.OperationRunning) {
+			continue
+		}
+		reason := "interrupted by restart, " + deletedSentence(op.Result)
+		if err := journal.FailOperation(context.Background(), op.OperationID, now(), reason); err != nil {
+			logger.Error(context.Background(), "fail-interrupted-retention-apply", err)
+		}
+	}
+}
+
+func (b *BackupService) whatWasDeleted(opID string) string {
+	op, err := b.journal.GetOperation(context.Background(), opID)
+	if err != nil {
+		return "some files may have been deleted"
+	}
+	return deletedSentence(op.Result)
+}
+
+func deletedSentence(progress string) string {
+	var noted struct {
+		Deleting []string `json:"deleting"`
+	}
+	if json.Unmarshal([]byte(progress), &noted) != nil || noted.Deleting == nil {
+		return "some files may have been deleted"
+	}
+	if len(noted.Deleting) == 0 {
+		return "so no files were deleted"
+	}
+	return "some files may already have been deleted: " + strings.Join(noted.Deleting, ", ")
+}
+
+func plannedDeletes(plan app.PrunePlan) []string {
+	var names []string
+	for _, v := range plan.Verdicts {
+		if v.Action == retention.PruneDelete {
+			names = append(names, v.Artifact.Name)
+		}
+	}
+	sort.Strings(names)
+	return names
+}
+
+func (b *BackupService) noteRetentionDeletes(opID string, names []string) error {
+	if names == nil {
+		names = []string{}
+	}
+	progress, err := json.Marshal(struct {
+		Deleting []string `json:"deleting"`
+	}{names})
+	if err != nil {
+		return err
+	}
+	return b.journal.RecordOperationProgress(context.Background(), opID, string(progress))
+}
+
+func (b *BackupService) failRetentionApply(run *retentionRun, opID string, err error, reason string) {
+	run.err = err
+	if failErr := b.journal.FailOperation(context.Background(), opID, now(), reason); failErr != nil {
+		b.logger.Error(context.Background(), "fail-retention-apply", failErr)
+	}
+}
+
+const (
+	retentionLockPoll = 200 * time.Millisecond
+	detachGrace       = time.Second
+)
 
 // claimRetentionPlan takes ownership of planID: it looks the record up and
 // removes it in ONE critical section, so of two concurrent callers naming
@@ -712,7 +860,10 @@ func (b *BackupService) ApplyRetentionPlan(ctx context.Context, req ApplyRetenti
 func (b *BackupService) claimRetentionPlan(planID string, want model.BackupSetID, snapshot bool) (retentionPlanRecord, error) {
 	b.retentionMu.Lock()
 	defer b.retentionMu.Unlock()
+	return b.claimRetentionPlanLocked(planID, want, snapshot)
+}
 
+func (b *BackupService) claimRetentionPlanLocked(planID string, want model.BackupSetID, snapshot bool) (retentionPlanRecord, error) {
 	stored, ok := b.retentionPlans[planID]
 	if !ok || stored.snapshot != snapshot {
 		return retentionPlanRecord{}, fmt.Errorf("%w: %s", ErrRetentionPlanNotFound, planID)
@@ -852,6 +1003,10 @@ func summarizeRetentionPlan(set model.BackupSetID, planID, inventoryRevision, co
 			ToMedium:   m.To,
 		})
 	}
+	var setAside []string
+	for _, a := range plan.SetAside {
+		setAside = append(setAside, a.Name)
+	}
 	var unconfirmed []string
 	for _, a := range plan.HomePlan.Unconfirmed {
 		unconfirmed = append(unconfirmed, a.Name)
@@ -881,6 +1036,9 @@ func summarizeRetentionPlan(set model.BackupSetID, planID, inventoryRevision, co
 		Retention:           toRetentionSettings(plan.Retention),
 		RetentionIsOverride: plan.RetentionIsOverride,
 		Slots:               toRetentionTierSlots(plan.Slots, nil),
+
+		RestorePointRead: plan.RestorePointRead,
+		SetAside:         setAside,
 	}
 }
 
@@ -944,6 +1102,37 @@ func omitPlacementInAMediumFreeDeployment() ([]RetentionMove, []string) {
 // plan going stale too often over a plan silently staying applyable
 // against a backup set that changed in some way this function did not
 // think to single out.
+func decidingChanged(before, after []state.Record) bool {
+	if computeDecidingRevision(before) != computeDecidingRevision(after) {
+		return true
+	}
+	earlier := make(map[model.ArtifactID][]state.Placement, len(before))
+	for _, rec := range before {
+		earlier[rec.Artifact] = rec.Placements
+	}
+	for _, rec := range after {
+		if state.BadNewsSince(earlier[rec.Artifact], rec.Placements) {
+			return true
+		}
+	}
+	return false
+}
+
+func computeDecidingRevision(records []state.Record) string {
+	stripped := make([]state.Record, len(records))
+	for i, rec := range records {
+		rec.Placements = append([]state.Placement(nil), rec.Placements...)
+		for j := range rec.Placements {
+			rec.Placements[j].Assurance = state.Assurance{}
+			rec.Placements[j].VerificationClass = ""
+			rec.Placements[j].VerifiedAt = nil
+			rec.Placements[j].UpdatedAt = time.Time{}
+		}
+		stripped[i] = rec
+	}
+	return computeInventoryRevision(stripped)
+}
+
 func computeInventoryRevision(records []state.Record) string {
 	sorted := append([]state.Record(nil), records...)
 	sort.Slice(sorted, func(i, j int) bool { return sorted[i].Artifact.Name < sorted[j].Artifact.Name })

@@ -74,6 +74,8 @@ var everyCommandRows1609 = []everyCommand1609{
 	{name: "retention apply", argv: fixed1609("retention", "apply", set1609, "--acknowledge")},
 	{name: "recovery-test", argv: fixed1609("recovery-test", set1609)},
 	{name: "storage", argv: fixed1609("storage")},
+	{name: "storage-costs", argv: fixed1609("storage-costs")},
+	{name: "drives", argv: fixed1609("drives")},
 	{name: "medium list", argv: fixed1609("medium", "list")},
 	{name: "quarantine list", argv: fixed1609("quarantine", "list")},
 	{name: "recover", argv: fixed1609("recover", artifact1609)},

@@ -16,7 +16,7 @@ export const API_BASE_PATH = "/api/v1";
  *  A contract edited without regenerating changes this value, so the
  *  change is visible in review as well as to
  *  scripts/api/check-contract-drift.sh. */
-export const CONTRACT_SHA256 = "1b145678a5033acb5719e13d7a4c1ae2a424c6982ce5cf6340749da8f6656aca";
+export const CONTRACT_SHA256 = "ff5f8b7e04d81b20a3866ed3f92fdcf21729ca92f6dd61830d79d2d106aee0dd";
 
 /** Codes a server may actually put on the wire. */
 export const WIRE_ERROR_CODES = [
@@ -741,6 +741,26 @@ export const API_OPERATIONS: readonly ContractOperation[] = [
       401: ["UNAUTHENTICATED"],
       403: ["CSRF_TOKEN_MISSING", "CSRF_TOKEN_MISMATCH"],
       404: ["OPERATION_NOT_FOUND"],
+      500: ["INTERNAL"],
+      503: ["NOT_CONFIGURED"],
+    }
+  },
+  {
+    id: "getAssuranceReads",
+    method: "GET",
+    path: "/assurance/reads",
+    authenticated: true,
+    csrfRequired: false,
+    idempotencyKey: "none",
+    destructiveGate: false,
+    insecureTransportAck: false,
+    concurrency: "",
+    requestSchema: "",
+    responseSchema: "AssuranceReadsResponse",
+    successStatus: 200,
+    errorCodes: {
+      401: ["UNAUTHENTICATED"],
+      404: ["BACKUP_SET_NOT_FOUND"],
       500: ["INTERNAL"],
       503: ["NOT_CONFIGURED"],
     }
@@ -1692,7 +1712,7 @@ export const API_OPERATIONS: readonly ContractOperation[] = [
     concurrency: "inventory_revision+config_revision",
     requestSchema: "ApplyRetentionRequest",
     responseSchema: "RetentionPlan",
-    successStatus: 200,
+    successStatus: 202,
     errorCodes: {
       400: ["INVALID_REQUEST"],
       401: ["UNAUTHENTICATED"],
@@ -2193,6 +2213,25 @@ export const API_OPERATIONS: readonly ContractOperation[] = [
       401: ["UNAUTHENTICATED"],
       403: ["CSRF_TOKEN_MISSING", "CSRF_TOKEN_MISMATCH"],
       500: ["INTERNAL"],
+    }
+  },
+  {
+    id: "listDrives",
+    method: "GET",
+    path: "/drives",
+    authenticated: true,
+    csrfRequired: false,
+    idempotencyKey: "none",
+    destructiveGate: false,
+    insecureTransportAck: false,
+    concurrency: "",
+    requestSchema: "",
+    responseSchema: "DrivesResponse",
+    successStatus: 200,
+    errorCodes: {
+      401: ["UNAUTHENTICATED"],
+      500: ["INTERNAL"],
+      503: ["NOT_CONFIGURED"],
     }
   },
   {
@@ -2987,6 +3026,46 @@ export const API_OPERATIONS: readonly ContractOperation[] = [
     }
   },
   {
+    id: "getDrivesSettings",
+    method: "GET",
+    path: "/settings/drives",
+    authenticated: true,
+    csrfRequired: false,
+    idempotencyKey: "none",
+    destructiveGate: false,
+    insecureTransportAck: false,
+    concurrency: "",
+    requestSchema: "",
+    responseSchema: "DrivesSettings",
+    successStatus: 200,
+    errorCodes: {
+      401: ["UNAUTHENTICATED"],
+      500: ["INTERNAL"],
+      503: ["NOT_CONFIGURED"],
+    }
+  },
+  {
+    id: "updateDrivesSettings",
+    method: "PATCH",
+    path: "/settings/drives",
+    authenticated: true,
+    csrfRequired: true,
+    idempotencyKey: "none",
+    destructiveGate: false,
+    insecureTransportAck: false,
+    concurrency: "",
+    requestSchema: "UpdateDrivesSettingsRequest",
+    responseSchema: "DrivesSettings",
+    successStatus: 200,
+    errorCodes: {
+      400: ["INVALID_REQUEST"],
+      401: ["UNAUTHENTICATED"],
+      403: ["CSRF_TOKEN_MISSING", "CSRF_TOKEN_MISMATCH"],
+      500: ["INTERNAL"],
+      503: ["NOT_CONFIGURED"],
+    }
+  },
+  {
     id: "getObservabilitySettings",
     method: "GET",
     path: "/settings/observability",
@@ -3042,6 +3121,46 @@ export const API_OPERATIONS: readonly ContractOperation[] = [
     errorCodes: {
       401: ["UNAUTHENTICATED"],
       403: ["CSRF_TOKEN_MISSING", "CSRF_TOKEN_MISMATCH", "INSECURE_TRANSPORT_ACK_REQUIRED", "AGENT_ROUTE_DENIED"],
+      500: ["INTERNAL"],
+      503: ["NOT_CONFIGURED"],
+    }
+  },
+  {
+    id: "getStorageCostSettings",
+    method: "GET",
+    path: "/settings/storage-costs",
+    authenticated: true,
+    csrfRequired: false,
+    idempotencyKey: "none",
+    destructiveGate: false,
+    insecureTransportAck: false,
+    concurrency: "",
+    requestSchema: "",
+    responseSchema: "StorageCostSettings",
+    successStatus: 200,
+    errorCodes: {
+      401: ["UNAUTHENTICATED"],
+      500: ["INTERNAL"],
+      503: ["NOT_CONFIGURED"],
+    }
+  },
+  {
+    id: "updateStorageCostSettings",
+    method: "PATCH",
+    path: "/settings/storage-costs",
+    authenticated: true,
+    csrfRequired: true,
+    idempotencyKey: "none",
+    destructiveGate: false,
+    insecureTransportAck: false,
+    concurrency: "",
+    requestSchema: "UpdateStorageCostSettingsRequest",
+    responseSchema: "StorageCostSettings",
+    successStatus: 200,
+    errorCodes: {
+      400: ["INVALID_REQUEST"],
+      401: ["UNAUTHENTICATED"],
+      403: ["CSRF_TOKEN_MISSING", "CSRF_TOKEN_MISMATCH"],
       500: ["INTERNAL"],
       503: ["NOT_CONFIGURED"],
     }
@@ -3242,6 +3361,26 @@ export const API_OPERATIONS: readonly ContractOperation[] = [
     errorCodes: {
       401: ["UNAUTHENTICATED"],
       500: ["INTERNAL"],
+    }
+  },
+  {
+    id: "getStorageCosts",
+    method: "GET",
+    path: "/storage-costs",
+    authenticated: true,
+    csrfRequired: false,
+    idempotencyKey: "none",
+    destructiveGate: false,
+    insecureTransportAck: false,
+    concurrency: "",
+    requestSchema: "",
+    responseSchema: "StorageCostsResponse",
+    successStatus: 200,
+    errorCodes: {
+      401: ["UNAUTHENTICATED"],
+      404: ["BACKUP_SET_NOT_FOUND"],
+      500: ["INTERNAL"],
+      503: ["NOT_CONFIGURED"],
     }
   },
   {
@@ -4102,6 +4241,50 @@ export interface WireAssuranceOperationRecord {
   state: "running" | "passed" | "failed" | "did_not_complete" | "cancelled" | "unfinished";
 }
 
+/** Bytes the engine read from local copies for one kind of work. */
+export interface WireAssuranceReadByOp {
+  bytes?: number;
+  op?: "reconcile" | "scrub" | "recovery_test" | "validator" | "transfer" | "delete_gate";
+}
+
+/** What one priority would cost the enabled backup sets, from their
+ *  current size and the current settings. Both modes are always
+ *  listed, so a screen can show the choice before it is saved. */
+export interface WireAssuranceReadsMode {
+  bytes_per_day?: number;
+  bytes_per_day_is_upper_bound?: boolean;
+  longest_undetected_is_lower_bound?: boolean;
+  longest_undetected_seconds?: number;
+  metadata_change_found_within_seconds?: number;
+  most_bytes_per_day?: number;
+  priority?: "drive_life" | "integrity";
+}
+
+/** What the engine has read from local copies and what the settings
+ *  would have it read. */
+export interface WireAssuranceReadsResponse {
+  bytes_today?: WireAssuranceReadByOp[];
+  generated_at?: string;
+  last_full_coverage_at?: string;
+  local_bytes?: number;
+  modes?: WireAssuranceReadsMode[];
+  poll_interval_seconds?: number;
+  read_budget_per_day_bytes?: number;
+  read_budget_remaining_bytes?: number | null;
+  read_rate_limit_bytes_per_second?: number;
+  scrub_cadence_seconds?: number;
+  sets?: WireAssuranceReadsSet[];
+  since?: string;
+}
+
+/** One backup set's place in the read plan. */
+export interface WireAssuranceReadsSet {
+  backup_set_id?: string;
+  coverage_age_seconds?: number;
+  local_bytes?: number;
+  priority?: "drive_life" | "integrity";
+}
+
 /** A resolved recovery-test policy. */
 export interface WireAssuranceRecoveryTestPolicy {
   builtin_check?: "structure" | "off";
@@ -4117,6 +4300,10 @@ export interface WireAssuranceRecoveryTestPolicy {
  *  of it is read. */
 export interface WireAssuranceScrubPolicy {
   cadence_seconds?: number;
+  max_read_rate_bytes_per_second?: number;
+  max_read_rate_written?: boolean;
+  read_budget_per_day_bytes?: number;
+  read_budget_per_day_written?: boolean;
   strategy?: string;
 }
 
@@ -4129,6 +4316,7 @@ export interface WireAssuranceSettingsResponse {
   max_concurrent_full_reads?: number;
   max_download_streams?: number;
   max_per_destination?: number;
+  priority?: "drive_life" | "integrity";
   recovery_test?: WireAssuranceRecoveryTestPolicy;
   scrub?: WireAssuranceScrubPolicy;
   staging_root?: string;
@@ -4248,6 +4436,7 @@ export interface WireBackupSet {
 export interface WireBackupSetAssurance {
   backup_set_id: string;
   is_override: boolean;
+  priority: "drive_life" | "integrity";
   recovery_test: WireAssuranceRecoveryTestPolicy;
   scrub: WireAssuranceScrubPolicy;
 }
@@ -4729,6 +4918,116 @@ export interface WireDestructiveOperationsStatus {
   reason: string;
   state: "open" | "shut";
   step_up_required: boolean;
+}
+
+/** One drive. Every number that the drive or the kernel did not give
+ *  is null, never zero, and missing says why. */
+export interface WireDrive {
+  health?: "passed" | "failing" | "unknown";
+  id?: string;
+  kind?: "nvme" | "ssd" | "hdd" | "virtual" | "network" | "unknown";
+  last_good_read_at?: string | null;
+  missing?: WireDriveMissing[];
+  model?: string;
+  path?: string;
+  power_on_days?: number | null;
+  rates?: WireDriveRates;
+  rating_source?: "setting" | "table" | "wear" | null;
+  rating_source_url?: string | null;
+  rating_tbw?: number | null;
+  read_bytes?: number | null;
+  read_ops?: number | null;
+  retnd_counted_since?: string | null;
+  retnd_read_bytes?: number | null;
+  retnd_written_bytes?: number | null;
+  sets?: string[];
+  size_bytes?: number | null;
+  temperature_c?: number | null;
+  warnings?: WireDriveWarning[];
+  wear_used?: number | null;
+  workload?: WireDriveWorkload;
+  write_ops?: number | null;
+  written_bytes?: number | null;
+  years_left?: WireDriveYearsLeft;
+  years_left_reason?: string | null;
+}
+
+/** One drive retnd may read, as written under drives.devices in the
+ *  configuration. */
+export interface WireDriveDeviceSetting {
+  bought?: string;
+  bought_for?: number | null;
+  currency?: string;
+  life_limit_months?: number | null;
+  path?: string;
+  rated_tbw?: number | null;
+  type?: string;
+  watts?: number | null;
+}
+
+/** Something that stops a number from being shown, and what to do
+ *  about it. */
+export interface WireDriveMissing {
+  allow?: string | null;
+  what?: string;
+  why?: string;
+}
+
+/** Rates over the interval between two reads of the kernel's
+ *  counters. Only whole drives are counted, never the partitions or
+ *  layers above them, so nothing is counted twice. */
+export interface WireDriveRates {
+  read_bps?: number;
+  read_ops_ps?: number;
+  retnd_read_bps?: number | null;
+  retnd_write_bps?: number | null;
+  write_bps?: number;
+  write_ops_ps?: number;
+}
+
+/** Something to look at. */
+export interface WireDriveWarning {
+  code?: string;
+  message?: string;
+}
+
+/** A hard disk's yearly workload, reads and writes together, against
+ *  what the maker rates it for. */
+export interface WireDriveWorkload {
+  rated_tb_per_year?: number | null;
+  tb_per_year?: number | null;
+}
+
+/** Years until the rated endurance is used up at the rate of the last
+ *  weeks. */
+export interface WireDriveYearsLeft {
+  basis?: "weekly_writes" | "lifetime_average";
+  mean?: number;
+  sd?: number | null;
+  weeks?: number;
+}
+
+/** What retnd knows about the drives under its backup sets, read from
+ *  the drives' own health logs once a day and from the kernel's
+ *  counters on every request. enabled is false, and drives empty, for
+ *  a deployment that has no drives block in its configuration. */
+export interface WireDrivesResponse {
+  drives?: WireDrive[];
+  enabled?: boolean;
+  missing?: WireDriveMissing[];
+  read_at?: string | null;
+  reader?: string;
+}
+
+/** The drives block as this process is running it. enabled is false
+ *  when the configuration has no drives block, and the rest is then
+ *  the defaults. */
+export interface WireDrivesSettings {
+  devices?: WireDriveDeviceSetting[];
+  enabled?: boolean;
+  read_every_seconds?: number;
+  report_file?: string;
+  smartctl?: string;
 }
 
 /** One plaintext copy and what a run would do with it. verdict is
@@ -6202,8 +6501,11 @@ export interface WireRetentionPlan {
   operation_id?: string;
   plan_id: string;
   reclaim_bytes: number;
+  restore_point_read?: string;
   retention: WireRetentionSettings;
   retention_is_override: boolean;
+  running?: boolean;
+  set_aside?: string[];
   slots?: WireRetentionTierSlots[];
   unconfirmed_placements?: string[];
   verdicts: WireRetentionVerdict[];
@@ -6921,6 +7223,116 @@ export interface WireStartReencryptRequest {
   suite_id?: string;
 }
 
+/** One figure in the comparison. value is an exact decimal in the
+ *  column's currency, or null when it cannot be worked out, and then
+ *  reason says why. A null is never a zero. at_least is only set on a
+ *  total with some of its parts missing, and is what the known parts
+ *  add up to. */
+export interface WireStorageCostCell {
+  at_least: string | null;
+  reason: string | null;
+  value: string | null;
+}
+
+/** The rows of the comparison table for one column. */
+export interface WireStorageCostCells {
+  full_restore: WireStorageCostCell;
+  monthly_for_set: WireStorageCostCell;
+  per_1000_reads: WireStorageCostCell;
+  per_1000_writes: WireStorageCostCell;
+  per_gb_read: WireStorageCostCell;
+  per_gb_sent_out: WireStorageCostCell;
+  per_gb_written: WireStorageCostCell;
+  stored_per_gb_month: WireStorageCostCell;
+}
+
+/** One owned drive (or pool) or one provider and storage class. Each
+ *  column keeps its own currency, and columns in different currencies
+ *  are never added together. */
+export interface WireStorageCostColumn {
+  caveats: string[];
+  cells: WireStorageCostCells;
+  converted: string | null;
+  copies: number | null;
+  currency: string;
+  early_delete_charged: boolean;
+  id: string;
+  kind: "drive" | "provider";
+  label: string;
+  limited_by: "writes" | "age" | "" | null;
+  lines: WireStorageCostLine[];
+  minimum_storage_days: number | null;
+  places: number | null;
+  prices_from: string | null;
+  redundancy: WireStorageCostRedundancy;
+  source_url: string | null;
+}
+
+/** One part of a monthly figure. */
+export interface WireStorageCostLine {
+  item: string;
+  reason: string | null;
+  value: string | null;
+}
+
+/** One provider class the price file offers. */
+export interface WireStorageCostProvider {
+  id: string;
+  label: string;
+}
+
+/** What the provider's own documentation says about how many copies
+ *  it keeps and where, quoted. Every field is null when the
+ *  documentation does not say. The numbers are only filled where the
+ *  quote states them. */
+export interface WireStorageCostRedundancy {
+  copies_reason: string | null;
+  designed_durability: string | null;
+  places_at_least: boolean | null;
+  places_kind: string | null;
+  quote: string | null;
+  scheme: string | null;
+  source_url: string | null;
+}
+
+/** GET and PATCH /settings/storage-costs. The storage_costs block as
+ *  the engine reads it. A key the operator never set shows its
+ *  default, or null where there is none. */
+export interface WireStorageCostSettings {
+  available_providers: WireStorageCostProvider[];
+  compare: string[];
+  currency: string;
+  host_share_per_month: number | null;
+  power_price_per_kwh: number | null;
+  price_file: string | null;
+}
+
+/** What the comparison was worked out for, in bytes and counts per
+ *  month, from the catalog. */
+export interface WireStorageCostUsage {
+  objects: number;
+  put_ops_per_month: number;
+  read_bytes_per_month: number;
+  restore_bytes: number;
+  restore_objects: number;
+  stored_bytes: number;
+  written_bytes_per_month: number;
+}
+
+/** GET /storage-costs. What it costs to keep these backups on the
+ *  operator's own drives and on the providers they picked, per month
+ *  and for one full restore. An estimate: it leaves out taxes and
+ *  discounts, and a drive at home is one copy in one place where a
+ *  provider keeps several. */
+export interface WireStorageCostsResponse {
+  columns: WireStorageCostColumn[];
+  currency: string;
+  note: string;
+  price_file: WireStoragePriceFile;
+  set: string | null;
+  usage: WireStorageCostUsage;
+}
+
 /** Where one storage medium's credentials come from. Exactly one of
  *  the four must be set, and none of them is credential MATERIAL:
  *  this is a reference in all four spellings. credentials_id is the
@@ -7000,6 +7412,13 @@ export interface WireStorageMediumUsageResponse {
   backup_sets: WireStorageMediumUsageBySet[];
   medium: string;
   placements: number;
+}
+
+/** The price file the provider columns came from. */
+export interface WireStoragePriceFile {
+  collected_on: string;
+  problem: string | null;
+  source: "shipped" | "custom";
 }
 
 /** The closed value sets and the consent text a storage-medium
@@ -7120,11 +7539,14 @@ export interface WireUnregisteredBackend {
 export interface WireUpdateAssuranceSettingsRequest {
   max_concurrent_full_reads?: number;
   max_per_destination?: number;
+  priority?: string;
   recovery_test_builtin_check?: string;
   recovery_test_cadence_seconds?: number;
   recovery_test_mode?: string;
   recovery_test_validator_id?: string;
   scrub_cadence_seconds?: number;
+  scrub_max_read_rate_bytes_per_second?: number;
+  scrub_read_budget_per_day_bytes?: number;
   scrub_strategy?: string;
   staging_root?: string;
   staging_ttl_seconds?: number;
@@ -7135,6 +7557,7 @@ export interface WireUpdateAssuranceSettingsRequest {
  *  again. Clearing every field is the same as a reset. A body that
  *  names nothing is refused. */
 export interface WireUpdateBackupSetAssuranceRequest {
+  priority?: string;
   recovery_test_builtin_check?: string;
   recovery_test_cadence_seconds?: number;
   recovery_test_mode?: string;
@@ -7223,6 +7646,18 @@ export interface WireUpdateCustomValidatorRequest {
   script_sha256?: string;
 }
 
+/** PATCH the drives block. Omitted fields are left alone. A body that
+ *  names nothing is refused. devices replaces the whole list. enabled
+ *  false removes the block, which turns the feature off and keeps
+ *  nothing. */
+export interface WireUpdateDrivesSettingsRequest {
+  devices?: WireDriveDeviceSetting[];
+  enabled?: boolean;
+  read_every_seconds?: number;
+  report_file?: string;
+  smartctl?: string;
+}
+
 /** PATCH the deployment-wide observability block. Every field is
  *  nullable because this is a PATCH: omitted leaves the setting
  *  alone. A body that names nothing is refused. The scrape credential
@@ -7263,6 +7698,19 @@ export interface WireUpdateSettingsRequest {
   capacity?: WireUpdateCapacitySettings;
   retention?: WireUpdateRetentionSettings;
   service?: WireUpdateServiceSettings;
+}
+
+/** PATCH the storage_costs block. Every field is optional: omitted
+ *  leaves the setting alone, and a negative power price or host
+ *  share, an empty currency or price file, or an empty compare list
+ *  clears it back to its default. A body that names nothing is
+ *  refused. */
+export interface WireUpdateStorageCostSettingsRequest {
+  compare?: string[];
+  currency?: string;
+  host_share_per_month?: number;
+  power_price_per_kwh?: number;
+  price_file?: string;
 }
 
 /** PATCH the deployment-wide workflow block. Every field is nullable

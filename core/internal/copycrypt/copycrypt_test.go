@@ -51,7 +51,7 @@ func fixture(seed uint64, n int) []byte {
 
 func newKey(t *testing.T) (identity []byte, recipient string) {
 	t.Helper()
-	id, err := age.GenerateX25519Identity()
+	id, err := age.GenerateX25519Identity() //nolint:staticcheck // the age-x25519 suite is a supported legacy suite
 	if err != nil {
 		t.Fatalf("GenerateX25519Identity: %v", err)
 	}

@@ -6,6 +6,7 @@ import (
 
 	"github.com/retnd/retnd/core/internal/config"
 	"github.com/retnd/retnd/core/internal/lifecycle"
+	"github.com/retnd/retnd/core/internal/model"
 	"github.com/retnd/retnd/core/internal/state"
 )
 
@@ -164,6 +165,64 @@ func SelectDue(records []state.Record, cfg config.Revalidation, now time.Time) [
 		out[i] = c.rec
 	}
 	return out
+}
+
+func SelectDueChangedFirst(records []state.Record, cfg config.Revalidation, now time.Time, changed map[model.ArtifactID]time.Time) []state.Record {
+	if cfg.MaxPerCycle <= 0 {
+		return nil
+	}
+	if len(changed) == 0 {
+		return SelectDue(records, cfg, now)
+	}
+
+	var front []state.Record
+	var rest []state.Record
+	for _, rec := range records {
+		if !eligibleStates[lifecycle.State(rec.State)] {
+			continue
+		}
+		if _, queued := changed[rec.Artifact]; queued {
+			front = append(front, rec)
+		} else {
+			rest = append(rest, rec)
+		}
+	}
+	sort.SliceStable(front, func(i, j int) bool {
+		ai, aj := changed[front[i].Artifact], changed[front[j].Artifact]
+		if !ai.Equal(aj) {
+			return ai.Before(aj)
+		}
+		return front[i].Artifact.String() < front[j].Artifact.String()
+	})
+
+	others := SelectDue(rest, cfg, now)
+	if len(others) == 0 {
+		return front[:min(len(front), cfg.MaxPerCycle)]
+	}
+	if len(front) == 0 {
+		return others
+	}
+	if cfg.MaxPerCycle == 1 {
+		if oldest, _ := dueKey(others[0], cfg.Interval.Duration(), now); oldest.Before(changed[front[0].Artifact]) {
+			return others[:1]
+		}
+		return front[:1]
+	}
+	reserved := min(len(others), max(1, cfg.MaxPerCycle/2))
+	out := front[:min(len(front), cfg.MaxPerCycle-reserved)]
+	return append(out[:len(out):len(out)], others[:min(len(others), cfg.MaxPerCycle-len(out))]...)
+}
+
+func OthersDue(records []state.Record, cfg config.Revalidation, now time.Time, changed map[model.ArtifactID]time.Time) bool {
+	for _, rec := range records {
+		if _, queued := changed[rec.Artifact]; queued || !eligibleStates[lifecycle.State(rec.State)] {
+			continue
+		}
+		if _, due := dueKey(rec, cfg.Interval.Duration(), now); due {
+			return true
+		}
+	}
+	return false
 }
 
 // SelectEligible returns every record a scrub may look at regardless of

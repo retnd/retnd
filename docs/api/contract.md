@@ -414,7 +414,7 @@ fields above: an artifact can genuinely be zero bytes, so a recorded zero must
 not encode identically to a size nobody recorded.
 
 **Nothing is a price and nothing is an estimate.** There is no cost field and no
-restore ETA on any of these schemas, because the engine has no price list, does
+restore ETA on any of these schemas, because outside the storage cost comparison (#1827, `GET /storage-costs`) the engine has no price list, does
 not know what an operator negotiated, and gets no progress report from the
 provider while a restore runs. What it serves instead is the bytes, the storage
 class, whether reads require a restore, and the two disclosure sentences, in the
@@ -425,6 +425,10 @@ and refuses a number named for money or metered bandwidth, a field shaped like
 a prediction, and any property a credential could travel under. The same file pins the closed vocabularies to the engine's constants, so
 the generated TypeScript unions cannot drift from the strings the journal
 stores.
+
+## Recorded decision: the retention preview says which backup an apply reads first
+
+Issue #1831. `RetentionPlan.restore_point_read` is one sentence naming the backup that is read in full, and compared with the journal, before the first delete of an apply. A preview only says so and reads nothing. `RetentionPlan.set_aside` is on the apply result and names every backup that read turned up as unreadable or changed, which was quarantined before anything was deleted; the plan is then made again without it, so the apply can delete less than the preview showed and never more. Both are absent when there is nothing to say. The staleness check runs before the read and again after it, so an apply that sets a backup aside is not refused as stale, and one whose set changed during the read is. `POST .../retention/apply` answers `200` with the applied plan when it finishes within a second, and otherwise `202` with `running: true` and `operation_id`: the read goes on in the background and `GET /operations/{id}` says when it is `completed` or `failed`. A failed operation whose error starts with `RETENTION_PLAN_STALE:` found the set changed during the read and deleted nothing. Any other failure says whether files were deleted: "no files were deleted", or "some files may already have been deleted" with the names the plan was deleting, which is also what a restart in the middle of the deletes leaves. A second call with the same `plan_id` while it runs returns the same operation.
 
 ## Recorded decision: on a retention verdict, no medium means local
 

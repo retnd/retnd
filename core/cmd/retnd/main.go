@@ -99,6 +99,8 @@ var commands = map[string]func([]string) int{
 	"unconfigured":    cmdUnconfigured,
 	"medium":          cmdMedium,
 	"storage":         cmdStorage,
+	"storage-costs":   cmdStorageCosts,
+	"drives":          cmdDrives,
 	"retry":           cmdRetry,
 	"backups":         cmdBackups,
 	"retire":          cmdRetire,
@@ -407,6 +409,10 @@ commands:
                                                   this deployment, so this needs a route to it, and from a remote
                                                   terminal RETND_API_DEPLOYMENT_ID too. The same as
                                                   POST /api/v1/assurance/operations/{op}/cancel (EPIC Q)
+  assurance reads [--backup-set SOURCE/SET] [--json]
+                                                  bytes read from local copies today, the daily budget and read rate limit, and what each assurance
+                                                  priority would cost the enabled sets in bytes a day and in how long a flipped bit can go unnoticed.
+                                                  The same as GET /api/v1/assurance/reads
   assurance show <operation-id> [--json]
                                                   one scrub or recovery test by the operation id its start returned,
                                                   running or long finished: how it ended, the stage it reached, and its
@@ -881,6 +887,19 @@ commands:
                                                   level. Under the API's own field names; --json prints GET
                                                   /api/v1/system/storage. Exits 0 whenever the reading was taken,
                                                   whatever level it found; status is the verb that exits non-zero (#1154)
+  storage-costs [--set source/set] [--json]       what keeping these backups costs on your own drives and on the providers
+                                                  in storage_costs.compare, per GB, per operation, per month and for one
+                                                  full restore, for one backup set or for everything. Unknown prices and
+                                                  ratings print as unknown with the reason, never as zero, and each column
+                                                  stays in its own currency. An estimate from the shipped price file (or
+                                                  storage_costs.price_file); --json prints GET /api/v1/storage-costs (#1827)
+  drives [--json]                                the drives under the backup sets: lifetime reads and writes, health,
+                                                  wear used, and the years an SSD or NVMe has left at its current rate,
+                                                  as a mean and a standard deviation. A hard disk gets a workload against
+                                                  its maker's yearly rating and never years. Needs a drives: block and a
+                                                  smartctl on the path or a report_file; what is missing is named with how
+                                                  to allow it. Only reads, never runs a self-test. --json prints GET
+                                                  /api/v1/drives (#1826)
   retry <source/backup-set/artifact> [--note T]   put one FAILED backup back into the pipeline so it is attempted
                                                   again. FAILED means an attempt did not finish, which is not the
                                                   same thing as quarantine, so this is its own command and not a
@@ -1241,6 +1260,8 @@ commands:
                                                   host-scoped settings that are global only, each with the reason a backup
                                                   set cannot override it. A config that sets none reports the defaults
   settings assurance patch [--scrub-cadence D] [--scrub-strategy S] [--recovery-test-mode M]
+                        [--priority drive_life|integrity] [--scrub-read-budget-per-day BYTES]
+                        [--scrub-max-read-rate BYTES]
                         [--recovery-test-cadence D] [--recovery-test-validator ID]
                         [--recovery-test-builtin-check structure|off]
                         [--staging-root P] [--staging-ttl D] [--max-concurrent-full-reads N]
@@ -1271,7 +1292,7 @@ commands:
   backup-set assurance <source/backup-set> [--json]
                                                   one backup set's resolved assurance policy and whether it is the set's own
   backup-set assurance <source/backup-set> [--scrub-cadence D] [--scrub-strategy S]
-                          [--recovery-test-mode M] [--recovery-test-cadence D]
+                          [--priority drive_life|integrity] [--recovery-test-mode M] [--recovery-test-cadence D]
                           [--recovery-test-validator ID] [--recovery-test-builtin-check structure|off]
                           | --reset
                                                   patch that set's own block, or --reset it to follow the deployment's policy

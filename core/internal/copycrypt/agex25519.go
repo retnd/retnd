@@ -43,7 +43,7 @@ func (AgeX25519) Describe() Description {
 // zeroed; the copy returned here is the one the caller takes responsibility
 // for.
 func (AgeX25519) Generate() ([]byte, string, error) {
-	id, err := age.GenerateX25519Identity()
+	id, err := age.GenerateX25519Identity() //nolint:staticcheck // the age-x25519 suite is a supported legacy suite
 	if err != nil {
 		return nil, "", fmt.Errorf("keycustody: generating an age identity: %w", err)
 	}
@@ -93,7 +93,7 @@ func (AgeX25519) Open(secret []byte, ciphertext io.Reader) (io.Reader, error) {
 // age.Encrypt, so the age spec's rule against mixing recipient types in one
 // file holds by construction.
 func (AgeX25519) Seal(dst io.Writer, recipient string) (io.WriteCloser, error) {
-	rcpt, err := age.ParseX25519Recipient(strings.TrimSpace(recipient))
+	rcpt, err := age.ParseX25519Recipient(strings.TrimSpace(recipient)) //nolint:staticcheck // the age-x25519 suite is a supported legacy suite
 	if err != nil {
 		return nil, fmt.Errorf("%w: the recipient is not a valid age X25519 public key", ErrKeyUnavailable)
 	}

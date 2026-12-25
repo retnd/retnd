@@ -9,6 +9,7 @@ import (
 
 	"github.com/retnd/retnd/core/internal/config"
 	"github.com/retnd/retnd/core/internal/discovery"
+	"github.com/retnd/retnd/core/internal/localread"
 	"github.com/retnd/retnd/core/internal/model"
 	"github.com/retnd/retnd/core/internal/obs"
 	"github.com/retnd/retnd/core/internal/placement"
@@ -206,6 +207,8 @@ type CycleReport struct {
 	Duration  time.Duration
 	Sets      []BackupSetCycleResult
 
+	BytesRead map[string]int64
+
 	// Moves is what FR-30's move engine did with the homes this cycle's
 	// retention passes worked out (EPIC E FR-27/FR-30, issue #239). It is
 	// one report for the whole cycle rather than one per backup set,
@@ -279,6 +282,7 @@ type CycleReport struct {
 func (s *Service) RunCycle(ctx context.Context) CycleReport {
 	start := s.now()
 	cycleID := start.Format(time.RFC3339Nano)
+	readsBefore := s.Reads.Totals()
 	s.logger().CycleStart(ctx, cycleID)
 	s.noteDefaultSuite(ctx, start)
 
@@ -307,6 +311,7 @@ func (s *Service) RunCycle(ctx context.Context) CycleReport {
 	// has already excluded, making progress read "2 of 1" and making
 	// membership of a wake depend on the order sets sit in the file.
 	scheduled := IsScheduledCycle(ctx)
+	var shortestInterval time.Duration
 
 sourcesLoop:
 	for _, src := range s.Config.Sources {
@@ -344,21 +349,22 @@ sourcesLoop:
 			// recently the schedule reached it. See pollschedule.go for
 			// why the filter is here, inside the one sequential loop,
 			// rather than in a timer per set.
-			//
-			// The attempt is recorded whether or not the pass then
-			// succeeds, and before it runs, so a source that is failing
-			// is retried at its interval rather than on every wake.
 			if scheduled && !s.pollDue(bs, start) {
 				continue
 			}
-			s.recordPollAttempt(bs.ID, s.now())
+			if interval := s.Config.EffectivePollInterval(bs); shortestInterval == 0 || interval < shortestInterval {
+				shortestInterval = interval
+			}
 			// Issue #1541: bracketed here, outside the workflow and every
 			// early return inside the pass, so a pass that never ran
 			// discovery drops the set's unreadable record whatever stopped
 			// it (see unreadable.go).
-			since := s.unreadableState().startPass(bs.ID)
-			report.Sets = append(report.Sets, s.runBackupSetInWorkflow(ctx, src, bs))
-			s.unreadableState().endPass(bs.ID, since)
+			func() {
+				defer func() { s.recordPollAttempt(bs.ID, s.now()) }()
+				since := s.unreadableState().startPass(bs.ID)
+				report.Sets = append(report.Sets, s.runBackupSetInWorkflow(ctx, src, bs))
+				s.unreadableState().endPass(bs.ID, since)
+			}()
 		}
 	}
 
@@ -424,7 +430,18 @@ sourcesLoop:
 	s.evaluateAlerts(ctx, report)
 
 	report.Duration = s.now().Sub(start)
-	s.logger().CycleEnd(ctx, cycleID, report.Duration, ctx.Err())
+	report.BytesRead = map[string]int64{}
+	for op, n := range localread.Delta(readsBefore, s.Reads.Totals()) {
+		report.BytesRead[string(op)] = n
+	}
+	s.logger().CycleEnd(ctx, cycleID, report.Duration, report.BytesRead, ctx.Err())
+	if len(report.Sets) > 0 {
+		overran := scheduled && ctx.Err() == nil && report.Duration > shortestInterval
+		s.pollScheduleState().cycles.Observe(report.Duration, overran)
+		if overran {
+			s.logger().CycleOverran(ctx, cycleID, report.Duration, shortestInterval)
+		}
+	}
 	return report
 }
 
