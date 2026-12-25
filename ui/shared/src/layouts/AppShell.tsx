@@ -27,7 +27,8 @@
  * Everything else is layout. If a change here needs a comment about what
  * it does, it probably belongs in a page instead.
  */
-import type { ReactNode } from "react";
+import { useState } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { NavLink } from "react-router-dom";
 import { ActivityDock, DOCK_BAR_HEIGHT } from "@shared/components/ActivityDock";
 import { Logo, Wordmark } from "@shared/components/Logo";
@@ -40,6 +41,9 @@ import { InfoTooltip } from "@shared/tooltips/InfoTooltip";
 import type { TooltipId } from "@shared/tooltips/tooltips";
 import type { SystemHealth, VersionInfo } from "@shared/types/operation";
 import { formatBackupsCount } from "./navCounts";
+import { NavResizeHandle } from "./NavResizeHandle";
+import { SettingsTree } from "./SettingsTree";
+import { readNavWidth, saveNavWidth } from "./navWidth";
 
 export interface NavCounts {
   sets?: number;
@@ -104,6 +108,11 @@ export function AppShell({
 }) {
   const { bridge } = usePlatform();
   const embedded = bridge.capabilities().embeddedWindow;
+  const [navWidth, setNavWidth] = useState(readNavWidth);
+  const resizeNav = (width: number) => {
+    setNavWidth(width);
+    saveNavWidth(width);
+  };
 
   return (
     <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", background: "var(--bg)" }}>
@@ -151,7 +160,8 @@ export function AppShell({
         </div>
       </header>
 
-      <div className="shell-body">
+      <div className="shell-body" style={{ "--nav-width": navWidth + "px" } as CSSProperties}>
+        <div className="shell-side">
         <nav aria-label="Sections" className="shell-nav">
           {NAV.map((item) => {
             const count = item.count ? counts[item.count] : undefined;
@@ -209,6 +219,8 @@ export function AppShell({
             );
           })}
 
+          <SettingsTree />
+
           <div className="shell-nav__spacer" />
           <div className="shell-nav__platform">
             <InfoTooltip id="shell.platform" block>
@@ -216,6 +228,8 @@ export function AppShell({
             </InfoTooltip>
           </div>
         </nav>
+        <NavResizeHandle width={navWidth} onChange={resizeNav} />
+        </div>
 
         <main
           className="shell-main"
