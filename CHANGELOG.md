@@ -122,6 +122,8 @@ Worth reading before you upgrade:
 
 ### Added
 
+- **A release is refused while EPIC V is open** (#1517). `require-epic-v-closed` in `release.yml` runs `scripts/release/check-epic-v-closed.sh` next to the EPIC N, T and U checks, and `publish` needs it. Nothing about a running deployment changes.
+
 - **A tree of the Settings panels in the side panel** (#1820). On Settings, the entry in the left
   panel opens a list of every panel on the page. A click or Enter scrolls to the panel and moves
   focus there, the entry for the panel in view follows the scroll, and the URL hash follows it, so
