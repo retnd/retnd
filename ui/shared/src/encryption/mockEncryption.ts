@@ -57,6 +57,7 @@ export const ENCRYPTION_SCENARIOS = [
   "encryption-suite-canary",
   "encryption-external-rotation",
   "encryption-external-forgettable",
+  "encryption-external-stranded",
   "encryption-external-unchecked",
   "encryption-external-writer",
   "encryption-external-newer",
@@ -159,6 +160,15 @@ function externalKeys(scenario: string): EncryptionKey[] {
     ];
   }
   const old = externalKey(X_OLD, { createdAt: "2026-06-14T08:00:00Z", copiesRecording: 12 });
+  if (scenario === "encryption-external-stranded") {
+    return [
+      externalKey(X_SUPERSEDED, {
+        status: "superseded", createdAt: "2026-03-20T08:00:00Z", resolvable: false, resolvability: "unreachable",
+        reason: "the key file is missing from this host", copiesRecording: 4
+      }),
+      externalKey(X_NEW, { createdAt: "2026-11-02T08:00:00Z", copiesRecording: 31 })
+    ];
+  }
   if (scenario === "encryption-external-replace") return [old];
   if (scenario === "encryption-external-orphan") return [keyOf("mk-2026-11-20-a", { createdAt: "2026-11-20T08:00:00Z", copiesRecording: 31 }), old];
   return [
@@ -181,6 +191,9 @@ function keptReferences(scenario: string): KeptReference[] {
       { index: 0, source: OLD_REFERENCE, lastKeyId: X_OLD },
       { index: 1, source: "env RETND_OLD_KEY", lastKeyId: null }
     ];
+  }
+  if (scenario === "encryption-external-stranded") {
+    return [{ index: 0, source: "env RETND_OLD_KEY", lastKeyId: null }];
   }
   if (scenario === "encryption-external-forgettable") {
     return [
@@ -310,6 +323,18 @@ export function createMockEncryption(scenario: string, setIds: () => string[], m
               "; move them first with `retnd encryption reencrypt --key " + holder.id + " --dry-run`, or keep it"
           ));
         }
+        if (!kept.lastKeyId) {
+          const giveUp = patch.forgetPrevious.giveUpKeys ?? [];
+          const stranded = keys.filter((k) => k.provider === "external" && k.copiesRecording > 0 && k.resolvability !== "resolves" && !giveUp.includes(k.id));
+          if (stranded.length > 0) {
+            return Promise.reject(refuse(
+              "ENCRYPTION_KEY_IN_USE",
+              "keycustody: " + stranded.map((k) => "key " + k.id + ", " + k.copiesRecording + " ACTIVE copies").join("; ") + "; " + kept.source +
+                " does not resolve, so what it opens cannot be counted, and no reference that resolves opens them. Give them up for good by repeating with --give-up-copies-of " +
+                stranded.map((k) => k.id).join(",")
+            ));
+          }
+        }
         previous.splice(previous.indexOf(kept), 1);
         previous.forEach((r, i) => { r.index = i; });
         return later(policy());
@@ -362,7 +387,16 @@ export function createMockEncryption(scenario: string, setIds: () => string[], m
       }
       return later(policy());
     },
-    resetEncryptionPolicy: () => {
+    resetEncryptionPolicy: (req) => {
+      const giveUp = req?.giveUpKeys ?? [];
+      const atStake = keys.filter((k) => k.provider === "external" && k.copiesRecording > 0 && !giveUp.includes(k.id));
+      if (atStake.length > 0) {
+        return Promise.reject(refuse(
+          "ENCRYPTION_KEY_IN_USE",
+          "keycustody: " + atStake.map((k) => "key " + k.id + ", " + k.copiesRecording + " ACTIVE copies").join("; ") +
+            "; a reference still opens them. Give them up for good by repeating with --give-up-copies-of " + atStake.map((k) => k.id).join(",")
+        ));
+      }
       mode = "off";
       provider = NONE;
       providerKeyId = null;

@@ -66,7 +66,7 @@ import {
   keyCreateCommand, keyRetireCommand, keyRotateCommand, policyPatchCommand, policyResetCommand, reencryptCommand
 } from "./encryptionCommands";
 import { endSentence, suiteWithoutKey } from "./encryptionState";
-import { ForgetDialog, SupersedeDialog } from "./KeyLifecycleDialogs";
+import { ForgetDialog, GiveUpNotice, SupersedeDialog } from "./KeyLifecycleDialogs";
 import { KeptReferences } from "./KeptReferences";
 import { KeysTable } from "./KeysTable";
 import { externalWriter, holderChip, holderOf, managedWriter, supersedable, supersedeNote, keyUnresolvable, writtenKeys } from "./keyStates";
@@ -98,6 +98,7 @@ export function EncryptionCard({ readOnly }: { readOnly: boolean }) {
   const suites = useAsync(() => readSuites(api), [api]);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [busy, setBusy] = useState(false);
+  const [resetAccepted, setResetAccepted] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const mountedRef = useMounted();
   const heading = (
@@ -111,6 +112,7 @@ export function EncryptionCard({ readOnly }: { readOnly: boolean }) {
     if (!mountedRef.current) return;
     setDialog(null);
     setFailure(null);
+    setResetAccepted(false);
   };
 
   /** One mutation: busy while it runs, the engine's own words if it refuses,
@@ -174,6 +176,8 @@ export function EncryptionCard({ readOnly }: { readOnly: boolean }) {
   const unconfirmed = keyList.filter((k) => k.status !== "retired" && k.provider !== "external" && !k.bundleConfirmed);
   const unresolvable = keyList.filter(keyUnresolvable);
   const kept = p.previousExternalKeys ?? [];
+  const atStake = keyList.filter((k) => k.provider === "external" && k.copiesRecording > 0).map((k) => ({ id: k.id, copies: k.copiesRecording }));
+  const resetGiveUp = resetAccepted ? atStake.map((k) => k.id) : [];
   const writer = externalWriter(p);
   const supersedeNotes = new Map(supersedable(keyList, kept, writer, writtenKeys(p)).map((k) => [k.id, supersedeNote(k, kept, writer)] as const));
   const owedSuite = suiteWithoutKey(p, keyList);
@@ -432,15 +436,23 @@ export function EncryptionCard({ readOnly }: { readOnly: boolean }) {
         open={dialog?.kind === "reset"}
         eyebrow="Retained-copy encryption"
         title="Remove the encryption block?"
-        confirmLabel="Remove the block"
-        disabled={busy}
+        confirmLabel={atStake.length > 0 ? "Give up the copies and remove the block" : "Remove the block"}
+        disabled={busy || (atStake.length > 0 && !resetAccepted)}
         onCancel={close}
-        onConfirm={() => void act(() => api.resetEncryptionPolicy(), "the policy block was not removed").then((ok) => ok && mountedRef.current && close())}
+        onConfirm={() => void act(() => api.resetEncryptionPolicy({ giveUpKeys: resetGiveUp }), "the policy block was not removed").then((ok) => ok && mountedRef.current && close())}
       >
         <p style={{ margin: 0 }}>
           The deployment resolves to off with no key provider. Copies already written stay encrypted and stay readable through their recorded keys.
         </p>
-        <CommandEcho label="Equivalent command" commands={[policyResetCommand()]} />
+        {atStake.length > 0 ? (
+          <GiveUpNotice
+            keys={atStake}
+            intro="These external keys have ACTIVE copies, and removing the block stops the references that open them:"
+            accepted={resetAccepted}
+            onChange={setResetAccepted}
+          />
+        ) : null}
+        <CommandEcho label="Equivalent command" commands={[policyResetCommand(resetGiveUp)]} />
         {failure ? <p role="alert" style={{ margin: 0, color: "var(--danger)", fontWeight: 600 }}>{failure}</p> : null}
       </ConfirmationDialog>
 
@@ -492,12 +504,13 @@ export function EncryptionCard({ readOnly }: { readOnly: boolean }) {
       {dialog?.kind === "forget" ? (
         <ForgetDialog
           reference={dialog.reference}
+          stranded={dialog.reference.lastKeyId === null ? keyList.filter((k) => k.provider === "external" && k.copiesRecording > 0 && k.resolvability !== "resolves").map((k) => ({ id: k.id, copies: k.copiesRecording })) : []}
           busy={busy}
           failure={failure}
           onCancel={close}
-          onConfirm={() =>
+          onConfirm={(giveUp) =>
             void act(
-              () => api.patchEncryptionPolicy({ forgetPrevious: { index: dialog.reference.index, source: dialog.reference.source } }),
+              () => api.patchEncryptionPolicy({ forgetPrevious: { index: dialog.reference.index, source: dialog.reference.source, giveUpKeys: giveUp } }),
               "the reference was not forgotten"
             ).then((ok) => ok && mountedRef.current && close())
           }

@@ -114,68 +114,88 @@ func (b *BackupService) prepareReencrypt(ctx context.Context, req apicontract.St
 		return nil, fmt.Errorf("%w: a destination medium is required for a run, so a medium is never chosen for you; the dry run proposes one per copy", ErrInvalidRequest)
 	}
 
-	var out []reencryptCopy
+	type reencryptSet struct {
+		id           model.BackupSetID
+		skip, reason string
+	}
+	var sets []reencryptSet
+	configured := map[model.BackupSetID]bool{}
 	for _, src := range inner.Config.Sources {
 		for _, bs := range src.BackupSets {
+			configured[bs.ID] = true
 			if bs.Engine == model.EngineKopia {
 				continue
 			}
-			recs, err := b.journal.ListByBackupSet(ctx, bs.ID)
-			if err != nil {
-				return nil, fmt.Errorf("service: listing the backups of %s: %w", bs.ID, err)
+			set := reencryptSet{id: bs.ID}
+			if bs.Disabled {
+				set.skip, set.reason = "set_disabled", fmt.Sprintf("%s is disabled, so the engine leaves its copies untouched; enable the set to move them", bs.ID)
 			}
-			for _, rec := range recs {
-				skip, skipReason := "", ""
+			sets = append(sets, set)
+		}
+	}
+	journaled, err := b.journal.ListBackupSetIDs(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("service: listing the backup sets the journal holds: %w", err)
+	}
+	for _, id := range journaled {
+		if !configured[id] {
+			sets = append(sets, reencryptSet{id: id, skip: "set_not_configured", reason: fmt.Sprintf("%s is no longer in the configuration, so the engine does not move its copies; add the set back to move them", id)})
+		}
+	}
+	var out []reencryptCopy
+	for _, set := range sets {
+		recs, err := b.journal.ListByBackupSet(ctx, set.id)
+		if err != nil {
+			return nil, fmt.Errorf("service: listing the backups of %s: %w", set.id, err)
+		}
+		for _, rec := range recs {
+			skip, skipReason := set.skip, set.reason
+			if skip == "" && rec.State != string(lifecycle.Complete) {
+				skip, skipReason = "backup_not_complete", fmt.Sprintf("%s is %s, not %s, so the engine does not move its copies", rec.Artifact, rec.State, lifecycle.Complete)
+			}
+			for _, p := range rec.Placements {
+				if p.Status != state.PlacementActive || p.Medium == state.MediumLocal {
+					continue
+				}
+				enc, ok, err := b.journal.PlacementEncryption(ctx, rec.Artifact, p.Medium)
+				if err != nil {
+					return nil, fmt.Errorf("service: reading the encryption of %s on %s: %w", rec.Artifact, p.Medium, err)
+				}
+				if !ok {
+					continue
+				}
 				switch {
-				case bs.Disabled:
-					skip, skipReason = "set_disabled", fmt.Sprintf("%s is disabled, so the engine leaves its copies untouched; enable the set to move them", bs.ID)
-				case rec.State != string(lifecycle.Complete):
-					skip, skipReason = "backup_not_complete", fmt.Sprintf("%s is %s, not %s, so the engine does not move its copies", rec.Artifact, rec.State, lifecycle.Complete)
+				case req.SuiteID != "" && enc.FormatID != req.SuiteID,
+					req.KeyID != "" && enc.KeyID != req.KeyID,
+					req.Deprecated && !reencryptStatusSelected(enc.FormatID):
+					continue
 				}
-				for _, p := range rec.Placements {
-					if p.Status != state.PlacementActive || p.Medium == state.MediumLocal {
-						continue
-					}
-					enc, ok, err := b.journal.PlacementEncryption(ctx, rec.Artifact, p.Medium)
-					if err != nil {
-						return nil, fmt.Errorf("service: reading the encryption of %s on %s: %w", rec.Artifact, p.Medium, err)
-					}
-					if !ok {
-						continue
-					}
-					switch {
-					case req.SuiteID != "" && enc.FormatID != req.SuiteID,
-						req.KeyID != "" && enc.KeyID != req.KeyID,
-						req.Deprecated && !reencryptStatusSelected(enc.FormatID):
-						continue
-					}
-					dest := req.DestinationMedium
-					var candidates []string
-					if dest == "" {
-						for _, id := range mediums {
-							if id != p.Medium && id != state.MediumLocal {
-								candidates = append(candidates, id)
-							}
-						}
-						if len(candidates) > 0 {
-							dest = candidates[0]
+				dest := req.DestinationMedium
+				var candidates []string
+				if dest == "" {
+					for _, id := range mediums {
+						if id != p.Medium && id != state.MediumLocal {
+							candidates = append(candidates, id)
 						}
 					}
-					var hasLocal bool
-					for _, lp := range rec.Placements {
-						hasLocal = hasLocal || (lp.Medium == state.MediumLocal && lp.Status == state.PlacementActive)
+					if len(candidates) > 0 {
+						dest = candidates[0]
 					}
-					out = append(out, reencryptCopy{
-						plan:       placement.Plan{Artifact: rec.Artifact, DestinationMedium: dest, Reencrypt: true, FromLocal: req.FromLocal},
-						source:     p.Medium,
-						enc:        enc,
-						fromLocal:  req.FromLocal && hasLocal,
-						size:       p.Size,
-						candidates: candidates,
-						skip:       skip,
-						skipReason: skipReason,
-					})
 				}
+				var hasLocal bool
+				for _, lp := range rec.Placements {
+					hasLocal = hasLocal || (lp.Medium == state.MediumLocal && lp.Status == state.PlacementActive)
+				}
+				out = append(out, reencryptCopy{
+					plan:       placement.Plan{Artifact: rec.Artifact, DestinationMedium: dest, Reencrypt: true, FromLocal: req.FromLocal},
+					source:     p.Medium,
+					enc:        enc,
+					fromLocal:  req.FromLocal && hasLocal,
+					size:       p.Size,
+					candidates: candidates,
+					skip:       skip,
+					skipReason: skipReason,
+				})
 			}
 		}
 	}

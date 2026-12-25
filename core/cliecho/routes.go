@@ -2105,6 +2105,9 @@ var routes = map[string]entry{
 			}
 			if f := req.ForgetPrevious; f != nil {
 				c = c.flag("forget-previous", f.Source)
+				if len(f.GiveUpKeys) > 0 {
+					c = c.flag("give-up-copies-of", strings.Join(f.GiveUpKeys, ","))
+				}
 			}
 			return c
 		},
@@ -2120,8 +2123,16 @@ var routes = map[string]entry{
 		},
 	},
 	key("POST", "/encryption/policy/reset"): {
-		build:    func(a Action) *cmd { return newCmd("encryption", "policy", "reset") },
-		examples: []Action{{}},
+		build: func(a Action) *cmd {
+			var req apicontract.EncryptionPolicyReset
+			decode(a.Body, &req)
+			c := newCmd("encryption", "policy", "reset")
+			if len(req.GiveUpKeys) > 0 {
+				c = c.flag("give-up-copies-of", strings.Join(req.GiveUpKeys, ","))
+			}
+			return c
+		},
+		examples: []Action{{}, {Body: []byte(`{"give_up_keys":["xk-2026-03-20-a"]}`)}},
 	},
 	key("PUT", "/backup-sets/{source}/{set}/encryption"): {
 		build: func(a Action) *cmd {

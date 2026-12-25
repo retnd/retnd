@@ -123,8 +123,8 @@ Worth reading before you upgrade:
 ### Added
 
 - **A release is refused while EPIC V is open** (#1517). `require-epic-v-closed` in `release.yml` runs `scripts/release/check-epic-v-closed.sh` next to the EPIC N, T and U checks, and `publish` needs it. Nothing about a running deployment changes.
-- **Forgetting a kept key reference is safe to repeat, and `policy reset` checks the same thing** (#1517). `retnd encryption policy patch --forget-previous` now takes the reference as `encryption policy` lists it (`file /path`), so a second run finds it already gone and says so instead of dropping the next one; a number still works. A reference that does not resolve is refused while ACTIVE copies record a key no other reference opens, where it used to go without a count, and `encryption policy reset` drops the kept references only under that same check and with the same `ENCRYPTION_KEY_IN_USE` refusal. `key supersede` is the way out for copies that are lost for good.
-- **The re-encryption dry run after a compromise is the whole list** (#1517). A copy in a disabled set, or in a backup that is not COMPLETE, is named as refused (`set_disabled`, `backup_not_complete`) with the reason, in the terminal, the Re-encrypt dialog and `GET /api/v1/encryption/reencrypt`; a run still does not move it. The compromise procedure now says a run moves at most `max_moves_per_cycle` backups and how to tell it is finished.
+- **Forgetting a kept key reference is safe to repeat, and `policy reset` checks the same thing** (#1517). `retnd encryption policy patch --forget-previous` now takes the reference as `encryption policy` lists it (`file /path`), so a second run finds it already gone and says so instead of dropping the next one; a number is accepted only when two kept references share a description. A reference that does not resolve is refused while ACTIVE copies record a key no other reference opens, superseded or not, where it used to go without a count, and `encryption policy reset` drops the kept references and the current external provider only under that same check and with the same `ENCRYPTION_KEY_IN_USE` refusal. Giving those copies up for good is its own confirmation that names the keys (`--give-up-copies-of`, `give_up_keys`, and a checkbox in the Forget and Remove-block dialogs), and both wait while a backup cycle is running. `--mode` beside a `--forget-previous` of a reference that is not kept still changes the mode.
+- **The re-encryption dry run after a compromise is the whole list** (#1517). A copy in a disabled set, in a set no longer in the configuration, or in a backup that is not COMPLETE, is named as refused (`set_disabled`, `set_not_configured`, `backup_not_complete`) with the reason, in the terminal, the Re-encrypt dialog and `GET /api/v1/encryption/reencrypt`; a run still does not move it. The compromise procedure now says a run moves at most `max_moves_per_cycle` backups and how to tell it is finished.
 
 - **A tree of the Settings panels in the side panel** (#1820). On Settings, the entry in the left
   panel opens a list of every panel on the page. A click or Enter scrolls to the panel and moves
@@ -284,9 +284,9 @@ Worth reading before you upgrade:
   save now resolves the reference it keeps in the same call and answers with `last_key_id`, and
   the alert pass and every cycle record which key a kept reference yields, so it's back after a
   restart too. If the old reference doesn't resolve, the save still goes through and the reference
-  reads "not resolved yet". The card keeps Forget off while a kept reference hasn't resolved,
-  because not knowing what it opens isn't the same as it opening nothing; the CLI's
-  `--forget-previous` still forgets one that resolves to nothing. `last_key_id` was already in the
+  reads "not resolved yet". A kept reference that hasn't resolved can be forgotten only by naming the
+  keys whose copies are given up for good (the dialog's confirmation, `--give-up-copies-of`),
+  because not knowing what it opens isn't the same as it opening nothing. `last_key_id` was already in the
   contract, only its description changed.
 - **The policy names the key each provider yields** (#1516). `key_provider` (the deployment's, and
   each set's `key_provider` and `effective_key_provider`) now carries `last_key_id` for an external
@@ -314,7 +314,7 @@ Worth reading before you upgrade:
   and for a managed key, which `key rotate` supersedes. `--keep-previous` on `policy patch` and
   `backup-set` (`keep_previous` on the API) keeps the reference a new one replaces under
   `retained_copy_encryption.previous_external_keys`, read only for decrypting, and
-  `--forget-previous N` (`forget_previous`) drops one, refused while it still opens ACTIVE
+  `--forget-previous REFERENCE` (`forget_previous`) drops one, refused while it still opens ACTIVE
   copies. The key list gains `provider`, the policy view lists the kept references as
   descriptions, the retire refusal for an active external key names `supersede`, the feed says
   `key_superseded`, and `keycustody.Store.RotateExternal`, which nothing called, is gone. The

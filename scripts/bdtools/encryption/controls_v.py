@@ -225,8 +225,8 @@ CONTROLS += [
     Control(
         "V forget strands copies",
         ("V-13",),
-        [(SERVICE_ENC_V, "\t\tif len(copies) > 0 {\n\t\t\treturn fmt.Errorf(\"%w: the reference %s still opens",
-          "\t\tif false && len(copies) > 0 { " + PLANT.strip() + "\n\t\t\treturn fmt.Errorf(\"%w: the reference %s still opens")],
+        [(SERVICE_ENC_V, "\t\tif len(copies) > 0 {\n\t\t\tblocking[id] = copies",
+          "\t\tif false && len(copies) > 0 { " + PLANT.strip() + "\n\t\t\tblocking[id] = copies")],
         "./service/",
         ["TestForgettingAReferenceThatStillOpensCopiesIsRefused_1514"],
     ),

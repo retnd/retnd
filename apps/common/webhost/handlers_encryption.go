@@ -60,7 +60,7 @@ import (
 type EncryptionBackend interface {
 	EncryptionPolicy(ctx context.Context) (apicontract.EncryptionPolicy, error)
 	PatchEncryptionPolicy(ctx context.Context, req apicontract.EncryptionPolicyPatch) (apicontract.EncryptionPolicy, error)
-	ResetEncryptionPolicy(ctx context.Context) (apicontract.EncryptionPolicy, error)
+	ResetEncryptionPolicy(ctx context.Context, req apicontract.EncryptionPolicyReset) (apicontract.EncryptionPolicy, error)
 	SetBackupSetEncryption(ctx context.Context, id string, o apicontract.EncryptionOverride) (apicontract.EncryptionSetPolicy, error)
 	ClearBackupSetEncryption(ctx context.Context, id string) (apicontract.EncryptionSetPolicy, error)
 	ListEncryptionKeys(ctx context.Context) (apicontract.ListEncryptionKeysResponse, error)
@@ -133,7 +133,11 @@ func (h *handlers) resetEncryptionPolicy(w http.ResponseWriter, r *http.Request)
 	if !ok {
 		return
 	}
-	got, err := b.ResetEncryptionPolicy(r.Context())
+	var body apicontract.EncryptionPolicyReset
+	if r.ContentLength != 0 && !decodeStrict(w, r, &body) {
+		return
+	}
+	got, err := b.ResetEncryptionPolicy(r.Context(), body)
 	if err != nil {
 		h.writeEncryptionError(w, r, err, "failed to reset the encryption policy")
 		return

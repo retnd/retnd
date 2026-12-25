@@ -276,9 +276,10 @@ line, which shows the dry run before anything moves.
 - `--dry-run` lists the selected copies grouped by suite and by key, each with the medium a run
   would use (`--to`, or the first other configured medium that would accept that copy when you
   leave it out) or the refusal and its reason. It plans, reads and writes nothing. A copy in a
-  disabled set, or in a backup that is not COMPLETE, is never moved, and the dry run names it all
-  the same, as refused with `set_disabled` or `backup_not_complete` and the reason, so after a
-  leaked key the list is the whole list. A run needs `--to`, so a medium is never
+  disabled set, in a set no longer in the configuration, or in a backup that is not COMPLETE, is
+  never moved, and the dry run names it all the same, as refused with `set_disabled`,
+  `set_not_configured` or `backup_not_complete` and the reason, so after a leaked key the list is
+  the whole list. A run needs `--to`, so a medium is never
   chosen for you.
 - Beside a serving engine the run is that engine's operation, and `retnd assurance cancel` and
   the browser's Cancel stop it alike.
@@ -429,11 +430,16 @@ nothing, rather than forgetting the next one).
 5. **Forget the kept reference:** `retnd encryption policy patch --forget-previous 'file /etc/retnd/keys/age-2026.txt'`,
    refused (it names the key and the dry run) while the reference still opens ACTIVE copies.
    A reference that no longer resolves can't be counted, so it is refused too while ACTIVE copies
-   record a key that no reference still yielding a key opens, and the refusal names the keys. If
-   those copies are lost for good, `retnd encryption key supersede <id>` for each key lets the
-   reference go. The Settings card keeps Forget off for a reference that hasn't resolved, for the
-   same reason. `retnd encryption policy reset` drops every kept reference at once, so it gets
-   the same check and the same refusal.
+   record a key that no reference still yielding a key opens, superseded or not (supersede stops
+   writing under a key, it does not make its copies readable without the reference), and the
+   refusal names the keys and the copies. If those copies are lost for good, repeating with
+   `--give-up-copies-of <key id>[,<key id>]` gives them up and lets the reference go; the Settings
+   card asks for the same confirmation, naming the keys, in the Forget dialog. The reference is
+   named, not numbered, so a repeat finds it already gone and changes nothing; a number is
+   accepted only when two kept references share a description. A forget waits while a backup
+   cycle is running, so a copy still being written under the reference is counted first.
+   `retnd encryption policy reset` drops every kept reference and the current external provider
+   at once, so it gets the same check, the same refusal and the same `--give-up-copies-of`.
 
 `previous_external_keys` holds at most 16 entries, each exactly one source, and none may be a
 reference a key provider already uses. It is deployment-wide on purpose: a reference kept for
@@ -458,8 +464,9 @@ Assume anyone who holds the key and can reach a copy can read it. What I do, in 
    anything is written. Then run it with `--to`. One run moves at most `max_moves_per_cycle` backups
    (4 unless you set it), so after a leak expect to run it several times: it is done when
    `retnd encryption key list` shows no ACTIVE copy under the old key and the dry run lists nothing
-   it would still move. Anything the dry run names as `set_disabled` or `backup_not_complete` stays
-   under the old key until you enable the set or the backup completes, so deal with those before step 3.
+   it would still move. Anything the dry run names as `set_disabled`, `set_not_configured` or `backup_not_complete`
+   stays under the old key until you enable the set, put it back in the configuration or the
+   backup completes, so deal with those before step 3.
 3. **Retire the old key** once `key list` shows no ACTIVE copy under it, and forget its kept
    reference.
 4. **Purge what the provider still holds.** Re-encryption does not recall anything: bucket

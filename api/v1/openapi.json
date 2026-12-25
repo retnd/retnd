@@ -10889,9 +10889,16 @@
       },
       "EncryptionForgetPrevious": {
         "type": "object",
-        "description": "One entry of previous_external_keys to remove. source must equal that entry's description, so two edits racing cannot remove the wrong one. Refused with ENCRYPTION_KEY_IN_USE while the entry still opens ACTIVE copies.",
+        "description": "One entry of previous_external_keys to remove. source must equal that entry's description, so two edits racing cannot remove the wrong one. Refused with ENCRYPTION_KEY_IN_USE while the entry still opens ACTIVE copies, or does not resolve while ACTIVE copies record a key no resolvable reference opens; give_up_keys names the keys whose copies the caller gives up for good.",
         "additionalProperties": false,
         "properties": {
+          "give_up_keys": {
+            "type": "array",
+            "description": "Ids of the keys whose ACTIVE copies the caller accepts will stop opening once this reference goes. A refusal names the keys and the copies; only the ids it names count.",
+            "items": {
+              "type": "string"
+            }
+          },
           "index": {
             "type": "integer"
           },
@@ -10903,6 +10910,19 @@
           "index",
           "source"
         ]
+      },
+      "EncryptionPolicyReset": {
+        "type": "object",
+        "description": "The optional body of POST /encryption/policy/reset. give_up_keys is the same confirmation forget_previous carries: the ids of the keys whose ACTIVE copies the caller accepts will stop opening.",
+        "additionalProperties": false,
+        "properties": {
+          "give_up_keys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
       },
       "EncryptionKeptReference": {
         "type": "object",
@@ -11517,7 +11537,7 @@
       },
       "ReencryptCandidate": {
         "type": "object",
-        "description": "One encrypted copy and what a run would do with it. destination_medium is the medium a run would write the new copy to (the one asked for, or, when none was, the first other configured medium the engine accepts for that copy, never local disk); verdict is would_reencrypt or refused; refusal is the stable reason code of a refusal (already_current, source_key_unavailable, same_medium, no_destination, not_required, key_unavailable, destination_unverifiable, no_room, source_unreadable, local_copy_gone, tier_still_selects, not_eligible, set_disabled or backup_not_complete) and reason is the sentence the run would refuse with. path is how a run would write the new copy: move (read the old remote copy through its own key) or upload_from_local (read the artifact's ACTIVE local copy, only when from_local was asked for).",
+        "description": "One encrypted copy and what a run would do with it. destination_medium is the medium a run would write the new copy to (the one asked for, or, when none was, the first other configured medium the engine accepts for that copy, never local disk); verdict is would_reencrypt or refused; refusal is the stable reason code of a refusal (already_current, source_key_unavailable, same_medium, no_destination, not_required, key_unavailable, destination_unverifiable, no_room, source_unreadable, local_copy_gone, tier_still_selects, not_eligible, set_disabled, set_not_configured or backup_not_complete) and reason is the sentence the run would refuse with. path is how a run would write the new copy: move (read the old remote copy through its own key) or upload_from_local (read the artifact's ACTIVE local copy, only when from_local was asked for).",
         "additionalProperties": false,
         "properties": {
           "artifact_id": {
@@ -28411,7 +28431,17 @@
     "/encryption/policy/reset": {
       "post": {
         "operationId": "resetEncryptionPolicy",
-        "summary": "Remove the deployment's retained-copy encryption block, which resolves to off with no key provider. Copies already written stay encrypted and stay readable through their recorded keys. Refused while a reference kept for reading still opens ACTIVE copies, with the refusal forget_previous gives.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EncryptionPolicyReset"
+              }
+            }
+          }
+        },
+        "summary": "Remove the deployment's retained-copy encryption block, which resolves to off with no key provider. Copies already written stay encrypted and stay readable through their recorded keys. Refused while a reference kept for reading, or the current external provider, still opens ACTIVE copies, with the refusal forget_previous gives; give_up_keys names the keys whose copies the caller gives up for good.",
         "tags": [
           "encryption"
         ],
@@ -28461,7 +28491,7 @@
             ]
           },
           "409": {
-            "description": "Refused: ENCRYPTION_KEY_IN_USE. A reference kept for reading still opens ACTIVE copies, or does not resolve while ACTIVE copies record a key no resolvable reference opens; the message names the key and the dry run that moves them.",
+            "description": "Refused: ENCRYPTION_KEY_IN_USE. A reference kept for reading, or the current external provider, still opens ACTIVE copies, or does not resolve while ACTIVE copies record a key no resolvable reference opens; the message names the keys, the copies and the confirmation that gives them up. OPERATION_ALREADY_RUNNING: a backup cycle holds the run lock.",
             "content": {
               "application/json": {
                 "schema": {

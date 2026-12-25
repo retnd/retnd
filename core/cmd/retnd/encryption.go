@@ -164,6 +164,7 @@ func cmdEncryptionPolicy(args []string) int {
 	suite := fs.String("suite", "", "patch: default, or a suite id to pin (see `encryption suites`)")
 	keepPrevious := fs.Bool("keep-previous", false, "patch: keep the external reference the new provider replaces, for reading only, so the copies under its key keep opening")
 	forgetPrevious := fs.String("forget-previous", "", "patch: forget this kept reference, named as `encryption policy` lists it (file PATH, env NAME or command ...); a repeat changes nothing; refused while it still opens ACTIVE copies")
+	giveUp := fs.String("give-up-copies-of", "", "patch --forget-previous, reset: key ids (comma separated) whose ACTIVE copies stop opening once the reference goes; the refusal names them")
 	prov := declareEncryptionProviderFlags(fs)
 	operands, err := parseFlagsAroundOperands(fs, args)
 	if err != nil {
@@ -201,6 +202,7 @@ func cmdEncryptionPolicy(args []string) int {
 		req.KeyProvider = prov.provider(fs)
 		req.KeepPrevious = *keepPrevious
 		forgetting := len(passedEncryptionFlags(fs, "forget-previous")) > 0
+		notKept := ""
 		if req.Mode == "" && req.Suite == "" && req.KeyProvider == nil && !forgetting {
 			return usageError("encryption policy patch: name what to change: --mode, --suite, --forget-previous REFERENCE, or one of --managed, --external-file, --external-env, --external-command")
 		}
@@ -218,31 +220,42 @@ func cmdEncryptionPolicy(args []string) int {
 				return fail(err)
 			}
 			named := strings.TrimSpace(*forgetPrevious)
-			index := -1
-			if n, convErr := strconv.Atoi(named); convErr == nil {
-				if n < 0 || n >= len(current.PreviousExternalKeys) {
-					return usageError("encryption policy patch: --forget-previous %d names no kept reference; `encryption policy` lists %d", n, len(current.PreviousExternalKeys))
+			index, matches := -1, 0
+			for i, kept := range current.PreviousExternalKeys {
+				if kept.Source == named {
+					index = i
+					matches++
 				}
-				index = n
-			} else {
-				matches := 0
-				for i, kept := range current.PreviousExternalKeys {
-					if kept.Source == named {
-						index = i
-						matches++
+			}
+			if n, convErr := strconv.Atoi(named); convErr == nil {
+				shared := false
+				for i := range current.PreviousExternalKeys {
+					for j := range current.PreviousExternalKeys {
+						shared = shared || (i != j && current.PreviousExternalKeys[i].Source == current.PreviousExternalKeys[j].Source)
 					}
 				}
-				if matches > 1 {
-					return usageError("encryption policy patch: %d kept references are described as %q; name the one to forget by its number in `encryption policy`", matches, named)
+				switch {
+				case !shared:
+					return usageError("encryption policy patch: --forget-previous takes the reference as `encryption policy` lists it, for example 'file /etc/retnd/keys/old.txt'; a number is accepted only when two kept references share a description")
+				case n < 0 || n >= len(current.PreviousExternalKeys):
+					return usageError("encryption policy patch: --forget-previous %d names no kept reference; `encryption policy` lists %d", n, len(current.PreviousExternalKeys))
 				}
+				index, matches = n, 1
+			}
+			if matches > 1 {
+				return usageError("encryption policy patch: %d kept references are described as %q; name the one to forget by its number in `encryption policy`", matches, named)
 			}
 			if index < 0 {
-				return encryptionAnswer(*asJSON, current, func() {
-					fmt.Printf("%s is not kept, so nothing changed\n", named)
-					printEncryptionPolicy(current)
-				})
+				notKept = fmt.Sprintf("%s is not kept, so there was nothing to forget\n", named)
+				if req.Mode == "" && req.Suite == "" && req.KeyProvider == nil {
+					return encryptionAnswer(*asJSON, current, func() {
+						fmt.Print(notKept)
+						printEncryptionPolicy(current)
+					})
+				}
+			} else {
+				req.ForgetPrevious = &apicontract.EncryptionForgetPrevious{Index: index, Source: current.PreviousExternalKeys[index].Source, GiveUpKeys: splitKeyIDs(*giveUp)}
 			}
-			req.ForgetPrevious = &apicontract.EncryptionForgetPrevious{Index: index, Source: current.PreviousExternalKeys[index].Source}
 		}
 		route, cleanup, err := openEncryptionWrite(ctx, *cfgPath, *asJSON)
 		if err != nil {
@@ -253,7 +266,10 @@ func cmdEncryptionPolicy(args []string) int {
 		if err != nil {
 			return fail(err)
 		}
-		return encryptionAnswer(*asJSON, got, func() { printEncryptionPolicy(got) })
+		return encryptionAnswer(*asJSON, got, func() {
+			fmt.Print(notKept)
+			printEncryptionPolicy(got)
+		})
 	case "reset":
 		if len(passedEncryptionFlags(fs, "mode", "suite", "keep-previous", "forget-previous", "managed", "external-file", "external-env", "external-command")) > 0 {
 			return usageError("encryption policy reset: removes the deployment's block, so it takes no policy flags")
@@ -263,13 +279,23 @@ func cmdEncryptionPolicy(args []string) int {
 			return fail(err)
 		}
 		defer cleanup()
-		got, err := route.ResetEncryptionPolicy(ctx)
+		got, err := route.ResetEncryptionPolicy(ctx, apicontract.EncryptionPolicyReset{GiveUpKeys: splitKeyIDs(*giveUp)})
 		if err != nil {
 			return fail(err)
 		}
 		return encryptionAnswer(*asJSON, got, func() { printEncryptionPolicy(got) })
 	}
 	return usageError("encryption policy: %q is not `patch` or `reset`", sub)
+}
+
+func splitKeyIDs(list string) []string {
+	var ids []string
+	for _, id := range strings.Split(list, ",") {
+		if id = strings.TrimSpace(id); id != "" {
+			ids = append(ids, id)
+		}
+	}
+	return ids
 }
 
 // passedEncryptionFlags returns the named flags that were actually passed.

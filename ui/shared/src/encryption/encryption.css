@@ -145,6 +145,11 @@
 .ekeep { display: flex; flex-direction: column; gap: 6px; }
 .ekeep__row { display: flex; gap: 8px; align-items: center; }
 .ekeep__why { margin: 0; font-size: var(--text-sm); color: var(--text-2); }
+.egiveup {
+  display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; font-size: var(--text-sm);
+  border: 1px solid var(--warn); border-radius: var(--radius-md); background: var(--warn-quiet); color: var(--text);
+}
+.egiveup__accept { display: flex; gap: 8px; align-items: flex-start; font-weight: 600; }
 .eretire-count {
   display: flex; flex-direction: column; gap: 8px; align-items: flex-start; padding: 10px 12px;
   border: 1px solid var(--warn); border-radius: var(--radius-md); background: var(--warn-quiet); color: var(--text);

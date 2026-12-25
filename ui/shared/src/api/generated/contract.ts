@@ -16,7 +16,7 @@ export const API_BASE_PATH = "/api/v1";
  *  A contract edited without regenerating changes this value, so the
  *  change is visible in review as well as to
  *  scripts/api/check-contract-drift.sh. */
-export const CONTRACT_SHA256 = "61f0c130fea70c1760cddcd346c54bf8f396903ca10c72e2b429ae2566623f6d";
+export const CONTRACT_SHA256 = "d06ef3fbf280e910c4319099aeea269866ae5e0a595c896295391295ba1843b1";
 
 /** Codes a server may actually put on the wire. */
 export const WIRE_ERROR_CODES = [
@@ -2499,7 +2499,7 @@ export const API_OPERATIONS: readonly ContractOperation[] = [
     destructiveGate: false,
     insecureTransportAck: false,
     concurrency: "",
-    requestSchema: "",
+    requestSchema: "EncryptionPolicyReset",
     responseSchema: "EncryptionPolicy",
     successStatus: 200,
     errorCodes: {
@@ -5073,8 +5073,11 @@ export interface WireEncryptionCopy {
 /** One entry of previous_external_keys to remove. source must equal
  *  that entry's description, so two edits racing cannot remove the
  *  wrong one. Refused with ENCRYPTION_KEY_IN_USE while the entry
- *  still opens ACTIVE copies. */
+ *  still opens ACTIVE copies, or does not resolve while ACTIVE copies
+ *  record a key no resolvable reference opens; give_up_keys names the
+ *  keys whose copies the caller gives up for good. */
 export interface WireEncryptionForgetPrevious {
+  give_up_keys?: string[];
   index: number;
   source: string;
 }
@@ -5163,6 +5166,13 @@ export interface WireEncryptionPolicyPatch {
   key_provider?: WireEncryptionKeyProvider;
   mode?: string;
   suite?: string;
+}
+
+/** The optional body of POST /encryption/policy/reset. give_up_keys
+ *  is the same confirmation forget_previous carries: the ids of the
+ *  keys whose ACTIVE copies the caller accepts will stop opening. */
+export interface WireEncryptionPolicyReset {
+  give_up_keys?: string[];
 }
 
 /** Whether a key provider resolves right now. source is a
@@ -6263,11 +6273,11 @@ export interface WireRecoveryTestStarted {
  *  reason code of a refusal (already_current, source_key_unavailable,
  *  same_medium, no_destination, not_required, key_unavailable,
  *  destination_unverifiable, no_room, source_unreadable,
- *  local_copy_gone, tier_still_selects, not_eligible, set_disabled or
- *  backup_not_complete) and reason is the sentence the run would
- *  refuse with. path is how a run would write the new copy: move
- *  (read the old remote copy through its own key) or
- *  upload_from_local (read the artifact's ACTIVE local copy, only
+ *  local_copy_gone, tier_still_selects, not_eligible, set_disabled,
+ *  set_not_configured or backup_not_complete) and reason is the
+ *  sentence the run would refuse with. path is how a run would write
+ *  the new copy: move (read the old remote copy through its own key)
+ *  or upload_from_local (read the artifact's ACTIVE local copy, only
  *  when from_local was asked for). */
 export interface WireReencryptCandidate {
   artifact_id: string;

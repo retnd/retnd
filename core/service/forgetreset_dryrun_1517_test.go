@@ -49,21 +49,6 @@ func TestForgettingAReferenceThatDoesNotResolveIsRefusedWhileItsKeyOpensACTIVECo
 	}
 }
 
-func TestAReferenceThatDoesNotResolveCanBeForgottenOnceItsKeyIsSuperseded_1517(t *testing.T) {
-	f, k1, refA := keptWorld1517(t)
-	ctx := context.Background()
-	if err := os.Remove(strings.TrimPrefix(refA, "file ")); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.b.SupersedeEncryptionKey(ctx, k1); err != nil {
-		t.Fatalf("superseding %s: %v", k1, err)
-	}
-	got, err := f.b.PatchEncryptionPolicy(ctx, apicontract.EncryptionPolicyPatch{ForgetPrevious: &apicontract.EncryptionForgetPrevious{Index: 0, Source: refA}})
-	if err != nil || len(got.PreviousExternalKeys) != 0 {
-		t.Fatalf("forgetting the reference of a superseded key = %+v, %v, want it gone", got.PreviousExternalKeys, err)
-	}
-}
-
 func TestAReferenceThatDoesNotResolveAndOpensNothingCanBeForgotten_1517(t *testing.T) {
 	f, k1, refA, refB := externalWorld1514(t)
 	ctx := context.Background()
@@ -80,7 +65,7 @@ func TestAReferenceThatDoesNotResolveAndOpensNothingCanBeForgotten_1517(t *testi
 func TestResettingThePolicyIsRefusedWhileAKeptReferenceOpensACTIVECopies_1517(t *testing.T) {
 	f, k1, refA := keptWorld1517(t)
 	ctx := context.Background()
-	_, err := f.b.ResetEncryptionPolicy(ctx)
+	_, err := f.b.ResetEncryptionPolicy(ctx, apicontract.EncryptionPolicyReset{})
 	if !errors.Is(err, ErrEncryptionKeyInUse) || !strings.Contains(err.Error(), k1) || !strings.Contains(err.Error(), "reencrypt --key "+k1) {
 		t.Fatalf("reset while the kept reference opens %s's copy = %v, want the refusal --forget-previous gives", k1, err)
 	}
@@ -95,7 +80,7 @@ func TestResettingThePolicyIsRefusedWhileAKeptReferenceThatDoesNotResolveOpensAC
 	if err := os.Remove(strings.TrimPrefix(refA, "file ")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.b.ResetEncryptionPolicy(ctx); !errors.Is(err, ErrEncryptionKeyInUse) || !strings.Contains(err.Error(), k1) {
+	if _, err := f.b.ResetEncryptionPolicy(ctx, apicontract.EncryptionPolicyReset{}); !errors.Is(err, ErrEncryptionKeyInUse) || !strings.Contains(err.Error(), k1) {
 		t.Fatalf("reset with a dead kept reference whose key %s has an ACTIVE copy = %v, want ErrEncryptionKeyInUse", k1, err)
 	}
 }
@@ -104,7 +89,7 @@ func TestResettingThePolicyWorksWhenNoKeptReferenceOpensACopy_1517(t *testing.T)
 	f, _, _, refB := externalWorld1514(t)
 	ctx := context.Background()
 	pointAt1514(t, f, refB, true)
-	got, err := f.b.ResetEncryptionPolicy(ctx)
+	got, err := f.b.ResetEncryptionPolicy(ctx, apicontract.EncryptionPolicyReset{})
 	if err != nil || len(got.PreviousExternalKeys) != 0 || got.Mode != "off" {
 		t.Fatalf("reset with a kept reference that opens no copy = %+v, %v, want the policy off and nothing kept", got, err)
 	}
