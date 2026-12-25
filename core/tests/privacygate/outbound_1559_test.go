@@ -38,7 +38,8 @@ var dialingMembers = map[string]map[string]bool{
 		"Dial": true, "DialTimeout": true, "Dialer": true, "DefaultResolver": true, "Listen": true, "ListenPacket": true,
 		"LookupHost": true, "LookupIP": true, "LookupAddr": true, "LookupCNAME": true, "LookupMX": true, "LookupNS": true,
 		"LookupPort": true, "LookupSRV": true, "LookupTXT": true, "ListenTCP": true, "ListenUDP": true, "DialTCP": true, "DialUDP": true,
-		"Resolver": true, "ListenConfig": true,
+		"Resolver": true, "ListenConfig": true, "DialIP": true, "DialUnix": true, "ListenIP": true, "ListenUnix": true,
+		"ResolveIPAddr": true, "ResolveTCPAddr": true, "ResolveUDPAddr": true, "ListenMulticastUDP": true,
 	},
 	"net/http": {
 		"Client": true, "DefaultClient": true, "DefaultTransport": true, "Transport": true,
@@ -46,7 +47,8 @@ var dialingMembers = map[string]map[string]bool{
 	},
 	"net/http/httputil": {"ReverseProxy": true, "NewSingleHostReverseProxy": true},
 	"net/textproto":     {"Dial": true},
-	"crypto/tls":        {"Dial": true, "DialWithDialer": true, "Client": true},
+	"crypto/tls":        {"Dial": true, "DialWithDialer": true, "Client": true, "Dialer": true},
+	"log/syslog":        {"Dial": true, "New": true, "NewLogger": true},
 	"os/exec":           {"Command": true, "CommandContext": true, "Cmd": true},
 	"os":                {"StartProcess": true},
 	"syscall":           {"Exec": true, "ForkExec": true, "StartProcess": true},
@@ -59,7 +61,7 @@ var programCalls = map[string]map[string]int{
 	"github.com/retnd/retnd/core/internal/procseam": {"Command": 0, "CommandContext": 1},
 }
 
-var standardDialers = []string{"golang.org/x/crypto/ssh", "net/smtp", "net/rpc", "golang.org/x/net/", "golang.org/x/oauth2"}
+var standardDialers = []string{"golang.org/x/crypto/ssh", "net/smtp", "net/rpc", "log/syslog", "golang.org/x/net/", "golang.org/x/oauth2"}
 
 const ownModule = "github.com/retnd/retnd"
 
@@ -196,6 +198,7 @@ func goFileTokens(t *testing.T, root string, rec recordLines) (map[string]string
 					tokens["imports "+tokenPath] = true
 				}
 			}
+			called := map[*ast.SelectorExpr]bool{}
 			ast.Inspect(file, func(n ast.Node) bool {
 				switch node := n.(type) {
 				case *ast.CallExpr:
@@ -203,6 +206,7 @@ func goFileTokens(t *testing.T, root string, rec recordLines) (map[string]string
 					if !ok {
 						return true
 					}
+					called[sel] = true
 					id, ok := sel.X.(*ast.Ident)
 					if !ok {
 						return true
@@ -224,6 +228,9 @@ func goFileTokens(t *testing.T, root string, rec recordLines) (map[string]string
 					}
 					if id, ok := node.X.(*ast.Ident); ok {
 						if _, isCommand := programCalls[local[id.Name]][node.Sel.Name]; isCommand {
+							if !called[node] {
+								tokens["exec:value"] = true
+							}
 							return true
 						}
 						if members, known := dialingMembers[local[id.Name]]; known && members[node.Sel.Name] {
@@ -470,12 +477,12 @@ func stripComments(src string) string {
 var (
 	htmlComment      = regexp.MustCompile("(?s)<!--.*?-->")
 	blockComment     = regexp.MustCompile(`(?s)/\*.*?\*/`)
-	fetchCall        = regexp.MustCompile(`\bfetch\(`)
+	fetchCall        = regexp.MustCompile(`\bfetch\s*\(|\b(?:window|globalThis|self)\s*\.\s*fetch\b|[=(,:]\s*fetch\s*[,;)}\n]`)
 	otherTransport   = regexp.MustCompile(`new WebSocket|new EventSource|sendBeacon|XMLHttpRequest|importScripts|new Worker\(|serviceWorker|new Image\(`)
 	absoluteURL      = regexp.MustCompile("(?:https?:)?//[A-Za-z0-9][A-Za-z0-9.-]*\\.[A-Za-z]{2,}(?::[0-9]+)?(?:/[^\\s\"'`)<>&,;]*)?|https?://[^\\s\"'`)<>&,;]+")
 	cssImport        = regexp.MustCompile("@import")
 	bareSpecifier    = regexp.MustCompile("(?m)(?:^\\s*(?:import|export)\\s[^;\"'`]*?from\\s*|^\\s*import\\s*|\\bimport\\s*\\(\\s*|\\brequire\\s*\\(\\s*)[\"']([^\"'./][^\"']*)[\"']")
-	sourceExtensions = map[string]bool{".ts": true, ".tsx": true, ".js": true, ".jsx": true, ".mjs": true, ".css": true, ".html": true}
+	sourceExtensions = map[string]bool{".ts": true, ".tsx": true, ".js": true, ".jsx": true, ".mjs": true, ".css": true, ".html": true, ".svg": true}
 )
 
 func packageOfSpecifier(spec string) string {
@@ -490,7 +497,7 @@ func webFileTokens(t *testing.T, root string, rec recordLines) (map[string]strin
 	t.Helper()
 	found := map[string]string{}
 	var forbidden, problems []string
-	roots := []string{"ui/shared/src", "ui/shared/index.html"}
+	roots := []string{"ui/shared/src", "ui/shared/index.html", "ui/shared/public"}
 	apps, err := filepath.Glob(filepath.Join(root, "apps", "*", "frontend"))
 	if err != nil {
 		t.Fatal(err)
@@ -526,7 +533,7 @@ func webFileTokens(t *testing.T, root string, rec recordLines) (map[string]strin
 		}
 		code := string(b)
 		switch ext {
-		case ".html":
+		case ".html", ".svg":
 			code = htmlComment.ReplaceAllString(code, "")
 		case ".css":
 			code = blockComment.ReplaceAllString(code, "")
@@ -629,8 +636,9 @@ func TestThePrivacyPagesSayWhatTheOutboundRecordLists_1559(t *testing.T) {
 		return string(b)
 	}
 	required := map[string][]string{
-		"docs/submission/privacy-disclosure.md":   {"workflows.exec_connections", "source host", "recovery-manifest.json", "webhook", "browser", "outbound-data.md", "Five classes of destination", "deletes", "read_only", "incremental", "does not look inside"},
-		"docs/compliance/privacy-policy.md":       {"workflows.exec_connections", "source host", "recovery-manifest.json", "five kinds", "deletes", "read_only", "incremental", "does not look inside"},
+		"docs/submission/privacy-disclosure.md":   {"workflows.exec_connections", "source host", "recovery-manifest.json", "webhook", "browser", "outbound-data.md", "Five classes of destination", "deletes", "read_only", "incremental", "does not look inside", "read_only: false", "local folder", "is not seen"},
+		"docs/compliance/privacy-policy.md":       {"workflows.exec_connections", "source host", "recovery-manifest.json", "five kinds", "deletes", "read_only", "incremental", "does not look inside", "read_only: false", "local folder", "is not seen", "tier"},
+		"docs/submission/description.md":          {"deletes the source file after a verified backup", "deletes the original from the source", "read-only"},
 		"docs/submission/permission-rationale.md": {"workflows.exec_connections", "webhook"},
 		"docs/compliance/recovery-egress.md":      {"source host", "four places"},
 	}
@@ -643,8 +651,9 @@ func TestThePrivacyPagesSayWhatTheOutboundRecordLists_1559(t *testing.T) {
 		}
 	}
 	stale := map[string][]string{
-		"docs/submission/privacy-disclosure.md": {"Four classes of destination", "Four things", "Three things", "Six things", "no credential is uploaded", "which is what the test named above holds"},
-		"docs/compliance/privacy-policy.md":     {"four kinds", "the alert webhook being the fourth"},
+		"docs/submission/privacy-disclosure.md": {"Four classes of destination", "Four things", "Three things", "Six things", "no credential is uploaded", "which is what the test named above holds", "A source or a set marked `read_only` is never deleted from", "usually refuses"},
+		"docs/submission/description.md":        {"Nothing is removed on a schedule", "before it deletes\nanything"},
+		"docs/compliance/privacy-policy.md":     {"four kinds", "the alert webhook being the fourth", "usually refuses"},
 		"docs/compliance/recovery-egress.md":    {"one of three places", "It reads, never writes the source"},
 	}
 	for rel, phrases := range stale {

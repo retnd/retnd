@@ -11,10 +11,12 @@ by a test or a grep, the check is named.
 ## What it does to your source files
 
 It deletes them. After a file has been backed up, verified and committed on the NAS, retnd
-deletes that file from the source host over SFTP, once it has shown that the file is still the
-one it copied (where the host gives it no hash it usually refuses and leaves the file alone). It
-does this for every backup set that is not `read_only`. A source or a set marked `read_only` is
-never deleted from. The other writes to a source are a tiny probe file a write check creates and
+deletes that file from the source, an SFTP host or a local folder, once it has shown that the file
+is still the one it copied. Over SFTP, where the host gives it no hash, it often refuses and leaves
+the file alone; for a local folder the hash is always at hand, so expect the file to go. It does this
+for every backup set that is not `read_only`. A source can carry `read_only` as the default for its
+sets, but a set's own `read_only` setting wins over it, so a set with `read_only: false` under a read-only
+source is deleted from. A set that is `read_only` is never deleted from. The other writes to a source are a tiny probe file a write check creates and
 removes, and the folder a recovery back to the source host adds, never over an existing file.
 
 ## What leaves the machine
@@ -68,7 +70,8 @@ The list of every call site, what it sends and when is `docs/compliance/outbound
 a file starts to dial, run a program or import a library that can dial without a line there,
 and when a dependency is added that the list does not classify. It does not look inside the
 libraries it lists (rclone, the S3 and kopia code, the MCP library), what a program the operator
-configures does, or which bytes go over a connection that is allowed.
+configures does, which address a file that is already listed connects to (a second address in it
+is not seen), or which bytes go over a connection that is allowed.
 
 ### Recovered artifacts leave the deployment only to a person who asked
 
@@ -186,8 +189,8 @@ second goes wherever the operator points a shipper.
 Removing the app and deleting the state, config and secrets directories the
 platform's acceptance procedure created removes everything retnd
 stored (a managed encryption key included, which is under the config directory;
-a recovery bundle the operator exported is theirs and is somewhere they chose). The one exception is a retained copy the operator configured to go to a storage destination: it stays
-there until the operator or the retention policy deletes it. There is nothing held anywhere else, so there is no deletion request to
+a recovery bundle the operator exported is theirs and is somewhere they chose). The exceptions are a retained copy the operator configured to go to a storage destination and the blobs of an incremental repository kept in a bucket: they stay
+there until the operator or the retention policy deletes them. A move to a storage tier deletes the copy on this machine once the copy on the tier is verified, without asking again. There is nothing held anywhere else, so there is no deletion request to
 make of anybody and nobody to make it to.
 
 ## Changes

@@ -18,10 +18,13 @@ to the mail server the administrator nominated, and nobody else ever receives it
 
 Yes, on the machines it backs up, and this is the one thing to read before you point it at
 one. After a file has been backed up, verified and committed on the NAS, retnd deletes that
-file from the source host, over SFTP, but only when it can show that the file is still the one
-it copied (and where the host gives it no hash it usually refuses and leaves the file
-alone). It does this for every backup set that is not `read_only`. A source or a set marked
-`read_only` is never deleted from, and neither is anything else on a source: the only other
+file from the source, whether the source is an SFTP host or a local folder, but only when it
+can show that the file is still the one it copied. Over SFTP, where the host gives it no hash
+it often refuses and leaves the file alone; for a local folder the hash is always at hand, so
+expect the file to go. It does this for every backup set that is not `read_only`. A source
+can be given `read_only` as the default for its sets, and a set's own `read_only` setting wins
+over the source's: a set with `read_only: false` under a read-only source is deleted from. A
+set that is `read_only` is never deleted from, and nothing else on a source is deleted: the only other
 writes there are a tiny probe file that a write check creates and removes again, and the
 folder a recovery back to the source host adds (never over an existing file). Retained copies on
 the NAS and in a storage destination are deleted only as the retention section below says.
@@ -38,7 +41,7 @@ file fails the build.
 ## What does it connect to?
 
 Five classes of destination, and the administrator chooses every member of all five:
-the SFTP sources configured as backup sources (read from, deleted from after a verified backup in a set that is not `read_only`, and written
+the SFTP sources configured as backup sources (read from, deleted from after a verified backup in a set that is not `read_only` (a local folder source is deleted from the same way, with no network), and written
 to when a recovery goes back to the source or a write check runs); any storage destination they configured to
 hold retained copies (an S3 bucket, or any endpoint that speaks the S3 API, which is also where
 an incremental repository lives for a set that uses the incremental engine); the hosts they
@@ -52,7 +55,8 @@ and when, and a test (`core/tests/privacygate`) holds it: it fails when a Go fil
 dial, run a program or import a library that can dial without a line there, when a web file
 gains a fetch or an address, and when a dependency is added that the list does not classify.
 It does not look inside the libraries it lists (rclone, the S3 and kopia code, the MCP
-library), what a program the administrator configures does, or which bytes go over a connection
+library), what a program the administrator configures does, which address a file that is already
+listed connects to (a second address in it is not seen), or which bytes go over a connection
 that is allowed, so "no other outbound connection" is what the list and that test hold for
 the code in this repository, and not a promise about everything a library does.
 Every host it will ever reach is visible in its own configuration.
