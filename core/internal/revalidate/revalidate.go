@@ -108,6 +108,8 @@ type Mediums interface {
 // is reported as not checked rather than as passed, which is exactly the
 // checked-versus-passed distinction this package already draws.
 type Deps struct {
+	capChanged bool
+
 	// Journal is both the source of what to consider and the destination
 	// for what is found. It is the wider interface rather than
 	// lifecycle.Journal because this package has to enumerate a backup set
@@ -428,20 +430,28 @@ func RunWith(ctx context.Context, deps Deps, set model.BackupSetID, cfg config.R
 	}
 
 	now := deps.now()
+	spent := false
 	if !opts.Force {
-		spent, err := deps.Budget.Exhausted(ctx, now)
+		var err error
+		spent, err = deps.Budget.Exhausted(ctx, now)
 		if err != nil {
 			return Report{}, fmt.Errorf("revalidate: reading the read budget: %w", err)
 		}
 		if spent {
 			report.Skipped = append(report.Skipped, Skip{Reason: SkipBudget})
-			return report, nil
 		}
 	}
 
 	records, err := deps.Journal.ListByBackupSet(ctx, set)
 	if err != nil {
 		return Report{}, fmt.Errorf("revalidate: listing %s: %w", set, err)
+	}
+	listed := records
+	if spent {
+		records = withoutLocalCopies(records)
+		if len(records) == 0 {
+			return report, nil
+		}
 	}
 
 	var due []state.Record
@@ -453,6 +463,12 @@ func RunWith(ctx context.Context, deps Deps, set model.BackupSetID, cfg config.R
 			return Report{}, fmt.Errorf("revalidate: reading the copies queued for a content check in %s: %w", set, err)
 		}
 		due = SelectDueChangedFirst(records, cfg, now, changed)
+		for _, rec := range due {
+			if _, queued := changed[rec.Artifact]; !queued {
+				deps.capChanged = true
+				break
+			}
+		}
 	}
 	if opts.Only != nil {
 		kept := due[:0:0]
@@ -531,9 +547,19 @@ feed:
 		return a.Medium < b.Medium
 	})
 	if stopErr == nil {
-		report.Unknown, report.Unlisted = listDestinations(ctx, deps, set, records, opts, report.Selected)
+		report.Unknown, report.Unlisted = listDestinations(ctx, deps, set, listed, opts, report.Selected)
 	}
 	return report, stopErr
+}
+
+func withoutLocalCopies(records []state.Record) []state.Record {
+	var out []state.Record
+	for _, rec := range records {
+		if _, local := rec.LocalPlacement(); !local && len(ScrubTargets(rec)) > 0 {
+			out = append(out, rec)
+		}
+	}
+	return out
 }
 
 func changedLocalCopies(ctx context.Context, deps Deps, set model.BackupSetID) (map[model.ArtifactID]time.Time, error) {
@@ -576,7 +602,7 @@ func scrubArtifact(ctx context.Context, deps Deps, cfg config.Revalidation, opts
 			continue
 		}
 		if isScrubTarget(rec, p) {
-			ok, claimErr := deps.Journal.ClaimCopyScrub(ctx, rec.Artifact, p.Medium, holder, now, bounds.LeaseTTL)
+			ok, claimErr := deps.Journal.ClaimCopyScrub(ctx, rec.Artifact, p.Medium, holder, deps.now(), bounds.LeaseTTL)
 			if claimErr != nil {
 				releaseAll(deps, rec.Artifact, claimed, holder)
 				return nil, skips, 0, claimErr

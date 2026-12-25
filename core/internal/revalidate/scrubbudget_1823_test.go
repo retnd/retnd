@@ -338,7 +338,7 @@ func (l *listCounting) ListByBackupSet(ctx context.Context, set model.BackupSetI
 	return l.Journal.ListByBackupSet(ctx, set)
 }
 
-func TestScrub_AnExhaustedBudgetCostsAnIdlePollNothing(t *testing.T) {
+func TestScrub_AnExhaustedBudgetCostsAnIdlePollNoRead(t *testing.T) {
 	ctx := context.Background()
 	j := openJournal(t)
 	now := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
@@ -355,8 +355,8 @@ func TestScrub_AnExhaustedBudgetCostsAnIdlePollNothing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
-	if counting.lists != 0 || report.BytesRead != 0 {
-		t.Errorf("an exhausted budget still listed the journal %d times and read %d bytes", counting.lists, report.BytesRead)
+	if counting.lists != 1 || report.BytesRead != 0 {
+		t.Errorf("an exhausted budget listed the journal %d times and read %d bytes, want one listing and no read", counting.lists, report.BytesRead)
 	}
 	if len(report.Skipped) != 1 || report.Skipped[0].Reason != SkipBudget {
 		t.Errorf("skipped = %+v, want the budget named as the reason", report.Skipped)

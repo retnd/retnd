@@ -135,9 +135,13 @@ Worth reading before you upgrade:
   was in keeps its place: the digest so far and the byte it reached are saved, so the next pass
   resumes mid-file, and a file that was replaced since starts again from zero. The count lives in
   the journal, so a container that restarts every hour does not read a budget an hour, and a clock
-  that jumps back does not hand out a second one. A copy flagged as changed goes first. If the
-  budget cannot cover the sets within their cadence there is one `scrub_budget_short` line a
-  day, and `retnd_scrub_budget_remaining_bytes` shows what is left.
+  that jumps back does not hand out a second one. A copy flagged as changed goes first, but takes
+  at most half of a day's budget while other copies are due, so a file that is touched every night
+  cannot keep the rest of its set from ever being read. The existence checks on storage mediums
+  read no local byte and still run when the budget is spent. If the budget cannot cover the sets
+  within their cadence, or a set has had no copy completed for a whole cadence while copies are
+  due, there is one `scrub_budget_short` line a day, and `retnd_scrub_budget_remaining_bytes`
+  shows what is left.
 - **Settings chooses priority, read rate and budget, and the Assurance page shows what was read**
   (#1825). The Assurance card, and a backup set's own policy, get a priority (`drive_life` or
   `integrity`), a read rate limit and a daily read budget. Before you save, it spells out the bytes

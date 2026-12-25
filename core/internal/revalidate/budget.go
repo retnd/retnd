@@ -55,6 +55,14 @@ func (b *Budget) Reserve(ctx context.Context, now time.Time, want int64) (int64,
 	return b.Ledger.ReserveScrubBudget(ctx, now, BudgetWindow, limit, want)
 }
 
+func (b *Budget) ReserveChanged(ctx context.Context, now time.Time, want int64) (int64, error) {
+	limit, err := b.Limit(ctx)
+	if err != nil || limit == 0 {
+		return want, err
+	}
+	return b.Ledger.ReserveScrubBudget(ctx, now, BudgetWindow, (limit+1)/2, want)
+}
+
 func (b *Budget) Remaining(ctx context.Context, now time.Time) (limit, remaining int64, err error) {
 	limit, err = b.Limit(ctx)
 	if err != nil || limit == 0 {
