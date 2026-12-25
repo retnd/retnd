@@ -774,6 +774,7 @@ export interface RetentionPlan {
   /** The durable operation this apply was recorded under. Empty on a plan
    *  a preview returned — a preview creates no operation. */
   operationId?: string;
+  running?: boolean;
   verdicts: RetentionVerdict[];
 
   /**
@@ -821,6 +822,8 @@ export interface RetentionPlan {
    *  an operator authorises a deletion. */
   retentionIsOverride: boolean;
   slots?: RetentionTierSlots[];
+  restorePointRead?: string;
+  setAside?: string[];
 }
 
 export interface RetentionSlot {

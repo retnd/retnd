@@ -539,7 +539,7 @@ for ws in ui/shared apps/common/tests; do
   if [ "$(gate_workspace_state "$ws")" = uninstalled ] && [ "${CI_LOCAL_FAST_JS_INSTALL:-0}" = "1" ]; then
     fast_enter_queue
     gate_step "$ws install (CI_LOCAL_FAST_JS_INSTALL=1)"
-    eval "$(gate_install_hint "$ws")"
+    (eval "$(gate_install_hint "$ws")")
   fi
   gate_require_js_deps "$ws"
   case "$(gate_workspace_state "$ws")" in

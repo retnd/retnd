@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/retnd/retnd/core/internal/localread"
 	"github.com/retnd/retnd/core/internal/model"
 	"github.com/retnd/retnd/core/internal/state"
 	"github.com/retnd/retnd/core/internal/transport"
@@ -70,6 +71,8 @@ type Deps struct {
 	// Now is injectable because several steps stamp times that tests need to
 	// control. Nil means time.Now.
 	Now func() time.Time
+
+	Reads *localread.Reader
 }
 
 // now resolves the clock, normalising to UTC on both branches.

@@ -48,6 +48,9 @@ import (
 const settingsAssuranceOperand = "assurance"
 
 type assuranceFlags struct {
+	priority      *string
+	readBudget    *int64
+	maxReadRate   *int64
 	scrubCadence  *time.Duration
 	scrubStrategy *string
 	rtMode        *string
@@ -63,12 +66,15 @@ type assuranceFlags struct {
 
 // setScopeAssuranceFlags are the flags a backup set may carry. The rest are
 // global only, and the per-set answer to each is no (see service.AssuranceHostKnob).
-var setScopeAssuranceFlags = []string{"scrub-cadence", "scrub-strategy", "recovery-test-mode", "recovery-test-cadence", "recovery-test-validator", "recovery-test-builtin-check"}
+var setScopeAssuranceFlags = []string{"priority", "scrub-cadence", "scrub-strategy", "recovery-test-mode", "recovery-test-cadence", "recovery-test-validator", "recovery-test-builtin-check"}
 
-var globalOnlyAssuranceFlags = []string{"staging-root", "staging-ttl", "max-concurrent-full-reads", "max-per-destination"}
+var globalOnlyAssuranceFlags = []string{"scrub-max-read-rate", "scrub-read-budget-per-day", "staging-root", "staging-ttl", "max-concurrent-full-reads", "max-per-destination"}
 
 func declareAssuranceFlags(fs *flag.FlagSet) assuranceFlags {
 	return assuranceFlags{
+		priority:      fs.String("priority", "", "drive_life or integrity: drive_life checks file attributes every cycle and reads content on the scrub's cadence under a daily budget, integrity reads and hashes every byte of every enabled copy every cycle. Per set it beats the deployment's. Empty clears it"),
+		maxReadRate:   fs.Int64("scrub-max-read-rate", 0, "global only: the most bytes per second the verification reads may take together. 0 is unlimited, a negative value clears it back to the default"),
+		readBudget:    fs.Int64("scrub-read-budget-per-day", 0, "global only: the most bytes the scrub may read in a day. 0 means no budget, a negative value clears it back to the default"),
 		scrubCadence:  fs.Duration("scrub-cadence", 0, "how long after a copy was last assured it is next due, e.g. 168h. Zero clears it back to the default; under 1h is refused"),
 		scrubStrategy: fs.String("scrub-strategy", "", "what a scrub reads: auto, existence or content. Empty clears it"),
 		rtMode:        fs.String("recovery-test-mode", "", "off, builtin, required, or (per set only) inherit or custom. Empty clears it. required needs a validator; builtin runs the product's own structure check on the cadence and needs none"),
@@ -87,6 +93,8 @@ func assuranceSetRequest(fs *flag.FlagSet, f assuranceFlags) service.UpdateBacku
 	var req service.UpdateBackupSetAssuranceRequest
 	fs.Visit(func(fl *flag.Flag) {
 		switch fl.Name {
+		case "priority":
+			req.Priority = f.priority
 		case "scrub-cadence":
 			req.ScrubCadence = f.scrubCadence
 		case "scrub-strategy":
@@ -108,6 +116,12 @@ func assuranceGlobalRequest(fs *flag.FlagSet, f assuranceFlags) service.UpdateAs
 	var req service.UpdateAssuranceSettingsRequest
 	fs.Visit(func(fl *flag.Flag) {
 		switch fl.Name {
+		case "priority":
+			req.Priority = f.priority
+		case "scrub-read-budget-per-day":
+			req.ScrubReadBudgetPerDay = f.readBudget
+		case "scrub-max-read-rate":
+			req.ScrubMaxReadRate = f.maxReadRate
 		case "scrub-cadence":
 			req.ScrubCadence = f.scrubCadence
 		case "scrub-strategy":
@@ -136,7 +150,11 @@ func assuranceGlobalRequest(fs *flag.FlagSet, f assuranceFlags) service.UpdateAs
 func secs(d time.Duration) int64 { return int64(d / time.Second) }
 
 func assurancePolicyWire(p service.AssurancePolicy) (apicontract.AssuranceScrubPolicy, apicontract.AssuranceRecoveryTestPolicy) {
-	return apicontract.AssuranceScrubPolicy{CadenceSeconds: secs(p.Scrub.Cadence), Strategy: p.Scrub.Strategy},
+	return apicontract.AssuranceScrubPolicy{
+			CadenceSeconds: secs(p.Scrub.Cadence), Strategy: p.Scrub.Strategy,
+			ReadBudgetPerDayBytes: p.Scrub.ReadBudgetPerDay, ReadBudgetPerDayWritten: p.Scrub.ReadBudgetPerDayWritten,
+			MaxReadRateBytesPerSecond: p.Scrub.MaxReadRate, MaxReadRateWritten: p.Scrub.MaxReadRateWritten,
+		},
 		apicontract.AssuranceRecoveryTestPolicy{CadenceSeconds: secs(p.RecoveryTest.Cadence), Mode: p.RecoveryTest.Mode, ValidatorID: p.RecoveryTest.ValidatorID, BuiltinCheck: p.RecoveryTest.BuiltinCheck}
 }
 
@@ -147,7 +165,7 @@ func assuranceSettingsWire(s service.AssuranceSettings) apicontract.AssuranceSet
 		knobs = append(knobs, apicontract.AssuranceHostKnob{Name: k.Name, PerSet: k.PerSet, Reason: k.Reason, Value: k.Value})
 	}
 	return apicontract.AssuranceSettingsResponse{
-		Configured: s.Configured, HostKnobs: knobs, MaxConcurrentFullReads: int64(s.MaxConcurrentFullReads),
+		Configured: s.Configured, HostKnobs: knobs, Priority: s.Policy.Priority, MaxConcurrentFullReads: int64(s.MaxConcurrentFullReads),
 		MaxPerDestination: int64(s.MaxPerDestination), RecoveryTest: rt, Scrub: scrub, StagingRoot: s.StagingRoot,
 		StagingTtlSeconds: secs(s.StagingTTL), MaxDownloadStreams: int64(s.MaxDownloadStreams),
 	}
@@ -162,7 +180,7 @@ func backupSetAssuranceWire(s service.BackupSetAssurance) apicontract.BackupSetA
 	// The same dry decision POST /recovery-test makes first (#1111). Like
 	// validator_declared it is a set's answer only.
 	rt.EffectiveCheck, rt.EffectiveCheckReason = s.EffectiveCheck, s.EffectiveCheckReason
-	return apicontract.BackupSetAssurance{BackupSetID: s.BackupSetID, IsOverride: s.Override, RecoveryTest: rt, Scrub: scrub}
+	return apicontract.BackupSetAssurance{BackupSetID: s.BackupSetID, IsOverride: s.Override, Priority: s.Policy.Priority, RecoveryTest: rt, Scrub: scrub}
 }
 
 func orDash(s string) string {
@@ -173,6 +191,7 @@ func orDash(s string) string {
 }
 
 func printAssurancePolicy(p service.AssurancePolicy) {
+	fmt.Printf("  priority: %s\n", p.Priority)
 	fmt.Printf("  scrub: every %s, strategy %s\n", p.Scrub.Cadence, p.Scrub.Strategy)
 	fmt.Printf("  recovery test: %s, every %s, validator %s, built-in check %s\n", p.RecoveryTest.Mode, p.RecoveryTest.Cadence, orDash(p.RecoveryTest.ValidatorID), orDash(p.RecoveryTest.BuiltinCheck))
 }

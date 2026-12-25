@@ -1,24 +1,9 @@
-/**
- * The global Assurance card on Settings (issue #985, over #982's routes).
- *
- * It says what the default is in a sentence an operator can read without a
- * manual, edits the knobs that are per-deployment AND per-set (scrub cadence
- * and strategy, the recovery test's mode, cadence and validator), and shows
- * the host-scoped knobs as deployment-wide readouts with the server's own
- * written reason a backup set cannot override each one. The readouts are
- * drawn on purpose: the written "no" made visible, so nobody later "fixes"
- * an absence by adding a per-set control a single staging filesystem and HTTP
- * server could not honour.
- *
- * Nothing here needs the assurance seam: these are plain settings routes, so
- * the card works against any server that has them.
- */
 import { rememberAssuranceSettings } from "./assuranceSettings";
 import "./assurance.css";
 import { useEffect, useState } from "react";
 import { useMounted } from "@shared/hooks/useMounted";
 import { useApi } from "@shared/api/ApiContext";
-import type { AssuranceSettings, AssuranceSettingsPatch } from "@shared/api/contracts";
+import type { AssuranceReads, AssuranceSettings, AssuranceSettingsPatch } from "@shared/api/contracts";
 import { apiErrorOf, describeFailure, isNotConfigured } from "@shared/api/failure";
 import { FieldHelp } from "@shared/components/FieldHelp";
 import { FIELD_HELP } from "@shared/components/fieldHelpCopy";
@@ -27,11 +12,14 @@ import { CommandEcho } from "@shared/pages/CommandEcho";
 import { settingsCommand } from "./assuranceCommands";
 import { BUILTIN_CHECKS, asBuiltinCheck, builtinOffProblem, reservedValidatorProblem } from "./builtinCheck";
 import { noteAssuranceChanged } from "./verificationModel";
+import { ReadPlanFields } from "./ReadPlanFields";
+import { readPlanChanges, readPlanDraftOf, readPlanProblem } from "./readPlan";
+import type { ReadPlanDraft } from "./readPlan";
 import { MIN_RECOVERY_TEST_CADENCE_SECONDS, cadenceProblem, formatCadence, parseCadence } from "./duration";
 
 const STRATEGIES = ["auto", "existence", "content"] as const;
 
-interface Draft { scrubEvery: string; strategy: string; mode: string; testEvery: string; validator: string; builtinCheck: string }
+interface Draft { scrubEvery: string; strategy: string; mode: string; testEvery: string; validator: string; builtinCheck: string; readPlan: ReadPlanDraft }
 
 const draftOf = (s: AssuranceSettings): Draft => ({
   scrubEvery: formatCadence(s.scrub.cadenceSeconds),
@@ -39,7 +27,8 @@ const draftOf = (s: AssuranceSettings): Draft => ({
   mode: s.recoveryTest.mode || "off",
   testEvery: formatCadence(s.recoveryTest.cadenceSeconds),
   validator: s.recoveryTest.validatorId,
-  builtinCheck: asBuiltinCheck(s.recoveryTest.builtinCheck)
+  builtinCheck: asBuiltinCheck(s.recoveryTest.builtinCheck),
+  readPlan: readPlanDraftOf(s)
 });
 
 export function AssuranceSettingsCard({ readOnly }: { readOnly: boolean }) {
@@ -50,16 +39,16 @@ export function AssuranceSettingsCard({ readOnly }: { readOnly: boolean }) {
   const [error, setError] = useState<string | null>(null);
   const mountedRef = useMounted();
   const [notConfigured, setNotConfigured] = useState(false);
+  const [reads, setReads] = useState<AssuranceReads | null>(null);
 
   useEffect(() => {
     let live = true;
     api.getAssuranceSettings().then((s) => { if (live) { setSettings(s); setDraft(draftOf(s)); } }, (e: unknown) => {
       if (!live) return;
-      // An instance with no configuration has nothing behind this card yet;
-      // say that, the way the other cards on this page do.
       if (isNotConfigured(apiErrorOf(e))) setNotConfigured(true);
       else setError(describeFailure(e, "could not read the assurance settings").message);
     });
+    api.getAssuranceReads().then((r) => { if (live) setReads(r); }, () => undefined);
     return () => { live = false; };
   }, [api]);
 
@@ -68,9 +57,9 @@ export function AssuranceSettingsCard({ readOnly }: { readOnly: boolean }) {
   const scrubProblem = draft ? cadenceProblem(draft.scrubEvery) : null;
   const testProblem = draft && draft.testEvery !== "" ? cadenceProblem(draft.testEvery, MIN_RECOVERY_TEST_CADENCE_SECONDS) : null;
   const requiredNeedsValidator = !!draft && draft.mode === "required" && draft.validator.trim() === "";
-  // The two refusals the server gives (#1111), said before Save is offered.
   const builtinProblem = draft ? builtinOffProblem(draft.mode, draft.builtinCheck) : null;
   const reservedProblem = draft ? reservedValidatorProblem(draft.validator) : null;
+  const readPlanIssue = draft ? readPlanProblem(draft.readPlan) : null;
 
   const changes = (): AssuranceSettingsPatch => {
     if (!settings || !draft) return {};
@@ -82,7 +71,7 @@ export function AssuranceSettingsCard({ readOnly }: { readOnly: boolean }) {
     if (draft.testEvery !== was.testEvery) p.recoveryTestCadenceSeconds = parseCadence(draft.testEvery) ?? 0;
     if (draft.validator !== was.validator) p.recoveryTestValidatorId = draft.validator;
     if (draft.builtinCheck !== was.builtinCheck) p.recoveryTestBuiltinCheck = draft.builtinCheck;
-    return p;
+    return { ...p, ...readPlanChanges(draft.readPlan, was.readPlan) };
   };
   const pending = Object.keys(changes()).length > 0;
 
@@ -90,14 +79,12 @@ export function AssuranceSettingsCard({ readOnly }: { readOnly: boolean }) {
     setError(null);
     try {
       const s = await api.patchAssuranceSettings(changes());
+      api.getAssuranceReads().then((r) => { if (mountedRef.current) setReads(r); }, () => undefined);
       if (mountedRef.current) {
         setSettings(s);
         setDraft(draftOf(s));
       }
-      // The screens that only show the settings read them once (#1190); this
-      // is what they read next.
       rememberAssuranceSettings(api, s);
-      // Every set that follows the default now resolves to something else.
       noteAssuranceChanged();
       if (mountedRef.current) setSaved(true);
     } catch (e) {
@@ -154,6 +141,9 @@ export function AssuranceSettingsCard({ readOnly }: { readOnly: boolean }) {
               </FieldHelp>
             </div>
             {scrubProblem ? <div role="alert" style={{ color: "var(--text)" }}>{scrubProblem}</div> : null}
+            <ReadPlanFields draft={draft.readPlan} saved={settings ? readPlanDraftOf(settings) : draft.readPlan} onChange={(patch) => set({ readPlan: { ...draft.readPlan, ...patch } })} readOnly={readOnly}
+              reads={reads} scope="deployment" />
+            {readPlanIssue ? <div role="alert" style={{ color: "var(--text)" }}>{readPlanIssue}</div> : null}
             <div style={{ display: "flex", gap: 14, flexWrap: "wrap", alignItems: "flex-start" }}>
               <FieldHelp label="Recovery test" help={FIELD_HELP.assuranceRecoveryTestMode}>
                 {(helpId) => (
@@ -219,7 +209,7 @@ export function AssuranceSettingsCard({ readOnly }: { readOnly: boolean }) {
             <CommandEcho label="Same thing from the terminal" commands={[settingsCommand(changes())]} />
             <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
               <button className="btn btn--primary"
-                disabled={readOnly || !pending || scrubProblem !== null || testProblem !== null || requiredNeedsValidator || builtinProblem !== null || reservedProblem !== null}
+                disabled={readOnly || !pending || scrubProblem !== null || testProblem !== null || requiredNeedsValidator || builtinProblem !== null || reservedProblem !== null || readPlanIssue !== null}
                 onClick={() => void save()}>Save</button>
               {saved ? <span role="status">Saved</span> : null}
             </div>

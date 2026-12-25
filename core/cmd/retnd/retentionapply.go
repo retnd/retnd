@@ -149,6 +149,12 @@ func printRetentionPlan(what string, plan service.RetentionPlan) {
 		return
 	}
 	printSlots("  ", plan.Slots)
+	if plan.RestorePointRead != "" {
+		fmt.Printf("  %s\n", plan.RestorePointRead)
+	}
+	for _, name := range plan.SetAside {
+		fmt.Printf("  set aside: %s did not match the journal when it was read, so it was quarantined and the plan was made again without it\n", name)
+	}
 	for _, v := range verdicts {
 		fmt.Printf("  %-6s %-40s%s\n", v.Action, v.Artifact, retentionMediumSuffix(v.Medium))
 		if v.Action == "REFUSE" {

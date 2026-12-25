@@ -175,7 +175,11 @@ async function sharedVolumeSets(): Promise<BackupSet[]> {
 }
 
 async function renderDashboard() {
-  const api: RetndApi = { ...createMockApi(), getStorage: () => Promise.resolve(VOLUME) };
+  const api: RetndApi = {
+    ...createMockApi(),
+    getStorage: () => Promise.resolve(VOLUME),
+    getDrives: () => Promise.resolve({ enabled: false, reader: "none", readAt: null, drives: [], missing: [] })
+  };
   const health: AsyncState<SystemHealth> = {
     data: await healthForSharedVolume(),
     error: null,

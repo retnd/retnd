@@ -64,6 +64,7 @@ import { API_VERSION } from "./generated/contract";
 import type {
   WireActivityEvent,
   WireAssuranceDueResponse,
+  WireAssuranceReadsResponse,
   WireAssuranceSettingsResponse,
   WireMintedScrapeToken,
   WireObservabilitySettingsResponse,
@@ -231,6 +232,8 @@ import type {
   AssuranceDue,
   AssuranceOperationRecord,
   RecoveryTestOutput,
+  AssurancePriority,
+  AssuranceReads,
   AssuranceSettings,
   AssuranceSettingsPatch,
   ObservabilitySettings,
@@ -339,6 +342,11 @@ import type {
   VersionInfo
 } from "@shared/types/operation";
 import type { LiveActivity, SetActivity, SetActivityEvent, UnfinishedAction } from "@shared/types/activity";
+import type { WireDrivesResponse, WireDrivesSettings, WireStorageCostSettings, WireStorageCostsResponse } from "@shared/api/generated/contract";
+import {
+  fromWireDriveSettings, fromWireDrives, fromWireStorageCostSettings, fromWireStorageCosts, wireDrivePatch, wireStorageCostPatch
+} from "@shared/drives/wire";
+import { driveForReads } from "@shared/drives/readsDrive";
 
 const BASE = "/api/v1";
 
@@ -1135,6 +1143,7 @@ function fromWireRetentionPlan(wire: WireRetentionPlan): RetentionPlan {
     deleteCount: wire.delete_count,
     reclaimBytes: wire.reclaim_bytes,
     operationId: wire.operation_id,
+    running: wire.running,
     // Issue #333: the policy these verdicts were decided under, and
     // whether it was this set's own or the deployment's. Read from the
     // plan rather than fetched separately, because a plan is pinned to
@@ -1153,6 +1162,8 @@ function fromWireRetentionPlan(wire: WireRetentionPlan): RetentionPlan {
       toMedium: m.to_medium
     })),
     unconfirmedPlacements: wire.unconfirmed_placements ?? [],
+    restorePointRead: wire.restore_point_read,
+    setAside: wire.set_aside,
     slots: wire.slots ? fromWireSlots(wire.slots) : undefined,
     verdicts: wire.verdicts.map((v) => ({
       artifact: v.artifact,
@@ -2489,6 +2500,7 @@ function fromWireOperation(op: WireOperation): Operation {
     label: op.action ? op.action.replace(/_/g, " ") : "operation",
     ...(op.action ? { action: op.action } : {}),
     status: toOperationStatus(op.status),
+    ...(op.error ? { error: op.error } : {}),
     progress: op.progress ? fromWireProgress(op.progress) : null,
     // A run cycle reads from every source and writes only to this
     // deployment's own storage; it releases a remote source only after a
@@ -3257,12 +3269,20 @@ function fromWireWorkflowSettings(s: WireWorkflowSettingsResponse): WorkflowSett
   };
 }
 
-function fromWireAssurancePolicy(s: {
-  scrub?: { cadence_seconds?: number; strategy?: string };
+const asPriority = (p: string | undefined): AssurancePriority | undefined => (p === "drive_life" || p === "integrity" ? p : undefined);
+
+function fromWireAssurancePolicy(s: Pick<WireAssuranceSettingsResponse, "priority" | "scrub"> & {
   recovery_test?: { mode?: string; cadence_seconds?: number; validator_id?: string; validator_declared?: boolean; builtin_check?: "structure" | "off"; effective_check?: "validator" | "builtin" | "none"; effective_check_reason?: string };
-}): Pick<AssuranceSettings, "scrub" | "recoveryTest"> {
+}): Pick<AssuranceSettings, "scrub" | "recoveryTest" | "priority"> {
+  const priority = asPriority(s.priority);
   return {
-    scrub: { cadenceSeconds: s.scrub?.cadence_seconds ?? 0, strategy: s.scrub?.strategy ?? "" },
+    ...(priority ? { priority } : {}),
+    scrub: {
+      cadenceSeconds: s.scrub?.cadence_seconds ?? 0,
+      strategy: s.scrub?.strategy ?? "",
+      ...(s.scrub?.max_read_rate_written ? { maxReadRate: s.scrub.max_read_rate_bytes_per_second ?? 0 } : {}),
+      ...(s.scrub?.read_budget_per_day_written ? { readBudgetPerDay: s.scrub.read_budget_per_day_bytes ?? 0 } : {})
+    },
     recoveryTest: {
       mode: s.recovery_test?.mode ?? "",
       cadenceSeconds: s.recovery_test?.cadence_seconds ?? 0,
@@ -3278,6 +3298,43 @@ function fromWireAssurancePolicy(s: {
         ? { effectiveCheck: s.recovery_test.effective_check } : {}),
       ...(s.recovery_test?.effective_check_reason ? { effectiveCheckReason: s.recovery_test.effective_check_reason } : {})
     }
+  };
+}
+
+function fromWireAssuranceReads(r: WireAssuranceReadsResponse): AssuranceReads {
+  return {
+    generatedAt: r.generated_at ?? "",
+    since: (r as { since?: string }).since ?? null,
+    bytesToday: (r.bytes_today ?? []).map((x) => ({ op: x.op ?? "", bytes: x.bytes ?? 0 })),
+    budget: {
+      bytesPerDay: r.read_budget_per_day_bytes ? r.read_budget_per_day_bytes : null,
+      remainingBytes: r.read_budget_per_day_bytes ? r.read_budget_remaining_bytes ?? null : null
+    },
+    readRateLimit: r.read_rate_limit_bytes_per_second ? r.read_rate_limit_bytes_per_second : null,
+    pollIntervalSeconds: r.poll_interval_seconds ?? 0,
+    scrubCadenceSeconds: r.scrub_cadence_seconds ?? 0,
+    localBytes: r.local_bytes ?? 0,
+    lastFullCoverageAt: r.last_full_coverage_at ?? null,
+    sets: (r.sets ?? []).map((x) => ({
+      backupSetId: x.backup_set_id ?? "",
+      priority: asPriority(x.priority) ?? "drive_life",
+      localBytes: x.local_bytes ?? 0,
+      coverageAgeSeconds: x.coverage_age_seconds ?? null
+    })),
+    modes: (r.modes ?? []).flatMap((m) => {
+      const priority = asPriority(m.priority);
+      return priority
+        ? [{
+            priority,
+            bytesPerDay: m.bytes_per_day ?? 0,
+            bytesPerDayIsUpperBound: m.bytes_per_day_is_upper_bound === true,
+            mostBytesPerDay: m.most_bytes_per_day ?? 0,
+            longestUndetectedSeconds: m.longest_undetected_seconds ?? 0,
+            longestUndetectedIsLowerBound: m.longest_undetected_is_lower_bound === true,
+            metadataChangeFoundWithinSeconds: m.metadata_change_found_within_seconds ?? 0
+          }]
+        : [];
+    })
   };
 }
 
@@ -3438,6 +3495,9 @@ function wireAssurancePatch(
 ): WireUpdateAssuranceSettingsRequest & WireUpdateBackupSetAssuranceRequest {
   const p = patch as AssuranceSettingsPatch;
   const body: WireUpdateAssuranceSettingsRequest = {};
+  if (p.priority !== undefined) body.priority = p.priority ?? "";
+  if (p.scrubMaxReadRate !== undefined) body.scrub_max_read_rate_bytes_per_second = p.scrubMaxReadRate ?? -1;
+  if (p.scrubReadBudgetPerDay !== undefined) body.scrub_read_budget_per_day_bytes = p.scrubReadBudgetPerDay ?? -1;
   if (p.scrubCadenceSeconds !== undefined) body.scrub_cadence_seconds = p.scrubCadenceSeconds;
   if (p.scrubStrategy !== undefined) body.scrub_strategy = p.scrubStrategy;
   if (p.recoveryTestMode !== undefined) body.recovery_test_mode = p.recoveryTestMode;
@@ -4775,6 +4835,13 @@ export const httpApi: RetndApi = {
 
   getAssuranceSettings: () =>
     request<WireAssuranceSettingsResponse>("/settings/assurance").then(fromWireAssuranceSettings),
+
+  getAssuranceReads: async () => {
+    const reads = fromWireAssuranceReads(await request<WireAssuranceReadsResponse>("/assurance/reads"));
+    const report = await request<WireDrivesResponse>("/drives").then(fromWireDrives, () => null);
+    const drive = driveForReads(report);
+    return drive ? { ...reads, drive } : reads;
+  },
   // Issue #1179. The path is relative to the staging root and may be empty
   // (the root itself, which sends no query at all); it is escaped, so a folder
   // named with a space, an ampersand or a hash travels intact.
@@ -4786,6 +4853,19 @@ export const httpApi: RetndApi = {
       method: "PATCH",
       body: JSON.stringify(wireAssurancePatch(patch))
     }).then(fromWireAssuranceSettings),
+  getDrives: () => request<WireDrivesResponse>("/drives").then(fromWireDrives),
+  getStorageCosts: (set) =>
+    request<WireStorageCostsResponse>("/storage-costs" + (set ? "?set=" + encodeURIComponent(set) : "")).then(fromWireStorageCosts),
+  getDriveSettings: () => request<WireDrivesSettings>("/settings/drives").then(fromWireDriveSettings),
+  patchDriveSettings: (patch) =>
+    request<WireDrivesSettings>("/settings/drives", { method: "PATCH", body: JSON.stringify(wireDrivePatch(patch)) }).then(fromWireDriveSettings),
+  getStorageCostSettings: () =>
+    request<WireStorageCostSettings>("/settings/storage-costs").then(fromWireStorageCostSettings),
+  patchStorageCostSettings: (patch) =>
+    request<WireStorageCostSettings>("/settings/storage-costs", {
+      method: "PATCH",
+      body: JSON.stringify(wireStorageCostPatch(patch))
+    }).then(fromWireStorageCostSettings),
   getObservabilitySettings: () =>
     request<WireObservabilitySettingsResponse>("/settings/observability").then(fromWireObservabilitySettings),
   patchObservabilitySettings: (patch) =>

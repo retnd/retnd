@@ -430,7 +430,7 @@ func (s *Service) RecoveryTest(ctx context.Context, req RecoveryTestRequest) (Re
 	// a subdirectory of the backup set's own root, so a copy is never staged
 	// in memory.
 	root := s.recoveryStagingRoot(bs)
-	var recoverer recoverytest.Recoverer = recoverytest.LocalRecoverer{Root: root}
+	var recoverer recoverytest.Recoverer = recoverytest.LocalRecoverer{Root: root, Reads: s.Reads}
 	if s.Recoverer != nil {
 		recoverer = s.Recoverer
 	}
@@ -472,7 +472,7 @@ func (s *Service) RecoveryTest(ctx context.Context, req RecoveryTestRequest) (Re
 
 	deps := recoverytest.Deps{
 		Journal: journal, Recoverer: recoverer, Mediums: configMediums{s.Config},
-		Limits: s.scrubLimitsShared(), Now: s.Now,
+		Limits: s.scrubLimitsShared(), Now: s.Now, Reads: s.Reads,
 		Stage: func(id string) { s.logger().RecoveryStage(ctx, opID, bs.ID.String(), id) },
 	}
 	if s.Stages != nil && verr == nil {

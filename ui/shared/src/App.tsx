@@ -71,6 +71,7 @@ import { RepositoryDomainsPage } from "@shared/pages/RepositoryDomainsPage";
 import { RepositoryDomainNewPage } from "@shared/pages/RepositoryDomainNewPage";
 import { BackupDefaultsPage } from "@shared/pages/BackupDefaultsPage";
 import { CatalogRecoveryPage } from "@shared/pages/CatalogRecoveryPage";
+import { StorageCostsPage } from "@shared/drives/StorageCostsPage";
 import { ConfigurationSavedPage } from "@shared/pages/ConfigurationSavedPage";
 import { LoginPage } from "@shared/auth/LoginPage";
 import { EnrollmentPage } from "@shared/auth/EnrollmentPage";
@@ -395,6 +396,7 @@ export function App() {
         <Route path="/repositories/new" element={<RepositoryDomainNewPage />} />
         <Route path="/settings/backup-defaults" element={<BackupDefaultsPage readOnly={readOnly} />} />
         <Route path="/catalog-recovery" element={<CatalogRecoveryPage readOnly={readOnly} />} />
+        <Route path="/storage-costs" element={<StorageCostsPage readOnly={readOnly} />} />
         {/* Issue #830 §8, and mounted on BOTH sides of the sign-in gate
             (the unauthenticated router above has it too). Without this
             one, an operator who is already signed in on the device that

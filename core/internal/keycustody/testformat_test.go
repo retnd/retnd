@@ -22,7 +22,7 @@ var testFormat keycustody.Format = keycustody.AgeFormat{}
 // fixture copy a bundle can open.
 func sealTo(t *testing.T, recipient string, plaintext []byte) []byte {
 	t.Helper()
-	r, err := age.ParseX25519Recipient(recipient)
+	r, err := age.ParseX25519Recipient(recipient) //nolint:staticcheck // the age-x25519 suite is a supported legacy suite
 	if err != nil {
 		t.Fatalf("parse recipient: %v", err)
 	}

@@ -18,13 +18,24 @@ import (
 // field a client never learns about cannot be rendered; a field that
 // exists and happens to be empty is one release away from somebody filling
 // it with a plausible guess, and a plausible guess is exactly what this
-// rule exists to prevent. The backend has no price list, no negotiated
-// rates, and S3 reports no restore progress at all, so every number in the
-// forbidden list would have to be invented to be produced.
+// rule exists to prevent. Outside the comparison the backend has no price list, no
+// negotiated rates, and S3 reports no restore progress at all, so every
+// number in the forbidden list would have to be invented to be produced.
 //
 // It scans the entire contract and not only the schemas EPIC E adds. The
 // rule is a product rule, and scoping it to the new work would leave it
 // enforced only where nobody was going to break it.
+//
+// What holds since the storage cost comparison (#1827): money appears in
+// exactly one place, the comparison and its settings. The figures in it are
+// cited list prices read from the providers, plus arithmetic on the
+// operator's own entries (what a drive cost, a kilowatt hour, a share of the
+// host). It is never a bill, never a restore cost shown anywhere else, and
+// where a figure cannot be worked out it is null with a reason, never zero
+// and never a guess. A field-name scan cannot see that, because the
+// comparison's fields avoid the forbidden words on purpose, so
+// moneyschemas_test.go pins which schemas may carry money and which routes
+// may serve them.
 //
 // The exception list is checked rather than trusted: an entry the contract
 // has outgrown fails this test instead of sitting there granting
@@ -55,6 +66,14 @@ var forbiddenFieldWord = regexp.MustCompile(`(?i)(^|[^a-z])(cost|costs|price|pri
 // exists. What would be caught, and should be, is anything spelling
 // "percent" next to it.
 var allowedDespiteTheRule = map[string]string{
+	"StorageCostsResponse.price_file": "Says which price file the storage cost comparison (#1827) was worked out from: the shipped one or the operator's own, the date its prices were read, and why a configured one was not used. " +
+		"It carries no price. The figures of that comparison are list prices read from the providers and arithmetic on the operator's own entries, and FR-34's rule against inventing a number is kept by it: " +
+		"what cannot be worked out is null with a reason, never zero and never a guess.",
+	"StorageCostSettings.power_price_per_kwh": "What a kilowatt hour costs, as the operator entered it in storage_costs.power_price_per_kwh (#1827), read back unchanged by GET /settings/storage-costs. " +
+		"It is the operator's own entry, not a price the backend knows: the comparison multiplies it by a drive's watts, and without it the drive's power is left out and said so. FR-34 forbids a number the backend would have to invent, and this one is supplied.",
+	"StorageCostSettings.price_file":                       "The path of the operator's own price file, or null for the one shipped with the engine (#1827). It names a file and carries no price.",
+	"UpdateStorageCostSettingsRequest.power_price_per_kwh": "The patch half of the operator's kilowatt hour price (#1827): the person who pays the electricity writes it, validation refuses a negative one, and a negative value in the patch clears it. Nothing here is computed by the backend.",
+	"UpdateStorageCostSettingsRequest.price_file":          "The patch half of the path of the operator's own price file (#1827). It names a file and carries no price; empty clears it back to the shipped one.",
 	// The four entries below are one operator setting crossing the
 	// contract in four places: the resolved value a read reports, the
 	// value a create carries, the value a patch changes, and a one-run
