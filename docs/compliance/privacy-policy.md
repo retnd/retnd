@@ -8,9 +8,19 @@ Written as statements about what the shipped code does, so that each one can be
 checked against the tree rather than taken on trust. Where a claim is checkable
 by a test or a grep, the check is named.
 
+## What it does to your source files
+
+It deletes them. After a file has been backed up, verified and committed on the NAS, retnd
+deletes that file from the source host over SFTP, once it has shown that the file is still the
+one it copied (where the host gives it no hash it usually refuses and leaves the file alone). It
+does this for every backup set that is not `read_only`. A source or a set marked `read_only` is
+never deleted from. The other writes to a source are a tiny probe file a write check creates and
+removes, and the folder a recovery back to the source host adds, never over an existing file.
+
 ## What leaves the machine
 
-Nothing that retnd itself originates.
+Nothing that retnd itself originates, apart from the deletion above, which is a request to the
+source host the operator named.
 
 The app sends no telemetry, no analytics, no crash reports, no usage counters
 and no licence or activation call. There is no cloud account, no vendor
@@ -34,12 +44,14 @@ it sends nothing unless the operator selected that channel and named its URL (se
 The app does open outbound network connections, and it opens exactly the ones
 the operator configured. There are five kinds. SFTP sessions to the hosts named
 in the operator's own backup sets, made by the pinned rclone packages compiled
-into `/retnd` (they read from the source and, when a recovery goes back to it or a write
-check runs, write to it); SSH sessions to the hosts the operator listed under
+into `/retnd` (they read from the source, delete from it after a verified backup in a set that
+is not `read_only`, and, when a recovery goes back to it or a write check runs, write to it); SSH sessions to the hosts the operator listed under
 `workflows.exec_connections`, which need not be a backup source, where a workflow hook runs
 and receives its script and its environment; connections to a storage destination (an S3 bucket, or any endpoint
 speaking the S3 API) the operator configured to hold retained copies, which carry
-the copies themselves (encrypted, if the operator turned that on, as described below);
+the copies themselves (encrypted, if the operator turned that on, as described below),
+and the kopia blobs of a set that uses the incremental engine, which go to the bucket the
+operator named for that repository;
 and, if the operator configured account recovery,
 SMTP submissions to the mail server they nominated, carrying account mail
 — enrollment confirmation, a password-reset link, a test message — to the
@@ -51,6 +63,13 @@ operator does not run. The project is not in that path, and the app
 adds no destination of its own: it has no mail relay, and it cannot send anything
 anywhere until the operator supplies a server to send it through.
 
+The list of every call site, what it sends and when is `docs/compliance/outbound-data.md`, and
+`core/tests/privacygate` holds it for the Go and web sources of this repository: it fails when
+a file starts to dial, run a program or import a library that can dial without a line there,
+and when a dependency is added that the list does not classify. It does not look inside the
+libraries it lists (rclone, the S3 and kopia code, the MCP library), what a program the operator
+configures does, or which bytes go over a connection that is allowed.
+
 ### Recovered artifacts leave the deployment only to a person who asked
 
 Recovering an artifact is the one feature that moves retained backup data out of the
@@ -59,8 +78,10 @@ retained copy to exactly one target the signed-in operator named: a download in 
 browser, a path under the host's recovery staging root, another storage destination they
 configured, or the source host the backup came from, over SFTP (the default of `retnd recover`,
 into a new folder under the source's path). When several backups are recovered to a storage destination or to the source host at once, a
-`recovery-manifest.json` is written there beside the recovered files, listing each file's name,
-size and SHA-256. It sends nothing to us, to a vendor or to any destination nobody configured.
+manifest is written there beside the recovered files (`recovery-manifest.json` in a storage
+destination, `manifest-<operation id>.json` on the source host). It lists the operation id and
+time, the set, the outcome and the target, and for each file its backup id, name, status, which
+copy was used, size, SHA-256 and, for one that failed, the code and message. It sends nothing to us, to a vendor or to any destination nobody configured.
 The grant that authorises a download is short-lived, single-use and tied to the session
 that asked for it, and every grant and every range served writes an action-log row naming
 who asked, which artifact, which copy, where it went and how it ended. This product has one

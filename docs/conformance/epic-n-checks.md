@@ -53,7 +53,7 @@ Two kinds of reading are separate here. The by-machine check below compared clai
 
 Not checked by machine, for any document: rendering, links beyond `TestEveryLinkInTheSiteAndTheDocsResolves`, the wording of historical CHANGELOG entries other than 0.8.0, and library facts about age, Tink and rclone crypt in ADR 0027's candidate tables.
 
-Also found and fixed in #1851, outside the fourteen: the privacy disclosure and policy (sidecar said to be uploaded; "four classes" and "nothing else" left out five ways data leaves; see `docs/compliance/outbound-data.md`), `docs/compliance/recovery-egress.md` (three targets, there are four), `docs/submission/permission-rationale.md`, the bundle's own printed instructions, and the "I hold no price list" sentence on six screens (the build ships a price list for the storage cost comparison).
+Also found and fixed in #1851, outside the fourteen: the privacy disclosure and policy (sidecar said to be uploaded; "four classes" and "nothing else" left out five ways data leaves, and neither said that retnd deletes the source file after a verified backup in a set that is not `read_only`; see `docs/compliance/outbound-data.md`), `docs/compliance/recovery-egress.md` (three targets, there are four), `docs/submission/permission-rationale.md`, the bundle's own printed instructions, and the "I hold no price list" sentence on six screens (the build ships a price list for the storage cost comparison).
 
 ## N2.7: the promise sentences the signature covers
 
