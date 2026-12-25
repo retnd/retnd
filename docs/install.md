@@ -580,11 +580,13 @@ worth knowing:
   start, so it's gone after a restart that migrates nothing; the log line `pre-migration copy of the
   journal` stays.
 - It is opened and integrity-checked before the migration runs, and a copy that doesn't open stops
-  the migration. Making it takes about 1.3 times the journal's size in memory and twice the journal's
-  size on disk for the moment it is written and checked (the check reads the copy through hard links,
-  so it adds none). On a 955 MiB journal I measured 1.25 GiB of memory, 1.9 GiB on disk at the peak
-  and 2.2 seconds on MARS (amd64). A container with less memory than that for a journal that big
-  can't migrate, and it refuses cleanly: the journal stays as it was.
+  the migration. Making it needs about the journal's size plus 100 MiB of memory, and free disk of
+  twice the journal's size (the check reads the copy through hard links, so it adds none). On a
+  955 MiB journal I measured 1.25 GiB of memory, 1.9 GiB on disk at the peak and 2.2 seconds on MARS
+  (amd64). With too little free disk the start refuses to migrate and says so. With too little memory
+  (a container limited below the journal's size plus 100 MiB) the kernel kills the process without
+  a message from retnd. The journal is untouched either way and the next start with enough room
+  migrates it.
 - It keeps the five newest, and the newest copy of each schema is never one of the ones removed, so
   a start that dies over and over can't push out the way back from an older build. The cap is applied
   before the migration runs. Past it, the oldest go first, by the time in the name, and each removal is logged. It never removes the copy it just made, a directory without a `MANIFEST`,
@@ -801,7 +803,9 @@ the newer release had none, or you're back on the newer release with an administ
 it didn't have. Then either fix the cause and run the block again, or
 `up -d` to carry on with the newer release while you think.
 
-Then start it and look:
+Before you start it, run the catalog rebuild (see "Backups that completed after the upgrade"
+below, and runbook 6 step 4): the first cycle of the older build is what makes the files it
+doesn't know FAILED. Then start it and look:
 
 ```
 cd ~/retnd
@@ -828,9 +832,12 @@ journaled after that is gone from it:
   retired is FAILED again, which is how it read before 0.8.1, so a set like the one in #1528
   reads FAILING again.
 - **Backups that completed after the upgrade.** Their files stay on disk under the backup
-  directory, but the restored journal doesn't know them. If the object is still on the source,
-  a later cycle discovers it and fetches it again. If the set deleted the source copy after
-  committing, it's a file on disk the catalog no longer describes.
+  directory, but the restored journal doesn't know them, and the older build refuses to overwrite
+  a file it has no row for, so each one reads FAILED after its first cycle. Run
+  `retnd catalog rebuild` with the older build **before `up -d`** (runbook 6, step 4, in
+  [incremental-runbooks.md](incremental-runbooks.md)): it gives those files their rows back, and
+  that includes the ones whose source the set removed. A set that sends copies to a medium must
+  skip it, and the runbook says what to do instead.
 - **What retention pruned after the upgrade.** It's still listed in the restored catalog, and
   the file behind it is gone.
 - **Changes made through the UI or the CLI after the upgrade**: a password changed (that's

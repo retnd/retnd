@@ -279,7 +279,7 @@ Dependency order: this specification, then #1698, then {#1699, #1700, #1701}, th
 ### Known limits at the close
 
 - W2.4: the MinIO half of the bucket-backed domain is proven. A real off-site bucket is not run from here, and the owner runs it.
-- W2.6: the case runs on amd64 against 0.8.1 built from a2b0ee26. The arm64 run is made by hand at the release tree, and a set that removes its remote copy after a verified backup is not covered.
+- W2.6: the case runs on amd64 against 0.8.1 built from a2b0ee26. The arm64 run is made by hand at the release tree, and a set that removes its remote copy after a verified backup is covered with local copies and, on MARS with an S3 server, with encrypted and plaintext copies on a medium (the rebuild marks those files lost, so the runbook skips it for them). A real off-site bucket is not run from here.
 
 ---
 

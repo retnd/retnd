@@ -128,8 +128,10 @@ Worth reading before you upgrade:
   be made, for lack of room or because the directory can't be written. Before this, the copy was a
   courtesy that a full disk skipped, and `retnd check` migrated without one. `retnd check` now leaves a
   journal that needs a migration alone and says so. A start that dies over and over keeps at most five
-  copies and never pushes out the newest copy of an older schema. The copy needs about 1.3 times the
-  journal's size in memory and twice it on disk while it is made (install.md has the numbers).
+  copies and never pushes out the newest copy of an older schema. The copy needs the journal's size plus
+  about 100 MiB of memory and twice the journal's size free on disk. With too little disk the start refuses
+  and says so. With too little memory the kernel kills it without a message from retnd. The journal is
+  untouched either way (install.md has the numbers).
 - **Going back to 0.8.1 costs something, and runbook 6 says what to do about it** (#1707). The journal goes
   back to the day you upgraded, and 0.8.1's `snapshot list` shows none of the snapshots taken since, though
   `snapshot restore --snapshot <id>` still restores any of them. Every file an artifact set backed up since
@@ -138,10 +140,11 @@ Worth reading before you upgrade:
   first cycle, after the journal is put back, and nothing fails: it gives those files their rows again,
   including the ones whose source this build already removed. After a first cycle the rebuild still gives
   back a file whose source is gone, and a file that already went FAILED needs the per-file step in
-  the runbook. The journal you put back has to be owned by `PUID:PGID`, or 0.8.1 can't open it. I could not
-  run the rebuild on a set with encrypted copies or a medium, so the runbook says to leave those sets'
-  files alone and use the per-file step, and not to roll back a set whose only copy of a file is encrypted
-  or off the machine.
+  the runbook. The journal you put back has to be owned by `PUID:PGID`, or 0.8.1 can't open it. A set that
+  isn't read-only and sends copies to a medium, encrypted or not, must skip the rebuild: it gives the
+  post-upgrade files a row but not their copy on the medium, and 0.8.1 then marks them
+  QUARANTINED_LOST (nothing is deleted). For those the runbook skips the rebuild, and going forward
+  again puts the migrated journal back.
 
 ### Added
 

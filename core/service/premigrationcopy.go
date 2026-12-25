@@ -147,9 +147,11 @@ schema_before:  %d
 files:          %s
 
 The engine never reads this directory. To go back to the build that held this
-schema, stop the stack and follow "Rolling back a release that carried a
-migration" in docs/install.md, using these files in place of an archive's
-state.db and state.db-wal. Leave state.db-shm out; SQLite rebuilds it.
+schema, follow runbook 6 in docs/incremental-runbooks.md: it swaps these files
+in and runs "retnd catalog rebuild" with the older build before its first start.
+"Rolling back a release that carried a migration" in docs/install.md alone skips
+that rebuild, and every file backed up since the migration then fails under the
+older build. Leave state.db-shm out; SQLite rebuilds it.
 `, now.Format(time.RFC3339), schemaBefore, strings.Join(retainedFileNames(snap), ", "))
 	if err := writeSyncedFile(filepath.Join(partial, retainedManifestName), []byte(manifest)); err != nil {
 		return "", fmt.Errorf("writing the manifest: %w", err)
