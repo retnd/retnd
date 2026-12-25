@@ -42,7 +42,7 @@ describe("the cost comparison (#1827)", () => {
     const all = await show();
     for (const name of [
       /stored, per GB and month/i, /1,000 writes/i, /1,000 reads/i, /per GB written/i, /per GB read back/i,
-      /per GB sent out/i, /minimum storage time/i, /per month for this set/i, /one full restore/i
+      /per GB sent out/i, /minimum storage time/i, /per month for (this set|everything)/i, /one full restore/i
     ]) {
       expect(within(all).getByRole("rowheader", { name })).toBeInTheDocument();
     }

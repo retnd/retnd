@@ -90,6 +90,7 @@ import { createMockHostBrowse } from "@shared/assurance/mockHostBrowse";
 import { BUILTIN_ARTIFACT, DEFAULT_POLICY_NEWEST, DEFAULT_POLICY_TESTED, INGEST_FAILED_SCENARIO, followsDefault, untestedScenario, assuranceLiveEvents, assuranceStoredLines, assuranceUnfinished, createMockAssurance, createMockRecovery, overlayAssurance, overlayThaw } from "@shared/assurance/mockAssurance";
 import { createHttpAssurance } from "@shared/assurance/realAssurance";
 import { AGENTS_SCENARIOS, createMockAgents } from "@shared/agents/mockAgents";
+import { DRIVES_SCENARIOS, createMockDrives } from "@shared/drives/mockDrives";
 import { ENCRYPTION_SCENARIOS, createMockEncryption, encryptionOperationRecord, overlayEncryption } from "@shared/encryption/mockEncryption";
 import { HISTORY_IDS, HISTORY_RUNNING, LATE_MISSES, OFF_TAIL_SCENARIO, OPERATION_HISTORY_SCENARIO, RETENTION_DAYS, durableRecordOf, historyLines, historyValidatorResult } from "@shared/assurance/mockOperationHistory";
 import type { DeploymentActivity, SetActivity, SetActivityEvent } from "@shared/types/activity";
@@ -358,6 +359,7 @@ export const SCENARIOS = [
   // Issue #1351 (EPIC U): the Agents card. The default scenario has no token;
   // see agents/mockAgents.ts for what each of these holds.
   ...AGENTS_SCENARIOS,
+  ...DRIVES_SCENARIOS,
   // Issue #1541: a source file the engine proved complete and could not
   // open. Production PostgreSQL has had one waiting past its stale
   // threshold (the warning), Billing MySQL one waiting for two hours (the
@@ -5086,6 +5088,7 @@ export function createMockApi(
   // which is what the real backend's hot reload does, and a write in one
   // test must not be visible to the next.
   const workflowSettings = defaultWorkflowSettings();
+  const mockDrives = createMockDrives(scenario, () => SETS.map((x) => x.id));
   const mockAgents = createMockAgents(scenario, {
     stepUp: (password) => mockStepUp(password, true, "validator", scenario === "step-up-limited"),
     transport: async (hasPassword) => {
@@ -7195,6 +7198,7 @@ export function createMockApi(
 
     ...mockEncryption,
     ...mockAgents,
+    ...mockDrives,
 
     getBackupSetWorkflowValidation: (source, set) => {
       const id = source + "/" + set;

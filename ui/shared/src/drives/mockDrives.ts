@@ -1,0 +1,185 @@
+import type { RetndApi } from "@shared/api/contracts";
+import { COST_ROWS } from "./types";
+import type {
+  CostCell, CostColumn, CostRowKey, DriveDeviceSetting, DriveReading, DriveSettings, DrivesReport,
+  StorageCostSettings, StorageCostTable
+} from "./types";
+
+export const DRIVES_SCENARIOS = ["drives-off", "drives-missing", "drives-warning", "costs-custom-file", "costs-empty"] as const;
+
+const PROVIDERS: Record<string, { label: string; copies: number | null; places: number | null; minDays: number; early: boolean; prices: Record<CostRowKey, number> }> = {
+  "aws/standard/us-east-1": {
+    label: "AWS S3 Standard, us-east-1", copies: 3, places: 3, minDays: 0, early: false,
+    prices: { storedPerGbMonth: 0.023, perThousandWrites: 0.005, perThousandReads: 0.0004, perGbWritten: 0, perGbReadBack: 0, perGbSentOut: 0.09, monthlyForSet: 21.51, fullRestore: 61.2 }
+  },
+  "backblaze/b2": {
+    label: "Backblaze B2", copies: null, places: null, minDays: 0, early: false,
+    prices: { storedPerGbMonth: 0.006, perThousandWrites: 0.004, perThousandReads: 0.0004, perGbWritten: 0, perGbReadBack: 0.01, perGbSentOut: 0.01, monthlyForSet: 6.88, fullRestore: 11.4 }
+  },
+  "cloudflare/r2": {
+    label: "Cloudflare R2 Standard", copies: null, places: null, minDays: 0, early: false,
+    prices: { storedPerGbMonth: 0.015, perThousandWrites: 0.0045, perThousandReads: 0.00036, perGbWritten: 0, perGbReadBack: 0, perGbSentOut: 0, monthlyForSet: 14.85, fullRestore: 0 }
+  },
+  "wasabi/standard/us-east-1": {
+    label: "Wasabi, North America", copies: null, places: null, minDays: 90, early: true,
+    prices: { storedPerGbMonth: 0.0069, perThousandWrites: 0, perThousandReads: 0, perGbWritten: 0, perGbReadBack: 0, perGbSentOut: 0, monthlyForSet: 7.99, fullRestore: 0 }
+  },
+  "azure/hot-lrs/eastus": {
+    label: "Azure Hot LRS, eastus", copies: 3, places: 1, minDays: 0, early: false,
+    prices: { storedPerGbMonth: 0.0184, perThousandWrites: 0.065, perThousandReads: 0.0052, perGbWritten: 0, perGbReadBack: 0, perGbSentOut: 0.087, monthlyForSet: 19.46, fullRestore: 52.1 }
+  },
+  "google/standard/us-central1": {
+    label: "Google Standard, us-central1", copies: 1, places: 1, minDays: 0, early: false,
+    prices: { storedPerGbMonth: 0.02, perThousandWrites: 0.005, perThousandReads: 0.0004, perGbWritten: 0, perGbReadBack: 0, perGbSentOut: 0.12, monthlyForSet: 18.57, fullRestore: 70.4 }
+  }
+};
+
+const noCell = (reason: string): CostCell => ({ value: null, reason });
+const cell = (value: number): CostCell => ({ value, reason: null });
+
+const missingAll = (reason: string): Record<CostRowKey, CostCell> =>
+  Object.fromEntries(COST_ROWS.map((k) => [k, noCell(reason)])) as Record<CostRowKey, CostCell>;
+
+const defaultDrives = (): DriveReading[] => [
+  {
+    id: "nvme0", path: "/dev/nvme0", model: "Samsung 990 PRO 1TB", kind: "nvme", sizeBytes: 1e12,
+    sets: ["production/postgres-primary", "production/auth-config"],
+    readBytes: 48.2e12, writtenBytes: 31.4e12, readOps: 1.2e9, writeOps: 0.9e9,
+    rates: { readBytesPerSecond: 12e6, writeBytesPerSecond: 3e6, readOpsPerSecond: 150, writeOpsPerSecond: 40, retndReadBytesPerSecond: 0.5e6, retndWriteBytesPerSecond: 1e6 },
+    wearPercent: 5, powerOnDays: 412, temperatureC: 41, health: "passed",
+    ratingTbw: 600, ratingSource: "maker datasheet, Samsung 990 PRO 1TB",
+    yearsLeft: { mean: 6.2, sd: 1.1, basis: "weekly_writes" }, workload: null, warnings: [], missing: []
+  },
+  {
+    id: "sda", path: "/dev/sda", model: "Crucial MX500 500GB", kind: "ssd", sizeBytes: 5e11,
+    sets: ["production/billing-mysql"],
+    readBytes: 9.1e12, writtenBytes: 4.4e12, readOps: 210e6, writeOps: 120e6,
+    rates: { readBytesPerSecond: 2e6, writeBytesPerSecond: 1e6, readOpsPerSecond: 20, writeOpsPerSecond: 8, retndReadBytesPerSecond: 0.2e6, retndWriteBytesPerSecond: 0.5e6 },
+    wearPercent: 2, powerOnDays: 19, temperatureC: 36, health: "passed",
+    ratingTbw: 180, ratingSource: "setting in drives.devices",
+    yearsLeft: { mean: 3.4, sd: null, basis: "lifetime_average" }, workload: null, warnings: [], missing: []
+  },
+  {
+    id: "sdb", path: "/dev/sdb", model: "WDC WD80EFAX 8TB", kind: "hdd", sizeBytes: 8e12,
+    sets: ["production/legacy-redis"],
+    readBytes: 190e12, writtenBytes: 60e12, readOps: 3.1e9, writeOps: 0.6e9,
+    rates: { readBytesPerSecond: 20e6, writeBytesPerSecond: 2e6, readOpsPerSecond: 90, writeOpsPerSecond: 10, retndReadBytesPerSecond: 18e6, retndWriteBytesPerSecond: 1e6 },
+    wearPercent: null, powerOnDays: 1320, temperatureC: 33, health: "passed",
+    ratingTbw: null, ratingSource: null,
+    yearsLeft: null, workload: { tbPerYear: 38.4, ratedTbPerYear: 180 }, warnings: [], missing: []
+  },
+  {
+    id: "vda", path: "/dev/vda", model: "QEMU HARDDISK", kind: "virtual", sizeBytes: 2e11,
+    sets: [],
+    readBytes: null, writtenBytes: null, readOps: null, writeOps: null, rates: null,
+    wearPercent: null, powerOnDays: null, temperatureC: null, health: "unknown",
+    ratingTbw: null, ratingSource: null, yearsLeft: null, workload: null, warnings: [],
+    missing: [{ what: "SMART readings", why: "A virtual disk does not report the drive underneath it.", allow: null }]
+  }
+];
+
+const reportFor = (scenario: string): DrivesReport => {
+  if (scenario === "drives-off") {
+    return {
+      enabled: false, readAt: null, drives: [],
+      missing: [{ what: "Drive readings", why: "Drives are not switched on.", allow: "List the devices under drives.devices in config.yaml, or add them in Settings." }]
+    };
+  }
+  const drives = defaultDrives();
+  if (scenario === "drives-missing") {
+    const nvme = drives[0];
+    Object.assign(nvme, {
+      readBytes: null, writtenBytes: null, readOps: null, writeOps: null, wearPercent: null, powerOnDays: null,
+      temperatureC: null, health: "unknown", yearsLeft: null, ratingTbw: null, ratingSource: null,
+      missing: [{
+        what: "SMART readings", why: "The container cannot see /dev/nvme0.",
+        allow: "Run the container with --device /dev/nvme0 and list the device under drives.devices."
+      }]
+    });
+  }
+  if (scenario === "drives-warning") {
+    drives[0].yearsLeft = { mean: 0.8, sd: 0.3, basis: "weekly_writes" };
+    drives[0].warnings = ["Less than a year left at the rate this drive is written."];
+  }
+  return { enabled: true, readAt: "2026-12-24T06:00:00Z", drives, missing: [] };
+};
+
+const defaultDriveSettings = (scenario: string): DriveSettings =>
+  scenario === "drives-off"
+    ? { configured: false, readEvery: "24h", devices: [] }
+    : {
+        configured: true, readEvery: "24h",
+        devices: [{ path: "/dev/nvme0", ratedTbw: 600, price: 100, currency: "USD", bought: "2025-03-01", lifeLimitMonths: 60, watts: 5 }]
+      };
+
+const defaultCostSettings = (): StorageCostSettings => ({
+  configured: true, powerPricePerKwh: 0.15, currency: "USD", hostSharePerMonth: 0,
+  compare: ["aws/standard/us-east-1", "backblaze/b2", "cloudflare/r2"], priceFile: "",
+  availableProviders: Object.entries(PROVIDERS).map(([id, p]) => ({ id, label: p.label }))
+});
+
+export function createMockDrives(scenario: string, setIds: () => string[]) {
+  const driveSettings = defaultDriveSettings(scenario);
+  const costSettings = defaultCostSettings();
+  if (scenario === "costs-custom-file") costSettings.priceFile = "/etc/retnd/prices.json";
+  if (scenario === "costs-empty") costSettings.compare = [];
+  const delay = <T>(v: T): Promise<T> => Promise.resolve(structuredClone(v));
+
+  const costsFor = (set: string | undefined): StorageCostTable => {
+    const scale = set === undefined ? 1 : 0.2 + 0.1 * (setIds().indexOf(set) + 1);
+    const drives = reportFor(scenario).drives.filter((d) => d.kind === "nvme" || d.kind === "hdd");
+    const driveColumns: CostColumn[] = costSettings.compare.length === 0 && scenario === "costs-empty" ? [] : drives.map((d) =>
+      d.kind === "nvme"
+        ? {
+            id: d.id, kind: "drive", label: d.model + " (" + d.path + ")", copies: 1, places: 1,
+            minimumStorageDays: null, earlyDeleteCharged: null, limitedBy: "writes",
+            cells: {
+              storedPerGbMonth: cell(0.0011), perThousandWrites: cell(0.0042), perThousandReads: cell(0),
+              perGbWritten: cell(0.00017), perGbReadBack: cell(0), perGbSentOut: cell(0),
+              monthlyForSet: cell(+(2.4 * scale).toFixed(2)), fullRestore: cell(0)
+            }
+          }
+        : {
+            id: d.id, kind: "drive", label: d.model + " (" + d.path + ")", copies: 1, places: 1,
+            minimumStorageDays: null, earlyDeleteCharged: null, limitedBy: "age",
+            cells: missingAll("no price has been entered for this drive")
+          }
+    );
+    const providerColumns: CostColumn[] = costSettings.compare.flatMap((id) => {
+      const p = PROVIDERS[id];
+      if (!p) return [];
+      const cells = Object.fromEntries(COST_ROWS.map((k) => [k, cell(k === "monthlyForSet" ? +(p.prices[k] * scale).toFixed(2) : p.prices[k])])) as Record<CostRowKey, CostCell>;
+      return [{
+        id, kind: "provider" as const, label: id, copies: p.copies, places: p.places,
+        minimumStorageDays: p.minDays, earlyDeleteCharged: p.early, limitedBy: null, cells
+      }];
+    });
+    return {
+      set: set ?? null, currency: costSettings.currency,
+      priceFile: { collectedOn: "2026-12-24", source: costSettings.priceFile === "" ? "shipped" : "custom" },
+      columns: [...driveColumns, ...providerColumns]
+    };
+  };
+
+  return {
+    getDrives: () => delay(reportFor(scenario)),
+    getStorageCosts: (set?: string) => delay(costsFor(set)),
+    getDriveSettings: () => delay(driveSettings),
+    patchDriveSettings: (patch) => {
+      driveSettings.configured = true;
+      if (patch.readEvery !== undefined) driveSettings.readEvery = patch.readEvery;
+      if (patch.devices !== undefined) driveSettings.devices = patch.devices as DriveDeviceSetting[];
+      return delay(driveSettings);
+    },
+    getStorageCostSettings: () => delay(costSettings),
+    patchStorageCostSettings: (patch) => {
+      costSettings.configured = true;
+      if (patch.powerPricePerKwh !== undefined) costSettings.powerPricePerKwh = patch.powerPricePerKwh;
+      if (patch.currency !== undefined) costSettings.currency = patch.currency;
+      if (patch.hostSharePerMonth !== undefined) costSettings.hostSharePerMonth = patch.hostSharePerMonth;
+      if (patch.compare !== undefined) costSettings.compare = patch.compare;
+      if (patch.priceFile !== undefined) costSettings.priceFile = patch.priceFile;
+      return delay(costSettings);
+    }
+  } satisfies Pick<RetndApi, "getDrives" | "getStorageCosts" | "getDriveSettings" | "patchDriveSettings" | "getStorageCostSettings" | "patchStorageCostSettings">;
+}

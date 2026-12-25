@@ -128,6 +128,8 @@ export const SETTINGS_SECTIONS = {
   observability: "observability",
   workflow: "workflow",
   assurance: "assurance",
+  drives: "drives",
+  storagePrices: "storage-prices",
   validators: "validators",
   notifications: "notifications",
   interface: "interface",

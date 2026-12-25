@@ -1,0 +1,146 @@
+export type DriveKind = "nvme" | "ssd" | "hdd" | "virtual" | "network" | "unknown";
+
+export type DriveHealth = "passed" | "failing" | "unknown";
+
+export interface DriveMissing {
+  what: string;
+  why: string;
+  allow: string | null;
+}
+
+export interface DriveRates {
+  readBytesPerSecond: number | null;
+  writeBytesPerSecond: number | null;
+  readOpsPerSecond: number | null;
+  writeOpsPerSecond: number | null;
+  retndReadBytesPerSecond: number | null;
+  retndWriteBytesPerSecond: number | null;
+}
+
+export interface DriveYearsLeft {
+  mean: number;
+  sd: number | null;
+  basis: string;
+}
+
+export interface DriveWorkload {
+  tbPerYear: number;
+  ratedTbPerYear: number | null;
+}
+
+export interface DriveReading {
+  id: string;
+  path: string;
+  model: string;
+  kind: DriveKind;
+  sizeBytes: number | null;
+  sets: string[];
+  readBytes: number | null;
+  writtenBytes: number | null;
+  readOps: number | null;
+  writeOps: number | null;
+  rates: DriveRates | null;
+  wearPercent: number | null;
+  powerOnDays: number | null;
+  temperatureC: number | null;
+  health: DriveHealth;
+  ratingTbw: number | null;
+  ratingSource: string | null;
+  yearsLeft: DriveYearsLeft | null;
+  workload: DriveWorkload | null;
+  warnings: string[];
+  missing: DriveMissing[];
+}
+
+export interface DrivesReport {
+  enabled: boolean;
+  readAt: string | null;
+  drives: DriveReading[];
+  missing: DriveMissing[];
+}
+
+export const COST_ROWS = [
+  "storedPerGbMonth",
+  "perThousandWrites",
+  "perThousandReads",
+  "perGbWritten",
+  "perGbReadBack",
+  "perGbSentOut",
+  "monthlyForSet",
+  "fullRestore"
+] as const;
+
+export type CostRowKey = (typeof COST_ROWS)[number];
+
+export interface CostCell {
+  value: number | null;
+  reason: string | null;
+}
+
+export interface CostColumn {
+  id: string;
+  kind: "drive" | "provider";
+  label: string;
+  copies: number | null;
+  places: number | null;
+  minimumStorageDays: number | null;
+  earlyDeleteCharged: boolean | null;
+  limitedBy: "writes" | "age" | null;
+  cells: Record<CostRowKey, CostCell>;
+}
+
+export interface PriceFileInfo {
+  collectedOn: string | null;
+  source: "shipped" | "custom";
+}
+
+export interface StorageCostTable {
+  set: string | null;
+  currency: string;
+  priceFile: PriceFileInfo;
+  columns: CostColumn[];
+}
+
+export interface DriveDeviceSetting {
+  path: string;
+  ratedTbw: number | null;
+  price: number | null;
+  currency: string;
+  bought: string | null;
+  lifeLimitMonths: number | null;
+  watts: number | null;
+}
+
+export interface DriveSettings {
+  configured: boolean;
+  readEvery: string;
+  devices: DriveDeviceSetting[];
+}
+
+export interface DriveSettingsPatch {
+  readEvery?: string;
+  devices?: DriveDeviceSetting[];
+}
+
+export interface ProviderChoice {
+  id: string;
+  label: string;
+}
+
+export interface StorageCostSettings {
+  configured: boolean;
+  powerPricePerKwh: number | null;
+  currency: string;
+  hostSharePerMonth: number | null;
+  compare: string[];
+  priceFile: string;
+  availableProviders: ProviderChoice[];
+}
+
+export interface StorageCostSettingsPatch {
+  powerPricePerKwh?: number | null;
+  currency?: string;
+  hostSharePerMonth?: number | null;
+  compare?: string[];
+  priceFile?: string;
+}

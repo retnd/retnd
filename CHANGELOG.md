@@ -4,6 +4,10 @@
 
 Worth reading before you upgrade:
 
+- Saving the Drives or Storage prices card in Settings writes the new `drives` or `storage_costs`
+  key. 0.8.1 and older refuse those as unknown keys, so take them out before rolling back. Nothing
+  writes them until you press Save, and an install that never does is untouched.
+
 - A config that carries the new `retained_copy_encryption.previous_external_keys` key is refused by
   0.8.1 and older as an unknown key. Only `--keep-previous` (or `keep_previous` on the API) writes
   it, so a deployment that never used it is untouched; to roll back, delete the key by hand.
@@ -50,6 +54,16 @@ Worth reading before you upgrade:
   config that doesn't set it is untouched.
 
 ### Added
+
+- **Drives and storage costs on screen** (#1826, #1827). The Dashboard gets a Drives card under the
+  assurance one: for each drive its model, kind, lifetime read and written, operations, current
+  rates with retnd's own share, wear, age, temperature and health, and for flash the years left as
+  an average and a spread (6.2 ± 1.1) with the basis in plain words. A hard disk shows its yearly
+  workload against the maker's rating and never a number of years. What cannot be read says
+  "missing" and how to allow it. A new Storage costs page (`/storage-costs`) has one table for
+  everything and one per backup set, your drives beside the providers you picked, with copies,
+  places and the date of the price file next to the price, and a price nobody knows shown as
+  missing, never as zero. Settings gets a Drives card and a Storage prices card.
 
 - **The release e2e runs suite-w and suite-d** (#1707, #1517). `run-tests-repo-gate.sh --full`
   runs retnd-tests' `make suite-w` (EPIC W's incremental story and the 0.8.1 upgrade and

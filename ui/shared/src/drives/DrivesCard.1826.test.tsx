@@ -89,7 +89,8 @@ describe("the drives on the Assurance page (#1826)", () => {
     expect(nvme).toHaveTextContent(/missing/i);
     expect(within(nvme).getByTestId("drive-missing")).toHaveTextContent(/--device \/dev\/nvme0/);
     expect(within(nvme).queryByTestId("drive-years")).toBeNull();
-    expect(nvme).toHaveTextContent("48.2 TB read");
+    expect(nvme).not.toHaveTextContent("48.2 TB");
+    expect(within(nvme).getByTestId("drive-rates")).toBeInTheDocument();
   });
 
   it("shows warnings for a drive near the end", async () => {

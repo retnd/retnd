@@ -339,6 +339,12 @@ import type {
   VersionInfo
 } from "@shared/types/operation";
 import type { LiveActivity, SetActivity, SetActivityEvent, UnfinishedAction } from "@shared/types/activity";
+import {
+  fromWireDriveSettings, fromWireDrives, fromWireStorageCostSettings, fromWireStorageCosts, wireDrivePatch, wireStorageCostPatch
+} from "@shared/drives/wire";
+import type {
+  WireDriveSettingsResponse, WireDrivesResponse, WireStorageCostSettingsResponse, WireStorageCostsResponse
+} from "@shared/drives/wire";
 
 const BASE = "/api/v1";
 
@@ -4786,6 +4792,19 @@ export const httpApi: RetndApi = {
       method: "PATCH",
       body: JSON.stringify(wireAssurancePatch(patch))
     }).then(fromWireAssuranceSettings),
+  getDrives: () => request<WireDrivesResponse>("/drives").then(fromWireDrives),
+  getStorageCosts: (set) =>
+    request<WireStorageCostsResponse>("/storage-costs" + (set ? "?set=" + encodeURIComponent(set) : "")).then(fromWireStorageCosts),
+  getDriveSettings: () => request<WireDriveSettingsResponse>("/settings/drives").then(fromWireDriveSettings),
+  patchDriveSettings: (patch) =>
+    request<WireDriveSettingsResponse>("/settings/drives", { method: "PATCH", body: JSON.stringify(wireDrivePatch(patch)) }).then(fromWireDriveSettings),
+  getStorageCostSettings: () =>
+    request<WireStorageCostSettingsResponse>("/settings/storage-costs").then(fromWireStorageCostSettings),
+  patchStorageCostSettings: (patch) =>
+    request<WireStorageCostSettingsResponse>("/settings/storage-costs", {
+      method: "PATCH",
+      body: JSON.stringify(wireStorageCostPatch(patch))
+    }).then(fromWireStorageCostSettings),
   getObservabilitySettings: () =>
     request<WireObservabilitySettingsResponse>("/settings/observability").then(fromWireObservabilitySettings),
   patchObservabilitySettings: (patch) =>

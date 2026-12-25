@@ -45,6 +45,9 @@ import type {
 } from "@shared/types/operation";
 import type { LiveActivity, SetActivityEvent } from "@shared/types/activity";
 import type {
+  DriveSettings, DriveSettingsPatch, DrivesReport, StorageCostSettings, StorageCostSettingsPatch, StorageCostTable
+} from "@shared/drives/types";
+import type {
   BundleReceipt,
   CopyEncryption,
   DecryptVerifyRequest,
@@ -4248,6 +4251,12 @@ export interface RetndApi {
    *  browser on "Under the staging root on this retnd host" (issue #1179). */
   listStagingDirectories(path?: string): Promise<StagingDirectory>;
   patchAssuranceSettings(patch: AssuranceSettingsPatch): Promise<AssuranceSettings>;
+  getDrives(): Promise<DrivesReport>;
+  getStorageCosts(set?: string): Promise<StorageCostTable>;
+  getDriveSettings(): Promise<DriveSettings>;
+  patchDriveSettings(patch: DriveSettingsPatch): Promise<DriveSettings>;
+  getStorageCostSettings(): Promise<StorageCostSettings>;
+  patchStorageCostSettings(patch: StorageCostSettingsPatch): Promise<StorageCostSettings>;
   /** EPIC O's observability block (#898): the scrape endpoint, the log floor
    *  and the alert channel, deployment-wide. A write is validated, persisted
    *  and hot-reloaded in one step. */
