@@ -10,6 +10,7 @@ import (
 
 	"github.com/retnd/retnd/core/internal/backupengine"
 	"github.com/retnd/retnd/core/internal/model"
+	"github.com/retnd/retnd/core/internal/state"
 )
 
 type heldRead1844 struct {
@@ -222,7 +223,9 @@ func TestSnapshotRetention_ASetThatChangesWhileTheRestorePointIsReadIsStaleAndNo
 		result <- err
 	}()
 	read.waitForTheRead(t)
-	recordApplyRun(t, svc, "late", snapshotApplyNow.Add(-time.Hour))
+	if _, err := svc.journal.PlaceSnapshotHold(ctx, state.SnapshotHoldRequest{HoldID: "hold-1844-late", RunID: "run-d3", Reason: "incident", PlacedBy: "ops", At: snapshotApplyNow}); err != nil {
+		t.Fatalf("PlaceSnapshotHold: %v", err)
+	}
 	close(read.release)
 
 	select {

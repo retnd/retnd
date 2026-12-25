@@ -348,7 +348,7 @@ func TestAHoldPlacedDuringTheReadStopsThatDelete_1844(t *testing.T) {
 	}
 }
 
-func TestANewerRestorePointDuringTheReadDeletesNothing_1844(t *testing.T) {
+func TestANewerRunThatTakesTheReadSnapshotsSlotNeverDeletesTheReadSnapshot_1844(t *testing.T) {
 	ctx := context.Background()
 	j, bs := fiveDaily(t, "uuid-1844-moved")
 	repo := newFakeRepository()
@@ -358,12 +358,11 @@ func TestANewerRestorePointDuringTheReadDeletesNothing_1844(t *testing.T) {
 		return backupengine.VerifyReport{Level: model.LevelContentFull, FilesVerified: 3}, nil
 	}
 
-	_, err := applyPlanned(ctx, p, pruneNow, bs)
-	if !errors.Is(err, snapshotretention.ErrPlanChanged) {
-		t.Fatalf("Apply: %v, want ErrPlanChanged", err)
+	if _, err := applyPlanned(ctx, p, pruneNow, bs); err != nil {
+		t.Fatalf("Apply: %v", err)
 	}
-	if got := repo.deletedIDs(); len(got) != 0 {
-		t.Errorf("deleted %v, want nothing: the read covered m-d0 and the restore point is now m-new", got)
+	if got := repo.deletedIDs(); !reflect.DeepEqual(got, manifests("d2", "d3", "d4")) {
+		t.Errorf("deleted %v, want only the confirmed d2, d3 and d4: m-d0 was read, and m-new taking its slot does not delete it", got)
 	}
 }
 

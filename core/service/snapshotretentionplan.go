@@ -104,6 +104,7 @@ type snapshotRetentionApplySummary struct {
 	RefusedRuns []string `json:"refused_runs"`
 
 	HeldCount        int    `json:"held_count"`
+	HeldReason       string `json:"held_reason,omitempty"`
 	RestorePointRead string `json:"restore_point_read,omitempty"`
 }
 
@@ -351,12 +352,6 @@ func (b *BackupService) applySnapshotAfterRead(req ApplyRetentionRequest, run *s
 		b.failSnapshotRetentionApply(run, snapshotSurfaceError(stored.set.String(), err), "an internal error occurred while applying snapshot retention, so no snapshots were deleted")
 		return true
 	}
-	inventory, reviewed := snapshotPlanRevisions(again)
-	if inventory != stored.inventoryRevision || reviewed != stored.reviewedRevision {
-		stale("the backup set changed while the restore point was being read, so nothing was deleted")
-		return true
-	}
-
 	applied, err := st.inner.SnapshotRetentionApplyAfterRead(b.ctx, req.Source, req.Set, at, stored.verdicts, reading)
 	switch {
 	case errors.Is(err, snapshotretention.ErrReadFirst):
@@ -399,11 +394,18 @@ func (b *BackupService) applySnapshotAfterRead(req ApplyRetentionRequest, run *s
 		summary.RefusedRuns = append(summary.RefusedRuns, v.Run)
 		if run.refused == 0 {
 			run.firstRefusal = v.Reason
+			summary.HeldReason = v.HoldReason
+			if summary.HeldReason == "" {
+				summary.HeldReason = v.Reason
+			}
 		}
 		run.refused++
 	}
 
 	summary.HeldCount = len(summary.RefusedRuns)
+	if summary.HeldReason != "" && reading.Outcome == snapshotretention.ReadGood {
+		result.RestorePointRead += " The deletes were held for another reason: " + summary.HeldReason
+	}
 	summary.RestorePointRead = result.RestorePointRead
 
 	encoded, err := json.Marshal(summary)

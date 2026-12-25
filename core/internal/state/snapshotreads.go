@@ -35,6 +35,9 @@ type SnapshotReadSummary struct {
 	LastIncompleteAt    *time.Time
 	LastIncompleteWhy   string
 	IncompleteSinceGood int
+	LastGoodID          int64
+	LastBadID           int64
+	LastID              int64
 }
 
 func (j *Journal) RecordSnapshotRead(ctx context.Context, read SnapshotRead) error {
@@ -71,40 +74,39 @@ func (j *Journal) SnapshotReadSummary(ctx context.Context, runID string) (Snapsh
 	}
 
 	var out SnapshotReadSummary
-	newest := func(outcome SnapshotReadOutcome) (started, finished *time.Time, reason string, err error) {
+	newest := func(outcome SnapshotReadOutcome) (id int64, started, finished *time.Time, reason string, err error) {
 		var startNS, endNS int64
 		err = j.db.QueryRowContext(ctx, `
-			SELECT started_at_ns, finished_at_ns, reason FROM snapshot_reads
+			SELECT id, started_at_ns, finished_at_ns, reason FROM snapshot_reads
 			WHERE run_id = ? AND outcome = ?
-			ORDER BY finished_at_ns DESC, id DESC LIMIT 1`, runID, string(outcome)).Scan(&startNS, &endNS, &reason)
+			ORDER BY id DESC LIMIT 1`, runID, string(outcome)).Scan(&id, &startNS, &endNS, &reason)
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, nil, "", nil
+			return 0, nil, nil, "", nil
 		}
 		if err != nil {
-			return nil, nil, "", fmt.Errorf("state: reading the %s reads of snapshot run %s: %w", outcome, runID, err)
+			return 0, nil, nil, "", fmt.Errorf("state: reading the %s reads of snapshot run %s: %w", outcome, runID, err)
 		}
 		s, f := time.Unix(0, startNS).UTC(), time.Unix(0, endNS).UTC()
-		return &s, &f, reason, nil
+		return id, &s, &f, reason, nil
 	}
 
 	var err error
-	if out.LastGoodStartedAt, out.LastGoodAt, _, err = newest(SnapshotReadGood); err != nil {
+	if out.LastGoodID, out.LastGoodStartedAt, out.LastGoodAt, _, err = newest(SnapshotReadGood); err != nil {
 		return SnapshotReadSummary{}, err
 	}
-	if _, out.LastBadAt, out.LastBadReason, err = newest(SnapshotReadBad); err != nil {
+	if out.LastBadID, _, out.LastBadAt, out.LastBadReason, err = newest(SnapshotReadBad); err != nil {
 		return SnapshotReadSummary{}, err
 	}
-	if _, out.LastIncompleteAt, out.LastIncompleteWhy, err = newest(SnapshotReadIncomplete); err != nil {
+	if _, _, out.LastIncompleteAt, out.LastIncompleteWhy, err = newest(SnapshotReadIncomplete); err != nil {
 		return SnapshotReadSummary{}, err
 	}
 
-	var goodNS int64
-	if out.LastGoodAt != nil {
-		goodNS = out.LastGoodAt.UnixNano()
+	if err := j.db.QueryRowContext(ctx, `SELECT COALESCE(MAX(id), 0) FROM snapshot_reads WHERE run_id = ?`, runID).Scan(&out.LastID); err != nil {
+		return SnapshotReadSummary{}, fmt.Errorf("state: finding the newest read of snapshot run %s: %w", runID, err)
 	}
 	if err := j.db.QueryRowContext(ctx, `
-		SELECT COUNT(*) FROM snapshot_reads WHERE run_id = ? AND outcome = 'incomplete' AND finished_at_ns > ?`,
-		runID, goodNS).Scan(&out.IncompleteSinceGood); err != nil {
+		SELECT COUNT(*) FROM snapshot_reads WHERE run_id = ? AND outcome = 'incomplete' AND id > ?`,
+		runID, out.LastGoodID).Scan(&out.IncompleteSinceGood); err != nil {
 		return SnapshotReadSummary{}, fmt.Errorf("state: counting the unfinished reads of snapshot run %s: %w", runID, err)
 	}
 	return out, nil

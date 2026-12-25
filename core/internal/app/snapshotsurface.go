@@ -379,7 +379,11 @@ func (s *Service) SnapshotRetentionPreview(ctx context.Context, sourceName, setN
 	return SnapshotRetentionPreview{Verdicts: verdicts, Slots: slots, Selection: bs.Retention.Selection, RestorePointRead: sentence}, nil
 }
 
-const snapshotReadCeiling = 12 * time.Hour
+const (
+	snapshotReadFloor       = 2 * time.Hour
+	snapshotReadMargin      = 3
+	snapshotReadAssumedRate = 8 << 20
+)
 
 func (s *Service) SnapshotReadRestorePoint(ctx context.Context, sourceName, setName string, at time.Time, confirmed []snapshotretention.Verdict) (snapshotretention.Reading, error) {
 	bs, pruner, closeRepo, err := s.snapshotPruner(ctx, sourceName, setName)
@@ -387,9 +391,6 @@ func (s *Service) SnapshotReadRestorePoint(ctx context.Context, sourceName, setN
 		return snapshotretention.Reading{}, err
 	}
 	defer closeRepo()
-
-	ctx, cancel := context.WithTimeout(ctx, snapshotReadCeiling)
-	defer cancel()
 
 	return pruner.ReadRestorePoint(ctx, at, bs, confirmed)
 }
@@ -429,6 +430,17 @@ func (s *Service) snapshotPruner(ctx context.Context, sourceName, setName string
 		Repository: repo,
 		Cadence:    bs.Assurance.Revalidation(bs.Revalidation).Interval.Duration(),
 		Now:        s.now,
+		Ceiling: func(run state.SnapshotRun) time.Duration {
+			rate := int64(snapshotReadAssumedRate)
+			if s.Reads != nil && s.Reads.Rate() > 0 {
+				rate = s.Reads.Rate()
+			}
+			var size int64
+			if run.LogicalBytes != nil {
+				size = *run.LogicalBytes
+			}
+			return max(snapshotReadFloor, time.Duration(snapshotReadMargin*size/rate)*time.Second)
+		},
 	}
 	if loc, err := s.repositoryLocation(bs); err == nil && loc.Kind == backupengine.LocationLocal && s.Reads != nil {
 		pruner.Pace = func(ctx context.Context, bytes int) error {
@@ -561,6 +573,7 @@ func (s *Service) VerifySnapshot(ctx context.Context, req VerifySnapshotRequest)
 		SamplePercent: sample,
 		RestoreTarget: target,
 	})
+	s.recordVerification(ctx, run.RunID, started, report, verr)
 
 	// The restored tree goes, and only on success. Both halves are
 	// snapshotlifecycle.discardDrillOutput's reasoning applied to the
@@ -591,6 +604,26 @@ func (s *Service) VerifySnapshot(ctx context.Context, req VerifySnapshotRequest)
 	}
 
 	return result, nil
+}
+
+func (s *Service) recordVerification(ctx context.Context, runID string, started time.Time, report backupengine.VerifyReport, verr error) {
+	catalog, ok := s.Journal.(snapshotretention.Catalog)
+	if !ok {
+		return
+	}
+	outcome, why := snapshotretention.ClassifyRead(report, verr)
+	if outcome == snapshotretention.ReadIncomplete || (outcome == snapshotretention.ReadGood && !report.Level.AtLeast(model.LevelContentFull)) {
+		return
+	}
+	recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	err := catalog.RecordSnapshotRead(recordCtx, state.SnapshotRead{
+		RunID: runID, Outcome: state.SnapshotReadOutcome(outcome), Level: string(report.Level),
+		StartedAt: started, FinishedAt: s.now(), BytesRead: report.BytesVerified, FilesRead: report.FilesVerified, Reason: why,
+	})
+	if err != nil {
+		s.Logger.Error(recordCtx, "record-snapshot-verification", err)
+	}
 }
 
 // drillDirectoryFor reserves the directory ONE on-demand restore drill

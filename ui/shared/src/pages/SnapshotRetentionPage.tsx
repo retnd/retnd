@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { useApi } from "@shared/api/ApiContext";
+import { RetndError } from "@shared/api/contracts";
 import { apiErrorOf, describeFailure, isEngineOff } from "@shared/api/failure";
 import { Banner } from "@shared/components/Banner";
 import { ConfirmationDialog } from "@shared/components/ConfirmationDialog";
@@ -84,6 +85,7 @@ export function SnapshotRetentionPage({ readOnly }: { readOnly: boolean }) {
   const [spent, setSpent] = useState<{ planId: string; why: "applied" | "refused" } | null>(null);
   const [reading, setReading] = useState<string | null>(null);
   const [held, setHeld] = useState<string | null>(null);
+  const [failedAfter, setFailedAfter] = useState<{ message: string; remediation?: string } | null>(null);
 
   const reloadBoth = () => {
     preview.reload();
@@ -190,17 +192,27 @@ export function SnapshotRetentionPage({ readOnly }: { readOnly: boolean }) {
     if (planId === undefined) return;
     setApplyBusy(true);
     setHeld(null);
+    setFailedAfter(null);
+    let followed = false;
     api
       .applySnapshotRetention(source, set, planId)
       .then(async (result) => {
         if (result.running && result.operationId) {
+          followed = true;
           if (mountedRef.current) {
             closeApply();
             setReading(result.restorePointRead ?? "");
           }
           const finished = await followRetentionApply(api, result.operationId, () => mountedRef.current);
           const outcome = snapshotApplyOutcome(finished?.result);
-          if (outcome !== null) return { ...result, deleteCount: outcome.deleted, heldCount: outcome.held, restorePointRead: outcome.restorePointRead ?? result.restorePointRead };
+          if (outcome !== null)
+            return {
+              ...result,
+              deleteCount: outcome.deleted,
+              heldCount: outcome.held,
+              restorePointRead: outcome.restorePointRead ?? result.restorePointRead,
+              ...(outcome.heldReason ? { heldReason: outcome.heldReason } : {})
+            };
         }
         return result;
       })
@@ -211,8 +223,8 @@ export function SnapshotRetentionPage({ readOnly }: { readOnly: boolean }) {
         setReading(null);
         closeApply();
         setSpent({ planId, why: "applied" });
-        if (result.deleteCount === 0 && result.restorePointRead) {
-          setHeld(result.restorePointRead);
+        if (result.deleteCount === 0 && (result.heldReason || result.restorePointRead)) {
+          setHeld(result.heldReason ?? result.restorePointRead ?? "");
         } else {
           setApplied({
             planId: result.planId ?? planId,
@@ -230,6 +242,15 @@ export function SnapshotRetentionPage({ readOnly }: { readOnly: boolean }) {
         setReading(null);
         const code = apiErrorOf(e)?.code;
         if (code === "RETENTION_PLAN_STALE" || code === "RETENTION_APPLY_BUSY") setSpent({ planId, why: "refused" });
+        if (followed && code !== "RETENTION_PLAN_STALE" && code !== "RETENTION_APPLY_BUSY") {
+          setSpent({ planId, why: "refused" });
+          setFailedAfter(
+            e instanceof RetndError
+              ? { message: e.message, ...(e.api.remediation ? { remediation: e.api.remediation } : {}) }
+              : { message: describeFailure(e, "The apply failed after it was accepted.").message }
+          );
+          return;
+        }
         setApplyOutcome(
           code === "RETENTION_PLAN_STALE"
             ? { kind: "stale" }
@@ -256,6 +277,14 @@ export function SnapshotRetentionPage({ readOnly }: { readOnly: boolean }) {
           <Banner tone="info" role="status" dismissible={false} style={{ fontSize: "var(--text-sm)" }}>
             {(reading ? reading + " " : "") +
               "Nothing is deleted until that read is done. It keeps going if you leave this page, and backups are not held up meanwhile."}
+          </Banner>
+        </div>
+      )}
+
+      {failedAfter === null ? null : (
+        <div data-testid="apply-failed" style={{ marginBottom: 14 }}>
+          <Banner tone="danger" role="alert" dismissible={false} style={{ fontSize: "var(--text-sm)" }}>
+            {failedAfter.message + (failedAfter.remediation ? " " + failedAfter.remediation : "")}
           </Banner>
         </div>
       )}

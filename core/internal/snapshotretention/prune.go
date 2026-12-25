@@ -251,6 +251,8 @@ type Pruner struct {
 	Now func() time.Time
 
 	Pace func(ctx context.Context, bytes int) error
+
+	Ceiling func(run state.SnapshotRun) time.Duration
 }
 
 var ErrPlanChanged = errors.New("snapshotretention: the plan that was confirmed is not the plan this set produces now")
@@ -780,19 +782,36 @@ func (p Pruner) Apply(ctx context.Context, now time.Time, bs config.BackupSet, c
 	return p.apply(ctx, now, bs, confirmed, nil)
 }
 
-func (p Pruner) confirmedPlan(ctx context.Context, now time.Time, bs config.BackupSet, confirmed []Verdict) ([]Verdict, map[string]state.SnapshotRun, error) {
+func (p Pruner) confirmedPlan(ctx context.Context, now time.Time, bs config.BackupSet, confirmed []Verdict, anchor *state.SnapshotRun) ([]Verdict, map[string]state.SnapshotRun, error) {
 	verdicts, byRun, err := p.plan(ctx, now, bs, nil)
 	if err != nil {
 		return nil, nil, err
 	}
 
+	key := func(v Verdict) string {
+		return v.Run + "|" + string(v.Snapshot) + "|" + string(v.Action) + "|" + v.DisplacedBy
+	}
+	known := make(map[string]bool, len(confirmed))
 	approved := make([]string, 0, len(confirmed))
 	for _, v := range confirmed {
-		approved = append(approved, v.Run+"|"+string(v.Snapshot)+"|"+string(v.Action)+"|"+v.DisplacedBy)
+		known[v.Run] = true
+		approved = append(approved, key(v))
 	}
 	decided := make([]string, 0, len(verdicts))
-	for _, v := range verdicts {
-		decided = append(decided, v.Run+"|"+string(v.Snapshot)+"|"+string(v.Action)+"|"+v.DisplacedBy)
+	for i := range verdicts {
+		v := verdicts[i]
+		if anchor != nil {
+			if !known[v.Run] && v.Action == Keep && v.StartedAt.After(anchor.StartedAt) {
+				continue
+			}
+			if v.Run == anchor.RunID && v.Action == Delete {
+				verdicts[i].Action = Keep
+				verdicts[i].DisplacedBy = ""
+				verdicts[i].Reason = "kept for this pass: it is the restore point that was just read in full, and a newer snapshot has taken its slot since"
+				v = verdicts[i]
+			}
+		}
+		decided = append(decided, key(v))
 	}
 	sort.Strings(approved)
 	sort.Strings(decided)
@@ -802,8 +821,26 @@ func (p Pruner) confirmedPlan(ctx context.Context, now time.Time, bs config.Back
 	return verdicts, byRun, nil
 }
 
+func (p Pruner) anchorOf(ctx context.Context, reading Reading) (*state.SnapshotRun, error) {
+	if reading.Run == "" {
+		return nil, nil
+	}
+	run, err := p.Catalog.GetSnapshotRun(ctx, reading.Run)
+	if err != nil {
+		return nil, fmt.Errorf("snapshotretention: reading the snapshot that was read, run %s: %w", reading.Run, err)
+	}
+	return &run, nil
+}
+
 func (p Pruner) apply(ctx context.Context, now time.Time, bs config.BackupSet, confirmed []Verdict, reading *Reading) ([]Verdict, error) {
-	verdicts, byRun, err := p.confirmedPlan(ctx, now, bs, confirmed)
+	var anchor *state.SnapshotRun
+	if reading != nil {
+		var err error
+		if anchor, err = p.anchorOf(ctx, *reading); err != nil {
+			return nil, err
+		}
+	}
+	verdicts, byRun, err := p.confirmedPlan(ctx, now, bs, confirmed, anchor)
 	if err != nil {
 		return nil, err
 	}
@@ -817,18 +854,30 @@ func (p Pruner) apply(ctx context.Context, now time.Time, bs config.BackupSet, c
 				return nil, err
 			}
 			reading = &read
-			if verdicts, byRun, err = p.confirmedPlan(ctx, now, bs, confirmed); err != nil {
+			if anchor, err = p.anchorOf(ctx, read); err != nil {
+				return nil, err
+			}
+			if verdicts, byRun, err = p.confirmedPlan(ctx, now, bs, confirmed, anchor); err != nil {
 				return nil, err
 			}
 		}
-		hold, run, err := p.gate(ctx, bs, verdicts, *reading)
+		hold, err := p.gate(ctx, anchor, *reading)
+		if anchor == nil && reading.Outcome == "" {
+			_, needed, rerr := p.restorePointRun(ctx, bs, verdicts)
+			if rerr != nil {
+				return nil, rerr
+			}
+			if !needed {
+				hold, err = "", nil
+			}
+		}
 		if errors.Is(err, ErrReadFirst) && inline {
 			hold, err = fmt.Sprintf("bad news was reported for the restore point %s while it was being read", reading.Snapshot), nil
 		}
 		if err != nil {
 			return nil, err
 		}
-		watched = run
+		watched = anchor
 		holdDeletes(verdicts, hold, "Nothing in this backup set is deleted until the restore point it keeps has been read in full and read clean")
 	}
 
@@ -839,7 +888,7 @@ func (p Pruner) apply(ctx context.Context, now time.Time, bs config.BackupSet, c
 		}
 
 		if watched != nil {
-			news, err := p.badNewsSince(ctx, *watched, reading.StartedAt)
+			news, err := p.badNewsSince(ctx, *watched, reading.StartID)
 			switch {
 			case err != nil:
 				holdDeletes(verdicts[i:], fmt.Sprintf("the record of reads of the restore point could not be read (%v)", err), "Nothing more in this backup set is deleted")

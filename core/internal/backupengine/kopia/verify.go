@@ -18,6 +18,7 @@ import (
 	"github.com/kopia/kopia/fs"
 	"github.com/kopia/kopia/repo"
 	"github.com/kopia/kopia/repo/blob"
+	"github.com/kopia/kopia/repo/format"
 	"github.com/kopia/kopia/repo/object"
 	"github.com/kopia/kopia/snapshot/snapshotfs"
 
@@ -134,6 +135,12 @@ func (r *repository) Verify(ctx context.Context, id backupengine.SnapshotID, req
 		walkErr = r.restoreDrill(ctx, id, root, plan.restoreTo, tally)
 	}
 
+	if ctx.Err() == nil && tally.hasFindings() {
+		if cause := r.storageUnreachable(ctx, packs); cause != nil {
+			tally.stop(cause)
+		}
+	}
+
 	report := tally.report()
 
 	if ctxErr := ctx.Err(); ctxErr != nil {
@@ -151,6 +158,48 @@ func (r *repository) Verify(ctx context.Context, id backupengine.SnapshotID, req
 	report.Level = plan.achieved(report)
 
 	return report, nil
+}
+
+func (t *verifyTally) hasFindings() bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+
+	return len(t.findings) > 0
+}
+
+func (r *repository) storageUnreachable(ctx context.Context, packs *packPresence) error {
+	if _, err := r.direct.BlobReader().GetMetadata(ctx, format.KopiaRepositoryBlobID); err != nil {
+		return fmt.Errorf("the repository's own format blob no longer answers: %w", err)
+	}
+
+	if packs == nil {
+		return nil
+	}
+
+	for _, id := range packs.missingIDs() {
+		_, err := r.direct.BlobReader().GetMetadata(ctx, id)
+		if err == nil {
+			return fmt.Errorf("pack blob %q was reported missing and answers now", id)
+		}
+
+		if !errors.Is(err, blob.ErrBlobNotFound) {
+			return fmt.Errorf("pack blob %q could not be checked a second time: %w", id, err)
+		}
+	}
+
+	return nil
+}
+
+func (p *packPresence) missingIDs() []blob.ID {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	ids := make([]blob.ID, 0, len(p.missing))
+	for id := range p.missing {
+		ids = append(ids, id)
+	}
+
+	return ids
 }
 
 // verifyPlan is one verification level translated into the work it means.
