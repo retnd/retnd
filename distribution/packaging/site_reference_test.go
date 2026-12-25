@@ -288,6 +288,7 @@ var routeSections = map[string]documentedRoute{
 	"/workflow-runs/:runId": {"reference.html", "web-workflow-run"},
 	// The page a running scrub or recovery test opens on (#985).
 	"/assurance/operations/:id": {"reference.html", "web-operation"},
+	"/storage-costs":            {"reference.html", "web-storage-costs"},
 	"/enroll":                   {"first-run.html", "enrol"},
 	// Both halves of the forgotten-password flow (#830) are documented by
 	// one section, because they are one procedure: the page that asks for

@@ -1,15 +1,14 @@
 package reconcile
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
+	"context"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
-	"os"
 	"strings"
+	"time"
 
+	"github.com/retnd/retnd/core/internal/localread"
 	"github.com/retnd/retnd/core/internal/state"
 	"github.com/retnd/retnd/core/internal/transport"
 )
@@ -70,13 +69,21 @@ const (
 // travels with the verdict rather than being dropped on the floor because
 // the answer happened to be "valid".
 type localValidity struct {
-	Verdict localVerdict
-	Reason  string
+	Verdict    localVerdict
+	Reason     string
+	Changed    bool
+	Unreadable bool
 }
 
 // invalid builds the quarantining verdict.
 func invalid(reason string) localValidity {
 	return localValidity{Verdict: localInvalid, Reason: reason}
+}
+
+func readFailure(reason string, err error) localValidity {
+	v := invalid(reason)
+	v.Unreadable = !errors.Is(err, fs.ErrNotExist)
+	return v
 }
 
 // note renders a localValid verdict's Reason as a clause a handler can
@@ -86,10 +93,14 @@ func invalid(reason string) localValidity {
 // that the four handlers cannot drift on whether a reported record fault
 // reaches the operator at all.
 func (v localValidity) note() string {
-	if v.Reason == "" {
-		return ""
+	out := ""
+	if v.Reason != "" {
+		out = "; " + v.Reason
 	}
-	return "; " + v.Reason
+	if v.Changed {
+		out += "; its file changed since the content was last verified, so it is queued for the scrub to read"
+	}
+	return out
 }
 
 // recordFault reports whether v is the localValid verdict issue #663
@@ -102,84 +113,151 @@ func (v localValidity) recordFault() bool {
 	return v.Verdict == localValid && v.Reason != ""
 }
 
-// checkLocalFinal is FR-17's "is the final local copy still good" check,
-// the reconciliation-time twin of the question
-// internal/lifecycle/remotedelete.go's verifyLocalFinal asks immediately
-// before a delete. I could not reuse that function directly, it is
-// unexported in a package I am not allowed to modify, so I reimplemented
-// the same three checks against the same journal fields here: the file
-// exists where the artifact's own placement says it is, its size matches
-// whichever of the journal's two independent size records was captured,
-// and, when a local hash was recorded at VERIFIED, its content still
-// hashes to that value.
-//
-// A missing file counts as invalid, not as a separate "absent" case: by
-// the time an artifact reaches COMMITTED, REMOTE_DELETE_PENDING, COMPLETE
-// or REMOTE_RETAINED, FR-17's table only distinguishes "final" from
-// "invalid final" for these states, with no third option, and a final copy
-// that is not even there any more cannot honestly be called anything but
-// invalid.
-func checkLocalFinal(rec state.Record) localValidity {
-	// Asked of the artifact's ACTIVE local placement (EPIC E, FR-29)
-	// rather than of rec.LocalPath directly. The two are the same value
-	// for every artifact that has one in Phase 1; the difference is what
-	// happens once an artifact's only copy can be on a storage medium,
-	// which this check must not read as a missing local file.
-	//
-	// That sentence was written above the four lines that did precisely
-	// that: a false answer became "no local final path is recorded", which
-	// is localInvalid, and the first completed move in production was
-	// quarantined as lost on the next cycle. The bool cannot say WHY there
-	// is no readable local path, so the second question is asked here,
-	// before anything is called invalid.
+func checkLocalFinal(ctx context.Context, reads *localread.Reader, rec state.Record) localValidity {
+	v, _ := localChecker{reads: reads, now: func() time.Time { return time.Now().UTC() }}.check(ctx, rec)
+	return v
+}
+
+type localChecker struct {
+	checks        LocalChecks
+	reads         *localread.Reader
+	now           func() time.Time
+	full          bool
+	op            localread.Op
+	scrubInterval time.Duration
+	settled       *localValidity
+}
+
+type scrubRecorder interface {
+	RecordCopyScrub(ctx context.Context, c state.CopyScrub) error
+}
+
+func (c localChecker) countForScrubSchedule(ctx context.Context, rec state.Record, size int64, at time.Time) error {
+	scrubs, ok := c.checks.(scrubRecorder)
+	placement, local := rec.LocalPlacement()
+	if !ok || !local || c.scrubInterval <= 0 {
+		return nil
+	}
+	identity := placement.Identity()
+	err := scrubs.RecordCopyScrub(ctx, state.CopyScrub{
+		Artifact: rec.Artifact, Medium: placement.Medium, Verdict: state.ScrubPassed, Class: state.VerificationContent,
+		At: at, NextDue: at.Add(c.scrubInterval), BytesRead: &size, Expect: &identity,
+	})
+	if errors.Is(err, state.ErrCopyChanged) || errors.Is(err, state.ErrPlacementRetired) || errors.Is(err, state.ErrPlacementNotFound) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("counting the full read of %s for the scrub schedule: %w", rec.Artifact, err)
+	}
+	return nil
+}
+
+func (c localChecker) check(ctx context.Context, rec state.Record) (localValidity, error) {
+	if c.settled != nil {
+		return *c.settled, nil
+	}
 	localPath, ok := rec.ReadableLocalPath()
 	if !ok {
 		if mediums := rec.ActiveMediumPlacements(); len(mediums) > 0 {
 			return localValidity{Verdict: localOnMedium, Reason: fmt.Sprintf(
 				"no local copy to check: the durable copy is on storage medium %s, which reconciliation does not read (revalidation existence-checks it, FR-31)",
-				describeMediumPlacements(mediums))}
+				describeMediumPlacements(mediums))}, nil
 		}
 		if len(rec.Placements) > 0 {
-			return invalid("no ACTIVE copy of this artifact is recorded anywhere: every placement in the journal is GONE or DELETE_PENDING")
+			return invalid("no ACTIVE copy of this artifact is recorded anywhere: every placement in the journal is GONE or DELETE_PENDING"), nil
 		}
-		return invalid("no local final path is recorded in the journal")
+		return invalid("no local final path is recorded in the journal"), nil
 	}
 
-	info, err := os.Stat(localPath)
+	info, err := c.reads.Stat(localPath)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
-			return invalid(fmt.Sprintf("local final file %s is missing", localPath))
+			return invalid(fmt.Sprintf("local final file %s is missing", localPath)), nil
 		}
-		return invalid(fmt.Sprintf("stat %s: %v", localPath, err))
+		return readFailure(fmt.Sprintf("stat %s: %v", localPath, err), err), nil
 	}
 	if info.IsDir() {
-		return invalid(fmt.Sprintf("local final path %s is a directory, not a file", localPath))
+		return invalid(fmt.Sprintf("local final path %s is a directory, not a file", localPath)), nil
 	}
 
 	expected, source, contradiction := expectedLocalSize(rec)
 	if contradiction != nil {
-		return settleRecordContradiction(rec, localPath, info.Size(), contradiction)
+		return settleRecordContradiction(ctx, c.reads, rec, localPath, info.Size(), contradiction), nil
 	}
 	if source != "" && info.Size() != expected {
 		return invalid(fmt.Sprintf(
-			"local final file %s is %d bytes, expected %d (from %s)", localPath, info.Size(), expected, source))
+			"local final file %s is %d bytes, expected %d (from %s)", localPath, info.Size(), expected, source)), nil
 	}
 
-	if rec.LocalHashAlg != "" {
-		if !strings.EqualFold(rec.LocalHashAlg, string(transport.SHA256)) {
-			return invalid(fmt.Sprintf("cannot verify local identity: unsupported recorded hash algorithm %q", rec.LocalHashAlg))
-		}
-		sum, err := sha256File(localPath)
-		if err != nil {
-			return invalid(fmt.Sprintf("hashing %s: %v", localPath, err))
-		}
-		if !strings.EqualFold(sum, rec.LocalHash) {
-			return invalid(fmt.Sprintf(
-				"local final file %s hash %s does not match the %s hash recorded at verification, %s",
-				localPath, sum, rec.LocalHashAlg, rec.LocalHash))
-		}
+	if rec.LocalHashAlg == "" {
+		return localValidity{Verdict: localValid}, nil
+	}
+	if !strings.EqualFold(rec.LocalHashAlg, string(transport.SHA256)) {
+		return invalid(fmt.Sprintf("cannot verify local identity: unsupported recorded hash algorithm %q", rec.LocalHashAlg)), nil
+	}
+	if c.checks == nil {
+		return c.hashAgainstRecord(ctx, rec, localPath), nil
 	}
 
+	current := state.IdentityOf(info)
+	row, found, err := c.checks.LocalContentCheck(ctx, rec.Artifact, localPath)
+	if err != nil {
+		return localValidity{}, fmt.Errorf("reading the identity recorded for %s: %w", localPath, err)
+	}
+	at := c.now()
+
+	switch {
+	case c.full:
+		verdict := c.hashAgainstRecord(ctx, rec, localPath)
+		if verdict.Verdict != localValid {
+			return verdict, nil
+		}
+		err = c.checks.RecordLocalContentCheck(ctx, state.LocalContentCheck{
+			Artifact: rec.Artifact, Path: localPath, Identity: current,
+			HashAlg: rec.LocalHashAlg, Hash: rec.LocalHash, ContentVerifiedAt: at, Generation: row.Generation,
+		})
+		if err != nil && !errors.Is(err, state.ErrLocalCheckSuperseded) {
+			return localValidity{}, fmt.Errorf("recording the content check of %s: %w", localPath, err)
+		}
+		if err := c.countForScrubSchedule(ctx, rec, info.Size(), at); err != nil {
+			return localValidity{}, err
+		}
+		return verdict, nil
+
+	case !found:
+		baseline := state.LocalContentCheck{
+			Artifact: rec.Artifact, Path: localPath, Identity: current, HashAlg: rec.LocalHashAlg, Hash: rec.LocalHash,
+		}
+		if err := c.checks.RecordLocalContentCheck(ctx, baseline); err != nil && !errors.Is(err, state.ErrLocalCheckSuperseded) {
+			return localValidity{}, fmt.Errorf("recording the baseline of %s: %w", localPath, err)
+		}
+		return localValidity{Verdict: localValid}, nil
+
+	case row.Identity.Same(current) && strings.EqualFold(row.Hash, rec.LocalHash) && strings.EqualFold(row.HashAlg, rec.LocalHashAlg):
+		return localValidity{Verdict: localValid, Changed: row.ChangedAt != nil}, nil
+
+	default:
+		if err := c.checks.MarkLocalContentChanged(ctx, rec.Artifact, localPath, current, at); err != nil {
+			return localValidity{}, fmt.Errorf("queueing %s for a content check: %w", localPath, err)
+		}
+		return localValidity{Verdict: localValid, Changed: true}, nil
+	}
+}
+
+func (c localChecker) hashAgainstRecord(ctx context.Context, rec state.Record, localPath string) localValidity {
+	op := c.op
+	if op == "" {
+		op = localread.OpReconcile
+	}
+	sum, _, err := c.reads.SHA256(ctx, op, localPath)
+	if err != nil {
+		return readFailure(fmt.Sprintf("hashing %s: %v", localPath, err), err)
+	}
+	if !strings.EqualFold(sum, rec.LocalHash) {
+		return invalid(fmt.Sprintf(
+			"local final file %s hash %s does not match the %s hash recorded at verification, %s",
+			localPath, sum, rec.LocalHashAlg, rec.LocalHash))
+	}
 	return localValidity{Verdict: localValid}
 }
 
@@ -242,7 +320,7 @@ func checkLocalFinal(rec state.Record) localValidity {
 // names the digest this function measured. A reason built only out of
 // record fields cannot tell an operator whether the file was inspected or
 // only the bookkeeping was, and in the field it was only the bookkeeping.
-func settleRecordContradiction(rec state.Record, localPath string, onDisk int64, contradiction error) localValidity {
+func settleRecordContradiction(ctx context.Context, reads *localread.Reader, rec state.Record, localPath string, onDisk int64, contradiction error) localValidity {
 	if rec.Remote.Size == nil {
 		// Unreachable through expectedLocalSize, which only contradicts
 		// itself when both sizes are recorded. Stated rather than assumed,
@@ -253,11 +331,11 @@ func settleRecordContradiction(rec state.Record, localPath string, onDisk int64,
 	remote := *rec.Remote.Size
 
 	if onDisk != remote {
-		sum, err := sha256File(localPath)
+		sum, _, err := reads.SHA256(ctx, localread.OpReconcile, localPath)
 		if err != nil {
-			return invalid(fmt.Sprintf(
+			return readFailure(fmt.Sprintf(
 				"this artifact's own records contradict each other (%v) and hashing %s to settle it failed: %v",
-				contradiction, localPath, err))
+				contradiction, localPath, err), err)
 		}
 		return invalid(fmt.Sprintf(
 			"local final file %s is %d bytes and hashes to %s, which is not the %d bytes the remote object was recorded as at discovery; "+
@@ -284,7 +362,7 @@ func settleRecordContradiction(rec state.Record, localPath string, onDisk int64,
 			settled, sizeCheck, rec.Remote.HashAlg, degradedNote)}
 	}
 
-	sum, err := sha256File(localPath)
+	sum, _, err := reads.SHA256(ctx, localread.OpReconcile, localPath)
 	if err != nil {
 		return localValidity{Verdict: localValid, Reason: fmt.Sprintf(
 			"%s; %s, but hashing it to check content against the remote digest failed (%v), so this copy is size-checked only and has not been "+
@@ -356,18 +434,4 @@ func expectedLocalSize(rec state.Record) (size int64, source string, err error) 
 	default:
 		return 0, "", nil
 	}
-}
-
-func sha256File(path string) (string, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
-
-	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(h.Sum(nil)), nil
 }

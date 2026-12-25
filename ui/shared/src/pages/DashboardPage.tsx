@@ -35,6 +35,7 @@ import { StorageGauge } from "@shared/components/StorageGauge";
 import { OperationProgress } from "@shared/components/OperationProgress";
 import { ActivityTimeline } from "@shared/components/ActivityTimeline";
 import { AssuranceDashboardCard } from "@shared/assurance/AssuranceDashboardCard";
+import { DrivesCard } from "@shared/drives/DrivesCard";
 import { useClaimsSettled } from "@shared/assurance/verificationModel";
 import { DashboardActivity } from "@shared/pages/DashboardActivity";
 import { WarningBanner } from "@shared/components/WarningBanner";
@@ -398,6 +399,8 @@ export function DashboardPage({
           was there when it was fine. It sits between what is running and
           what has happened because that is what it is: the middle. */}
       <AssuranceDashboardCard readOnly={readOnly} />
+
+      <DrivesCard />
 
       {claimsSettled ? <DashboardActivity sets={sets.data} /> : null}
 

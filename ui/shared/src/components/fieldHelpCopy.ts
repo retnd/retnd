@@ -114,6 +114,27 @@ export const FIELD_HELP = {
       "Saves 7d as the deployment's cadence. Every set that follows the deployment then scrubs every 7d, and a set with its own policy keeps its value. A whole number with a unit of s, m, h or d, and nothing under 1h, is the only shape accepted; anything else is refused and nothing changes."
   },
 
+  assuranceReadPriority: {
+    what: "What the assurance checks optimise for. Drive life keeps reads low: metadata only every cycle, and a scrub with a daily read budget. Integrity re-reads and hashes every local copy every cycle, with no daily budget.",
+    example: "drive_life",
+    effect:
+      "Saves the choice. It counts from the next cycle with no restart, and a backup set with its own choice keeps it. Hard disks are rated for a yearly workload that counts reads and writes together, so integrity can use up that rating; the cost is worked out below before you save."
+  },
+
+  assuranceReadRate: {
+    what: "The most bytes per second the verification reads may take together: reconcile, scrub, recovery tests and validators.",
+    example: "40MB",
+    effect:
+      "Saves the limit in bytes per second. KB, MB, GB and TB are decimal (1MB is 1,000,000 bytes), KiB, MiB, GiB and TiB are binary. Empty keeps the default, which is 40MiB (41943040 bytes) under drive life and no limit under integrity. 0 means no limit. Transfers and the check before a remote delete are counted but never slowed."
+  },
+
+  assuranceReadBudget: {
+    what: "The most bytes the scrub may read in one day. Empty uses the size of the enabled sets over the cadence, times 1.5.",
+    example: "100GB",
+    effect:
+      "Saves the budget in bytes. KB, MB, GB and TB are decimal (100GB is 100,000,000,000 bytes), KiB, MiB, GiB and TiB are binary. 0 means no budget. Under integrity there is no daily budget and this value is not used. Older releases refuse the key, so it is only written when you set it."
+  },
+
   assuranceScrubStrategy: {
     what: "What a scrub reads. Auto picks the strongest read the copy's destination allows at no cost, existence only checks the copy is still there and the right size, content re-reads and re-hashes every byte.",
     example: "auto",
