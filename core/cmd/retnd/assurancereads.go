@@ -87,6 +87,7 @@ func printAssuranceReads(a service.AssuranceReads) {
 	} else {
 		fmt.Printf("daily budget: %d bytes\n", a.ReadBudgetPerDay)
 	}
+	fmt.Println("the budget is a rolling 24 hours and the reads above count from local midnight, so the two are not expected to add up")
 	if a.ReadRateLimit == 0 {
 		fmt.Println("read rate limit: none")
 	} else {

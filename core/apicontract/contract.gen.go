@@ -37,7 +37,7 @@ const (
 // hashes api/v1/openapi.json and compares. The full byte-for-byte
 // comparison still lives in scripts/api/check-contract-drift.sh, which is
 // the only thing that can also catch a hand edit to the body of this file.
-const ContractSHA256 = "bfb8a9b774dc7dda24a8a946d5b3f4b40eaa091e67b18d2c1065b40799b134c9"
+const ContractSHA256 = "fb72891dbf8b50f7f1909a40ad6c042459693bbf34d325054f6e449a92d7a0fc"
 
 // ErrorCode is a stable, machine-readable failure token. The human-readable
 // message beside it on the wire MAY change without notice; this may not.

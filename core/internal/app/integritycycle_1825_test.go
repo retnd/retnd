@@ -55,19 +55,29 @@ func (c *pathCountingFS) reset() {
 
 func cycledService(t *testing.T, names []string, sets ...config.BackupSet) (*Service, *pathCountingFS) {
 	t.Helper()
-	tr := newFakeTransport()
-	for _, name := range names {
-		tr.put(name, "the bytes of "+name+" kept long enough to be worth a read", epoch.Unix())
+	journal := openJournal(t)
+	for _, bs := range sets {
+		tr := newFakeTransport()
+		for _, name := range names {
+			tr.put(name, "the bytes of "+name+" kept long enough to be worth a read", epoch.Unix())
+		}
+		own := testConfig(t, testSource("production", bs))
+		if err := own.ResolveAssurance(); err != nil {
+			t.Fatalf("ResolveAssurance: %v", err)
+		}
+		first := New(own, journal, tr, nil)
+		first.Now = fixedNow(epoch)
+		first.RunCycle(context.Background())
 	}
 	cfg := testConfig(t, testSource("production", sets...))
 	if err := cfg.ResolveAssurance(); err != nil {
 		t.Fatalf("ResolveAssurance: %v", err)
 	}
-	svc := New(cfg, openJournal(t), tr, nil)
+	svc := New(cfg, journal, newFakeTransport(), nil)
 	svc.Now = fixedNow(epoch)
 	counting := &pathCountingFS{bytes: map[string]int64{}}
 	svc.Reads = localread.New(localread.Options{FS: counting})
-	svc.RunCycle(context.Background())
+	svc.ReconcileAll(context.Background())
 	return svc, counting
 }
 
@@ -79,6 +89,13 @@ func TestIssue1825_IntegrityReadsEveryByteOfEveryEnabledCopyExactlyOncePerCycle(
 	driveLife.Name, driveLife.ID = "drive-life-set", mustSetID(t, "production", "drive-life-set")
 	names := []string{"a.dump", "b.dump", "c.dump"}
 	svc, counting := cycledService(t, names, integrity, driveLife)
+
+	for _, name := range names {
+		info, err := os.Stat(filepath.Join(driveLife.LocalPath, name))
+		if err != nil || info.Size() == 0 {
+			t.Fatalf("the drive_life set has no local copy of %s to leave alone: %v", name, err)
+		}
+	}
 
 	for cycle := 1; cycle <= 2; cycle++ {
 		counting.reset()
