@@ -57,7 +57,8 @@ On the NAS, in locations the administrator picks at install time:
   it.
 - If the administrator turns on retained-copy encryption, what is stored changes shape for
   a backup set that requires it. The copy on the storage destination is an `age` file
-  instead of the artifact's own bytes, with a plain JSON sidecar object beside it that names
+  instead of the artifact's own bytes, with a plain JSON sidecar beside the local copy, which is
+  not uploaded and stays on the NAS, that names
   the key (by id, never the key), the encryption suite, and the plaintext and stored digests
   and sizes. The local copy stays plaintext, and object names on the destination are not
   hidden. A managed key is kept as an owner-only file beside the configuration, and in the
@@ -81,8 +82,8 @@ Three things, each only where the administrator asked for it.
   message, sent to their own address through their own mail server.
 - Retained copies, to a storage destination the administrator configured and chose, which
   may be a bucket they do not own or operate. With retained-copy encryption on, the copy
-  sent there is the `age` file described above, with its sidecar and its object name in the
-  clear. Nothing is sent to a destination nobody configured.
+  sent there is the `age` file described above, with its object name in the
+  clear. The sidecar is not sent. Nothing is sent to a destination nobody configured.
 - The recovery bundle, only as a file the administrator exports to a place they choose.
   Nothing sends it anywhere.
 

@@ -95,7 +95,7 @@ through creating them.
   account in the state directory, and both are editable in Settings.
 - **Encrypted retained copies, only if the operator turns them on**: what is stored
   changes shape for a backup set that requires it. The copy sent to a storage destination
-  is an `age` file instead of the artifact's own bytes, with a plain JSON sidecar beside it
+  is an `age` file instead of the artifact's own bytes, with a plain JSON sidecar beside the local copy (not uploaded)
   that names the key (by id, never the key), the encryption suite, and the plaintext and stored
   digests and sizes. Choosing a suite changes which age recipient the key is, and
   nothing else here: no new data is collected, stored elsewhere or sent anywhere, and the
