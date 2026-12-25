@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/retnd/retnd/core/internal/backupengine"
@@ -33,6 +34,7 @@ type Reading struct {
 	Why        string
 	Attempts   int
 	StartID    int64
+	Limited    bool
 }
 
 var ErrReadFirst = errors.New("snapshotretention: the restore point has to be read before anything is deleted")
@@ -41,6 +43,7 @@ const (
 	maxFindingsInAReason = 3
 	afterReadLimit       = 10 * time.Second
 	defaultIdleLimit     = 15 * time.Minute
+	abandonGrace         = time.Second
 )
 
 func (p Pruner) clock() time.Time {
@@ -104,6 +107,12 @@ func ClassifyRead(report backupengine.VerifyReport, err error) (ReadOutcome, str
 		return ReadGood, ""
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		return ReadIncomplete, err.Error()
+	case errors.Is(err, backupengine.ErrReadStopped):
+		why := err.Error()
+		if len(report.Errors) > 0 {
+			why += "; findings before it stopped: " + strings.Join(report.Errors[:min(len(report.Errors), maxFindingsInAReason)], "; ")
+		}
+		return ReadIncomplete, why
 	case len(report.Errors) > 0:
 		shown := report.Errors[:min(len(report.Errors), maxFindingsInAReason)]
 		why := strings.Join(shown, "; ")
@@ -111,8 +120,6 @@ func ClassifyRead(report backupengine.VerifyReport, err error) (ReadOutcome, str
 			why += fmt.Sprintf(" (and %d more)", more)
 		}
 		return ReadBad, why
-	case errors.Is(err, backupengine.ErrReadStopped):
-		return ReadIncomplete, err.Error()
 	case errors.Is(err, backupengine.ErrSnapshotNotFound):
 		return ReadBad, "its manifest is not in the repository"
 	}
@@ -227,29 +234,67 @@ func (p Pruner) ReadRestorePoint(ctx context.Context, now time.Time, bs config.B
 	readCtx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	idle := p.idleLimit()
-	watchdog := time.AfterFunc(idle, func() { cancel(fmt.Errorf("%w for %s, so the read was stopped", errIdle, idle)) })
+	var limited atomic.Bool
+	watchdog := time.AfterFunc(idle, func() {
+		why := fmt.Errorf("%w for %s, so the read was stopped", errIdle, idle)
+		limited.Store(true)
+		cancel(why)
+		if p.OnLimit != nil {
+			p.OnLimit(reading.Snapshot, why.Error())
+		}
+	})
 	defer watchdog.Stop()
 	pace := func(c context.Context, n int) error {
 		watchdog.Reset(idle)
 		if p.Pace != nil {
+			watchdog.Stop()
 			if err := p.Pace(c, n); err != nil {
 				return err
 			}
+			watchdog.Reset(idle)
 		}
-		watchdog.Reset(idle)
 		return nil
 	}
 
 	reading.StartedAt = p.clock()
-	report, verr := p.Repository.Verify(readCtx, reading.Snapshot, backupengine.VerifyRequest{Level: model.LevelContentFull, Pace: pace})
+	type verified struct {
+		report backupengine.VerifyReport
+		err    error
+	}
+	answer := make(chan verified, 1)
+	panicked := make(chan any, 1)
+	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				panicked <- r
+				answer <- verified{}
+			}
+		}()
+		report, err := p.Repository.Verify(readCtx, reading.Snapshot, backupengine.VerifyRequest{Level: model.LevelContentFull, Pace: pace})
+		answer <- verified{report, err}
+	}()
+	var got verified
+	select {
+	case got = <-answer:
+	case <-readCtx.Done():
+		select {
+		case got = <-answer:
+		case <-time.After(abandonGrace):
+			got = verified{err: fmt.Errorf("the repository did not answer after the read was stopped: %w", context.Cause(readCtx))}
+		}
+	}
+	select {
+	case r := <-panicked:
+		panic(r)
+	default:
+	}
+	report, verr := got.report, got.err
 	reading.FinishedAt = p.clock()
 	reading.BytesRead, reading.FilesRead = report.BytesVerified, report.FilesVerified
 	reading.Outcome, reading.Why = ClassifyRead(report, verr)
 	if cause := context.Cause(readCtx); errors.Is(cause, errIdle) && ctx.Err() == nil && reading.Outcome == ReadIncomplete {
 		reading.Why = cause.Error()
-	}
-	if reading.Outcome == ReadGood && report.FilesRechecked > 0 {
-		reading.Why = fmt.Sprintf("%d file(s) failed on the first read and were clean when read again, so it counts as a good read", report.FilesRechecked)
+		reading.Limited = true
 	}
 
 	afterRead, cancelRecord := context.WithTimeout(context.WithoutCancel(ctx), afterReadLimit)

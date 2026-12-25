@@ -253,6 +253,10 @@ type Pruner struct {
 	Rate func() int64
 
 	IdleLimit time.Duration
+
+	OnLimit func(snapshot backupengine.SnapshotID, why string)
+
+	Cancelled func() bool
 }
 
 var ErrPlanChanged = errors.New("snapshotretention: the plan that was confirmed is not the plan this set produces now")
@@ -892,6 +896,11 @@ func (p Pruner) apply(ctx context.Context, now time.Time, bs config.BackupSet, c
 	for i := range verdicts {
 		if verdicts[i].Action != Delete {
 			p.withdrawStaleIntent(ctx, now, byRun[verdicts[i].Run], &verdicts[i])
+			continue
+		}
+
+		if p.Cancelled != nil && p.Cancelled() {
+			holdDeletes(verdicts[i:], "the apply was cancelled", "Nothing more in this backup set is deleted")
 			continue
 		}
 

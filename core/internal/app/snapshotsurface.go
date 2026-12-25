@@ -379,22 +379,24 @@ func (s *Service) SnapshotRetentionPreview(ctx context.Context, sourceName, setN
 	return SnapshotRetentionPreview{Verdicts: verdicts, Slots: slots, Selection: bs.Retention.Selection, RestorePointRead: sentence}, nil
 }
 
-func (s *Service) SnapshotReadRestorePoint(ctx context.Context, sourceName, setName string, at time.Time, confirmed []snapshotretention.Verdict) (snapshotretention.Reading, error) {
+func (s *Service) SnapshotReadRestorePoint(ctx context.Context, sourceName, setName string, at time.Time, confirmed []snapshotretention.Verdict, onLimit func(snapshot backupengine.SnapshotID, why string)) (snapshotretention.Reading, error) {
 	bs, pruner, closeRepo, err := s.snapshotPruner(ctx, sourceName, setName)
 	if err != nil {
 		return snapshotretention.Reading{}, err
 	}
 	defer closeRepo()
+	pruner.OnLimit = onLimit
 
 	return pruner.ReadRestorePoint(ctx, at, bs, confirmed)
 }
 
-func (s *Service) SnapshotRetentionApplyAfterRead(ctx context.Context, sourceName, setName string, at time.Time, confirmed []snapshotretention.Verdict, reading snapshotretention.Reading) ([]snapshotretention.Verdict, error) {
+func (s *Service) SnapshotRetentionApplyAfterRead(ctx context.Context, sourceName, setName string, at time.Time, confirmed []snapshotretention.Verdict, reading snapshotretention.Reading, stop context.Context) ([]snapshotretention.Verdict, error) {
 	bs, pruner, closeRepo, err := s.snapshotPruner(ctx, sourceName, setName)
 	if err != nil {
 		return nil, err
 	}
 	defer closeRepo()
+	pruner.Cancelled = func() bool { return stop.Err() != nil }
 
 	if s.MaintenanceFence != nil {
 		pruner.Repository = s.MaintenanceFence.GuardSnapshots(bs.Repository.Domain, pruner.Repository)
@@ -423,6 +425,7 @@ func (s *Service) snapshotPruner(ctx context.Context, sourceName, setName string
 		Catalog:    catalog,
 		Repository: repo,
 		Now:        s.now,
+		IdleLimit:  s.SnapshotReadIdleLimit,
 	}
 	if loc, err := s.repositoryLocation(bs); err == nil && loc.Kind == backupengine.LocationLocal && s.Reads != nil {
 		pruner.Pace = func(ctx context.Context, bytes int) error {

@@ -508,8 +508,6 @@ type VerifyReport struct {
 	FilesVerified int64
 	BytesVerified int64
 
-	FilesRechecked int64
-
 	// BlobsChecked is how many distinct backing blobs were proven to
 	// exist in the repository's storage, which is the repository-integrity
 	// half of a sampled verification: an index can happily reference a

@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/retnd/retnd/core/internal/app"
+	"github.com/retnd/retnd/core/internal/backupengine"
 	"github.com/retnd/retnd/core/internal/model"
 	"github.com/retnd/retnd/core/internal/obs"
 	"github.com/retnd/retnd/core/internal/retention"
@@ -329,28 +330,36 @@ func (b *BackupService) executeSnapshotRetentionApply(opCtx context.Context, req
 		}
 	}()
 
-	reading, err := st.inner.SnapshotReadRestorePoint(opCtx, req.Source, req.Set, at, stored.verdicts)
+	reading, err := st.inner.SnapshotReadRestorePoint(opCtx, req.Source, req.Set, at, stored.verdicts, func(snapshot backupengine.SnapshotID, why string) {
+		b.logger.SnapshotRestorePointUnfinished(context.Background(), stored.set.String(), string(snapshot), 0, why)
+	})
 	if err != nil {
 		b.logger.Error(context.Background(), "read-snapshot-retention-restore-point", err)
 		b.failSnapshotRetentionApply(run, fmt.Errorf("service: apply snapshot retention: an internal error occurred"), "an internal error occurred while reading the restore point, so no snapshots were deleted")
 		return
 	}
-	if reading.Outcome == snapshotretention.ReadIncomplete {
+	if reading.Outcome == snapshotretention.ReadIncomplete && !reading.Limited {
 		b.logger.SnapshotRestorePointUnfinished(context.Background(), stored.set.String(), string(reading.Snapshot), reading.Attempts, reading.Why)
 	}
-	b.applySnapshotAfterRead(req, run, st, stored, at, current, reading)
+	b.applySnapshotAfterRead(opCtx, req, run, st, stored, at, current, reading)
 }
 
-func (b *BackupService) applySnapshotAfterRead(req ApplyRetentionRequest, run *snapshotRetentionRun, st *configState, stored retentionPlanRecord, at time.Time, current app.SnapshotRetentionPreview, reading snapshotretention.Reading) {
+func (b *BackupService) applySnapshotAfterRead(opCtx context.Context, req ApplyRetentionRequest, run *snapshotRetentionRun, st *configState, stored retentionPlanRecord, at time.Time, current app.SnapshotRetentionPreview, reading snapshotretention.Reading) {
+	cancelled := opCtx.Done()
 	for !b.runOnce.TryLock() {
 		select {
 		case <-b.ctx.Done():
 			b.failSnapshotRetentionApply(run, fmt.Errorf("service: apply snapshot retention: the service is stopping"), "the service stopped before the delete, so no snapshots were deleted")
 			return
+		case <-cancelled:
+			cancelled = nil
 		case <-time.After(retentionLockPoll):
 		}
 	}
 	defer b.runOnce.Unlock()
+	if opCtx.Err() != nil {
+		reading.Outcome, reading.Why = snapshotretention.ReadIncomplete, "the apply was cancelled before the first delete"
+	}
 
 	stale := func(detail string) {
 		b.failSnapshotRetentionApply(run,
@@ -366,7 +375,7 @@ func (b *BackupService) applySnapshotAfterRead(req ApplyRetentionRequest, run *s
 		b.failSnapshotRetentionApply(run, snapshotSurfaceError(stored.set.String(), err), "an internal error occurred while applying snapshot retention, so no snapshots were deleted")
 		return
 	}
-	applied, err := st.inner.SnapshotRetentionApplyAfterRead(b.ctx, req.Source, req.Set, at, stored.verdicts, reading)
+	applied, err := st.inner.SnapshotRetentionApplyAfterRead(b.ctx, req.Source, req.Set, at, stored.verdicts, reading, opCtx)
 	switch {
 	case errors.Is(err, snapshotretention.ErrReadFirst):
 		b.failSnapshotRetentionApply(run, fmt.Errorf("service: apply snapshot retention: no restore point could be confirmed"), "the restore point could not be confirmed, so no snapshots were deleted")
