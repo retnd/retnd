@@ -118,6 +118,10 @@ const (
 	// EventCycleEnd marks that same cycle's end, however it ended.
 	EventCycleEnd = "cycle_end"
 
+	// EventCycleOverran records a scheduled cycle that ran longer than the
+	// poll_interval of the shortest-interval backup set it visited (#1822).
+	EventCycleOverran = "cycle_overran"
+
 	// EventDiscovery summarizes one discovery pass over a backup set's
 	// remote (FR-8): how many candidates landed in each of
 	// discovery.Result's buckets.
@@ -524,6 +528,17 @@ func (l *Logger) CycleEnd(ctx context.Context, cycleID string, duration time.Dur
 		attrs = append(attrs, slog.String("error", err.Error()))
 	}
 	l.emitMarked(ctx, result.Level(), mark{result: result, action: ActionCycle, actionID: cycleID}, EventCycleEnd, msg, attrs...)
+}
+
+// CycleOverran logs EventCycleOverran, once per cycle: duration is how long
+// the cycle took and pollInterval is the shortest effective poll interval
+// among the sets it visited.
+func (l *Logger) CycleOverran(ctx context.Context, cycleID string, duration, pollInterval time.Duration) {
+	l.emit(ctx, LevelWarn, EventCycleOverran, "cycle ran longer than its poll interval",
+		slog.String("cycle_id", cycleID),
+		slog.Duration("duration", duration),
+		slog.Duration("poll_interval", pollInterval),
+	)
 }
 
 // Discovery logs EventDiscovery: a summary of one discovery pass over
