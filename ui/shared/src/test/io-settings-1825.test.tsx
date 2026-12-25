@@ -44,6 +44,13 @@ describe("#1825 the settings card chooses priority, read rate and budget", () =>
     expect(patch).not.toHaveBeenCalled();
   });
 
+  it("says what the settings cap each mode's reads at", async () => {
+    mount(<AssuranceSettingsCard readOnly={false} />);
+    const cost = await screen.findByTestId("read-cost");
+    expect(within(cost).getByTestId("cost-drive_life")).toHaveTextContent(/cap it at .* a day/);
+    expect(within(cost).getByTestId("cost-integrity").textContent).not.toMatch(/cap it at/);
+  });
+
   it("gives a hard disk's share of its yearly workload and no years left", async () => {
     mount(<AssuranceSettingsCard readOnly={false} />);
     const cost = await screen.findByTestId("read-cost");

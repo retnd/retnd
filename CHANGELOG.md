@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- The retention preview now says, in one sentence, which backup is read in full before the first delete
+  of an apply, and the apply result lists any backup that read turned up as changed or unreadable and
+  set aside (`restore_point_read` and `set_aside` on the retention plan, the prune preview screen and
+  `retnd retention apply`). Older clients ignore both fields (#1831).
+
 - Every read of a local backup file (reconcile, scrub, recovery tests, validators, transfers, the
   pre-delete check) is counted: `retnd_bytes_read_total{op}`, `bytes_read` on `cycle_end`, and the
   coverage gauges `retnd_last_full_coverage_timestamp_seconds` and
@@ -10,7 +15,9 @@
   longer saturate the disks it protects (#1823). A copy that was never read in full no longer shows up
   as checked in the year 1; the coverage gauges are filled in on `/metrics` and in the health report,
   the Drives card shows how old the reading it came from is, `docs/deployment.md` counts the metric families again, and a spent read budget is reported as
-  `read_budget_remaining_bytes: 0` instead of being left out (#1825).
+  `read_budget_remaining_bytes: 0`, and no budget as `null`, instead of the field being left out. The Drives card now reads
+  `last_good_read_at` from each drive, where the contract has it, the Storage costs page says what the comparison was worked
+  out for, and the read plan shows the ceiling the settings put on each mode (#1825).
 
 Worth reading before you upgrade:
 

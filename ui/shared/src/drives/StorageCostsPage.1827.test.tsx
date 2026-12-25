@@ -21,6 +21,13 @@ async function show(scenario: Scenario = "default") {
 }
 
 describe("the cost comparison (#1827)", () => {
+  it("says what it was worked out for", async () => {
+    await show();
+    const usage = await screen.findByTestId("cost-usage");
+    expect(usage).toHaveTextContent(/stored/);
+    expect(usage).toHaveTextContent(/written a month/);
+  });
+
   it("has one table for everything and one for each set", async () => {
     const all = await show();
     expect(all).toBeInTheDocument();

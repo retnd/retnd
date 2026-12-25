@@ -821,6 +821,8 @@ export interface RetentionPlan {
    *  an operator authorises a deletion. */
   retentionIsOverride: boolean;
   slots?: RetentionTierSlots[];
+  restorePointRead?: string;
+  setAside?: string[];
 }
 
 export interface RetentionSlot {

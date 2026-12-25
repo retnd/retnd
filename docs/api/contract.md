@@ -426,6 +426,10 @@ a prediction, and any property a credential could travel under. The same file pi
 the generated TypeScript unions cannot drift from the strings the journal
 stores.
 
+## Recorded decision: the retention preview says which backup an apply reads first
+
+Issue #1831. `RetentionPlan.restore_point_read` is one sentence naming the backup that is read in full, and compared with the journal, before the first delete of an apply. A preview only says so and reads nothing. `RetentionPlan.set_aside` is on the apply result and names every backup that read turned up as unreadable or changed, which was quarantined before anything was deleted; the plan is then made again without it, so the apply can delete less than the preview showed and never more. Both are absent when there is nothing to say. The staleness check runs before the read, so an apply that sets a backup aside is not refused as stale.
+
 ## Recorded decision: on a retention verdict, no medium means local
 
 Issue #430 (EPIC E, FR-27 and FR-30). The retention preview carries three

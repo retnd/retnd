@@ -1682,7 +1682,9 @@ function retentionPlan(
     moves: declaresAMedium
       ? [{ artifact: "backup-20260801.dump.zst", fromMedium: "local", toMedium: "offsite_s3" }]
       : [],
-    unconfirmedPlacements: declaresAMedium ? ["backup-20260701.dump.zst"] : []
+    unconfirmedPlacements: declaresAMedium ? ["backup-20260701.dump.zst"] : [],
+    restorePointRead:
+      "before the first delete, backup-20260828.dump.zst is read in full and compared with the journal; if it no longer matches it is quarantined and this plan is made again without it, and if it cannot be read nothing in this backup set is deleted"
   };
   if (attribution.effective.selection !== "additional") return plan;
   return {

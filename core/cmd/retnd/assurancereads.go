@@ -14,10 +14,7 @@ func assuranceReadsWire(a service.AssuranceReads) apicontract.AssuranceReadsResp
 		GeneratedAt: a.GeneratedAt.UTC().Format(time.RFC3339), Since: a.Since.UTC().Format(time.RFC3339), LocalBytes: a.LocalBytes,
 		BytesToday: []apicontract.AssuranceReadByOp{}, Modes: []apicontract.AssuranceReadsMode{}, Sets: []apicontract.AssuranceReadsSet{},
 		PollIntervalSeconds: secs(a.PollInterval), ScrubCadenceSeconds: secs(a.ScrubCadence),
-		ReadBudgetPerDayBytes: a.ReadBudgetPerDay, ReadRateLimitBytesPerSecond: a.ReadRateLimit,
-	}
-	if a.ReadBudgetRemaining != nil {
-		out.ReadBudgetRemainingBytes = *a.ReadBudgetRemaining
+		ReadBudgetPerDayBytes: a.ReadBudgetPerDay, ReadBudgetRemainingBytes: a.ReadBudgetRemaining, ReadRateLimitBytesPerSecond: a.ReadRateLimit,
 	}
 	if a.LastFullCoverageAt != nil {
 		out.LastFullCoverageAt = a.LastFullCoverageAt.UTC().Format(time.RFC3339)
@@ -42,17 +39,6 @@ func assuranceReadsWire(a service.AssuranceReads) apicontract.AssuranceReadsResp
 	return out
 }
 
-func assuranceReadsJSON(a service.AssuranceReads) any {
-	wire := assuranceReadsWire(a)
-	if a.ReadBudgetRemaining == nil || *a.ReadBudgetRemaining != 0 {
-		return wire
-	}
-	return struct {
-		apicontract.AssuranceReadsResponse
-		ReadBudgetRemainingBytes int64 `json:"read_budget_remaining_bytes"`
-	}{AssuranceReadsResponse: wire}
-}
-
 func cmdAssuranceReads(args []string) int {
 	fs, cfgPath := newFlagSet("assurance reads")
 	asJSON := fs.Bool("json", false, "print the read plan as JSON, the same object GET /api/v1/assurance/reads serves")
@@ -74,7 +60,7 @@ func cmdAssuranceReads(args []string) int {
 		return fail(err)
 	}
 	if *asJSON {
-		return printWorkflowJSON(assuranceReadsJSON(reads))
+		return printWorkflowJSON(assuranceReadsWire(reads))
 	}
 	printAssuranceReads(reads)
 	return 0

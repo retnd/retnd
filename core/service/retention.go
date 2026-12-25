@@ -350,6 +350,10 @@ type RetentionPlan struct {
 	// for Retention's reason: it describes the same decision, so it has to
 	// come from the same pass.
 	Slots []RetentionTierSlots
+
+	RestorePointRead string
+
+	SetAside []string
 }
 
 // ApplyRetentionRequest is what a caller submits to ApplyRetentionPlan.
@@ -852,6 +856,10 @@ func summarizeRetentionPlan(set model.BackupSetID, planID, inventoryRevision, co
 			ToMedium:   m.To,
 		})
 	}
+	var setAside []string
+	for _, a := range plan.SetAside {
+		setAside = append(setAside, a.Name)
+	}
 	var unconfirmed []string
 	for _, a := range plan.HomePlan.Unconfirmed {
 		unconfirmed = append(unconfirmed, a.Name)
@@ -881,6 +889,9 @@ func summarizeRetentionPlan(set model.BackupSetID, planID, inventoryRevision, co
 		Retention:           toRetentionSettings(plan.Retention),
 		RetentionIsOverride: plan.RetentionIsOverride,
 		Slots:               toRetentionTierSlots(plan.Slots, nil),
+
+		RestorePointRead: plan.RestorePointRead,
+		SetAside:         setAside,
 	}
 }
 

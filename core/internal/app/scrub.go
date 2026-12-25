@@ -188,6 +188,9 @@ func (s *Service) Scrub(ctx context.Context, req ScrubRequest) (ScrubSummary, er
 	if err != nil {
 		return sum, err
 	}
+	if req.Trigger == state.ScrubBySchedule {
+		sets = s.setsByOldestDue(ctx, sets)
+	}
 	if req.OpID != "" {
 		// An operator's scrub is on the record from its first moment, so it
 		// can be read back by its id while it runs (#1200).

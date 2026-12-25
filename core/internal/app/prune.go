@@ -102,6 +102,8 @@ type PrunePlan struct {
 	Slots []retention.GFSTierSlots
 
 	RestorePointRead string
+
+	SetAside []model.ArtifactID
 }
 
 // PrunePreview computes set's current FR-20 KEEP/DELETE/REFUSE verdicts via
@@ -217,12 +219,14 @@ func (s *Service) PruneApplySnapshot(ctx context.Context, set model.BackupSetID,
 		return PrunePlan{}, &NotFoundError{Kind: "backup set", Name: set.String()}
 	}
 	var verdicts []retention.PruneVerdict
+	var setAside []model.ArtifactID
 	for {
 		hold, quarantined, err := s.confirmRestorePoint(ctx, at, src, bs, records)
 		if err != nil {
 			return PrunePlan{}, fmt.Errorf("app: prune apply: %s: %w", set, err)
 		}
-		if quarantined {
+		if quarantined != nil {
+			setAside = append(setAside, *quarantined)
 			if records, err = s.Journal.ListByBackupSet(ctx, set); err != nil {
 				return PrunePlan{}, fmt.Errorf("app: prune apply: listing %s: %w", set, err)
 			}
@@ -251,7 +255,7 @@ func (s *Service) PruneApplySnapshot(ctx context.Context, set model.BackupSetID,
 	}
 	s.reportRetentionHold(ctx, set, verdicts)
 	s.recordRetentionRun(set)
-	return PrunePlan{Set: set, Verdicts: verdicts, Records: records, RetentionIsOverride: bs.RetentionIsOverride(), Retention: bs.Retention, HomePlan: homePlan, Slots: slots}, nil
+	return PrunePlan{Set: set, Verdicts: verdicts, Records: records, RetentionIsOverride: bs.RetentionIsOverride(), Retention: bs.Retention, HomePlan: homePlan, Slots: slots, SetAside: setAside}, nil
 }
 
 // currentRecord is retention.CurrentRecord over this Service's journal:
@@ -368,21 +372,24 @@ func restorePointToRead(at time.Time, bs config.BackupSet, records []state.Recor
 	return state.Record{}, false, nil
 }
 
-func (s *Service) confirmRestorePoint(ctx context.Context, at time.Time, src config.Source, bs config.BackupSet, records []state.Record) (hold string, quarantined bool, err error) {
+func (s *Service) confirmRestorePoint(ctx context.Context, at time.Time, src config.Source, bs config.BackupSet, records []state.Record) (hold string, setAside *model.ArtifactID, err error) {
 	verdicts, err := retention.PruneDecide(at, bs.Retention, bs, records, ActiveMediumFromRecords(records))
 	if err != nil {
-		return "", false, err
+		return "", nil, err
 	}
 	rec, ok, err := restorePointToRead(at, bs, records, verdicts)
 	if err != nil || !ok {
-		return "", false, err
+		return "", nil, err
 	}
 	deps := reconcile.Deps{Journal: s.Journal, Transport: s.Transport, Now: s.Now, Reads: s.Reads}
-	hold, quarantined, err = reconcile.ConfirmBeforeDelete(ctx, deps, sourceFor(s.Config, src, bs), rec)
+	hold, quarantined, err := reconcile.ConfirmBeforeDelete(ctx, deps, sourceFor(s.Config, src, bs), rec)
 	if hold != "" {
 		hold = fmt.Sprintf("the restore point %s could not be read in full right before the delete (%s)", rec.Artifact.Name, hold)
 	}
-	return hold, quarantined, err
+	if quarantined {
+		setAside = &rec.Artifact
+	}
+	return hold, setAside, err
 }
 
 // pruneInputsFor loads the two things PruneDecide/PruneApply both need for

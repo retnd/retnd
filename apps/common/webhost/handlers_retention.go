@@ -199,6 +199,9 @@ type retentionPlanResponse struct {
 	// Slots is each tier's slots under selection: additional, absent under
 	// the overlapping union (#1699).
 	Slots []retentionTierSlotsBody `json:"slots,omitempty"`
+
+	RestorePointRead string   `json:"restore_point_read,omitempty"`
+	SetAside         []string `json:"set_aside,omitempty"`
 }
 
 func toRetentionPlanResponse(p service.RetentionPlan) retentionPlanResponse {
@@ -252,6 +255,9 @@ func toRetentionPlanResponse(p service.RetentionPlan) retentionPlanResponse {
 		Retention:           toRetentionSettingsBody(p.Retention),
 		RetentionIsOverride: p.RetentionIsOverride,
 		Slots:               toRetentionSlotsBody(p.Slots),
+
+		RestorePointRead: p.RestorePointRead,
+		SetAside:         p.SetAside,
 	}
 }
 

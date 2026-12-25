@@ -14,14 +14,13 @@ afterEach(cleanup);
 const now = Date.parse("2026-12-25T12:00:00Z");
 
 describe("the time of the reading a drive's figures come from (#1825, S11)", () => {
-  it("reads last_good_read_at from the wire beside read_at", () => {
-    const report = fromWireDrives({ enabled: true, reader: "smartctl", read_at: "2026-12-25T06:00:00Z", last_good_read_at: "2026-11-25T06:00:00Z", drives: [], missing: [] } as never);
+  it("reads last_good_read_at off each drive, where the contract puts it", () => {
+    const report = fromWireDrives({
+      enabled: true, reader: "smartctl", read_at: "2026-12-25T06:00:00Z", missing: [],
+      drives: [{ id: "a", last_good_read_at: "2026-11-25T06:00:00Z" }, { id: "b" }, { id: "c", last_good_read_at: null }]
+    });
     expect(report.readAt).toBe("2026-12-25T06:00:00Z");
-    expect(report.lastGoodReadAt).toBe("2026-11-25T06:00:00Z");
-  });
-
-  it("leaves the field undefined when the server does not send it, so nothing is claimed", () => {
-    expect(fromWireDrives({ enabled: true, reader: "smartctl", read_at: "2026-12-25T06:00:00Z", drives: [], missing: [] } as never).lastGoodReadAt).toBeUndefined();
+    expect(report.drives.map((d) => d.lastGoodReadAt)).toEqual(["2026-11-25T06:00:00Z", undefined, null]);
   });
 
   it("says how old the reading is when the last attempt worked", () => {

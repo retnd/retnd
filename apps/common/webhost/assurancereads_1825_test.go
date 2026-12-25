@@ -30,12 +30,12 @@ func TestIssue1825_ASpentReadBudgetIsReportedAsZeroLeftAndNotLeftOut(t *testing.
 	}
 }
 
-func TestIssue1825_NoBudgetLeavesTheRemainingFieldOut(t *testing.T) {
+func TestIssue1825_NoBudgetSendsTheRemainingFieldAsNull(t *testing.T) {
 	raw, err := json.Marshal(toAssuranceReadsBody(service.AssuranceReads{}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(raw), "read_budget_remaining_bytes") {
-		t.Errorf("%s names a remaining budget although there is none", raw)
+	if !strings.Contains(string(raw), "\"read_budget_remaining_bytes\":null") {
+		t.Errorf("%s does not say null for a remaining budget when there is no budget", raw)
 	}
 }

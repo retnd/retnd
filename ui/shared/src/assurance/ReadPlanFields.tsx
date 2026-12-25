@@ -77,6 +77,7 @@ export function ReadPlanFields({ draft, saved, onChange, readOnly, reads, scope 
                 style={{ ...MUTED, borderLeft: "3px solid " + (draft.priority === c.priority ? "var(--accent)" : "var(--border)"), paddingLeft: 8 }}>
                 <b style={{ color: "var(--text)" }}>{(c.priority === "integrity" ? "Integrity" : "Drive life") + (draft.priority === c.priority ? " (chosen)" : "")}</b>
                 {": reads " + (c.bytesPerDayIsUpperBound ? "up to " : "about ") + bytes(c.bytesPerDay) + " a day (" + bytes(reads.localBytes) + " of enabled sets). "}
+                {c.mostBytesPerDay > 0 ? "The settings cap it at " + bytes(c.mostBytesPerDay) + " a day. " : ""}
                 {"A write, truncation or replacement is found within " + daysOrHours(c.metadataChangeFoundWithinSeconds) + " without reading content. A flipped bit that leaves the metadata alone can go unnoticed for "
                   + (c.longestUndetectedIsLowerBound ? "at least " : "up to ") + daysOrHours(c.longestUndetectedSeconds) + "."}
                 {share !== null && rated ? (
