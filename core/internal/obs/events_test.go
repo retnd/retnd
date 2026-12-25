@@ -158,7 +158,7 @@ func TestCycleStartEvent(t *testing.T) {
 
 func TestCycleEndEventSuccess(t *testing.T) {
 	l, buf := newRecorder(t)
-	l.CycleEnd(context.Background(), "cycle-42", 3*time.Second, nil)
+	l.CycleEnd(context.Background(), "cycle-42", 3*time.Second, nil, nil)
 
 	lines := decodeLines(t, buf)
 	got := lines[0]
@@ -175,7 +175,7 @@ func TestCycleEndEventSuccess(t *testing.T) {
 
 func TestCycleEndEventFailure(t *testing.T) {
 	l, buf := newRecorder(t)
-	l.CycleEnd(context.Background(), "cycle-42", time.Second, errors.New("discovery blew up"))
+	l.CycleEnd(context.Background(), "cycle-42", time.Second, nil, errors.New("discovery blew up"))
 
 	lines := decodeLines(t, buf)
 	got := lines[0]

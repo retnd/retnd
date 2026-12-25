@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/retnd/retnd/core/internal/localread"
 	"github.com/retnd/retnd/core/internal/model"
 	"github.com/retnd/retnd/core/internal/recovery"
 	"github.com/retnd/retnd/core/internal/state"
@@ -235,7 +236,7 @@ func Commit(ctx context.Context, d Deps, in CommitInput) (state.Outcome, error) 
 				"lifecycle: commit %s: already COMMITTED at %q, not the final path %q this LocalDir computes",
 				in.Artifact, committing.Record.LocalPath, final)
 		}
-		converged, err := measureCommitted(final, committing.Record)
+		converged, err := measureCommitted(ctx, d.Reads, final, committing.Record)
 		if err != nil {
 			return state.Outcome{}, fmt.Errorf("lifecycle: commit %s: %w", in.Artifact, err)
 		}
@@ -321,7 +322,7 @@ func Commit(ctx context.Context, d Deps, in CommitInput) (state.Outcome, error) 
 
 	// The bytes are durable now, so this is the last moment at which the
 	// record of them can still be made true. Issue #662: it never was.
-	measured, err := measureCommitted(final, committing.Record)
+	measured, err := measureCommitted(ctx, d.Reads, final, committing.Record)
 	if err != nil {
 		return state.Outcome{}, fmt.Errorf("lifecycle: commit %s: %w", in.Artifact, err)
 	}
@@ -415,7 +416,7 @@ type commitMeasurement struct {
 // be read whole, and that is not an inconsistency: there the manager has
 // no measurement to record, and writing "verification_class: content"
 // over bytes nothing measured is precisely what #662 caught.
-func measureCommitted(final string, rec state.Record) (commitMeasurement, error) {
+func measureCommitted(ctx context.Context, reads *localread.Reader, final string, rec state.Record) (commitMeasurement, error) {
 	info, err := os.Stat(final)
 	if err != nil {
 		return commitMeasurement{}, fmt.Errorf("measuring the committed file %s: %w", final, err)
@@ -426,7 +427,7 @@ func measureCommitted(final string, rec state.Record) (commitMeasurement, error)
 		return m, nil
 	}
 
-	n, sum, err := readAndHashLocal(final)
+	n, sum, err := readAndHashLocal(ctx, reads, final)
 	if err != nil {
 		return commitMeasurement{}, fmt.Errorf(
 			"the transfer of %s reported %d bytes for a file that measures %d, and re-hashing the file to record what is actually there failed: %w",

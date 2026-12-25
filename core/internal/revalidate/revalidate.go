@@ -56,6 +56,7 @@ import (
 
 	"github.com/retnd/retnd/core/internal/config"
 	"github.com/retnd/retnd/core/internal/lifecycle"
+	"github.com/retnd/retnd/core/internal/localread"
 	"github.com/retnd/retnd/core/internal/model"
 	"github.com/retnd/retnd/core/internal/placement"
 	"github.com/retnd/retnd/core/internal/state"
@@ -146,6 +147,8 @@ type Deps struct {
 	// every Run in a process to make the cap global. Nil means unbounded,
 	// which is only right for a test.
 	Limits *Limits
+
+	Reads *localread.Reader
 
 	// Holder names this process's lease on a copy. It must differ between a
 	// scheduler and a manual scrub so they conflict instead of renewing.

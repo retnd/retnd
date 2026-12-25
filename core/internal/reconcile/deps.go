@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/retnd/retnd/core/internal/lifecycle"
+	"github.com/retnd/retnd/core/internal/localread"
 	"github.com/retnd/retnd/core/internal/model"
 	"github.com/retnd/retnd/core/internal/state"
 	"github.com/retnd/retnd/core/internal/transport"
@@ -50,6 +51,8 @@ type Deps struct {
 	// transition's OccurredAt is stamped with and the Deletion.DeletedAt
 	// value reconciling to COMPLETE records. Nil means time.Now.
 	Now func() time.Time
+
+	Reads *localread.Reader
 }
 
 func (d Deps) now() time.Time {
@@ -64,5 +67,5 @@ func (d Deps) now() time.Time {
 // so this is just a field-for-field copy, never a fresh interface value
 // wrapping anything.
 func (d Deps) lifecycleDeps() lifecycle.Deps {
-	return lifecycle.Deps{Journal: d.Journal, Transport: d.Transport, Now: d.Now}
+	return lifecycle.Deps{Journal: d.Journal, Transport: d.Transport, Now: d.Now, Reads: d.Reads}
 }

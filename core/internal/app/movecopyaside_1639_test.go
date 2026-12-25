@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/retnd/retnd/core/internal/lifecycle"
+	"github.com/retnd/retnd/core/internal/localread"
 	"github.com/retnd/retnd/core/internal/obs"
 	"github.com/retnd/retnd/core/internal/recovery"
 	"github.com/retnd/retnd/core/internal/transport"
@@ -527,7 +528,7 @@ func TestAStaleMoveAsideNeverTakesTheCopyACycleFetchedSince_1639(t *testing.T) {
 	}
 
 	remote := mustRecord662(t, fx).RemotePath
-	if h, err := sha256File(fx.final); err != nil || !strings.EqualFold(h, fx.tr.hash(fx.tr.objects[remote])) {
+	if h, _, err := (*localread.Reader)(nil).SHA256(ctx, localread.OpTransfer, fx.final); err != nil || !strings.EqualFold(h, fx.tr.hash(fx.tr.objects[remote])) {
 		t.Errorf("the fresh durable copy is no longer at %s (%v): the second retry moved it aside", fx.final, err)
 	}
 	for _, n := range asideEntries1639(t, fx) {
