@@ -80,5 +80,5 @@ func (d Deps) now() time.Time {
 // so this is just a field-for-field copy, never a fresh interface value
 // wrapping anything.
 func (d Deps) lifecycleDeps() lifecycle.Deps {
-	return lifecycle.Deps{Journal: d.Journal, Transport: d.Transport, Now: d.Now}
+	return lifecycle.Deps{Journal: d.Journal, Transport: d.Transport, Now: d.Now, Reads: d.Reads}
 }

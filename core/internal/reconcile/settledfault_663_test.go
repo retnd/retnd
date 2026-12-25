@@ -100,7 +100,7 @@ func TestIssue663_ContentIsStillCheckedOnAContradictoryRow(t *testing.T) {
 	}
 
 	t.Run("a corrupted copy under a contradictory row is still refused", func(t *testing.T) {
-		got := checkLocalFinal(record(badPath, goodHash, string(transport.SHA256)))
+		got := checkLocalFinal(context.Background(), nil, record(badPath, goodHash, string(transport.SHA256)))
 		if got.Verdict != localInvalid {
 			t.Errorf(
 				"#663: FR-17's content check is disabled for every self-contradictory row.\n"+
@@ -126,7 +126,7 @@ func TestIssue663_ContentIsStillCheckedOnAContradictoryRow(t *testing.T) {
 	})
 
 	t.Run("a good copy under a contradictory row is content-checked, and says so", func(t *testing.T) {
-		got := checkLocalFinal(record(goodPath, goodHash, string(transport.SHA256)))
+		got := checkLocalFinal(context.Background(), nil, record(goodPath, goodHash, string(transport.SHA256)))
 		if got.Verdict != localValid {
 			t.Fatalf("verdict = %s (%s), want %s: the bytes match the digest the remote object was recorded with",
 				got.Verdict, got.Reason, localValid)
@@ -142,7 +142,7 @@ func TestIssue663_ContentIsStillCheckedOnAContradictoryRow(t *testing.T) {
 	})
 
 	t.Run("no remote digest was recorded: still valid, and the sentence says it was not content-checked", func(t *testing.T) {
-		got := checkLocalFinal(record(goodPath, "", ""))
+		got := checkLocalFinal(context.Background(), nil, record(goodPath, "", ""))
 		if got.Verdict != localValid {
 			t.Fatalf("verdict = %s (%s), want %s: a backend that reports no hash is FR-16's expected case, not a fault",
 				got.Verdict, got.Reason, localValid)
@@ -159,7 +159,7 @@ func TestIssue663_ContentIsStillCheckedOnAContradictoryRow(t *testing.T) {
 	})
 
 	t.Run("an unsupported remote digest algorithm degrades the same way, out loud", func(t *testing.T) {
-		got := checkLocalFinal(record(goodPath, "0badc0de", "crc32"))
+		got := checkLocalFinal(context.Background(), nil, record(goodPath, "0badc0de", "crc32"))
 		if got.Verdict != localValid {
 			t.Fatalf("verdict = %s (%s), want %s: an algorithm this build cannot compute is not evidence against the file",
 				got.Verdict, got.Reason, localValid)

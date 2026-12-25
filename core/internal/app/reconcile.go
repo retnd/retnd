@@ -54,7 +54,7 @@ type ReconcileSetReport struct {
 // ArtifactError without touching the journal). A transient blip part-way
 // through therefore leaves nothing for a full retry to disagree with.
 func (s *Service) reconcileOne(ctx context.Context, source transport.Source, set model.BackupSetID) (reconcile.Report, error) {
-	deps := reconcile.Deps{Journal: s.Journal, Transport: s.Transport, Now: s.Now}
+	deps := reconcile.Deps{Journal: s.Journal, Transport: s.Transport, Now: s.Now, Reads: s.Reads}
 	var rep reconcile.Report
 	err := retry.Do(ctx, s.retryPolicy(), nil, func(ctx context.Context) error {
 		var err error

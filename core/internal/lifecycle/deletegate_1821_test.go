@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"context"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/retnd/retnd/core/internal/state"
@@ -45,7 +46,10 @@ func TestRemoteDelete_StillHashesWholeFileBeforeDelete(t *testing.T) {
 		CompletionStrategy: "rename", Artifact: artifact, AttemptKey: "attempt-1",
 	})
 
-	_ = requireRefusal(t, err, "local file")
+	refusal := requireRefusal(t, err, "local file")
+	if !strings.Contains(refusal.Reason, "hash") {
+		t.Errorf("the refusal is not about the content hash: %s", refusal.Reason)
+	}
 	if tp.deleteCalls != 0 {
 		t.Fatalf("a copy whose metadata matched what reconcile recorded, and whose bytes are wrong, reached transport.DeleteRemote %d times", tp.deleteCalls)
 	}

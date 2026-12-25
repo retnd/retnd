@@ -158,7 +158,7 @@ func TestCycleStartEvent(t *testing.T) {
 
 func TestCycleEndEventSuccess(t *testing.T) {
 	l, buf := newRecorder(t)
-	l.CycleEnd(context.Background(), "cycle-42", 3*time.Second, nil)
+	l.CycleEnd(context.Background(), "cycle-42", 3*time.Second, nil, nil)
 
 	lines := decodeLines(t, buf)
 	got := lines[0]
@@ -173,9 +173,32 @@ func TestCycleEndEventSuccess(t *testing.T) {
 	}
 }
 
+func TestCycleEnd_CarriesBytesReadByOp(t *testing.T) {
+	l, buf := newRecorder(t)
+	l.CycleEnd(context.Background(), "cycle-42", time.Second, map[string]int64{"reconcile": 678, "scrub": 40}, nil)
+
+	got := decodeLines(t, buf)[0]
+	bytesRead, ok := got["bytes_read"].(map[string]any)
+	if !ok {
+		t.Fatalf("cycle_end has no bytes_read group: %#v", got)
+	}
+	if bytesRead["reconcile"] != float64(678) || bytesRead["scrub"] != float64(40) {
+		t.Errorf("bytes_read = %#v", bytesRead)
+	}
+}
+
+func TestCycleEnd_OmitsBytesReadWhenNothingWasRead(t *testing.T) {
+	l, buf := newRecorder(t)
+	l.CycleEnd(context.Background(), "cycle-42", time.Second, nil, nil)
+
+	if _, has := decodeLines(t, buf)[0]["bytes_read"]; has {
+		t.Error("bytes_read present although nothing was read")
+	}
+}
+
 func TestCycleEndEventFailure(t *testing.T) {
 	l, buf := newRecorder(t)
-	l.CycleEnd(context.Background(), "cycle-42", time.Second, errors.New("discovery blew up"))
+	l.CycleEnd(context.Background(), "cycle-42", time.Second, nil, errors.New("discovery blew up"))
 
 	lines := decodeLines(t, buf)
 	got := lines[0]

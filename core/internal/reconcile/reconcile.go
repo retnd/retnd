@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/retnd/retnd/core/internal/lifecycle"
+	"github.com/retnd/retnd/core/internal/localread"
 	"github.com/retnd/retnd/core/internal/model"
 	"github.com/retnd/retnd/core/internal/state"
 	"github.com/retnd/retnd/core/internal/transport"
@@ -67,6 +68,8 @@ func Reconcile(ctx context.Context, deps Deps, source transport.Source, set mode
 	}
 
 	var report Report
+	readBefore := deps.Reads.Totals()[localread.OpReconcile]
+	defer func() { report.BytesRead = deps.Reads.Totals()[localread.OpReconcile] - readBefore }()
 	for _, rec := range records {
 		finding, err := reconcileOne(ctx, deps, source, rec)
 		if err != nil {

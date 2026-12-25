@@ -139,8 +139,6 @@ type Deps struct {
 	// is reported rather than silent. Nil means nothing is ever held.
 	Held func(set model.BackupSetID) bool
 
-	Reads *localread.Reader
-
 	// Bounds are the pacing knobs (jitter, backoff, lease length). The zero
 	// value means the documented defaults.
 	Bounds Bounds
@@ -149,6 +147,8 @@ type Deps struct {
 	// every Run in a process to make the cap global. Nil means unbounded,
 	// which is only right for a test.
 	Limits *Limits
+
+	Reads *localread.Reader
 
 	// Holder names this process's lease on a copy. It must differ between a
 	// scheduler and a manual scrub so they conflict instead of renewing.

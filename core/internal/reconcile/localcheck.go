@@ -106,8 +106,8 @@ func (v localValidity) recordFault() bool {
 	return v.Verdict == localValid && v.Reason != ""
 }
 
-func checkLocalFinal(rec state.Record) localValidity {
-	v, _ := localChecker{now: func() time.Time { return time.Now().UTC() }}.check(context.Background(), rec)
+func checkLocalFinal(ctx context.Context, reads *localread.Reader, rec state.Record) localValidity {
+	v, _ := localChecker{reads: reads, now: func() time.Time { return time.Now().UTC() }}.check(ctx, rec)
 	return v
 }
 
@@ -145,7 +145,7 @@ func (c localChecker) check(ctx context.Context, rec state.Record) (localValidit
 
 	expected, source, contradiction := expectedLocalSize(rec)
 	if contradiction != nil {
-		return c.settleRecordContradiction(ctx, rec, localPath, info.Size(), contradiction), nil
+		return settleRecordContradiction(ctx, c.reads, rec, localPath, info.Size(), contradiction), nil
 	}
 	if source != "" && info.Size() != expected {
 		return invalid(fmt.Sprintf(
@@ -159,7 +159,7 @@ func (c localChecker) check(ctx context.Context, rec state.Record) (localValidit
 		return invalid(fmt.Sprintf("cannot verify local identity: unsupported recorded hash algorithm %q", rec.LocalHashAlg)), nil
 	}
 	if c.checks == nil {
-		return c.hashAgainstRecord(ctx, rec, localPath)
+		return c.hashAgainstRecord(ctx, rec, localPath), nil
 	}
 
 	current := state.IdentityOf(info)
@@ -171,9 +171,9 @@ func (c localChecker) check(ctx context.Context, rec state.Record) (localValidit
 
 	switch {
 	case c.full:
-		verdict, err := c.hashAgainstRecord(ctx, rec, localPath)
-		if err != nil || verdict.Verdict != localValid {
-			return verdict, err
+		verdict := c.hashAgainstRecord(ctx, rec, localPath)
+		if verdict.Verdict != localValid {
+			return verdict, nil
 		}
 		err = c.checks.RecordLocalContentCheck(ctx, state.LocalContentCheck{
 			Artifact: rec.Artifact, Path: localPath, Identity: current,
@@ -204,17 +204,17 @@ func (c localChecker) check(ctx context.Context, rec state.Record) (localValidit
 	}
 }
 
-func (c localChecker) hashAgainstRecord(ctx context.Context, rec state.Record, localPath string) (localValidity, error) {
+func (c localChecker) hashAgainstRecord(ctx context.Context, rec state.Record, localPath string) localValidity {
 	sum, _, err := c.reads.SHA256(ctx, localread.OpReconcile, localPath)
 	if err != nil {
-		return invalid(fmt.Sprintf("hashing %s: %v", localPath, err)), nil
+		return invalid(fmt.Sprintf("hashing %s: %v", localPath, err))
 	}
 	if !strings.EqualFold(sum, rec.LocalHash) {
 		return invalid(fmt.Sprintf(
 			"local final file %s hash %s does not match the %s hash recorded at verification, %s",
-			localPath, sum, rec.LocalHashAlg, rec.LocalHash)), nil
+			localPath, sum, rec.LocalHashAlg, rec.LocalHash))
 	}
-	return localValidity{Verdict: localValid}, nil
+	return localValidity{Verdict: localValid}
 }
 
 // settleRecordContradiction answers a row whose own two independent size
@@ -276,7 +276,7 @@ func (c localChecker) hashAgainstRecord(ctx context.Context, rec state.Record, l
 // names the digest this function measured. A reason built only out of
 // record fields cannot tell an operator whether the file was inspected or
 // only the bookkeeping was, and in the field it was only the bookkeeping.
-func (c localChecker) settleRecordContradiction(ctx context.Context, rec state.Record, localPath string, onDisk int64, contradiction error) localValidity {
+func settleRecordContradiction(ctx context.Context, reads *localread.Reader, rec state.Record, localPath string, onDisk int64, contradiction error) localValidity {
 	if rec.Remote.Size == nil {
 		// Unreachable through expectedLocalSize, which only contradicts
 		// itself when both sizes are recorded. Stated rather than assumed,
@@ -287,7 +287,7 @@ func (c localChecker) settleRecordContradiction(ctx context.Context, rec state.R
 	remote := *rec.Remote.Size
 
 	if onDisk != remote {
-		sum, _, err := c.reads.SHA256(ctx, localread.OpReconcile, localPath)
+		sum, _, err := reads.SHA256(ctx, localread.OpReconcile, localPath)
 		if err != nil {
 			return invalid(fmt.Sprintf(
 				"this artifact's own records contradict each other (%v) and hashing %s to settle it failed: %v",
@@ -318,7 +318,7 @@ func (c localChecker) settleRecordContradiction(ctx context.Context, rec state.R
 			settled, sizeCheck, rec.Remote.HashAlg, degradedNote)}
 	}
 
-	sum, _, err := c.reads.SHA256(ctx, localread.OpReconcile, localPath)
+	sum, _, err := reads.SHA256(ctx, localread.OpReconcile, localPath)
 	if err != nil {
 		return localValidity{Verdict: localValid, Reason: fmt.Sprintf(
 			"%s; %s, but hashing it to check content against the remote digest failed (%v), so this copy is size-checked only and has not been "+

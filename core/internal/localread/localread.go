@@ -66,6 +66,7 @@ type Options struct {
 
 type Reader struct {
 	fs      FS
+	custom  bool
 	limiter Limiter
 
 	mu     sync.Mutex
@@ -76,28 +77,45 @@ const chunk = 64 << 10
 
 var ErrWouldOutlastDeadline = errors.New("localread: the read rate limit would keep this read past its deadline")
 
-type osFS struct{}
+type osFS struct{ regularOnly bool }
 
-func (osFS) Open(path string) (File, error)        { return fsopen.OpenRegular(path) }
+func (o osFS) Open(path string) (File, error) {
+	if o.regularOnly {
+		return fsopen.OpenRegular(path)
+	}
+	return os.Open(path)
+}
+
 func (osFS) Stat(path string) (fs.FileInfo, error) { return os.Stat(path) }
+
+func (o Op) regularOnly() bool { return o == OpScrub || o == OpRecoveryTest }
+
+func (r *Reader) fsFor(op Op) FS {
+	if r != nil && r.custom {
+		return r.fs
+	}
+	return osFS{regularOnly: op.regularOnly()}
+}
 
 func New(opts Options) *Reader {
 	r := &Reader{fs: opts.FS, limiter: opts.Limiter, totals: map[Op]int64{}}
 	if r.fs == nil {
 		r.fs = osFS{}
+	} else {
+		r.custom = true
 	}
 	return r
 }
 
 func (r *Reader) Open(ctx context.Context, op Op, path string) (io.ReadSeekCloser, error) {
 	if r == nil {
-		f, err := osFS{}.Open(path)
+		f, err := r.fsFor(op).Open(path)
 		if err != nil {
 			return nil, err
 		}
 		return f, nil
 	}
-	f, err := r.fs.Open(path)
+	f, err := r.fsFor(op).Open(path)
 	if err != nil {
 		return nil, err
 	}
@@ -192,3 +210,27 @@ func (c *countedFile) Read(p []byte) (int, error) {
 
 func (c *countedFile) Seek(offset int64, whence int) (int64, error) { return c.f.Seek(offset, whence) }
 func (c *countedFile) Close() error                                 { return c.f.Close() }
+
+type rated interface {
+	SetRate(bytesPerSecond int64)
+	Rate() int64
+}
+
+func (r *Reader) SetRate(bytesPerSecond int64) {
+	if r == nil {
+		return
+	}
+	if l, ok := r.limiter.(rated); ok {
+		l.SetRate(bytesPerSecond)
+	}
+}
+
+func (r *Reader) Rate() int64 {
+	if r == nil {
+		return 0
+	}
+	if l, ok := r.limiter.(rated); ok {
+		return l.Rate()
+	}
+	return 0
+}

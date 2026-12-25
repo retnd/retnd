@@ -539,13 +539,15 @@ func checkLocalCopy(ctx context.Context, deps Deps, cfg config.Revalidation, rec
 					return checkResult{}, fmt.Errorf("reading the identity recorded for %s: %w", localPath, rowErr)
 				}
 			}
-			obs, readErr := observeLocalHash(ctx, scrubReader(deps), localPath)
+			readCtx, stopRead := context.WithTimeout(ctx, deps.Bounds.withDefaults().LeaseTTL)
+			obs, readErr := observeLocalHash(readCtx, deps.Reads, localPath)
+			stopRead()
 			sum, n := obs.sum, obs.n
 			if n > 0 || readErr == nil {
 				bytesRead = int64p(n)
 			}
 			switch {
-			case readErr != nil && isCancelled(readErr):
+			case readErr != nil && (isCancelled(readErr) || errors.Is(readErr, localread.ErrWouldOutlastDeadline)):
 				return checkResult{}, readErr
 			case readErr != nil:
 				passed = false
@@ -633,11 +635,16 @@ func checkLocalCopy(ctx context.Context, deps Deps, cfg config.Revalidation, rec
 	}, nil
 }
 
-func scrubReader(deps Deps) *localread.Reader {
-	if deps.Reads != nil {
-		return deps.Reads
-	}
-	return localread.New(localread.Options{})
+// recomputeLocalHash reads path in full and returns its SHA-256, in hex.
+//
+// The read goes through localread, which opens through fsopen.OpenRegular,
+// not os.Open: a FIFO placed at the copy's path would otherwise block this
+// call for ever, holding the copy's lease and a read slot with it, in a way
+// no context can interrupt. It also counts the bytes and holds them to the
+// shared read rate, so a long scrub of a large file is paced rather than
+// flat out, and stops between chunks when its context ends.
+func recomputeLocalHash(ctx context.Context, reads *localread.Reader, path string) (sum string, n int64, err error) {
+	return reads.SHA256(ctx, localread.OpScrub, path)
 }
 
 type localObservation struct {
@@ -659,7 +666,7 @@ func observeLocalHash(ctx context.Context, reads *localread.Reader, path string)
 	} else {
 		obs.statErr = err
 	}
-	sum, n, err := reads.SHA256(ctx, localread.OpScrub, path)
+	sum, n, err := recomputeLocalHash(ctx, reads, path)
 	obs.sum, obs.n = sum, n
 	if err != nil {
 		return obs, err
@@ -686,15 +693,14 @@ func recordLocalObservation(ctx context.Context, deps Deps, rec state.Record, pa
 	}
 	now := deps.now()
 	if !obs.stable() {
-		identity := obs.after
 		if obs.statErr != nil {
 			return false, nil
 		}
 		if hadRow {
-			err = checks.MarkLocalContentChanged(ctx, rec.Artifact, path, identity, now)
+			err = checks.MarkLocalContentChanged(ctx, rec.Artifact, path, obs.after, now)
 		} else {
 			err = checks.RecordLocalContentCheck(ctx, state.LocalContentCheck{
-				Artifact: rec.Artifact, Path: path, Identity: identity, HashAlg: hashAlg, Hash: hash, ChangedAt: &now,
+				Artifact: rec.Artifact, Path: path, Identity: obs.after, HashAlg: hashAlg, Hash: hash, ChangedAt: &now,
 			})
 		}
 		if errors.Is(err, state.ErrLocalCheckSuperseded) {
