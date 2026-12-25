@@ -738,6 +738,7 @@ describe("every request the shared client makes is a declared operation", () => 
     "deleteAgentMcp",
     "getAgentConfirmation",
     "getAgentMcp",
+    "getAssuranceReads",
     // getSession is read by something that is not this client: the platform
     // bridge's own call (platform/localSession.ts, which reads the envelope
     // itself rather than going through httpApi). getSystemCapabilities left

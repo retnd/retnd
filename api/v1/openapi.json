@@ -12021,7 +12021,12 @@
             "items": {
               "$ref": "#/components/schemas/AssuranceReadByOp"
             },
-            "description": "Bytes read today, one row per kind of work, in a fixed order."
+            "description": "Bytes read since the start of the local day or the engine start, whichever is later (see since), one row per kind of work, in a fixed order."
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Where bytes_today starts counting: the later of local midnight and the engine start, so a restart shows."
           },
           "read_budget_per_day_bytes": {
             "type": "integer",

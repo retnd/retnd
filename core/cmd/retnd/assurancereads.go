@@ -11,7 +11,7 @@ import (
 
 func assuranceReadsWire(a service.AssuranceReads) apicontract.AssuranceReadsResponse {
 	out := apicontract.AssuranceReadsResponse{
-		GeneratedAt: a.GeneratedAt.UTC().Format(time.RFC3339), LocalBytes: a.LocalBytes,
+		GeneratedAt: a.GeneratedAt.UTC().Format(time.RFC3339), Since: a.Since.UTC().Format(time.RFC3339), LocalBytes: a.LocalBytes,
 		BytesToday: []apicontract.AssuranceReadByOp{}, Modes: []apicontract.AssuranceReadsMode{}, Sets: []apicontract.AssuranceReadsSet{},
 		PollIntervalSeconds: secs(a.PollInterval), ScrubCadenceSeconds: secs(a.ScrubCadence),
 		ReadBudgetPerDayBytes: a.ReadBudgetPerDay, ReadRateLimitBytesPerSecond: a.ReadRateLimit,
@@ -75,10 +75,10 @@ func printAssuranceReads(a service.AssuranceReads) {
 		fmt.Printf("  %s  %s  %d bytes\n", s.BackupSetID, s.Priority, s.LocalBytes)
 	}
 	if len(a.BytesToday) == 0 {
-		fmt.Println("read today: nothing counted yet")
+		fmt.Printf("read since %s: nothing counted yet\n", a.Since.Local().Format(time.RFC3339))
 	}
 	for _, o := range a.BytesToday {
-		fmt.Printf("read today, %s: %d bytes\n", o.Op, o.Bytes)
+		fmt.Printf("read since %s, %s: %d bytes\n", a.Since.Local().Format(time.RFC3339), o.Op, o.Bytes)
 	}
 	if a.ReadBudgetPerDay == 0 {
 		fmt.Println("daily budget: none")
