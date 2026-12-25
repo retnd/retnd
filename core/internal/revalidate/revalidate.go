@@ -159,11 +159,6 @@ type Deps struct {
 	// counted once, whichever set or trigger read them.
 	Budget *Budget
 
-	// Cursors remembers how far a copy was read when the budget ran out, and
-	// which copies were found changed. Nil means a copy is always read from
-	// its start and nothing is flagged.
-	Cursors ScrubCursors
-
 	// OnResult, when non-nil, is called with each artifact's finding as it
 	// is concluded. It is the live-progress seam: per-copy progress is
 	// delivered here and never persisted.
@@ -453,7 +448,11 @@ func RunWith(ctx context.Context, deps Deps, set model.BackupSetID, cfg config.R
 	if opts.Force {
 		due = SelectEligible(records)
 	} else {
-		due = changedAndStartedFirst(ctx, deps, records, cfg, now)
+		changed, err := changedLocalCopies(ctx, deps, set)
+		if err != nil {
+			return Report{}, fmt.Errorf("revalidate: reading the copies queued for a content check in %s: %w", set, err)
+		}
+		due = SelectDueChangedFirst(records, cfg, now, changed)
 	}
 	if opts.Only != nil {
 		kept := due[:0:0]
@@ -535,6 +534,16 @@ feed:
 		report.Unknown, report.Unlisted = listDestinations(ctx, deps, set, records, opts, report.Selected)
 	}
 	return report, stopErr
+}
+
+func changedLocalCopies(ctx context.Context, deps Deps, set model.BackupSetID) (map[model.ArtifactID]time.Time, error) {
+	source, ok := deps.Journal.(interface {
+		ChangedLocalCopies(ctx context.Context, set model.BackupSetID) (map[model.ArtifactID]time.Time, error)
+	})
+	if !ok {
+		return nil, nil
+	}
+	return source.ChangedLocalCopies(ctx, set)
 }
 
 // scrubArtifact is one artifact's whole scrub: adopt a legacy row, take the

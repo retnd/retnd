@@ -33,12 +33,12 @@ func TestScrub_AFileLargerThanRateTimesLeaseFinishesOverSeveralPassesThroughTheC
 	j := openJournal(t)
 	now := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
 	a, _, _ := commitSized(t, j, "long.dump", 11, 25*mib, now.Add(-90*24*time.Hour))
-	cursors := newMemCursors()
+	cursors := cursorProbe{t, j, a.Set}
 
 	var total int64
 	passes := 0
 	for passes < 8 && passedCopies(t, j, a.Set) == 0 {
-		deps := pacedDeps(budgetDeps(j, now.Add(time.Duration(passes)*time.Hour), nil, cursors), mib, 10*time.Second)
+		deps := pacedDeps(budgetDeps(j, now.Add(time.Duration(passes)*time.Hour), nil), mib, 10*time.Second)
 		report, err := Run(ctx, deps, a.Set, scrubCfg)
 		if err != nil {
 			t.Fatalf("pass %d: %v", passes, err)
@@ -68,11 +68,11 @@ func TestScrub_AnIdentityChangeBetweenLeasesStartsTheFileOver(t *testing.T) {
 	j := openJournal(t)
 	now := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
 	a, path, content := commitSized(t, j, "swap.dump", 12, 25*mib, now.Add(-90*24*time.Hour))
-	cursors := newMemCursors()
+	cursors := cursorProbe{t, j, a.Set}
 
 	run := func(hour int) {
 		t.Helper()
-		deps := pacedDeps(budgetDeps(j, now.Add(time.Duration(hour)*time.Hour), nil, cursors), mib, 10*time.Second)
+		deps := pacedDeps(budgetDeps(j, now.Add(time.Duration(hour)*time.Hour), nil), mib, 10*time.Second)
 		if _, err := Run(ctx, deps, a.Set, scrubCfg); err != nil {
 			t.Fatalf("pass %d: %v", hour, err)
 		}

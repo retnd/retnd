@@ -12,61 +12,15 @@ import (
 
 	"github.com/retnd/retnd/core/internal/localread"
 	"github.com/retnd/retnd/core/internal/model"
+	"github.com/retnd/retnd/core/internal/state"
 )
 
 const cursorSaveEvery = 256 << 20
 
-type FileID struct {
-	Dev, Inode             uint64
-	Size, MtimeNS, CtimeNS int64
-}
-
-func (a FileID) Same(b FileID) bool {
-	if a.Size != b.Size || a.MtimeNS != b.MtimeNS {
-		return false
-	}
-	if a.Inode != 0 && b.Inode != 0 && (a.Dev != b.Dev || a.Inode != b.Inode) {
-		return false
-	}
-	if a.CtimeNS != 0 && b.CtimeNS != 0 && a.CtimeNS != b.CtimeNS {
-		return false
-	}
-	return true
-}
-
-type ScrubCursor struct {
-	Offset    int64
-	HashState []byte
-	Identity  FileID
-}
-
-type ScrubCursors interface {
-	LoadScrubCursor(ctx context.Context, a model.ArtifactID, path string) (ScrubCursor, bool, error)
-	SaveScrubCursor(ctx context.Context, a model.ArtifactID, path string, c ScrubCursor) error
-	DropScrubCursor(ctx context.Context, a model.ArtifactID, path string) error
-	ChangedCopy(ctx context.Context, a model.ArtifactID, path string) (bool, error)
-}
-
-func resumeHash(ctx context.Context, cursors ScrubCursors, a model.ArtifactID, path string, current FileID) (hash.Hash, int64) {
-	h := sha256.New()
-	if cursors == nil {
-		return h, 0
-	}
-	c, ok, err := cursors.LoadScrubCursor(ctx, a, path)
-	if err != nil || !ok {
-		return h, 0
-	}
-	if c.Offset <= 0 || c.Offset > current.Size || !c.Identity.Same(current) {
-		_ = cursors.DropScrubCursor(ctx, a, path)
-		return h, 0
-	}
-	restored := sha256.New()
-	if err := restored.(encoding.BinaryUnmarshaler).UnmarshalBinary(c.HashState); err != nil {
-		_ = cursors.DropScrubCursor(ctx, a, path)
-		return h, 0
-	}
-	return restored, c.Offset
-}
+const (
+	stoppedByBudget = "the day's read budget ran out"
+	stoppedByLease  = "the copy's lease ran out at the paced read rate"
+)
 
 type localHashResult struct {
 	sum       string
@@ -75,18 +29,19 @@ type localHashResult struct {
 	stoppedBy string
 }
 
-const (
-	stoppedByBudget = "the day's read budget ran out"
-	stoppedByLease  = "the copy's lease ran out at the paced read rate"
-)
-
-func hashLocalCopy(ctx context.Context, deps Deps, a model.ArtifactID, path string) (localHashResult, error) {
-	info, err := deps.Reads.Stat(path)
-	if err != nil {
-		return localHashResult{}, err
+func resumeHash(row state.LocalContentCheck, hadRow bool, current state.FileIdentity) (hash.Hash, int64) {
+	fresh := sha256.New()
+	if !hadRow || row.CursorOffset <= 0 || row.CursorIdentity == nil || !row.CursorIdentity.Same(current) || row.CursorOffset > current.Size {
+		return fresh, 0
 	}
-	identity := fileIDOf(info)
+	restored := sha256.New()
+	if err := restored.(encoding.BinaryUnmarshaler).UnmarshalBinary(row.CursorState); err != nil {
+		return fresh, 0
+	}
+	return restored, row.CursorOffset
+}
 
+func hashLocalCopy(ctx context.Context, deps Deps, a model.ArtifactID, path string, identity state.FileIdentity, row state.LocalContentCheck, hadRow bool, baseAlg, baseHash string) (localHashResult, error) {
 	readCtx, stopRead := context.WithTimeout(ctx, deps.Bounds.withDefaults().LeaseTTL)
 	defer stopRead()
 	f, err := deps.Reads.Open(readCtx, localread.OpScrub, path)
@@ -95,7 +50,7 @@ func hashLocalCopy(ctx context.Context, deps Deps, a model.ArtifactID, path stri
 	}
 	defer f.Close()
 
-	h, offset := resumeHash(ctx, deps.Cursors, a, path, identity)
+	h, offset := resumeHash(row, hadRow, identity)
 	if offset > 0 {
 		if _, err := f.Seek(offset, io.SeekStart); err != nil {
 			return localHashResult{}, err
@@ -104,7 +59,8 @@ func hashLocalCopy(ctx context.Context, deps Deps, a model.ArtifactID, path stri
 
 	var read, sinceSave int64
 	save := func() {
-		if deps.Cursors == nil {
+		checks, ok := deps.Journal.(localChecks)
+		if !ok || read == 0 {
 			return
 		}
 		saved, merr := h.(encoding.BinaryMarshaler).MarshalBinary()
@@ -113,7 +69,16 @@ func hashLocalCopy(ctx context.Context, deps Deps, a model.ArtifactID, path stri
 		}
 		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 		defer cancel()
-		_ = deps.Cursors.SaveScrubCursor(sctx, a, path, ScrubCursor{Offset: offset + read, HashState: saved, Identity: identity})
+		if !hadRow {
+			err := checks.RecordLocalContentCheck(sctx, state.LocalContentCheck{
+				Artifact: a, Path: path, Identity: identity, HashAlg: baseAlg, Hash: baseHash,
+			})
+			if err != nil && !errors.Is(err, state.ErrLocalCheckSuperseded) {
+				return
+			}
+			hadRow = true
+		}
+		_ = checks.SaveScrubCursor(sctx, a, path, offset+read, saved, identity)
 	}
 	stop := func(why string) (localHashResult, error) {
 		save()
@@ -165,10 +130,6 @@ func hashLocalCopy(ctx context.Context, deps Deps, a model.ArtifactID, path stri
 			save()
 			sinceSave = 0
 		}
-	}
-
-	if deps.Cursors != nil {
-		_ = deps.Cursors.DropScrubCursor(context.WithoutCancel(ctx), a, path)
 	}
 	return localHashResult{sum: hex.EncodeToString(h.Sum(nil)), read: read, complete: true}, nil
 }

@@ -1,12 +1,12 @@
 package revalidate
 
 import (
-	"context"
 	"sort"
 	"time"
 
 	"github.com/retnd/retnd/core/internal/config"
 	"github.com/retnd/retnd/core/internal/lifecycle"
+	"github.com/retnd/retnd/core/internal/model"
 	"github.com/retnd/retnd/core/internal/state"
 )
 
@@ -167,42 +167,40 @@ func SelectDue(records []state.Record, cfg config.Revalidation, now time.Time) [
 	return out
 }
 
-func changedAndStartedFirst(ctx context.Context, deps Deps, records []state.Record, cfg config.Revalidation, now time.Time) []state.Record {
-	if deps.Cursors == nil || cfg.MaxPerCycle <= 0 {
+func SelectDueChangedFirst(records []state.Record, cfg config.Revalidation, now time.Time, changed map[model.ArtifactID]time.Time) []state.Record {
+	if cfg.MaxPerCycle <= 0 {
+		return nil
+	}
+	if len(changed) == 0 {
 		return SelectDue(records, cfg, now)
 	}
-	uncapped := cfg
-	uncapped.MaxPerCycle = len(records)
-	due := SelectDue(records, uncapped, now)
 
-	inDue := make(map[string]bool, len(due))
-	for _, rec := range due {
-		inDue[rec.Artifact.String()] = true
-	}
-	var changed, started, rest []state.Record
-	pending := append([]state.Record(nil), due...)
+	var front []state.Record
+	var rest []state.Record
 	for _, rec := range records {
-		if !inDue[rec.Artifact.String()] && eligibleStates[lifecycle.State(rec.State)] {
-			pending = append(pending, rec)
+		if !eligibleStates[lifecycle.State(rec.State)] {
+			continue
 		}
-	}
-	for _, rec := range pending {
-		isDue := inDue[rec.Artifact.String()]
-		if path, ok := rec.ReadableLocalPath(); ok {
-			if flagged, err := deps.Cursors.ChangedCopy(ctx, rec.Artifact, path); err == nil && flagged {
-				changed = append(changed, rec)
-				continue
-			}
-			if _, begun, err := deps.Cursors.LoadScrubCursor(ctx, rec.Artifact, path); err == nil && begun && isDue {
-				started = append(started, rec)
-				continue
-			}
-		}
-		if isDue {
+		if _, queued := changed[rec.Artifact]; queued {
+			front = append(front, rec)
+		} else {
 			rest = append(rest, rec)
 		}
 	}
-	out := append(append(changed, started...), rest...)
+	sort.SliceStable(front, func(i, j int) bool {
+		ai, aj := changed[front[i].Artifact], changed[front[j].Artifact]
+		if !ai.Equal(aj) {
+			return ai.Before(aj)
+		}
+		return front[i].Artifact.String() < front[j].Artifact.String()
+	})
+
+	out := front
+	if len(out) < cfg.MaxPerCycle {
+		remaining := cfg
+		remaining.MaxPerCycle = cfg.MaxPerCycle - len(out)
+		out = append(out, SelectDue(rest, remaining, now)...)
+	}
 	if len(out) > cfg.MaxPerCycle {
 		out = out[:cfg.MaxPerCycle]
 	}

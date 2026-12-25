@@ -904,7 +904,10 @@ Both `retnd serve` and `retnd daemon` run an assurance pass at every poll, with 
   rebuilt catalog makes every copy due) and checks them, at most 50 per set per pass.
   A copy is due again after `assurance.scrub.cadence`, 7 days unless you say otherwise.
   A local copy is re-read and re-hashed (`auto` and `content`; `existence` only checks it
-  is there), and a copy on a storage medium gets an existence check, whatever the strategy
+  is there), and a local copy whose size, mtime, ctime or inode moved since it was last
+  verified goes first, whether it is due or not. The scrub is the only thing that reads local
+  content on a schedule: reconciliation at the start of each cycle compares file identity and
+  reads nothing, and a copy on a storage medium gets an existence check, whatever the strategy
   says. Reads run under the host's ceilings, two full reads at once and one per
   destination by default.
 - **The recovery test, only where you asked for one.** The default mode is `off`, and with
