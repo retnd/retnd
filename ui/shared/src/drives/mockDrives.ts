@@ -47,8 +47,9 @@ const defaultDrives = (): DriveReading[] => [
     readBytes: 48.2e12, writtenBytes: 31.4e12, readOps: 1.2e9, writeOps: 0.9e9,
     rates: { readBytesPerSecond: 12e6, writeBytesPerSecond: 3e6, readOpsPerSecond: 150, writeOpsPerSecond: 40, retndReadBytesPerSecond: 0.5e6, retndWriteBytesPerSecond: 1e6 },
     wearPercent: 5, powerOnDays: 412, temperatureC: 41, health: "passed",
-    ratingTbw: 600, ratingSource: "maker datasheet, Samsung 990 PRO 1TB",
-    yearsLeft: { mean: 6.2, sd: 1.1, basis: "weekly_writes" }, workload: null, warnings: [], missing: []
+    ratingTbw: 600, ratingSource: "table", ratingSourceUrl: "https://example.com/990pro-datasheet",
+    yearsLeftReason: null,
+    yearsLeft: { mean: 6.2, sd: 1.1, basis: "weekly_writes", weeks: 12 }, workload: null, warnings: [], missing: []
   },
   {
     id: "sda", path: "/dev/sda", model: "Crucial MX500 500GB", kind: "ssd", sizeBytes: 5e11,
@@ -56,8 +57,9 @@ const defaultDrives = (): DriveReading[] => [
     readBytes: 9.1e12, writtenBytes: 4.4e12, readOps: 210e6, writeOps: 120e6,
     rates: { readBytesPerSecond: 2e6, writeBytesPerSecond: 1e6, readOpsPerSecond: 20, writeOpsPerSecond: 8, retndReadBytesPerSecond: 0.2e6, retndWriteBytesPerSecond: 0.5e6 },
     wearPercent: 2, powerOnDays: 19, temperatureC: 36, health: "passed",
-    ratingTbw: 180, ratingSource: "setting in drives.devices",
-    yearsLeft: { mean: 3.4, sd: null, basis: "lifetime_average" }, workload: null, warnings: [], missing: []
+    ratingTbw: 180, ratingSource: "setting", ratingSourceUrl: null,
+    yearsLeftReason: null,
+    yearsLeft: { mean: 3.4, sd: null, basis: "lifetime_average", weeks: 2 }, workload: null, warnings: [], missing: []
   },
   {
     id: "sdb", path: "/dev/sdb", model: "WDC WD80EFAX 8TB", kind: "hdd", sizeBytes: 8e12,
@@ -65,7 +67,8 @@ const defaultDrives = (): DriveReading[] => [
     readBytes: 190e12, writtenBytes: 60e12, readOps: 3.1e9, writeOps: 0.6e9,
     rates: { readBytesPerSecond: 20e6, writeBytesPerSecond: 2e6, readOpsPerSecond: 90, writeOpsPerSecond: 10, retndReadBytesPerSecond: 18e6, retndWriteBytesPerSecond: 1e6 },
     wearPercent: null, powerOnDays: 1320, temperatureC: 33, health: "passed",
-    ratingTbw: null, ratingSource: null,
+    ratingTbw: null, ratingSource: null, ratingSourceUrl: null,
+    yearsLeftReason: "hard_disk",
     yearsLeft: null, workload: { tbPerYear: 38.4, ratedTbPerYear: 180 }, warnings: [], missing: []
   },
   {
@@ -73,7 +76,7 @@ const defaultDrives = (): DriveReading[] => [
     sets: [],
     readBytes: null, writtenBytes: null, readOps: null, writeOps: null, rates: null,
     wearPercent: null, powerOnDays: null, temperatureC: null, health: "unknown",
-    ratingTbw: null, ratingSource: null, yearsLeft: null, workload: null, warnings: [],
+    ratingTbw: null, ratingSource: null, ratingSourceUrl: null, yearsLeft: null, yearsLeftReason: "not_available", workload: null, warnings: [],
     missing: [{ what: "SMART readings", why: "A virtual disk does not report the drive underneath it.", allow: null }]
   }
 ];
@@ -81,7 +84,7 @@ const defaultDrives = (): DriveReading[] => [
 const reportFor = (scenario: string): DrivesReport => {
   if (scenario === "drives-off") {
     return {
-      enabled: false, readAt: null, drives: [],
+      enabled: false, reader: "none", readAt: null, drives: [],
       missing: [{ what: "Drive readings", why: "Drives are not switched on.", allow: "List the devices under drives.devices in config.yaml, or add them in Settings." }]
     };
   }
@@ -90,7 +93,7 @@ const reportFor = (scenario: string): DrivesReport => {
     const nvme = drives[0];
     Object.assign(nvme, {
       readBytes: null, writtenBytes: null, readOps: null, writeOps: null, wearPercent: null, powerOnDays: null,
-      temperatureC: null, health: "unknown", yearsLeft: null, ratingTbw: null, ratingSource: null,
+      temperatureC: null, health: "unknown", yearsLeft: null, yearsLeftReason: "no_rating", ratingTbw: null, ratingSource: null, ratingSourceUrl: null,
       missing: [{
         what: "SMART readings", why: "The container cannot see /dev/nvme0.",
         allow: "Run the container with --device /dev/nvme0 and list the device under drives.devices."
@@ -98,10 +101,10 @@ const reportFor = (scenario: string): DrivesReport => {
     });
   }
   if (scenario === "drives-warning") {
-    drives[0].yearsLeft = { mean: 0.8, sd: 0.3, basis: "weekly_writes" };
-    drives[0].warnings = ["Less than a year left at the rate this drive is written."];
+    drives[0].yearsLeft = { mean: 0.8, sd: 0.3, basis: "weekly_writes", weeks: 12 };
+    drives[0].warnings = [{ code: "years_left_under_one", message: "Less than a year left at the rate this drive is written." }];
   }
-  return { enabled: true, readAt: "2026-12-24T06:00:00Z", drives, missing: [] };
+  return { enabled: true, reader: "smartctl", readAt: "2026-12-24T06:00:00Z", drives, missing: [] };
 };
 
 const defaultDriveSettings = (scenario: string): DriveSettings =>

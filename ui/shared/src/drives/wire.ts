@@ -1,30 +1,15 @@
 import type {
-  CostCell, CostColumn, CostRowKey, DriveDeviceSetting, DriveHealth, DriveKind, DriveMissing, DriveReading,
+  CostCell, CostColumn, CostRowKey, DriveDeviceSetting, DriveMissing, DriveReading,
   DriveSettings, DriveSettingsPatch, DrivesReport, StorageCostSettings, StorageCostSettingsPatch, StorageCostTable
 } from "./types";
 import { COST_ROWS } from "./types";
-
-interface WireMissing { what: string; why: string; allow?: string | null }
-interface WireDrive {
-  id: string; path: string; model: string; kind: DriveKind; size_bytes?: number | null; sets?: string[];
-  read_bytes?: number | null; written_bytes?: number | null; read_ops?: number | null; write_ops?: number | null;
-  rates?: {
-    read_bps?: number | null; write_bps?: number | null; read_ops_ps?: number | null; write_ops_ps?: number | null;
-    retnd_read_bps?: number | null; retnd_write_bps?: number | null;
-  } | null;
-  wear_percent?: number | null; power_on_days?: number | null; temperature_c?: number | null; health?: DriveHealth;
-  rating_tbw?: number | null; rating_source?: string | null;
-  years_left?: { mean: number; sd?: number | null; basis: string } | null;
-  workload?: { tb_per_year: number; rated_tb_per_year?: number | null } | null;
-  warnings?: string[]; missing?: WireMissing[];
-}
-export interface WireDrivesResponse { enabled: boolean; read_at?: string | null; drives?: WireDrive[]; missing?: WireMissing[] }
+import type { WireDrive, WireDriveMissing, WireDrivesResponse } from "@shared/api/generated/contract";
 
 const n = (v: number | null | undefined): number | null => v ?? null;
-const fromMissing = (m: WireMissing): DriveMissing => ({ what: m.what, why: m.why, allow: m.allow ?? null });
+const fromMissing = (m: WireDriveMissing): DriveMissing => ({ what: m.what ?? "", why: m.why ?? "", allow: m.allow ?? null });
 
 const fromDrive = (d: WireDrive): DriveReading => ({
-  id: d.id, path: d.path, model: d.model, kind: d.kind, sizeBytes: n(d.size_bytes), sets: d.sets ?? [],
+  id: d.id ?? "", path: d.path ?? "", model: d.model ?? "", kind: d.kind ?? "unknown", sizeBytes: n(d.size_bytes), sets: d.sets ?? [],
   readBytes: n(d.read_bytes), writtenBytes: n(d.written_bytes), readOps: n(d.read_ops), writeOps: n(d.write_ops),
   rates: d.rates
     ? {
@@ -33,15 +18,20 @@ const fromDrive = (d: WireDrive): DriveReading => ({
         retndReadBytesPerSecond: n(d.rates.retnd_read_bps), retndWriteBytesPerSecond: n(d.rates.retnd_write_bps)
       }
     : null,
-  wearPercent: n(d.wear_percent), powerOnDays: n(d.power_on_days), temperatureC: n(d.temperature_c),
-  health: d.health ?? "unknown", ratingTbw: n(d.rating_tbw), ratingSource: d.rating_source ?? null,
-  yearsLeft: d.years_left ? { mean: d.years_left.mean, sd: n(d.years_left.sd), basis: d.years_left.basis } : null,
-  workload: d.workload ? { tbPerYear: d.workload.tb_per_year, ratedTbPerYear: n(d.workload.rated_tb_per_year) } : null,
-  warnings: d.warnings ?? [], missing: (d.missing ?? []).map(fromMissing)
+  wearPercent: n(d.wear_used), powerOnDays: n(d.power_on_days), temperatureC: n(d.temperature_c),
+  health: d.health ?? "unknown", ratingTbw: n(d.rating_tbw), ratingSource: d.rating_source ?? null, ratingSourceUrl: d.rating_source_url ?? null,
+  yearsLeft: d.years_left && d.years_left.mean !== undefined
+    ? { mean: d.years_left.mean, sd: n(d.years_left.sd), basis: d.years_left.basis ?? "", weeks: d.years_left.weeks ?? 0 }
+    : null,
+  yearsLeftReason: d.years_left_reason ?? null,
+  workload: d.workload ? { tbPerYear: n(d.workload.tb_per_year), ratedTbPerYear: n(d.workload.rated_tb_per_year) } : null,
+  warnings: (d.warnings ?? []).map((w) => ({ code: w.code ?? "", message: w.message ?? "" })),
+  missing: (d.missing ?? []).map(fromMissing)
 });
 
 export const fromWireDrives = (r: WireDrivesResponse): DrivesReport => ({
-  enabled: r.enabled, readAt: r.read_at ?? null, drives: (r.drives ?? []).map(fromDrive), missing: (r.missing ?? []).map(fromMissing)
+  enabled: r.enabled ?? false, reader: r.reader ?? "none", readAt: r.read_at ?? null,
+  drives: (r.drives ?? []).map(fromDrive), missing: (r.missing ?? []).map(fromMissing)
 });
 
 interface WireCell { value?: number | null; reason?: string | null }

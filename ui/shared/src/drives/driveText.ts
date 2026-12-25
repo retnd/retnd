@@ -1,4 +1,4 @@
-import type { DriveKind, DriveRates, DriveWorkload, DriveYearsLeft } from "./types";
+import type { DriveKind, DriveRates, DriveWorkload, DriveYearsLeft, RatingSource } from "./types";
 
 export const MISSING = "missing";
 
@@ -14,14 +14,38 @@ export function basisSentence(basis: string): string {
       return "Rated endurance minus what was written, divided by the mean of the weekly writes. The spread is how much those weeks differ, carried through to years.";
     case "lifetime_average":
       return "Fewer than four full weeks of readings so far, so this uses the lifetime average of writes and has no spread.";
-    case "wear_percent":
-      return "No rated endurance is known for this drive, so this comes from the wear percentage the drive reports.";
     default:
       return "Basis: " + basis + ".";
   }
 }
 
+export function ratingSentence(tbw: number, source: RatingSource | null, url: string | null): string {
+  const base = "Rated for " + tbw + " TBW. ";
+  if (source === "setting") return base + "Source: your setting under drives.devices.";
+  if (source === "table") return base + "Source: the maker's published rating" + (url ? " (" + url + ")" : "") + ".";
+  if (source === "wear") return base + "No rating is known for this drive, so it was worked out from the wear percentage the drive reports.";
+  return base + "Source: " + MISSING + ".";
+}
+
+export function yearsLeftReasonSentence(reason: string | null): string | null {
+  switch (reason) {
+    case null:
+    case "hard_disk":
+    case "not_available":
+      return null;
+    case "no_rating":
+      return "Years left: " + MISSING + ". No rated endurance is known for this drive. Add rated_tbw for it under drives.devices.";
+    case "no_writes":
+      return "Years left: " + MISSING + ". Nothing has been written to this drive since retnd started counting, so there is no rate to project.";
+    case "not_enough_data":
+      return "Years left: " + MISSING + ". There are not enough readings yet.";
+    default:
+      return "Years left: " + MISSING + ". Reason: " + reason + ".";
+  }
+}
+
 export function workloadSentence(w: DriveWorkload): string {
+  if (w.tbPerYear === null) return "The yearly workload is " + MISSING + " until there are readings to work it out from.";
   const used = w.tbPerYear.toFixed(1) + " TB a year of reads and writes together";
   return w.ratedTbPerYear === null
     ? used + ". The maker's rating is not known, so there is no rating to compare it with."

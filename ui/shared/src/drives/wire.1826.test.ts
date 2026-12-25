@@ -8,14 +8,19 @@ describe("the drives wire shape (#1826)", () => {
     const r = fromWireDrives({
       enabled: true,
       drives: [
-        { id: "a", path: "/dev/a", model: "A", kind: "nvme", years_left: { mean: 6.2, sd: 1.1, basis: "weekly_writes" } },
-        { id: "b", path: "/dev/b", model: "B", kind: "ssd", years_left: { mean: 3.4, sd: null, basis: "lifetime_average" } },
-        { id: "c", path: "/dev/c", model: "C", kind: "hdd", workload: { tb_per_year: 38.4, rated_tb_per_year: 180 } }
+        { id: "a", path: "/dev/a", model: "A", kind: "nvme", years_left: { mean: 6.2, sd: 1.1, basis: "weekly_writes", weeks: 12 }, wear_used: 5, rating_source: "table", rating_source_url: "https://example.com", warnings: [{ code: "w", message: "m" }] },
+        { id: "b", path: "/dev/b", model: "B", kind: "ssd", years_left: { mean: 3.4, sd: null, basis: "lifetime_average", weeks: 2 } },
+        { id: "c", path: "/dev/c", model: "C", kind: "hdd", years_left_reason: "hard_disk", workload: { tb_per_year: 38.4, rated_tb_per_year: 180 } }
       ]
     });
-    expect(r.drives[0].yearsLeft).toEqual({ mean: 6.2, sd: 1.1, basis: "weekly_writes" });
+    expect(r.drives[0].yearsLeft).toEqual({ mean: 6.2, sd: 1.1, basis: "weekly_writes", weeks: 12 });
+    expect(r.drives[0].wearPercent).toBe(5);
+    expect(r.drives[0].ratingSource).toBe("table");
+    expect(r.drives[0].ratingSourceUrl).toBe("https://example.com");
+    expect(r.drives[0].warnings).toEqual([{ code: "w", message: "m" }]);
     expect(r.drives[1].yearsLeft?.sd).toBeNull();
     expect(r.drives[2].yearsLeft).toBeNull();
+    expect(r.drives[2].yearsLeftReason).toBe("hard_disk");
     expect(r.drives[2].workload).toEqual({ tbPerYear: 38.4, ratedTbPerYear: 180 });
   });
 
@@ -25,10 +30,17 @@ describe("the drives wire shape (#1826)", () => {
     expect(d.readBytes).toBeNull();
     expect(d.wearPercent).toBeNull();
     expect(d.health).toBe("unknown");
+    expect(d.rates).toBeNull();
+  });
+
+  it("keeps a missing share of retnd's own reads as null", () => {
+    const d = fromWireDrives({ enabled: true, drives: [{ id: "a", rates: { read_bps: 5, write_bps: 1, read_ops_ps: 2, write_ops_ps: 1, retnd_read_bps: null, retnd_write_bps: null } }] }).drives[0];
+    expect(d.rates?.retndReadBytesPerSecond).toBeNull();
+    expect(d.rates?.readBytesPerSecond).toBe(5);
   });
 
   it("carries why something is missing and how to allow it", () => {
-    const r = fromWireDrives({ enabled: false, missing: [{ what: "Drive readings", why: "off", allow: "set drives.devices" }, { what: "x", why: "y" }] });
+    const r = fromWireDrives({ enabled: false, reader: "none", missing: [{ what: "Drive readings", why: "off", allow: "set drives.devices" }, { what: "x", why: "y" }] });
     expect(r.missing).toEqual([
       { what: "Drive readings", why: "off", allow: "set drives.devices" },
       { what: "x", why: "y", allow: null }

@@ -2,7 +2,7 @@ import "./drives.css";
 import { useEffect, useState } from "react";
 import { useApi } from "@shared/api/ApiContext";
 import { useMounted } from "@shared/hooks/useMounted";
-import { describeFailure } from "@shared/api/failure";
+import { apiErrorOf, describeFailure, isNotConfigured } from "@shared/api/failure";
 import type { StorageCostSettings, StorageCostSettingsPatch } from "./types";
 
 const text = (v: number | null) => (v === null ? "" : String(v));
@@ -21,12 +21,17 @@ export function StorageCostSettingsCard({ readOnly }: { readOnly: boolean }) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  const [notConfigured, setNotConfigured] = useState(false);
 
   useEffect(() => {
     let live = true;
     api.getStorageCostSettings().then(
       (s) => { if (live) { setSaved(s); setDraft(draftOf(s)); } },
-      (e: unknown) => { if (live) setError(describeFailure(e, "could not read the price settings").message); }
+      (e: unknown) => {
+        if (!live) return;
+        if (isNotConfigured(apiErrorOf(e))) setNotConfigured(true);
+        else setError(describeFailure(e, "could not read the price settings").message);
+      }
     );
     return () => { live = false; };
   }, [api]);
@@ -101,6 +106,7 @@ export function StorageCostSettingsCard({ readOnly }: { readOnly: boolean }) {
             </div>
           </>
         ) : null}
+        {notConfigured ? <p style={{ margin: 0 }}>This is part of a configuration this instance has not been given yet. It becomes editable once the first backup set has been added.</p> : null}
         {done ? <p style={{ margin: 0 }} role="status">Saved. Older retnd releases refuse the storage_costs key, so take it out before you go back.</p> : null}
         {error ? <p style={{ margin: 0 }} role="alert">{error}</p> : null}
       </div>

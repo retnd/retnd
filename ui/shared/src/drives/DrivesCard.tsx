@@ -2,8 +2,11 @@ import "./drives.css";
 import { Link } from "react-router-dom";
 import { useApi } from "@shared/api/ApiContext";
 import { useAsync } from "@shared/hooks/useAsync";
-import { describeFailure } from "@shared/api/failure";
-import { basisSentence, driveKindLabel, formatCount, formatSize, formatTerabytes, formatYearsLeft, MISSING, ratesLine, workloadSentence } from "./driveText";
+import { describeFailure, isNothingThereYet } from "@shared/api/failure";
+import {
+  basisSentence, driveKindLabel, formatCount, formatSize, formatTerabytes, formatYearsLeft, MISSING, ratesLine, ratingSentence,
+  workloadSentence, yearsLeftReasonSentence
+} from "./driveText";
 import type { DriveMissing, DriveReading } from "./types";
 
 function MissingNote({ items }: { items: DriveMissing[] }) {
@@ -31,8 +34,8 @@ function Drive({ d }: { d: DriveReading }) {
         <span className="drive__path">{d.path}</span>
       </div>
       {d.sets.length > 0 ? <p className="drive__note">Holds: {d.sets.join(", ")}</p> : null}
-      {d.warnings.map((text) => (
-        <p key={text} className={"drive__warning" + (d.health === "failing" ? " drive__warning--failing" : "")} role="status" data-testid={"drive-warning-" + d.id}>{text}</p>
+      {d.warnings.map((w) => (
+        <p key={w.code} className={"drive__warning" + (d.health === "failing" ? " drive__warning--failing" : "")} role="status" data-testid={"drive-warning-" + d.id}>{w.message}</p>
       ))}
       {unavailable ? <p className="drive__note">Health, wear and years left: not available for a {d.kind === "virtual" ? "virtual disk" : "network share"}.</p> : null}
       {!unavailable ? (
@@ -51,11 +54,12 @@ function Drive({ d }: { d: DriveReading }) {
         <div>
           <div className="drive__years-label">Years left</div>
           <div className="drive__years" data-testid="drive-years">{formatYearsLeft(d.yearsLeft)}</div>
-          <p className="drive__note" data-testid="drive-basis">{basisSentence(d.yearsLeft.basis)}</p>
-          {d.ratingTbw !== null ? (
-            <p className="drive__note">Rated for {d.ratingTbw} TBW. Source: {d.ratingSource ?? MISSING}.</p>
-          ) : null}
+          <p className="drive__note" data-testid="drive-basis">{basisSentence(d.yearsLeft.basis)} Built from {d.yearsLeft.weeks} full {d.yearsLeft.weeks === 1 ? "week" : "weeks"}.</p>
+          {d.ratingTbw !== null ? <p className="drive__note">{ratingSentence(d.ratingTbw, d.ratingSource, d.ratingSourceUrl)}</p> : null}
         </div>
+      ) : null}
+      {!d.yearsLeft && yearsLeftReasonSentence(d.yearsLeftReason) ? (
+        <p className="drive__note" data-testid="drive-years-missing">{yearsLeftReasonSentence(d.yearsLeftReason)}</p>
       ) : null}
       {d.workload ? (
         <div>
@@ -71,6 +75,7 @@ function Drive({ d }: { d: DriveReading }) {
 export function DrivesCard() {
   const api = useApi();
   const report = useAsync(() => api.getDrives(), [api]);
+  if (isNothingThereYet(report.error)) return null;
   return (
     <section className="card" aria-label="Drives" data-testid="drives-card">
       <div className="card__header">

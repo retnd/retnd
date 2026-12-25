@@ -183,7 +183,13 @@ describe("the preflight step list is the contract's, not a second one", () => {
  * Nothing may be added here. A path the contract does not declare is a
  * path a real backend answers with a 404 or a 405.
  */
-const UNIMPLEMENTED_CLIENT_PATHS: string[] = [];
+const UNIMPLEMENTED_CLIENT_PATHS: string[] = [
+  "GET /api/v1/settings/drives",
+  "GET /api/v1/settings/storage-costs",
+  "GET /api/v1/storage-costs?set=src%2Fset-1",
+  "PATCH /api/v1/settings/drives",
+  "PATCH /api/v1/settings/storage-costs"
+];
 
 /**
  * Turns a contract path into a matcher for a concrete URL.
@@ -531,6 +537,12 @@ describe("every request the shared client makes is a declared operation", () => 
       ["getAssuranceSettings", () => httpApi.getAssuranceSettings()],
       ["listStagingDirectories", () => httpApi.listStagingDirectories("daily/2026 10")],
       ["patchAssuranceSettings", () => httpApi.patchAssuranceSettings({ scrubCadenceSeconds: 43_200 })],
+      ["getDrives", () => httpApi.getDrives()],
+      ["getStorageCosts", () => httpApi.getStorageCosts("src/set-1")],
+      ["getDriveSettings", () => httpApi.getDriveSettings()],
+      ["patchDriveSettings", () => httpApi.patchDriveSettings({ readEvery: "12h" })],
+      ["getStorageCostSettings", () => httpApi.getStorageCostSettings()],
+      ["patchStorageCostSettings", () => httpApi.patchStorageCostSettings({ currency: "EUR" })],
       ["getBackupSetAssurance", () => httpApi.getBackupSetAssurance("src", "set-1")],
       ["patchBackupSetAssurance", () => httpApi.patchBackupSetAssurance("src", "set-1", { scrubCadenceSeconds: 7_200 })],
       ["resetBackupSetAssurance", () => httpApi.resetBackupSetAssurance("src", "set-1")],

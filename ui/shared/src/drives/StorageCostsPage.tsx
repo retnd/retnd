@@ -1,7 +1,7 @@
 import "./drives.css";
 import { useApi } from "@shared/api/ApiContext";
 import { useAsync } from "@shared/hooks/useAsync";
-import { describeFailure } from "@shared/api/failure";
+import { describeFailure, isNothingThereYet, nothingThereYetCopy } from "@shared/api/failure";
 import { PageHeader } from "@shared/components/PageHeader";
 import { settingsLink } from "@shared/utilities/routes";
 import { Link } from "react-router-dom";
@@ -114,7 +114,7 @@ export function StorageCostsPage({ readOnly }: { readOnly: boolean }) {
   return (
     <div data-testid="storage-costs-page" data-read-only={readOnly}>
       <PageHeader title="Storage costs" subtitle="Your drives next to the providers you picked, in the same units" />
-      {tables.error ? <p>{describeFailure(tables.error, "could not read the storage costs").message}</p> : null}
+      {tables.error ? <p>{isNothingThereYet(tables.error) ? nothingThereYetCopy() : describeFailure(tables.error, "could not read the storage costs").message}</p> : null}
       {first ? (
         <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
           <div className="card"><div className="card__body" style={{ display: "flex", flexDirection: "column", gap: 8 }}>

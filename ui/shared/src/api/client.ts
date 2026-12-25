@@ -339,11 +339,12 @@ import type {
   VersionInfo
 } from "@shared/types/operation";
 import type { LiveActivity, SetActivity, SetActivityEvent, UnfinishedAction } from "@shared/types/activity";
+import type { WireDrivesResponse } from "@shared/api/generated/contract";
 import {
   fromWireDriveSettings, fromWireDrives, fromWireStorageCostSettings, fromWireStorageCosts, wireDrivePatch, wireStorageCostPatch
 } from "@shared/drives/wire";
 import type {
-  WireDriveSettingsResponse, WireDrivesResponse, WireStorageCostSettingsResponse, WireStorageCostsResponse
+  WireDriveSettingsResponse, WireStorageCostSettingsResponse, WireStorageCostsResponse
 } from "@shared/drives/wire";
 
 const BASE = "/api/v1";

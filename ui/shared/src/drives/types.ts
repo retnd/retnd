@@ -21,10 +21,18 @@ export interface DriveYearsLeft {
   mean: number;
   sd: number | null;
   basis: string;
+  weeks: number;
 }
 
+export interface DriveWarning {
+  code: string;
+  message: string;
+}
+
+export type RatingSource = "setting" | "table" | "wear";
+
 export interface DriveWorkload {
-  tbPerYear: number;
+  tbPerYear: number | null;
   ratedTbPerYear: number | null;
 }
 
@@ -45,15 +53,18 @@ export interface DriveReading {
   temperatureC: number | null;
   health: DriveHealth;
   ratingTbw: number | null;
-  ratingSource: string | null;
+  ratingSource: RatingSource | null;
+  ratingSourceUrl: string | null;
   yearsLeft: DriveYearsLeft | null;
+  yearsLeftReason: string | null;
   workload: DriveWorkload | null;
-  warnings: string[];
+  warnings: DriveWarning[];
   missing: DriveMissing[];
 }
 
 export interface DrivesReport {
   enabled: boolean;
+  reader: string;
   readAt: string | null;
   drives: DriveReading[];
   missing: DriveMissing[];

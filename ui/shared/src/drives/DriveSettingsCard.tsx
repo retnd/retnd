@@ -2,7 +2,7 @@ import "./drives.css";
 import { useEffect, useState } from "react";
 import { useApi } from "@shared/api/ApiContext";
 import { useMounted } from "@shared/hooks/useMounted";
-import { describeFailure } from "@shared/api/failure";
+import { apiErrorOf, describeFailure, isNotConfigured } from "@shared/api/failure";
 import type { DriveDeviceSetting, DriveSettings, DriveSettingsPatch } from "./types";
 
 interface DeviceDraft { path: string; ratedTbw: string; price: string; currency: string; bought: string; lifeLimitMonths: string; watts: string }
@@ -33,12 +33,17 @@ export function DriveSettingsCard({ readOnly }: { readOnly: boolean }) {
   const [devices, setDevices] = useState<DeviceDraft[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  const [notConfigured, setNotConfigured] = useState(false);
 
   useEffect(() => {
     let live = true;
     api.getDriveSettings().then(
       (s) => { if (live) { setSaved(s); setReadEvery(s.readEvery); setDevices(s.devices.map(toDraft)); } },
-      (e: unknown) => { if (live) setError(describeFailure(e, "could not read the drive settings").message); }
+      (e: unknown) => {
+        if (!live) return;
+        if (isNotConfigured(apiErrorOf(e))) setNotConfigured(true);
+        else setError(describeFailure(e, "could not read the drive settings").message);
+      }
     );
     return () => { live = false; };
   }, [api]);
@@ -111,6 +116,7 @@ export function DriveSettingsCard({ readOnly }: { readOnly: boolean }) {
             </div>
           </>
         ) : null}
+        {notConfigured ? <p style={{ margin: 0 }}>This is part of a configuration this instance has not been given yet. It becomes editable once the first backup set has been added.</p> : null}
         {done ? <p style={{ margin: 0 }} role="status">Saved. Older retnd releases refuse the drives key, so take it out before you go back.</p> : null}
         {error ? <p style={{ margin: 0 }} role="alert">{error}</p> : null}
       </div>
