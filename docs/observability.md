@@ -25,7 +25,7 @@ This is the number to trust. Container BlockIO (`docker stats`) counts a read on
 
 `validator` is the built-in structure check only. A validator script is another process, so what it reads cannot be counted here, and the number is not the complete read volume of a recovery test. Reconcile and scrub reads also run in the idle I/O class on Linux, as a best effort: only some I/O schedulers (BFQ) honour it, and a kernel or container that refuses it is not an error. The rate limit is what actually bounds the load.
 
-Verification reads (`reconcile`, `scrub`, `recovery_test`, `validator`) share one rate limit, `assurance.scrub.max_read_rate` in bytes per second. It defaults to 40 MB/s (41943040) and `0` means unlimited. `retnd_read_rate_limit_bytes_per_second` reports the value in force. `transfer` and `delete_gate` are counted and never paced, because somebody is waiting on them.
+Verification reads (`reconcile`, `scrub`, `recovery_test`, `validator`) share one rate limit, `assurance.scrub.max_read_rate` in bytes per second. It defaults to 40 MB/s (41943040) and `0` means unlimited. `retnd_read_rate_limit_bytes_per_second` reports the value in force. `transfer` and `delete_gate` are counted and never paced, because somebody is waiting on them. `delete_gate` also counts the one full read of a set's last known good that prune makes before its first delete.
 
 `retnd_scrub_coverage_age_seconds{backup_set}` is the age of the oldest content check in a set, and `retnd_last_full_coverage_timestamp_seconds` is when every copy had last been checked. Both are absent until there is a reading.
 

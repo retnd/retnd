@@ -506,7 +506,11 @@ Worth reading before you upgrade:
   cycle after the upgrade takes a baseline from `stat` and does not claim the content was
   verified. What this costs is stated in `docs/design/1821-reconcile-metadata.md`: rot that leaves
   size, mtime, ctime and inode alone is found by the scrub within its cadence (7 days by default),
-  not within the poll interval. The check before a remote delete still hashes the whole file.
+  not within the poll interval. The check before a remote delete still hashes the whole file, and so
+  does prune: before the first delete of a set it reads the restore point it keeps as last known good,
+  quarantines it if it no longer matches and plans again without it, or deletes nothing in the set when
+  it cannot be read. Integrity mode's full read now also counts for the scrub's schedule, so the scrub
+  does not read the same copy again within its cadence.
 - **Checking a backup set's hooks no longer fails as "could not reach the retnd service" when the check is slow** (#1446). The check reads and hashes every script and opens a connection to the Host Workflow Runner and to the source, and the engine gives it five minutes, but the UI host's proxy cut every route off at five seconds, so a slow check came back as a bare 502. That route gets 25 seconds to start answering now; every other route keeps five.
 - **An incremental set reads as restore points, never as artifacts** (#1707). A set on the
   incremental engine was judged from its artifact journal, which it never writes, so after

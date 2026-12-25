@@ -36,6 +36,10 @@ passing read records the identity it read, the time, and clears the change mark.
 
 - **The delete gate** (`lifecycle.DeleteRemote`) hashes the whole file immediately before any
   remote delete. Nothing destructive relies on the cheaper check.
+- **Prune** (`retnd retention apply`) reads the restore point it keeps as last known good in full,
+  as op `delete_gate`, before the first delete of a set, and compares it with the journal. A copy
+  that fails is quarantined and the plan is made again without it, so older copies are never
+  deleted on the strength of it. A restore point that cannot be read holds every delete in the set.
 - **A row whose own two size records contradict each other** (#662, #663). Reconcile still hashes
   the file to settle it, through the counted reader as op `reconcile`. That row stays
   contradictory until somebody repairs it, so it is the one case where reconcile still reads on
@@ -44,7 +48,8 @@ passing read records the identity it read, the time, and clears the change mark.
   be damaged.
 - **`FullContent`** on `reconcile.Deps` (set for sets whose assurance priority is integrity): every
   local copy is hashed through the reader each pass, and a passing hash records the copy as
-  content verified so the scrub does not read it twice.
+  content verified, on the copy and on its placement schedule, so the scrub does not read it
+  again within its cadence.
 - **A journal that cannot store identities** (a test double without the new methods): reconcile falls
   back to the old full hash.
 

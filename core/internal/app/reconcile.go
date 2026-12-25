@@ -77,6 +77,9 @@ func (s *Service) reconcileOne(ctx context.Context, source transport.Source, set
 	deps := reconcile.Deps{Journal: s.Journal, Transport: s.Transport, Now: s.Now, Reads: s.Reads}
 	deps.FullContent = s.setOnIntegrity(set)
 	deps.Reads = s.readsForPriority(deps.FullContent)
+	if _, bs, ok := s.backupSetConfigFor(set); ok && deps.FullContent {
+		deps.ScrubInterval = bs.Assurance.Revalidation(bs.Revalidation).Interval.Duration()
+	}
 	var rep reconcile.Report
 	err := retry.Do(ctx, s.retryPolicy(), nil, func(ctx context.Context) error {
 		var err error
