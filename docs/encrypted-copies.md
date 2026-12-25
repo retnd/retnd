@@ -57,9 +57,10 @@ passphrase as `<domain>.custody.json` and holds three timestamps and nothing els
 ### Object names are visible, and that matters when you choose a destination
 
 Whoever holds the bucket can list it. With encryption on they can read the source name,
-the backup-set name, each file name, the size (the plaintext size plus the age header and 16 bytes per 64 KiB), and the
-timestamps. They cannot read what is in the file. The recovery sidecar is plain JSON too, but it
-sits beside the local copy and is not uploaded to the medium. If the names themselves are sensitive, put nothing sensitive in them, or pick a
+the backup-set name, each file name, the size (the plaintext size plus the age header and
+16 bytes per 64 KiB) and the timestamps. They cannot read what is in the file. The recovery
+sidecar is plain JSON too, but it sits beside the local copy and is not uploaded to the
+medium. If the names themselves are sensitive, put nothing sensitive in them, or pick a
 destination you trust with them. The layout does not change for encrypted copies, because
 changing it would orphan every plaintext object already in the bucket (ADR 0028).
 
