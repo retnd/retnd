@@ -58,6 +58,8 @@ type Deps struct {
 
 	ScrubInterval time.Duration
 
+	Prior *Confirmation
+
 	settled *localValidity
 }
 

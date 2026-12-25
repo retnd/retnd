@@ -35,6 +35,7 @@ import { useDestructiveGate } from "@shared/hooks/useDestructiveGate";
 import { gateRefusalNotice, isGateRefusal } from "@shared/api/gate";
 import type { GateRefusalNotice } from "@shared/api/gate";
 import { retentionApplyCommand } from "@shared/pages/snapshotCommands";
+import { followRetentionApply } from "@shared/pages/followRetentionApply";
 import { RetentionTierBadges } from "@shared/components/RetentionBadge";
 import { DisplacedBy, RetentionSlots } from "@shared/components/RetentionSlots";
 import { Icon } from "@shared/design-system/icons";
@@ -84,6 +85,7 @@ export function RetentionPreviewDialog({
   // change it, so it is drawn as its own notice with the terminal command
   // rather than as "Could not apply retention".
   const [gateNotice, setGateNotice] = useState<GateRefusalNotice | null>(null);
+  const [following, setFollowing] = useState<RetentionPlan | null>(null);
   const mountedRef = useMounted();
 
   const plan = useResource<RetentionPlan>(
@@ -175,14 +177,23 @@ export function RetentionPreviewDialog({
     }
     api
       .applyRetention(source, set, p.planId)
-      .then(() => {
+      .then(async (applied) => {
+        if (applied.running && applied.operationId) {
+          if (mountedRef.current) {
+            setConfirming(false);
+            setFollowing(applied);
+          }
+          await followRetentionApply(api, applied.operationId, () => mountedRef.current);
+        }
         if (!mountedRef.current) return;
         setConfirming(false);
+        setFollowing(null);
         onClose();
       })
       .catch((e: unknown) => {
         if (!mountedRef.current) return;
         setConfirming(false);
+        setFollowing(null);
         const refused = describeApplyError(e);
         setApplyError(refused);
         if (isGateRefusal(e)) {
@@ -225,6 +236,17 @@ export function RetentionPreviewDialog({
               </p>
             </InfoTooltip>
           </div>
+
+          {following ? (
+            <div role="status" style={{ padding: "16px 22px 0" }}>
+              <Banner tone="info" dismissible={false} style={{ fontSize: "var(--text-sm)" }}>
+                <span>
+                  {(following.restorePointRead ? following.restorePointRead + " " : "") +
+                    "Nothing is deleted until that read is done. It keeps going if you close this window, and backups are not held up meanwhile."}
+                </span>
+              </Banner>
+            </div>
+          ) : null}
 
           {!applyError && gate.state === "shut" ? (
             <div style={{ padding: "16px 22px 0" }}>
@@ -432,7 +454,7 @@ export function RetentionPreviewDialog({
             <InfoTooltip id="retention.preview.continue" alignEnd>
               <button
                 className="btn btn--destructive"
-                disabled={!p || stale || p.deleteCount === 0}
+                disabled={!p || stale || p.deleteCount === 0 || following !== null}
                 onClick={() => setConfirming(true)}
               >
                 Continue…

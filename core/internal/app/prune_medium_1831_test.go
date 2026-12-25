@@ -136,3 +136,25 @@ func TestIssue1831_PrunePreviewSaysWhyAMediumOnlyRestorePointHoldsTheDelete(t *t
 		t.Errorf("the preview does not say the medium copy has not been read: %q", plan.RestorePointRead)
 	}
 }
+
+func TestIssue1831_PrunePreviewSentencesAreCompleteSentences(t *testing.T) {
+	rig := newPruneRig1831(t, "", "alpha")
+	plan, err := rig.svc.PrunePreview(context.Background(), rig.sets[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "Before the first delete, new.dump is read in full and compared with the journal. If it no longer matches, it is quarantined and this plan is made again without it, and if it cannot be read, nothing in this backup set is deleted."
+	if plan.RestorePointRead != want {
+		t.Errorf("read sentence = %q, want %q", plan.RestorePointRead, want)
+	}
+
+	rig.addMediumCopyOfNewest(t, 0, state.VerificationExistence, nil, true)
+	plan, err = rig.svc.PrunePreview(context.Background(), rig.sets[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want = "Nothing in this backup set can be deleted yet: new.dump is only on storage medium offsite, and no full read of that copy is on record from the last 7 days. Read that copy in full first."
+	if plan.RestorePointRead != want {
+		t.Errorf("hold sentence = %q, want %q", plan.RestorePointRead, want)
+	}
+}

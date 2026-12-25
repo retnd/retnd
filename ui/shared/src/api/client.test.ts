@@ -366,7 +366,7 @@ describe("retention preview/apply: wire contract (apps/common/webhost/handlers_r
       reclaim_bytes: 0,
       retention: { timezone: "UTC", week_starts_on: "monday", protect_last_known_good: true, tiers: [] },
       retention_is_override: false,
-      restore_point_read: "before the first delete, new.dump is read in full",
+      restore_point_read: "Before the first delete, new.dump is read in full and compared with the journal. If it no longer matches, it is quarantined and this plan is made again without it, and if it cannot be read, nothing in this backup set is deleted.",
       set_aside: ["new.dump"],
       verdicts: []
     });
@@ -374,7 +374,7 @@ describe("retention preview/apply: wire contract (apps/common/webhost/handlers_r
 
     const plan = await httpApi.previewRetention("production", "postgres-primary");
 
-    expect(plan.restorePointRead).toBe("before the first delete, new.dump is read in full");
+    expect(plan.restorePointRead).toBe("Before the first delete, new.dump is read in full and compared with the journal. If it no longer matches, it is quarantined and this plan is made again without it, and if it cannot be read, nothing in this backup set is deleted.");
     expect(plan.setAside).toEqual(["new.dump"]);
     vi.unstubAllGlobals();
   });

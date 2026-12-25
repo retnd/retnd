@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/retnd/retnd/core/internal/config"
@@ -129,30 +130,11 @@ func (s *Service) PrunePreview(ctx context.Context, set model.BackupSetID) (Prun
 	return s.PrunePreviewAt(ctx, set, s.now())
 }
 
-// PrunePreviewAt is PrunePreview against a caller-supplied instant rather
-// than this Service's own clock.
-//
-// The instant is an input to the verdict set, not an implementation
-// detail: internal/retention/gfs.go anchors every GFS tier span on the
-// civil date `at` falls in, so the same journal snapshot and the same
-// configuration produce a different, entirely correct verdict set either
-// side of a civil-day boundary (or a DST transition). core/service's
-// preview/apply envelope has to decide "was the plan the administrator
-// confirmed still the plan that would run" across a window of up to its
-// own plan TTL, and it cannot answer that if each of its two derivations
-// silently reads a different clock — so it pins one instant and passes it
-// to both this method and PruneApplySnapshot below. See core/service/
-// retention.go's ApplyRetentionPlan for the comparison that pinning makes
-// possible.
 func (s *Service) PrunePreviewAt(ctx context.Context, set model.BackupSetID, at time.Time) (PrunePlan, error) {
 	records, bs, err := s.pruneInputsFor(ctx, set)
 	if err != nil {
 		return PrunePlan{}, err
 	}
-	// Issue #333: the set's own resolved policy, which Validate filled
-	// in from its override when it declares one and from the global
-	// policy otherwise. Reading s.Config.Retention here instead would
-	// silently ignore every per-set override.
 	verdicts, err := retention.PruneDecide(at, bs.Retention, bs, records, ActiveMediumFromRecords(records))
 	if err != nil {
 		return PrunePlan{}, fmt.Errorf("app: prune preview: %s: %w", set, err)
@@ -166,12 +148,12 @@ func (s *Service) PrunePreviewAt(ctx context.Context, set model.BackupSetID, at 
 		return PrunePlan{}, fmt.Errorf("app: prune preview: %s: %w", set, err)
 	}
 	plan := PrunePlan{Set: set, Verdicts: verdicts, Records: records, RetentionIsOverride: bs.RetentionIsOverride(), Retention: bs.Retention, HomePlan: homePlan, Slots: slots}
-	if rec, ok, err := restorePointToRead(at, bs, records, verdicts); err != nil {
+	check, ok, err := restorePointToCheck(at, bs, records, verdicts)
+	if err != nil {
 		return PrunePlan{}, fmt.Errorf("app: prune preview: %s: %w", set, err)
-	} else if ok {
-		plan.RestorePointRead = fmt.Sprintf(
-			"before the first delete, %s is read in full and compared with the journal; if it no longer matches it is quarantined and this plan is made again without it, and if it cannot be read nothing in this backup set is deleted",
-			rec.Artifact.Name)
+	}
+	if ok {
+		plan.RestorePointRead = check.sentence
 	}
 	return plan, nil
 }
@@ -197,23 +179,33 @@ func (s *Service) PruneApply(ctx context.Context, set model.BackupSetID) (PruneP
 	return s.PruneApplySnapshot(ctx, set, s.now(), records)
 }
 
-// PruneApplySnapshot deletes the local file behind every PruneDelete
-// verdict derived from exactly the records snapshot and the instant the
-// caller hands over, instead of re-reading the journal and re-reading the
-// clock for itself.
-//
-// This is what lets core/service apply the verdict set it actually
-// compared against the one the administrator confirmed, rather than a
-// second set derived from a journal snapshot and a clock reading nobody
-// ever reviewed. internal/retention.PruneApply's own immediately-before-
-// delete safety re-check (path containment, symlinks, last-known-good,
-// against the real current disk state) still runs on every artifact, so
-// pinning the decision does not pin the safety check to stale evidence:
-// the decision is the reviewed one, the disk check is fresh. Under
-// selection: additional the backup that took a slot is read fresh from the
-// journal too (currentRecord), since the snapshot it came out of cannot
-// show it going bad after the review.
+type RestorePointReading = reconcile.Confirmation
+
+func (s *Service) ReadRestorePoint(ctx context.Context, set model.BackupSetID, at time.Time, records []state.Record) (*RestorePointReading, error) {
+	_, bs, ok := s.backupSetConfigFor(set)
+	if !ok {
+		return nil, &NotFoundError{Kind: "backup set", Name: set.String()}
+	}
+	verdicts, err := retention.PruneDecide(at, bs.Retention, bs, records, ActiveMediumFromRecords(records))
+	if err != nil {
+		return nil, fmt.Errorf("app: read restore point: %s: %w", set, err)
+	}
+	check, ok, err := restorePointToCheck(at, bs, records, verdicts)
+	if err != nil || !ok || !check.read {
+		return nil, err
+	}
+	reading, err := reconcile.ReadBeforeDelete(ctx, s.reconcileDeps(), check.rec)
+	if err != nil {
+		return nil, fmt.Errorf("app: read restore point: %s: %w", set, err)
+	}
+	return &reading, nil
+}
+
 func (s *Service) PruneApplySnapshot(ctx context.Context, set model.BackupSetID, at time.Time, records []state.Record) (PrunePlan, error) {
+	return s.PruneApplyAfterRead(ctx, set, at, records, nil)
+}
+
+func (s *Service) PruneApplyAfterRead(ctx context.Context, set model.BackupSetID, at time.Time, records []state.Record, prior *RestorePointReading) (PrunePlan, error) {
 	src, bs, ok := s.backupSetConfigFor(set)
 	if !ok {
 		return PrunePlan{}, &NotFoundError{Kind: "backup set", Name: set.String()}
@@ -221,7 +213,7 @@ func (s *Service) PruneApplySnapshot(ctx context.Context, set model.BackupSetID,
 	var verdicts []retention.PruneVerdict
 	var setAside []model.ArtifactID
 	for {
-		hold, quarantined, err := s.confirmRestorePoint(ctx, at, src, bs, records)
+		hold, quarantined, err := s.confirmRestorePoint(ctx, at, src, bs, records, prior)
 		if err != nil {
 			return PrunePlan{}, fmt.Errorf("app: prune apply: %s: %w", set, err)
 		}
@@ -247,8 +239,6 @@ func (s *Service) PruneApplySnapshot(ctx context.Context, set model.BackupSetID,
 	if err != nil {
 		return PrunePlan{}, fmt.Errorf("app: prune apply: %s: %w", set, err)
 	}
-	// Counted over the same records and instant the deletes were decided
-	// from, so the applied plan reports the slots its verdicts came from.
 	slots, err := retention.GFSSlots(at, bs.Retention, set, records)
 	if err != nil {
 		return PrunePlan{}, fmt.Errorf("app: prune apply: %s: %w", set, err)
@@ -349,45 +339,95 @@ func (s *Service) mediumPruner() retention.MediumPruner {
 	return r
 }
 
-func restorePointToRead(at time.Time, bs config.BackupSet, records []state.Record, verdicts []retention.PruneVerdict) (state.Record, bool, error) {
+type restorePointCheck struct {
+	rec      state.Record
+	read     bool
+	hold     string
+	sentence string
+}
+
+func restorePointToCheck(at time.Time, bs config.BackupSet, records []state.Record, verdicts []retention.PruneVerdict) (restorePointCheck, bool, error) {
 	deleting := false
 	for _, v := range verdicts {
 		deleting = deleting || v.Action == retention.PruneDelete
 	}
 	if !deleting {
-		return state.Record{}, false, nil
+		return restorePointCheck{}, false, nil
 	}
 	_, lkg, err := retention.DecideKeep(at, bs.Retention, bs.ID, records)
 	if err != nil || !lkg.Protected {
-		return state.Record{}, false, err
-	}
-	if loc := ActiveMediumFromRecords(records)(lkg.Artifact); loc.Status == retention.LocationContested || loc.OnMedium() {
-		return state.Record{}, false, nil
+		return restorePointCheck{}, false, err
 	}
 	for _, rec := range records {
-		if rec.Artifact == lkg.Artifact {
-			return rec, true, nil
+		if rec.Artifact != lkg.Artifact {
+			continue
 		}
+		mediums := rec.ActiveMediumPlacements()
+		if _, local := rec.ReadableLocalPath(); local || len(mediums) == 0 {
+			return restorePointCheck{rec: rec, read: true, sentence: fmt.Sprintf(
+				"Before the first delete, %s is read in full and compared with the journal. If it no longer matches, it is quarantined and this plan is made again without it, and if it cannot be read, nothing in this backup set is deleted.",
+				rec.Artifact.Name)}, true, nil
+		}
+		window := bs.Assurance.Revalidation(bs.Revalidation).Interval.Duration()
+		names := make([]string, 0, len(mediums))
+		for _, p := range mediums {
+			if readInFullSince(p, at.Add(-window)) {
+				return restorePointCheck{}, false, nil
+			}
+			names = append(names, p.Medium)
+		}
+		why := fmt.Sprintf(
+			"%s is only on storage medium %s, and no full read of that copy is on record from the last %s",
+			rec.Artifact.Name, strings.Join(names, ", "), describeWindow(window))
+		return restorePointCheck{rec: rec, hold: why, sentence: "Nothing in this backup set can be deleted yet: " + why + ". Read that copy in full first."}, true, nil
 	}
-	return state.Record{}, false, nil
+	return restorePointCheck{}, false, nil
 }
 
-func (s *Service) confirmRestorePoint(ctx context.Context, at time.Time, src config.Source, bs config.BackupSet, records []state.Record) (hold string, setAside *model.ArtifactID, err error) {
+func readInFullSince(p state.Placement, since time.Time) bool {
+	verified := p.ContentVerifiedAt
+	if verified == nil && p.VerificationClass == state.VerificationContent {
+		verified = p.VerifiedAt
+	}
+	if verified == nil || verified.Before(since) {
+		return false
+	}
+	return p.LastFailureAt == nil || !p.LastFailureAt.After(*verified)
+}
+
+func describeWindow(d time.Duration) string {
+	if days := int(d.Hours() / 24); days == 1 {
+		return "day"
+	} else if days > 1 {
+		return fmt.Sprintf("%d days", days)
+	}
+	return fmt.Sprintf("%d hour(s)", int(d.Hours()))
+}
+
+func (s *Service) reconcileDeps() reconcile.Deps {
+	return reconcile.Deps{Journal: s.Journal, Transport: s.Transport, Now: s.Now, Reads: s.Reads}
+}
+
+func (s *Service) confirmRestorePoint(ctx context.Context, at time.Time, src config.Source, bs config.BackupSet, records []state.Record, prior *RestorePointReading) (hold string, setAside *model.ArtifactID, err error) {
 	verdicts, err := retention.PruneDecide(at, bs.Retention, bs, records, ActiveMediumFromRecords(records))
 	if err != nil {
 		return "", nil, err
 	}
-	rec, ok, err := restorePointToRead(at, bs, records, verdicts)
+	check, ok, err := restorePointToCheck(at, bs, records, verdicts)
 	if err != nil || !ok {
 		return "", nil, err
 	}
-	deps := reconcile.Deps{Journal: s.Journal, Transport: s.Transport, Now: s.Now, Reads: s.Reads}
-	hold, quarantined, err := reconcile.ConfirmBeforeDelete(ctx, deps, sourceFor(s.Config, src, bs), rec)
+	if !check.read {
+		return check.hold, nil, nil
+	}
+	deps := s.reconcileDeps()
+	deps.Prior = prior
+	hold, quarantined, err := reconcile.ConfirmBeforeDelete(ctx, deps, sourceFor(s.Config, src, bs), check.rec)
 	if hold != "" {
-		hold = fmt.Sprintf("the restore point %s could not be read in full right before the delete (%s)", rec.Artifact.Name, hold)
+		hold = fmt.Sprintf("the restore point %s could not be read in full right before the delete (%s)", check.rec.Artifact.Name, hold)
 	}
 	if quarantined {
-		setAside = &rec.Artifact
+		setAside = &check.rec.Artifact
 	}
 	return hold, setAside, err
 }

@@ -11,14 +11,14 @@ func TestIssue1831_PrintRetentionPlanSaysWhichRestorePointIsReadAndWhichCopyWasS
 	plan := service.RetentionPlan{
 		BackupSetID:      "production/postgres-primary",
 		PlanID:           "retplan_1",
-		RestorePointRead: "before the first delete, new.dump is read in full",
+		RestorePointRead: "Before the first delete, new.dump is read in full.",
 		SetAside:         []string{"new.dump"},
 		Verdicts:         []service.RetentionArtifactVerdict{{Artifact: "old.dump", Action: "KEEP"}},
 	}
 
 	out := captureStdout(t, func() { printRetentionPlan("about to apply", plan) })
 
-	if !strings.Contains(out, "before the first delete, new.dump is read in full") {
+	if !strings.Contains(out, "Before the first delete, new.dump is read in full.") {
 		t.Errorf("the printed plan does not say which restore point is read:\n%s", out)
 	}
 	if !strings.Contains(out, "set aside") || !strings.Contains(out, "new.dump") {

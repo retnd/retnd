@@ -1945,6 +1945,11 @@
             "description": "Set on apply, absent on preview.",
             "x-go-omitempty": true
           },
+          "running": {
+            "type": "boolean",
+            "description": "Set on an apply that was still reading its restore point when the call answered 202: the delete has not happened yet, and operation_id is what to follow.",
+            "x-go-omitempty": true
+          },
           "verdicts": {
             "type": "array",
             "items": {
@@ -13803,7 +13808,7 @@
       "post": {
         "operationId": "applyRetention",
         "summary": "Apply a plan the operator already approved, by id. The one operation in this contract that deletes local restore points.",
-        "description": "The destructive gate is open on a local-account profile (issue #1163) and shut on a gateway profile until #92 ships a verified gate, where this route refuses with 403 DESTRUCTIVE_OPERATIONS_DISABLED and retnd-web has no setting that opens it. Where it is open the request still carries the plan_id the operator reviewed; when the session cookie cannot be Secure on this connection and the peer is not loopback it also needs X-Retnd-Insecure-Transport-Ack: acknowledged, refused with 403 INSECURE_TRANSPORT_ACK_REQUIRED otherwise. The terminal does the same work with no gate: `retnd retention apply <source/backup-set> --acknowledge` previews and applies in one invocation.",
+        "description": "The destructive gate is open on a local-account profile (issue #1163) and shut on a gateway profile until #92 ships a verified gate, where this route refuses with 403 DESTRUCTIVE_OPERATIONS_DISABLED and retnd-web has no setting that opens it. Where it is open the request still carries the plan_id the operator reviewed; when the session cookie cannot be Secure on this connection and the peer is not loopback it also needs X-Retnd-Insecure-Transport-Ack: acknowledged, refused with 403 INSECURE_TRANSPORT_ACK_REQUIRED otherwise. The restore point the set would be left with is read in full before the first delete, which takes as long as the file is big, so a call that is still reading after a second answers 202 and the read goes on in the background without holding up backup cycles. Calling again with the same plan_id while it runs returns the same operation. The terminal does the same work with no gate and waits for it: `retnd retention apply <source/backup-set> --acknowledge` previews and applies in one invocation.",
         "tags": [
           "retention"
         ],
@@ -13848,6 +13853,16 @@
         "responses": {
           "200": {
             "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetentionPlan"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted. The apply was still reading its restore point after a second and carries on in the background; the body is the plan as previewed with running and operation_id set. Follow GET /operations/{id} until it is completed or failed. A failed operation whose error starts with RETENTION_PLAN_STALE: found the backup set changed while its restore point was being read, and deleted nothing.",
             "content": {
               "application/json": {
                 "schema": {

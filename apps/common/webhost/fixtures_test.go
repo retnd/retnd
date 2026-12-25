@@ -156,8 +156,9 @@ type syncFakeBackend struct {
 	// only see the 202 could not tell a handler that passed
 	// skip_workflow_scripts through from one that dropped it, which is
 	// exactly the kind of quiet omission this field exists to catch.
-	lastRunBackupSet service.RunBackupSetRequest
-	lastApply        service.ApplyRetentionRequest
+	lastRunBackupSet  service.RunBackupSetRequest
+	lastApply         service.ApplyRetentionRequest
+	applyStillRunning bool
 
 	// The G2.2 storage-destination surface's own state (#594): what has
 	// been declared, what the next write should refuse with, and what the
@@ -378,6 +379,7 @@ func (f *syncFakeBackend) ApplyRetentionPlan(_ context.Context, req service.Appl
 	}
 	delete(f.plans, req.PlanID)
 	plan.OperationID = "op_test_retention_apply"
+	plan.Running = f.applyStillRunning
 	return plan, nil
 }
 

@@ -26,7 +26,7 @@ const PLAN: RetentionPlan = {
 };
 
 const SENTENCE =
-  "before the first delete, new.dump is read in full and compared with the journal; if it no longer matches it is quarantined and this plan is made again without it, and if it cannot be read nothing in this backup set is deleted";
+  "Before the first delete, new.dump is read in full and compared with the journal. If it no longer matches, it is quarantined and this plan is made again without it, and if it cannot be read, nothing in this backup set is deleted.";
 
 function renderWith(plan: RetentionPlan) {
   const api = { ...createMockApi(), previewRetention: () => Promise.resolve(plan) };

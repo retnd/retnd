@@ -1143,6 +1143,7 @@ function fromWireRetentionPlan(wire: WireRetentionPlan): RetentionPlan {
     deleteCount: wire.delete_count,
     reclaimBytes: wire.reclaim_bytes,
     operationId: wire.operation_id,
+    running: wire.running,
     // Issue #333: the policy these verdicts were decided under, and
     // whether it was this set's own or the deployment's. Read from the
     // plan rather than fetched separately, because a plan is pinned to
@@ -2499,6 +2500,7 @@ function fromWireOperation(op: WireOperation): Operation {
     label: op.action ? op.action.replace(/_/g, " ") : "operation",
     ...(op.action ? { action: op.action } : {}),
     status: toOperationStatus(op.status),
+    ...(op.error ? { error: op.error } : {}),
     progress: op.progress ? fromWireProgress(op.progress) : null,
     // A run cycle reads from every source and writes only to this
     // deployment's own storage; it releases a remote source only after a

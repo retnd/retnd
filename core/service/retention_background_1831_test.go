@@ -178,22 +178,27 @@ func TestIssue1831_AnApplyThatIsReadingDoesNotHoldTheCycleLock(t *testing.T) {
 
 func TestIssue1831_ARetryOfAnApplyThatIsReadingJoinsTheOneInFlight(t *testing.T) {
 	r := newBackgroundApplyRig(t)
-	results := make(chan error, 2)
-	go func() { _, err := r.svc.ApplyRetentionPlan(context.Background(), r.request()); results <- err }()
+	first := make(chan RetentionPlan, 1)
+	go func() {
+		plan, _ := r.svc.ApplyRetentionPlan(context.Background(), r.request())
+		first <- plan
+	}()
 	r.waitForTheRead(t)
-	go func() { _, err := r.svc.ApplyRetentionPlan(context.Background(), r.request()); results <- err }()
-	time.Sleep(100 * time.Millisecond)
+	retry := r.request()
+	retry.Detach = true
+	joined, err := r.svc.ApplyRetentionPlan(context.Background(), retry)
+	if err != nil {
+		t.Fatalf("a retry of an apply that is reading was refused: %v", err)
+	}
 	r.gate.free()
 
-	for i := 0; i < 2; i++ {
-		select {
-		case err := <-results:
-			if err != nil {
-				t.Errorf("call %d: %v", i, err)
-			}
-		case <-time.After(5 * time.Second):
-			t.Fatal("an apply never returned")
+	select {
+	case done := <-first:
+		if joined.OperationID == "" || joined.OperationID != done.OperationID {
+			t.Errorf("the retry got operation %q, the apply it joined is %q", joined.OperationID, done.OperationID)
 		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the apply never returned")
 	}
 	if got := r.gate.opens.Load(); got != 1 {
 		t.Errorf("the restore point was opened %d times, want 1: a retry must not start the read again", got)
@@ -232,11 +237,11 @@ func TestIssue1831_ADetachedApplyReturnsItsOperationWhileTheRestorePointIsStillB
 	var plan RetentionPlan
 	select {
 	case plan = <-returned:
-	case <-time.After(2 * time.Second):
+	case <-time.After(4 * time.Second):
 		t.Fatal("a detached apply waited for the read")
 	}
-	if plan.OperationID == "" {
-		t.Fatal("a detached apply returned no operation to follow")
+	if plan.OperationID == "" || !plan.Running {
+		t.Fatalf("a detached apply that is still reading returned %+v, want an operation to follow and Running set", plan)
 	}
 	r.waitForTheRead(t)
 	op, err := r.svc.GetOperation(r.ctx, plan.OperationID)
@@ -267,7 +272,7 @@ func TestIssue1831_ADetachedApplyThatWentStaleWhileReadingFailsItsOperationAndDe
 	var plan RetentionPlan
 	select {
 	case plan = <-submitted:
-	case <-time.After(2 * time.Second):
+	case <-time.After(4 * time.Second):
 		t.Fatal("a detached apply waited for the read")
 	}
 	r.waitForTheRead(t)

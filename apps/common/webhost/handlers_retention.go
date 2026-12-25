@@ -161,6 +161,7 @@ type retentionPlanResponse struct {
 	DeleteCount       int                        `json:"delete_count"`
 	ReclaimBytes      int64                      `json:"reclaim_bytes"`
 	OperationID       string                     `json:"operation_id,omitempty"`
+	Running           bool                       `json:"running,omitempty"`
 	Verdicts          []retentionVerdictResponse `json:"verdicts"`
 
 	// Moves is every artifact this plan would relocate, in verdict order,
@@ -247,6 +248,7 @@ func toRetentionPlanResponse(p service.RetentionPlan) retentionPlanResponse {
 		DeleteCount:       p.DeleteCount,
 		ReclaimBytes:      p.ReclaimBytes,
 		OperationID:       p.OperationID,
+		Running:           p.Running,
 		Verdicts:          verdicts,
 
 		Moves:                 moves,
@@ -324,13 +326,18 @@ func (h *handlers) applyRetention(w http.ResponseWriter, r *http.Request) {
 		Source: chi.URLParam(r, "source"),
 		Set:    chi.URLParam(r, "set"),
 		Actor:  actorFromContext(r.Context()),
+		Detach: true,
 	})
 	if err != nil {
 		h.writeRetentionServiceError(w, r, err, "failed to apply retention")
 		return
 	}
 
-	writeJSON(w, http.StatusOK, toRetentionPlanResponse(plan))
+	status := http.StatusOK
+	if plan.Running {
+		status = http.StatusAccepted
+	}
+	writeJSON(w, status, toRetentionPlanResponse(plan))
 }
 
 // writeRetentionServiceError maps a core/service retention error to this

@@ -6,8 +6,9 @@ import (
 	"testing"
 )
 
-func TestIssue1831_ApplyRetentionAnswersAcceptedWithTheOperationAndDoesNotWaitForTheRead(t *testing.T) {
+func TestIssue1831_ApplyRetentionAnswersAcceptedWithTheOperationWhenTheReadIsStillGoingOn(t *testing.T) {
 	tr := newOperationsTestRouter(t, alwaysPassGate{})
+	tr.backend.applyStillRunning = true
 	plan := decodePlan(t, previewRetention(t, tr.router, "production", "postgres-primary"))
 	var planID string
 	if err := json.Unmarshal(plan["plan_id"], &planID); err != nil {
