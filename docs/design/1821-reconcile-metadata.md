@@ -47,7 +47,7 @@ large file whose ctime moves every night still leaves the rest of its set a shar
 - **Prune** (`retnd retention apply`) reads the restore point it keeps as last known good in full,
   as op `delete_gate`, before the first delete of a set, and compares it with the journal. A copy
   that fails is quarantined and the plan is made again without it, so older copies are never
-  deleted on the strength of it. A restore point that cannot be read holds every delete in the set.
+  deleted on the strength of it. A restore point that cannot be read holds every delete in the set. A restore point that also has a copy on a medium is still read from its local copy. One that only lives on a medium is not read (a medium costs egress and is only read when an operator asks), so the deletes are held unless a copy of it has a full content read on record from within the set's scrub cadence; an unread medium copy counts for nothing. The read happens before the apply takes the cycle lock, and once it is done the plan is checked again for staleness, so a long read never blocks a cycle. If the file is unchanged when the lock is taken the earlier read is reused, otherwise it is read again.
 - **A row whose own two size records contradict each other** (#662, #663). Reconcile still hashes
   the file to settle it, through the counted reader as op `reconcile`. That row stays
   contradictory until somebody repairs it, so it is the one case where reconcile still reads on

@@ -37,7 +37,7 @@ const (
 // hashes api/v1/openapi.json and compares. The full byte-for-byte
 // comparison still lives in scripts/api/check-contract-drift.sh, which is
 // the only thing that can also catch a hand edit to the body of this file.
-const ContractSHA256 = "5175e57a75ec69db97ad1ee8ed6fa5074d7c052713de0a1d504727ab9e78abba"
+const ContractSHA256 = "ff5f8b7e04d81b20a3866ed3f92fdcf21729ca92f6dd61830d79d2d106aee0dd"
 
 // ErrorCode is a stable, machine-readable failure token. The human-readable
 // message beside it on the wire MAY change without notice; this may not.
@@ -1297,7 +1297,7 @@ var Endpoints = []Endpoint{
 	{
 		ID: "applyRetention", Method: "POST", Path: "/backup-sets/{source}/{set}/retention/apply",
 		Authenticated: true, CSRFRequired: true, IdempotencyKey: "none", DestructiveGate: true, InsecureTransportAck: false, Concurrency: "inventory_revision+config_revision",
-		RequestSchema: "ApplyRetentionRequest", ResponseSchema: "RetentionPlan", SuccessStatus: 200,
+		RequestSchema: "ApplyRetentionRequest", ResponseSchema: "RetentionPlan", SuccessStatus: 202,
 		ErrorCodes: map[int][]ErrorCode{
 			400: {ErrorCodeInvalidRequest},
 			401: {ErrorCodeUnauthenticated},
@@ -5131,6 +5131,7 @@ type RetentionPlan struct {
 	RestorePointRead      string               `json:"restore_point_read,omitempty"`
 	Retention             RetentionSettings    `json:"retention"`
 	RetentionIsOverride   bool                 `json:"retention_is_override"`
+	Running               bool                 `json:"running,omitempty"`
 	SetAside              []string             `json:"set_aside,omitempty"`
 	Slots                 []RetentionTierSlots `json:"slots,omitempty"`
 	UnconfirmedPlacements []string             `json:"unconfirmed_placements,omitempty"`

@@ -192,6 +192,7 @@ type BackupService struct {
 	// durable (the apply itself, once confirmed).
 	retentionMu    sync.Mutex
 	retentionPlans map[string]retentionPlanRecord
+	retentionRuns  map[string]*retentionRun
 
 	// progress is the in-memory registry of live transfer progress for
 	// the operations executing in this process (progress.go). Like
@@ -364,6 +365,7 @@ func New(cfg *config.Config, journal *state.Journal, tr transport.Transport, log
 		ctx:            ctx,
 		cancel:         cancel,
 		retentionPlans: make(map[string]retentionPlanRecord),
+		retentionRuns:  make(map[string]*retentionRun),
 		configChanged:  make(chan struct{}, 1),
 		progress:       newLiveProgress(),
 		holds:          newEditHolds(),

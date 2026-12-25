@@ -16,7 +16,7 @@ export const API_BASE_PATH = "/api/v1";
  *  A contract edited without regenerating changes this value, so the
  *  change is visible in review as well as to
  *  scripts/api/check-contract-drift.sh. */
-export const CONTRACT_SHA256 = "5175e57a75ec69db97ad1ee8ed6fa5074d7c052713de0a1d504727ab9e78abba";
+export const CONTRACT_SHA256 = "ff5f8b7e04d81b20a3866ed3f92fdcf21729ca92f6dd61830d79d2d106aee0dd";
 
 /** Codes a server may actually put on the wire. */
 export const WIRE_ERROR_CODES = [
@@ -1712,7 +1712,7 @@ export const API_OPERATIONS: readonly ContractOperation[] = [
     concurrency: "inventory_revision+config_revision",
     requestSchema: "ApplyRetentionRequest",
     responseSchema: "RetentionPlan",
-    successStatus: 200,
+    successStatus: 202,
     errorCodes: {
       400: ["INVALID_REQUEST"],
       401: ["UNAUTHENTICATED"],
@@ -6504,6 +6504,7 @@ export interface WireRetentionPlan {
   restore_point_read?: string;
   retention: WireRetentionSettings;
   retention_is_override: boolean;
+  running?: boolean;
   set_aside?: string[];
   slots?: WireRetentionTierSlots[];
   unconfirmed_placements?: string[];

@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+- Applying retention from the browser no longer dies at the UI host's 5 second cut. The apply answers
+  `202` with `running: true` and its operation when it is still reading the restore point after a
+  second, goes on in the background, and does not hold up backup cycles while it reads. Calling again
+  with the same `plan_id` returns the same operation instead of reading again, and the plan is
+  checked for staleness once more after the read and before the first delete. A failed operation whose
+  error starts with `RETENTION_PLAN_STALE:` means the set changed during the read and nothing was
+  deleted. `retnd retention apply` still waits. A restore point that also has a copy on a medium is
+  now read from its local copy before an older copy is deleted, and one that only lives on a medium
+  holds the deletes unless a full read of that copy is on record from the last scrub cadence. The
+  restore point sentence is now a proper sentence (#1831).
+
 - The retention preview now says, in one sentence, which backup is read in full before the first delete
   of an apply, and the apply result lists any backup that read turned up as changed or unreadable and
   set aside (`restore_point_read` and `set_aside` on the retention plan, the prune preview screen and

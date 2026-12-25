@@ -10,6 +10,8 @@ import (
 	"os/exec"
 	"strings"
 	"time"
+
+	"github.com/retnd/retnd/core/internal/procseam"
 )
 
 const smartctlTimeout = 60 * time.Second
@@ -43,7 +45,7 @@ func (ExecRunner) Run(ctx context.Context, name string, args ...string) ([]byte,
 	ctx, cancel := context.WithTimeout(ctx, smartctlTimeout)
 	defer cancel()
 	var stdout bytes.Buffer
-	cmd := exec.CommandContext(ctx, name, args...)
+	cmd := procseam.CommandContext(ctx, name, args...)
 	cmd.Stdout = &stdout
 	err := cmd.Run()
 	var exit *exec.ExitError

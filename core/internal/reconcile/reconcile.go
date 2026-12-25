@@ -81,10 +81,64 @@ func Reconcile(ctx context.Context, deps Deps, source transport.Source, set mode
 	return report, nil
 }
 
+type Confirmation struct {
+	artifact model.ArtifactID
+	path     string
+	identity state.FileIdentity
+	readAt   time.Time
+	verdict  localValidity
+}
+
+const racyWindow = 2 * time.Second
+
+func ReadBeforeDelete(ctx context.Context, deps Deps, rec state.Record) (Confirmation, error) {
+	checker := deps.checker()
+	checker.full = true
+	checker.op = localread.OpDeleteGate
+	out := Confirmation{artifact: rec.Artifact, readAt: deps.now()}
+	if path, ok := rec.ReadableLocalPath(); ok {
+		if info, err := checker.reads.Stat(path); err == nil {
+			out.path, out.identity = path, state.IdentityOf(info)
+		}
+	}
+	verdict, err := checker.check(ctx, rec)
+	out.verdict = verdict
+	return out, err
+}
+
+func (c *Confirmation) stillHolds(reads *localread.Reader, rec state.Record) bool {
+	if c == nil || c.path == "" || c.artifact != rec.Artifact || c.verdict.Unreadable {
+		return false
+	}
+	if path, ok := rec.ReadableLocalPath(); !ok || path != c.path {
+		return false
+	}
+	info, err := reads.Stat(c.path)
+	if err != nil {
+		return false
+	}
+	now := state.IdentityOf(info)
+	if !now.Same(c.identity) {
+		return false
+	}
+	return settledBefore(now.MtimeNS, c.readAt) && (now.CtimeNS == 0 || settledBefore(now.CtimeNS, c.readAt))
+}
+
+func settledBefore(stampNS int64, readAt time.Time) bool {
+	limit := readAt.UnixNano()
+	if stampNS%int64(time.Second) == 0 {
+		limit = readAt.Add(-racyWindow).UnixNano()
+	}
+	return stampNS < limit
+}
+
 func ConfirmBeforeDelete(ctx context.Context, deps Deps, source transport.Source, rec state.Record) (hold string, quarantined bool, err error) {
 	checker := deps.checker()
 	checker.full = true
 	checker.op = localread.OpDeleteGate
+	if deps.Prior.stillHolds(deps.Reads, rec) {
+		checker.settled = &deps.Prior.verdict
+	}
 	verdict, err := checker.check(ctx, rec)
 	if err != nil {
 		return "", false, err
