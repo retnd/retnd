@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/retnd/retnd/apps/common/platform/capabilities"
+	"github.com/retnd/retnd/core/apicontract"
 	"github.com/retnd/retnd/core/service"
 )
 
@@ -568,6 +569,18 @@ func (f *syncFakeBackend) ProbeHostKey(context.Context, string, int) (service.Ho
 
 func (f *syncFakeBackend) TestConnection(context.Context, service.ConnectionTestRequest) (service.ConnectionTestResult, error) {
 	return service.ConnectionTestResult{}, errors.New("syncFakeBackend: TestConnection not implemented")
+}
+
+func (f *syncFakeBackend) StorageCosts(context.Context, string) (apicontract.StorageCostsResponse, error) {
+	return apicontract.StorageCostsResponse{}, nil
+}
+
+func (f *syncFakeBackend) StorageCostSettings(context.Context) (apicontract.StorageCostSettings, error) {
+	return apicontract.StorageCostSettings{}, nil
+}
+
+func (f *syncFakeBackend) UpdateStorageCostSettings(context.Context, apicontract.UpdateStorageCostSettingsRequest) (apicontract.StorageCostSettings, error) {
+	return apicontract.StorageCostSettings{}, nil
 }
 
 func (f *syncFakeBackend) ListStorageStatus(context.Context) ([]service.StorageStatus, error) {
@@ -1332,6 +1345,18 @@ func (f *asyncFakeBackend) ManagerStorage(context.Context) (service.ManagerStora
 		UnknownReason: service.StorageUnknownNoBackupRoot,
 		Denominator:   service.DenominatorDisk,
 	}, nil
+}
+
+func (f *asyncFakeBackend) StorageCosts(context.Context, string) (apicontract.StorageCostsResponse, error) {
+	return apicontract.StorageCostsResponse{}, nil
+}
+
+func (f *asyncFakeBackend) StorageCostSettings(context.Context) (apicontract.StorageCostSettings, error) {
+	return apicontract.StorageCostSettings{}, nil
+}
+
+func (f *asyncFakeBackend) UpdateStorageCostSettings(context.Context, apicontract.UpdateStorageCostSettingsRequest) (apicontract.StorageCostSettings, error) {
+	return apicontract.StorageCostSettings{}, nil
 }
 
 func (f *asyncFakeBackend) ListStorageStatus(context.Context) ([]service.StorageStatus, error) {

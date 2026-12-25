@@ -45,6 +45,9 @@ import type {
 } from "@shared/types/operation";
 import type { LiveActivity, SetActivityEvent } from "@shared/types/activity";
 import type {
+  DriveSettings, DriveSettingsPatch, DrivesReport, StorageCostSettings, StorageCostSettingsPatch, StorageCostTable
+} from "@shared/drives/types";
+import type {
   BundleReceipt,
   CopyEncryption,
   DecryptVerifyRequest,
@@ -2658,8 +2661,16 @@ export interface RecoveryTestOutput {
 /** A resolved scrub and recovery-test policy (EPIC Q, Q1.4). Every value is
  *  RESOLVED: an inherited or defaulted setting is filled in, so a zero here
  *  is never something to read as "never". */
+export type AssurancePriority = "drive_life" | "integrity";
+
 export interface AssurancePolicy {
-  scrub: { cadenceSeconds: number; strategy: string };
+  priority?: AssurancePriority;
+  scrub: {
+    cadenceSeconds: number;
+    strategy: string;
+    maxReadRate?: number;
+    readBudgetPerDay?: number;
+  };
   recoveryTest: {
     mode: string;
     cadenceSeconds: number;
@@ -2783,6 +2794,9 @@ export interface AssuranceSettings extends AssurancePolicy {
 /** A sparse write. An absent field is "leave this alone"; a zero or empty
  *  value clears that setting back to its default. */
 export interface AssuranceSettingsPatch {
+  priority?: AssurancePriority | null;
+  scrubMaxReadRate?: number | null;
+  scrubReadBudgetPerDay?: number | null;
   scrubCadenceSeconds?: number;
   scrubStrategy?: string;
   recoveryTestMode?: string;
@@ -2807,6 +2821,7 @@ export interface BackupSetAssurance extends AssurancePolicy {
 /** The per-set subset of a write. The host-scoped settings are not here
  *  because the per-set answer to each is no. */
 export interface BackupSetAssurancePatch {
+  priority?: AssurancePriority | null;
   scrubCadenceSeconds?: number;
   scrubStrategy?: string;
   recoveryTestMode?: string;
@@ -2814,6 +2829,38 @@ export interface BackupSetAssurancePatch {
   recoveryTestValidatorId?: string;
   /** #1111: "structure" or "off"; empty makes the set inherit again. */
   recoveryTestBuiltinCheck?: string;
+}
+
+export interface AssuranceReadsSet {
+  backupSetId: string;
+  priority: AssurancePriority;
+  localBytes: number;
+  coverageAgeSeconds: number | null;
+}
+
+export interface AssuranceReadsMode {
+  priority: AssurancePriority;
+  bytesPerDay: number;
+  bytesPerDayIsUpperBound: boolean;
+  mostBytesPerDay: number;
+  longestUndetectedSeconds: number;
+  longestUndetectedIsLowerBound: boolean;
+  metadataChangeFoundWithinSeconds: number;
+}
+
+export interface AssuranceReads {
+  generatedAt: string;
+  since: string | null;
+  bytesToday: Array<{ op: string; bytes: number }>;
+  budget: { bytesPerDay: number | null; remainingBytes: number | null };
+  readRateLimit: number | null;
+  pollIntervalSeconds: number;
+  scrubCadenceSeconds: number;
+  localBytes: number;
+  lastFullCoverageAt: string | null;
+  sets: AssuranceReadsSet[];
+  modes: AssuranceReadsMode[];
+  drive?: { kind: "hdd" | "ssd" | "unknown"; ratedWorkloadTbPerYear?: number; reason?: string };
 }
 
 /** One copy's place in the scrub schedule. A copy nobody has looked at has
@@ -4244,10 +4291,17 @@ export interface RetndApi {
    *  is validated, persisted and hot-reloaded in one step, so every set
    *  that inherits the change decides under it on its next read. */
   getAssuranceSettings(): Promise<AssuranceSettings>;
+  getAssuranceReads(): Promise<AssuranceReads>;
   /** The sub-folders of one folder under the staging root, for the folder
    *  browser on "Under the staging root on this retnd host" (issue #1179). */
   listStagingDirectories(path?: string): Promise<StagingDirectory>;
   patchAssuranceSettings(patch: AssuranceSettingsPatch): Promise<AssuranceSettings>;
+  getDrives(): Promise<DrivesReport>;
+  getStorageCosts(set?: string): Promise<StorageCostTable>;
+  getDriveSettings(): Promise<DriveSettings>;
+  patchDriveSettings(patch: DriveSettingsPatch): Promise<DriveSettings>;
+  getStorageCostSettings(): Promise<StorageCostSettings>;
+  patchStorageCostSettings(patch: StorageCostSettingsPatch): Promise<StorageCostSettings>;
   /** EPIC O's observability block (#898): the scrape endpoint, the log floor
    *  and the alert channel, deployment-wide. A write is validated, persisted
    *  and hot-reloaded in one step. */

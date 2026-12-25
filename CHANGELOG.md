@@ -11,6 +11,22 @@
 
 Worth reading before you upgrade:
 
+- Saving the Drives or Storage prices card in Settings writes the new `drives` or `storage_costs`
+  key. 0.8.1 and older refuse those as unknown keys, so take them out before rolling back. Nothing
+  writes them until you press Save, and an install that never does is untouched.
+- A config that carries the new `drives:` block is refused by 0.8.1 and older as an unknown key. A deployment without the block is untouched and reads no drive. To roll back, delete the block by hand. The new journal table `drive_readings` (migration 0025) stays behind and older releases never read it. See `docs/drive-life.md`.
+
+- A config that carries the new `assurance.priority` key (global, or in a backup set's own `assurance`
+  block) is refused by 0.8.1 and older as an unknown key. The key is only written when somebody
+  chooses `integrity` (or pins `drive_life` on a set), so a deployment that never did is untouched
+  and stays on `drive_life`; to roll back, delete the key by hand.
+
+- A config that carries the new `assurance.scrub.read_budget_per_day` key is refused by 0.8.1 and
+  older as an unknown key. Only a config somebody wrote it into has it, so a deployment that
+  never did is untouched; to roll back, delete the key by hand. This release also adds a
+  migration (`0026_scrub_budget_ledger.sql`) that an older build does not know about, so roll back
+  from a copy of the state directory, as you would for any migration.
+
 - A config that carries the new `assurance.scrub.max_read_rate` key is refused by 0.8.1 and older as an
   unknown key. Nothing writes it unless you set it, so a deployment that never did is untouched; to
   roll back, delete the key by hand. Reads are now paced at 40 MB/s by default even without the key
@@ -53,6 +69,8 @@ Worth reading before you upgrade:
   `maintenance: {enabled: false}` under that domain before you upgrade, or this deployment's
   daemon can claim it before the instance that really looks after it does, and there's no verb
   yet that moves a claim.
+- A config that sets the new `storage_costs` block (#1827) is refused by 0.8.1 and older as an unknown key, so take
+  the block out before rolling back. Only keys you write are saved, and a config that doesn't set it is untouched.
 - A config that sets the new `retention.selection` key is refused by 0.8.1 and older as an
   unknown key, so take the key out before rolling back. A config that doesn't set it is
   untouched.
@@ -61,6 +79,10 @@ Worth reading before you upgrade:
   the bucket, and an older build looks for it under the backup root and finds nothing. Roll back
   only a deployment whose domains don't name a medium, or copy the repository down first. A
   config that doesn't set it is untouched.
+- This release adds migration 0024 (`local_content_checks`, #1821), one additive table. A build
+  older than this one refuses a `state.db` that has been migrated past it, so to roll back put
+  back the `pre-migration-<UTC time>-schema23/` copy of the journal that the upgrade keeps beside
+  `state.db`. Nothing else is rewritten: no backup, hash or manifest changes.
 
 ### Added
 
@@ -74,6 +96,57 @@ Worth reading before you upgrade:
   in the browser. Nothing changes in the config or the API.
 
 - **A cycle that outruns its poll interval says so** (#1822). The poll clock of a backup set now starts when its pass ends, not when it begins, so `poll_interval` is the rest between passes. Before, a pass longer than the interval left the next one 5 seconds away, and a deployment with an hour-long interval and a 99 minute pass ran back to back. A cycle that takes longer than the shortest interval among the sets it visited writes one `cycle_overran` warning, and `/metrics` gets `retnd_cycle_duration_seconds` and `retnd_cycle_overrun_total`. The cost is drift: a set with a short pass now starts about every interval plus that pass, so an hourly set with a 2 minute pass runs every 62 minutes. Nothing is written to the config or the journal, so rolling back needs nothing.
+
+- **Drives and storage costs on screen** (#1826, #1827). The Dashboard gets a Drives card under the
+  assurance one: for each drive its model, kind, lifetime read and written, operations, current
+  rates with retnd's own share, wear, age, temperature and health, and for flash the years left as
+  an average and a spread (6.2 ± 1.1) with the basis in plain words. A hard disk shows its yearly
+  workload against the maker's rating and never a number of years. What cannot be read says
+  "missing" and how to allow it. A new Storage costs page (`/storage-costs`) has one table for
+  everything and one per backup set, your drives beside the providers you picked, with copies,
+  places and the date of the price file next to the price, and a price nobody knows shown as
+  missing, never as zero. Settings gets a Drives card and a Storage prices card.
+- **What my own drives cost against S3 and the rest** (#1827). `retnd storage-costs [--set source/set] [--json]` and
+  `GET /api/v1/storage-costs` put an owned drive or pool next to the providers in `storage_costs.compare`: per GB and
+  month, per 1,000 writes and reads, per GB written, read back and sent out, per month for the set at the rate it is used,
+  and for one full restore. It is exact arithmetic from bytes (GiB and GB are told apart per provider), with tiers,
+  free allowances, minimum storage time, small object minimums and a price file that carries the dates its prices come into
+  force. Wear is charged to writes or to storage, never to both. A price or rating nobody published is null with the reason,
+  never zero, and columns in different currencies are never added. The shipped prices are the list prices read on 2026-12-24
+  (`scripts/storage-costs/build-prices.py` builds them), and `storage_costs.price_file` replaces them. See
+  `docs/storage-costs.md`. Each provider column also carries what its documentation says about copies and places (a number
+  only where the text states one, "at least" kept), the scheme, the designed durability and the source, and your own
+  drives now show up with their readings. `GET` and `PATCH /api/v1/settings/storage-costs` read and write the block.
+- **An integrity switch: `assurance.priority`** (#1825). `drive_life` is the default and what every
+  existing install keeps: file attributes every cycle, content on the scrub's cadence, under the
+  daily budget and the read rate limit. `integrity` reads and hashes every byte of every enabled
+  local copy every cycle, with no daily budget; the poll interval, the idle I/O priority and the
+  byte counting still apply, and its reads skip the default 40 MiB/s rate (a `max_read_rate` you wrote holds for every set, and `drive_life` sets keep the default beside it). It is set globally
+  and per backup set, a set's own choice wins, and a change counts from the next cycle with no
+  restart. `GET /api/v1/assurance/reads` and `retnd assurance reads` show the bytes read today, the
+  budget, and what each priority would cost your enabled sets in bytes a day and in how long a
+  flipped bit can go unnoticed, so the choice can be seen before it is saved. Hard disks are rated
+  for a yearly workload that counts reads and writes together, so integrity does use that rating
+  up; on flash, wear comes from writes and reads hardly count.
+
+- **A daily read budget for the scrub** (#1823). `assurance.scrub.read_budget_per_day` caps what
+  the scrub reads in any rolling 24 hours over all sets. Absent, it is 1.5 times what the sets owe
+  a day at their cadence, and `0` is no budget. When it runs out the pass stops and the copy it
+  was in keeps its place: the digest so far and the byte it reached are saved, so the next pass
+  resumes mid-file, and a file that was replaced since starts again from zero. The count lives in
+  the journal, so a container that restarts every hour does not read a budget an hour, and a clock
+  that jumps back does not hand out a second one. A copy flagged as changed goes first. If the
+  budget cannot cover the sets within their cadence there is one `scrub_budget_short` line a
+  day, and `retnd_scrub_budget_remaining_bytes` shows what is left.
+- **Settings chooses priority, read rate and budget, and the Assurance page shows what was read**
+  (#1825). The Assurance card, and a backup set's own policy, get a priority (`drive_life` or
+  `integrity`), a read rate limit and a daily read budget. Before you save, it spells out the bytes
+  read per day under each priority, how long a flipped bit can go unnoticed, and the share of the
+  drive's yearly workload when the drive's rating is known. A new card shows bytes read today by
+  operation, the budget left, the age of the oldest content check per set, and a warning when the
+  budget cannot cover the cadence. The keys are only written when you set them. To roll back to 0.8.1,
+  take `priority`, `max_read_rate` and `read_budget_per_day` out of `assurance` by hand, because it
+  refuses unknown keys.
 
 - **The release e2e runs suite-w and suite-d** (#1707, #1517). `run-tests-repo-gate.sh --full`
   runs retnd-tests' `make suite-w` (EPIC W's incremental story and the 0.8.1 upgrade and
@@ -423,6 +496,17 @@ Worth reading before you upgrade:
 
 ### Fixed
 
+- **A cycle that finds nothing new no longer reads every backup in full** (#1821). Reconciliation
+  hashed every local copy on every cycle: on a 678 GB set that never changed, that was 8.6 TB read
+  in 21 hours. It now checks each copy from a `stat` against the file identity (inode, size, mtime,
+  ctime) recorded for it, reads no content, and still quarantines a missing or resized file as
+  before. A copy whose identity moved without its size moving stays valid, is marked as changed
+  since it was verified, and goes to the front of the scrub's queue. The scrub is now the only
+  thing that reads local content, and it records the identity it read and what it found. The first
+  cycle after the upgrade takes a baseline from `stat` and does not claim the content was
+  verified. What this costs is stated in `docs/design/1821-reconcile-metadata.md`: rot that leaves
+  size, mtime, ctime and inode alone is found by the scrub within its cadence (7 days by default),
+  not within the poll interval. The check before a remote delete still hashes the whole file.
 - **Checking a backup set's hooks no longer fails as "could not reach the retnd service" when the check is slow** (#1446). The check reads and hashes every script and opens a connection to the Host Workflow Runner and to the source, and the engine gives it five minutes, but the UI host's proxy cut every route off at five seconds, so a slow check came back as a bare 502. That route gets 25 seconds to start answering now; every other route keeps five.
 - **An incremental set reads as restore points, never as artifacts** (#1707). A set on the
   incremental engine was judged from its artifact journal, which it never writes, so after

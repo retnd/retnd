@@ -323,6 +323,11 @@ const (
 	// enumerate, so a quiet unknown-object count is never read as a clean one.
 	EventScrubUnlisted = "scrub_unlisted"
 
+	// EventScrubBudgetShort records that assurance.scrub.read_budget_per_day
+	// is smaller than what the sets owe at their scrub cadence, so some copies
+	// will be read less often than the cadence promises.
+	EventScrubBudgetShort = "scrub_budget_short"
+
 	// EventWorkflowRunStart and EventWorkflowRunEnd bracket one EPIC L
 	// workflow run: the five-stage lifecycle internal/workflowrun drives
 	// around a backup set's backup (#811), whether or not that set
@@ -1317,6 +1322,15 @@ func (l *Logger) ScrubUnlisted(ctx context.Context, set, medium, reason string) 
 		slog.String("set", set),
 		slog.String("medium", medium),
 		slog.String("reason", scrubText(reason)),
+	)
+}
+
+// ScrubBudgetShort logs EventScrubBudgetShort with what the sets owe a day and
+// what the budget allows.
+func (l *Logger) ScrubBudgetShort(ctx context.Context, needBytesPerDay, budgetBytesPerDay int64) {
+	l.emitMarked(ctx, ResultWarn.Level(), mark{result: ResultWarn}, EventScrubBudgetShort, "the scrub read budget cannot cover the sets within their cadence",
+		slog.Int64("need_bytes_per_day", needBytesPerDay),
+		slog.Int64("budget_bytes_per_day", budgetBytesPerDay),
 	)
 }
 

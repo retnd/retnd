@@ -70,6 +70,7 @@ var eventNameCases = []struct {
 	{"EventRecoveryTest", EventRecoveryTest, "recovery_test"},
 	{"EventScrubUnknownObject", EventScrubUnknownObject, "scrub_unknown_object"},
 	{"EventScrubUnlisted", EventScrubUnlisted, "scrub_unlisted"},
+	{"EventScrubBudgetShort", EventScrubBudgetShort, "scrub_budget_short"},
 	{"EventError", EventError, "error"},
 	{"EventActivityPruneDeferred", EventActivityPruneDeferred, "activity_prune_deferred"},
 	{"EventJournalSlowHold", EventJournalSlowHold, "journal_slow_hold"},

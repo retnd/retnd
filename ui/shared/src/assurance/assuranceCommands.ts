@@ -232,6 +232,9 @@ export function thawCommand(artifactId: string): string {
  *  share, in the order core/cliecho prints them. Only the fields a patch names
  *  are printed, which is also what the PATCH body carries. */
 interface AssuranceFlags {
+  priority?: string | null;
+  scrubMaxReadRate?: number | null;
+  scrubReadBudgetPerDay?: number | null;
   scrubCadenceSeconds?: number;
   scrubStrategy?: string;
   recoveryTestMode?: string;
@@ -260,6 +263,9 @@ export function shellQuote(v: string): string {
 function assuranceFlags(p: AssuranceFlags): string[] {
   const out: string[] = [];
   const flag = (name: string, value: string) => out.push("--" + name + " " + shellQuote(value));
+  if (p.priority !== undefined) flag("priority", p.priority ?? "");
+  if (p.scrubMaxReadRate !== undefined) flag("scrub-max-read-rate", String(p.scrubMaxReadRate ?? -1));
+  if (p.scrubReadBudgetPerDay !== undefined) flag("scrub-read-budget-per-day", String(p.scrubReadBudgetPerDay ?? -1));
   if (p.scrubCadenceSeconds !== undefined) flag("scrub-cadence", durationFlag(p.scrubCadenceSeconds));
   if (p.scrubStrategy !== undefined) flag("scrub-strategy", p.scrubStrategy);
   if (p.recoveryTestMode !== undefined) flag("recovery-test-mode", p.recoveryTestMode);

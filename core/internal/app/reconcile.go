@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 
+	"github.com/retnd/retnd/core/internal/config"
+	"github.com/retnd/retnd/core/internal/localread"
 	"github.com/retnd/retnd/core/internal/model"
 	"github.com/retnd/retnd/core/internal/reconcile"
 	"github.com/retnd/retnd/core/internal/transport"
@@ -40,6 +42,24 @@ type ReconcileSetReport struct {
 	Err    error
 }
 
+func (s *Service) setOnIntegrity(set model.BackupSetID) bool {
+	for _, src := range s.Config.Sources {
+		for _, bs := range src.BackupSets {
+			if bs.ID == set {
+				return bs.Assurance.Priority == config.PriorityIntegrity
+			}
+		}
+	}
+	return false
+}
+
+func (s *Service) readsForPriority(integrity bool) *localread.Reader {
+	if integrity && !s.Config.ScrubMaxReadRateWritten() {
+		return s.Reads.WithoutLimit()
+	}
+	return s.Reads
+}
+
 // reconcileOne runs internal/reconcile.Reconcile for one backup set,
 // retrying the whole call under Service.retryPolicy when it fails with a
 // transport.Transient-classified error.
@@ -55,6 +75,8 @@ type ReconcileSetReport struct {
 // through therefore leaves nothing for a full retry to disagree with.
 func (s *Service) reconcileOne(ctx context.Context, source transport.Source, set model.BackupSetID) (reconcile.Report, error) {
 	deps := reconcile.Deps{Journal: s.Journal, Transport: s.Transport, Now: s.Now, Reads: s.Reads}
+	deps.FullContent = s.setOnIntegrity(set)
+	deps.Reads = s.readsForPriority(deps.FullContent)
 	var rep reconcile.Report
 	err := retry.Do(ctx, s.retryPolicy(), nil, func(ctx context.Context) error {
 		var err error

@@ -212,6 +212,9 @@ func (s *Service) BuildHealthReport(ctx context.Context, versionInfo VersionInfo
 	kc := s.keyCustodyHealth(ctx)
 	report.KeyCustody = kc
 	report.Reads = s.readsHealth()
+	if reading, ok := s.ScrubBudgetReading(ctx); ok {
+		report.ScrubBudget = &health.ScrubBudgetHealth{RemainingBytes: reading.RemainingBytes, CoversCadence: !reading.Short}
+	}
 	for i := range s.Config.RepositoryDomains {
 		state := s.maintenanceState(ctx, s.Config.RepositoryDomains[i])
 		report.RepositoryMaintenance = append(report.RepositoryMaintenance, health.RepositoryMaintenanceHealth{

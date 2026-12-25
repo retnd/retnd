@@ -134,6 +134,7 @@ var scrubSeq atomic.Uint64
 type scrubLimitsState struct {
 	once   sync.Once
 	limits *revalidate.Limits
+	budget scrubBudgetState
 }
 
 // scrubLimits is this process's shared admission control for scrub reads.
@@ -203,6 +204,7 @@ func (s *Service) Scrub(ctx context.Context, req ScrubRequest) (ScrubSummary, er
 		},
 		Limits: s.scrubLimitsShared(),
 		Reads:  s.Reads,
+		Budget: s.scrubBudget(journal),
 		Holder: fmt.Sprintf("%s:%d:%d", req.Trigger, os.Getpid(), scrubSeq.Add(1)),
 	}
 	if s.MediumStore != nil {
@@ -236,7 +238,12 @@ func (s *Service) Scrub(ctx context.Context, req ScrubRequest) (ScrubSummary, er
 			// it checked something, so an idle poll costs no listing.
 			ListDestinations: req.Trigger == state.ScrubByManual,
 		}
-		report, runErr := revalidate.RunWith(setCtx, deps, bs.ID, cfg, opts)
+		setDeps := deps
+		if bs.Assurance.Priority == config.PriorityIntegrity {
+			setDeps.Budget = nil
+			setDeps.Reads = s.readsForPriority(true)
+		}
+		report, runErr := revalidate.RunWith(setCtx, setDeps, bs.ID, cfg, opts)
 		cancel()
 		if runErr != nil && wasHeld() {
 			// A hold that fired mid-pass stopped the set, which is the
@@ -250,6 +257,7 @@ func (s *Service) Scrub(ctx context.Context, req ScrubRequest) (ScrubSummary, er
 			return s.finishScrub(ctx, journal, sum, started), fmt.Errorf("app: scrub cancelled: %w", runErr)
 		}
 	}
+	s.observeScrubBudget(ctx, deps.Budget)
 	out := s.finishScrub(ctx, journal, sum, started)
 	// After the verdicts are durable, so the script is told what is true.
 	// Only for sets this pass actually looked at: an episode can only open

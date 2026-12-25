@@ -183,6 +183,11 @@ func (h *handlers) metrics(w http.ResponseWriter, r *http.Request) {
 	if cycles := scrape.CycleMetrics(); cycles != "" {
 		body.WriteString("\n" + cycles)
 	}
+	if source, ok := scrape.(drivesMetricsSource); ok {
+		if drives := source.DrivesMetrics(r.Context()); drives != "" {
+			body.WriteString("\n" + drives)
+		}
+	}
 	body.WriteString("\n" + scrape.ScrapeRejectedMetrics())
 
 	w.Header().Set("Content-Type", service.ScrapeContentType)

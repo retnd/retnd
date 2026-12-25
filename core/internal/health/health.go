@@ -704,12 +704,19 @@ type Report struct {
 	RepositoryMaintenance []RepositoryMaintenanceHealth
 
 	Reads ReadsHealth
+
+	ScrubBudget *ScrubBudgetHealth
 }
 
 type ReadsHealth struct {
 	BytesRead        map[string]int64
 	RateLimit        *int64
 	LastFullCoverage *time.Time
+}
+
+type ScrubBudgetHealth struct {
+	RemainingBytes int64
+	CoversCadence  bool
 }
 
 // NewReport bundles an already-computed ProcessHealth and set of

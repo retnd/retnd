@@ -244,7 +244,10 @@ func leftOnMedium(rec state.Record, st lifecycle.State, local localValidity) Fin
 // REMOTE_RETAINED specifically for this lineage, never to COMMITTED; see
 // quarantine.go's quarantineOrigins).
 func reconcileRemoteRetained(ctx context.Context, deps Deps, rec state.Record) (Finding, error) {
-	local := checkLocalFinal(ctx, deps.Reads, rec)
+	local, err := deps.checker().check(ctx, rec)
+	if err != nil {
+		return Finding{}, fmt.Errorf("checking the local copy of %s: %w", rec.Artifact, err)
+	}
 	switch local.Verdict {
 	case localValid:
 		return flagRecordFault(noAction(rec.Artifact, lifecycle.RemoteRetained,
@@ -282,7 +285,10 @@ func reconcileRemoteRetained(ctx context.Context, deps Deps, rec state.Record) (
 // remote, which stays whatever normal processing's own DeleteRemote step
 // finds when it eventually runs.
 func reconcileCommitted(ctx context.Context, deps Deps, rec state.Record) (Finding, error) {
-	local := checkLocalFinal(ctx, deps.Reads, rec)
+	local, err := deps.checker().check(ctx, rec)
+	if err != nil {
+		return Finding{}, fmt.Errorf("checking the local copy of %s: %w", rec.Artifact, err)
+	}
 	switch local.Verdict {
 	case localValid:
 		return flagRecordFault(noAction(rec.Artifact, lifecycle.Committed,
@@ -315,7 +321,10 @@ func reconcileCommitted(ctx context.Context, deps Deps, rec state.Record) (Findi
 // this package adds ("absent, invalid final"), and the "changed identity"
 // row.
 func reconcileDeletePending(ctx context.Context, deps Deps, source transport.Source, rec state.Record) (Finding, error) {
-	local := checkLocalFinal(ctx, deps.Reads, rec)
+	local, err := deps.checker().check(ctx, rec)
+	if err != nil {
+		return Finding{}, fmt.Errorf("checking the local copy of %s: %w", rec.Artifact, err)
+	}
 	if local.Verdict == localOnMedium {
 		// Before the Stat, on purpose. FR-30 makes only COMPLETE artifacts
 		// move-eligible, so a REMOTE_DELETE_PENDING artifact whose copy is
@@ -396,7 +405,10 @@ func reconcileDeletePending(ctx context.Context, deps Deps, source transport.Sou
 // from COMPLETE, to QUARANTINED_LOST, depends solely on the local copy's
 // validity.
 func reconcileComplete(ctx context.Context, deps Deps, rec state.Record) (Finding, error) {
-	local := checkLocalFinal(ctx, deps.Reads, rec)
+	local, err := deps.checker().check(ctx, rec)
+	if err != nil {
+		return Finding{}, fmt.Errorf("checking the local copy of %s: %w", rec.Artifact, err)
+	}
 	switch local.Verdict {
 	case localValid:
 		return flagRecordFault(noAction(rec.Artifact, lifecycle.Complete,

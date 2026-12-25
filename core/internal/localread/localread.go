@@ -72,6 +72,17 @@ type Reader struct {
 
 	mu     sync.Mutex
 	totals map[Op]int64
+
+	clock    Clock
+	started  time.Time
+	dayStart time.Time
+	dayBase  map[Op]int64
+
+	parent *Reader
+
+	byKey   map[string]int64
+	written map[string]int64
+	key     func(path string) string
 }
 
 const chunk = 64 << 10
@@ -99,7 +110,12 @@ func (r *Reader) fsFor(regular bool) FS {
 }
 
 func New(opts Options) *Reader {
-	r := &Reader{fs: opts.FS, limiter: opts.Limiter, totals: map[Op]int64{}}
+	r := &Reader{fs: opts.FS, limiter: opts.Limiter, totals: map[Op]int64{}, byKey: map[string]int64{}, written: map[string]int64{}, clock: opts.Clock, dayBase: map[Op]int64{}}
+	if r.clock == nil {
+		r.clock = SystemClock{}
+	}
+	r.started = r.clock.Now()
+	r.dayStart = startOfDay(r.started)
 	if r.fs == nil {
 		r.fs = osFS{}
 	} else {
@@ -124,7 +140,8 @@ func (r *Reader) open(ctx context.Context, op Op, path string, regular bool) (io
 	if r == nil {
 		return f, nil
 	}
-	return &countedFile{ctx: ctx, op: op, f: f, r: r}, nil
+	key := r.root().keyFor(path)
+	return &countedFile{ctx: ctx, op: op, f: f, r: r, key: key}, nil
 }
 
 func (r *Reader) Stat(path string) (fs.FileInfo, error) {
@@ -174,10 +191,62 @@ func (r *Reader) sha256(ctx context.Context, op Op, path string) (sum string, n 
 	return hex.EncodeToString(h.Sum(nil)), n, nil
 }
 
+func startOfDay(t time.Time) time.Time {
+	y, m, d := t.Date()
+	return time.Date(y, m, d, 0, 0, 0, 0, t.Location())
+}
+
+func (r *Reader) WithoutLimit() *Reader {
+	if r == nil {
+		return nil
+	}
+	root := r
+	for root.parent != nil {
+		root = root.parent
+	}
+	return &Reader{fs: r.fs, custom: r.custom, parent: root}
+}
+
+func (r *Reader) rollDay() {
+	if day := startOfDay(r.clock.Now()); day.After(r.dayStart) {
+		r.dayBase = map[Op]int64{}
+		for op, n := range r.totals {
+			r.dayBase[op] = n
+		}
+		r.dayStart = day
+	}
+}
+
+func (r *Reader) Today() (map[Op]int64, time.Time) {
+	out := map[Op]int64{}
+	if r == nil {
+		return out, time.Time{}
+	}
+	if r.parent != nil {
+		return r.parent.Today()
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.rollDay()
+	for op, n := range r.totals {
+		if d := n - r.dayBase[op]; d > 0 {
+			out[op] = d
+		}
+	}
+	since := r.dayStart
+	if r.started.After(since) {
+		since = r.started
+	}
+	return out, since
+}
+
 func (r *Reader) Totals() map[Op]int64 {
 	out := map[Op]int64{}
 	if r == nil {
 		return out
+	}
+	if r.parent != nil {
+		return r.parent.Totals()
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -187,9 +256,15 @@ func (r *Reader) Totals() map[Op]int64 {
 	return out
 }
 
-func (r *Reader) add(op Op, n int) {
+func (r *Reader) add(op Op, key string, n int) {
+	if r.parent != nil {
+		r.parent.add(op, key, n)
+		return
+	}
 	r.mu.Lock()
+	r.rollDay()
 	r.totals[op] += int64(n)
+	r.byKey[key] += int64(n)
 	r.mu.Unlock()
 }
 
@@ -217,6 +292,7 @@ type countedFile struct {
 	op  Op
 	f   File
 	r   *Reader
+	key string
 }
 
 func (c *countedFile) Read(p []byte) (int, error) {
@@ -229,7 +305,7 @@ func (c *countedFile) Read(p []byte) (int, error) {
 	}
 	n, err := c.f.Read(p)
 	if n > 0 {
-		c.r.add(c.op, n)
+		c.r.add(c.op, c.key, n)
 		if paced {
 			if werr := c.r.limiter.Wait(c.ctx, c.op, n); werr != nil {
 				return n, werr

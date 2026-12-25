@@ -385,9 +385,29 @@ func render(report health.Report) string {
 
 	writeRepositoryMaintenance(&b, report.RepositoryMaintenance)
 
+	writeScrubBudget(&b, report.ScrubBudget)
+
 	writeReads(&b, sets, report.Reads)
 
 	return b.String()
+}
+
+func writeScrubBudget(b *strings.Builder, h *health.ScrubBudgetHealth) {
+	if h == nil {
+		return
+	}
+	remaining := namePrefix + "scrub_budget_remaining_bytes"
+	writeHelp(b, remaining, "Bytes the scrub may still read in the rolling 24 hours under assurance.scrub.read_budget_per_day. Absent when there is no budget.")
+	writeType(b, remaining, "gauge")
+	fmt.Fprintf(b, "%s %d\n", remaining, h.RemainingBytes)
+	covers := namePrefix + "scrub_budget_covers_cadence"
+	writeHelp(b, covers, "1 when the scrub read budget covers what the backup sets owe at their scrub cadence, 0 when it does not. Absent when there is no budget.")
+	writeType(b, covers, "gauge")
+	covered := 0
+	if h.CoversCadence {
+		covered = 1
+	}
+	fmt.Fprintf(b, "%s %d\n", covers, covered)
 }
 
 func writeReads(b *strings.Builder, sets []health.BackupSetHealth, r health.ReadsHealth) {

@@ -53,6 +53,19 @@ type Deps struct {
 	Now func() time.Time
 
 	Reads *localread.Reader
+
+	FullContent bool
+}
+
+type LocalChecks interface {
+	LocalContentCheck(ctx context.Context, artifact model.ArtifactID, path string) (state.LocalContentCheck, bool, error)
+	RecordLocalContentCheck(ctx context.Context, check state.LocalContentCheck) error
+	MarkLocalContentChanged(ctx context.Context, artifact model.ArtifactID, path string, identity state.FileIdentity, at time.Time) error
+}
+
+func (d Deps) checker() localChecker {
+	checks, _ := d.Journal.(LocalChecks)
+	return localChecker{checks: checks, reads: d.Reads, now: d.now, full: d.FullContent}
 }
 
 func (d Deps) now() time.Time {

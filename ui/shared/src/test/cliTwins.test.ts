@@ -232,10 +232,14 @@ cases("assurance/assuranceCommands", [
   ["snapshotRestoreCommand", "a set", SET],
   ["thawCommand", "one backup", ARTIFACT],
   ["settingsCommand", "nothing pending"],
+  ["settingsCommand", "the rate and budget back to their defaults", { scrubMaxReadRate: null, scrubReadBudgetPerDay: null }],
   [
     "settingsCommand",
     "every field",
     {
+      priority: "integrity",
+      scrubMaxReadRate: 41943040,
+      scrubReadBudgetPerDay: 107374182400,
       scrubCadenceSeconds: 172800,
       scrubStrategy: "content",
       recoveryTestMode: "custom",
@@ -246,6 +250,7 @@ cases("assurance/assuranceCommands", [
   ],
   ["setAssuranceCommand", "reset", SET, "reset"],
   ["setAssuranceCommand", "own policy", SET, { scrubCadenceSeconds: 3600, recoveryTestMode: "builtin" }],
+  ["setAssuranceCommand", "own priority", SET, { priority: "integrity" }],
   ["recoveryTestArtifactShapeCommand", "the due list's shape"],
   ["assuranceListCommand", "no argument"],
   ["recoverManyNoTargetCommand", "nothing chosen yet", [ARTIFACT, ARTIFACT + ".2"]],
