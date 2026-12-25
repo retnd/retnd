@@ -865,6 +865,38 @@ copy's own record (`next_due_at`), so a reconciliation or a catalog rebuild cann
 the clock on a copy nobody re-read. A **recovery test** is the stronger thing: recover,
 digest, then your validator (or, where you declared none, the built-in structure check).
 
+### Choosing integrity over drive life
+
+`assurance.priority` says what the assurance work is for. `drive_life` (the default, and what a
+config that never mentions it gets) checks a copy's file attributes every cycle and reads its bytes
+on the scrub's cadence, under the daily budget below and the read rate limit, so the drives are read
+as little as possible. `integrity` reads and hashes every byte of every enabled local copy every
+cycle, with no daily budget, so a flipped bit is found within one cycle. The poll interval, the I/O
+priority and the byte counting still apply, so cycles do not run back to back by accident, and
+`max_read_rate` counts only if you wrote one.
+
+```yaml
+assurance:
+  priority: drive_life
+backup_sets:
+  - name: photos
+    assurance:
+      priority: integrity
+```
+
+A backup set's own value beats the deployment's, and a change counts from the next cycle with no
+restart (`retnd settings assurance patch --priority integrity`, `retnd backup-set assurance
+SOURCE/SET --priority integrity`, or the same on the settings screen). `retnd assurance reads` and
+`GET /api/v1/assurance/reads` give the numbers to decide with: bytes read today by kind of work, the
+budget in force, and for each priority the bytes a day it would take from your enabled sets and the
+longest a flipped bit can go unnoticed. Where the cycle's length depends on how fast the disk
+reads (integrity with no rate written), both figures are marked as a bound.
+
+What it costs depends on the drive. Hard disks are rated for a yearly workload that counts reads and
+writes together, so integrity does use up that rating. Flash wears from writes, and reads hardly
+count, so on an SSD the cost is bandwidth and heat. Rolling back to 0.8.1 or older needs the
+`priority` key deleted by hand, since those builds refuse unknown keys.
+
 ### A daily read budget, so a scrub cannot take the disks over
 
 The scrub re-reads local copies, and on a NAS that is the same pair of disks everything else
@@ -904,7 +936,10 @@ Both `retnd serve` and `retnd daemon` run an assurance pass at every poll, with 
   rebuilt catalog makes every copy due) and checks them, at most 50 per set per pass.
   A copy is due again after `assurance.scrub.cadence`, 7 days unless you say otherwise.
   A local copy is re-read and re-hashed (`auto` and `content`; `existence` only checks it
-  is there), and a copy on a storage medium gets an existence check, whatever the strategy
+  is there), and a local copy whose size, mtime, ctime or inode moved since it was last
+  verified goes first, whether it is due or not. The scrub is the only thing that reads local
+  content on a schedule: reconciliation at the start of each cycle compares file identity and
+  reads nothing, and a copy on a storage medium gets an existence check, whatever the strategy
   says. Reads run under the host's ceilings, two full reads at once and one per
   destination by default.
 - **The recovery test, only where you asked for one.** The default mode is `off`, and with

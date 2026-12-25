@@ -203,6 +203,7 @@ func (s *Service) Scrub(ctx context.Context, req ScrubRequest) (ScrubSummary, er
 			return holds != nil && holds.Held(set.String())
 		},
 		Limits: s.scrubLimitsShared(),
+		Reads:  s.Reads,
 		Budget: s.scrubBudget(journal),
 		Holder: fmt.Sprintf("%s:%d:%d", req.Trigger, os.Getpid(), scrubSeq.Add(1)),
 	}
@@ -237,7 +238,11 @@ func (s *Service) Scrub(ctx context.Context, req ScrubRequest) (ScrubSummary, er
 			// it checked something, so an idle poll costs no listing.
 			ListDestinations: req.Trigger == state.ScrubByManual,
 		}
-		report, runErr := revalidate.RunWith(setCtx, deps, bs.ID, cfg, opts)
+		setDeps := deps
+		if bs.Assurance.Priority == config.PriorityIntegrity {
+			setDeps.Budget = nil
+		}
+		report, runErr := revalidate.RunWith(setCtx, setDeps, bs.ID, cfg, opts)
 		cancel()
 		if runErr != nil && wasHeld() {
 			// A hold that fired mid-pass stopped the set, which is the

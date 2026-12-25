@@ -1364,16 +1364,19 @@ func (r *engineRoute) UpdateAssuranceSettings(ctx context.Context, req service.U
 		return service.AssuranceSettings{}, err
 	}
 	resp, err := r.client.UpdateAssuranceSettings(ctx, apicontract.UpdateAssuranceSettingsRequest{
-		ScrubCadenceSeconds:        scrub,
-		ScrubStrategy:              req.ScrubStrategy,
-		RecoveryTestMode:           req.RecoveryTestMode,
-		RecoveryTestCadenceSeconds: rt,
-		RecoveryTestValidatorID:    req.RecoveryTestValidatorID,
-		RecoveryTestBuiltinCheck:   req.RecoveryTestBuiltinCheck,
-		StagingRoot:                req.StagingRoot,
-		StagingTtlSeconds:          ttl,
-		MaxConcurrentFullReads:     int64Ptr(req.MaxConcurrentFullReads),
-		MaxPerDestination:          int64Ptr(req.MaxPerDestination),
+		Priority:                       req.Priority,
+		ScrubReadBudgetPerDayBytes:     req.ScrubReadBudgetPerDay,
+		ScrubMaxReadRateBytesPerSecond: req.ScrubMaxReadRate,
+		ScrubCadenceSeconds:            scrub,
+		ScrubStrategy:                  req.ScrubStrategy,
+		RecoveryTestMode:               req.RecoveryTestMode,
+		RecoveryTestCadenceSeconds:     rt,
+		RecoveryTestValidatorID:        req.RecoveryTestValidatorID,
+		RecoveryTestBuiltinCheck:       req.RecoveryTestBuiltinCheck,
+		StagingRoot:                    req.StagingRoot,
+		StagingTtlSeconds:              ttl,
+		MaxConcurrentFullReads:         int64Ptr(req.MaxConcurrentFullReads),
+		MaxPerDestination:              int64Ptr(req.MaxPerDestination),
 	})
 	if err != nil {
 		return service.AssuranceSettings{}, err
@@ -1469,6 +1472,7 @@ func (r *engineRoute) UpdateBackupSetAssurance(ctx context.Context, id string, r
 		return service.BackupSetAssurance{}, err
 	}
 	resp, err := r.client.UpdateBackupSetAssurance(ctx, source, set, apicontract.UpdateBackupSetAssuranceRequest{
+		Priority:                   req.Priority,
 		ScrubCadenceSeconds:        scrub,
 		ScrubStrategy:              req.ScrubStrategy,
 		RecoveryTestMode:           req.RecoveryTestMode,
@@ -1495,9 +1499,14 @@ func (r *engineRoute) ResetBackupSetAssurance(ctx context.Context, id string) (s
 	return backupSetAssuranceFromWire(resp), nil
 }
 
-func assurancePolicyFromWire(s apicontract.AssuranceScrubPolicy, rt apicontract.AssuranceRecoveryTestPolicy) service.AssurancePolicy {
+func assurancePolicyFromWire(priority string, s apicontract.AssuranceScrubPolicy, rt apicontract.AssuranceRecoveryTestPolicy) service.AssurancePolicy {
 	return service.AssurancePolicy{
-		Scrub:        service.AssuranceScrubPolicy{Cadence: time.Duration(s.CadenceSeconds) * time.Second, Strategy: s.Strategy},
+		Priority: priority,
+		Scrub: service.AssuranceScrubPolicy{
+			Cadence: time.Duration(s.CadenceSeconds) * time.Second, Strategy: s.Strategy,
+			ReadBudgetPerDay: s.ReadBudgetPerDayBytes, ReadBudgetPerDayWritten: s.ReadBudgetPerDayWritten,
+			MaxReadRate: s.MaxReadRateBytesPerSecond, MaxReadRateWritten: s.MaxReadRateWritten,
+		},
 		RecoveryTest: service.AssuranceRecoveryTestPolicy{Mode: rt.Mode, Cadence: time.Duration(rt.CadenceSeconds) * time.Second, ValidatorID: rt.ValidatorID, BuiltinCheck: rt.BuiltinCheck},
 	}
 }
@@ -1509,7 +1518,7 @@ func assuranceSettingsFromWire(w apicontract.AssuranceSettingsResponse) service.
 	}
 	return service.AssuranceSettings{
 		Configured:             w.Configured,
-		Policy:                 assurancePolicyFromWire(w.Scrub, w.RecoveryTest),
+		Policy:                 assurancePolicyFromWire(w.Priority, w.Scrub, w.RecoveryTest),
 		StagingRoot:            w.StagingRoot,
 		StagingTTL:             time.Duration(w.StagingTtlSeconds) * time.Second,
 		MaxConcurrentFullReads: int(w.MaxConcurrentFullReads),
@@ -1521,7 +1530,7 @@ func assuranceSettingsFromWire(w apicontract.AssuranceSettingsResponse) service.
 
 func backupSetAssuranceFromWire(w apicontract.BackupSetAssurance) service.BackupSetAssurance {
 	return service.BackupSetAssurance{
-		BackupSetID: w.BackupSetID, Override: w.IsOverride, Policy: assurancePolicyFromWire(w.Scrub, w.RecoveryTest),
+		BackupSetID: w.BackupSetID, Override: w.IsOverride, Policy: assurancePolicyFromWire(w.Priority, w.Scrub, w.RecoveryTest),
 		ValidatorDeclared: w.RecoveryTest.ValidatorDeclared != nil && *w.RecoveryTest.ValidatorDeclared,
 		EffectiveCheck:    w.RecoveryTest.EffectiveCheck, EffectiveCheckReason: w.RecoveryTest.EffectiveCheckReason,
 	}

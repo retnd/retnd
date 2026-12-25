@@ -88,6 +88,7 @@ type driveParams struct {
 	remote    state.RemoteIdentity
 	localPath string
 	transfer  *state.TransferResult
+	hash      string
 	stopAt    lifecycle.State
 }
 
@@ -145,10 +146,14 @@ func driveTo(t *testing.T, j *state.Journal, p driveParams) state.Record {
 		return out.Record
 	}
 
-	out, err = j.RecordTransition(ctx, state.Transition{
+	verified := state.Transition{
 		Artifact: p.artifact, Key: nextKey(), From: string(lifecycle.Verifying), To: string(lifecycle.Verified),
 		OccurredAt: now(),
-	})
+	}
+	if p.hash != "" {
+		verified.Hashes = &state.HashUpdate{Hash: p.hash, Alg: string(transport.SHA256)}
+	}
+	out, err = j.RecordTransition(ctx, verified)
 	if err != nil {
 		t.Fatalf("-> VERIFIED: %v", err)
 	}

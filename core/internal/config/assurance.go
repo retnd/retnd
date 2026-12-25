@@ -69,6 +69,7 @@ const (
 	DefaultRecoveryTestCadence = 30 * 24 * time.Hour
 	MinRecoveryTestCadence     = 24 * time.Hour
 	DefaultStagingTTL          = 24 * time.Hour
+	DefaultMaxReadRate         = int64(40 << 20)
 
 	// DefaultStagingDirName is the directory beside the state database that
 	// holds recovered copies when staging_root is not set.
@@ -87,6 +88,8 @@ type AssuranceScrub struct {
 	// sets owe at their cadence. Zero is written: no budget. It is
 	// deployment-wide, so a set may not carry one.
 	ReadBudgetPerDay *int64 `yaml:"read_budget_per_day,omitempty"`
+
+	MaxReadRate *int64 `yaml:"max_read_rate,omitempty"`
 }
 
 // AssuranceRecoveryTest is the recovery-test half of the policy.
@@ -297,6 +300,12 @@ func (c *Config) resolveGlobalAssurance(v *validator) AssuranceDefaults {
 	if out.Scrub.Strategy == "" {
 		out.Scrub.Strategy = ScrubStrategyAuto
 	}
+	if b.Scrub.MaxReadRate != nil {
+		if *b.Scrub.MaxReadRate < 0 {
+			v.addf("%s.scrub.max_read_rate: %d is negative; it is bytes per second, and 0 means unlimited", p, *b.Scrub.MaxReadRate)
+		}
+		out.Scrub.MaxReadRate = b.Scrub.MaxReadRate
+	}
 	if !containsString(ScrubStrategies, out.Scrub.Strategy) {
 		v.addf("%s.scrub.strategy: %q is not one of %v", p, out.Scrub.Strategy, ScrubStrategies)
 	}
@@ -405,6 +414,9 @@ func resolveSetAssurance(v *validator, path string, o *AssuranceOverride, global
 	}
 	if o.Scrub.ReadBudgetPerDay != nil {
 		v.addf("%s.scrub.read_budget_per_day: the budget is shared by every set; set it under the deployment's assurance.scrub instead", path)
+	}
+	if o.Scrub.MaxReadRate != nil {
+		v.addf("%s.scrub.max_read_rate: the read rate is one bucket for the whole host, so it is set under the deployment's assurance block only", path)
 	}
 	if o.Scrub.Strategy != "" {
 		if !containsString(ScrubStrategies, o.Scrub.Strategy) {
@@ -554,4 +566,25 @@ func (a Assurance) RecoveryTestInterval() time.Duration {
 // operator requires a validator's pass.
 func (a Assurance) RecoveryTestScheduled() bool {
 	return a.RecoveryTestEnabled() || a.RecoveryTest.Mode == RecoveryTestBuiltin
+}
+
+func (c *Config) anySetOnIntegrity() bool {
+	for _, src := range c.Sources {
+		for _, bs := range src.BackupSets {
+			if bs.Assurance.Priority == PriorityIntegrity {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (c *Config) ScrubMaxReadRate() int64 {
+	if c.Assurance.Scrub.MaxReadRate == nil {
+		if c.anySetOnIntegrity() {
+			return 0
+		}
+		return DefaultMaxReadRate
+	}
+	return *c.Assurance.Scrub.MaxReadRate
 }

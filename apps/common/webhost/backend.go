@@ -522,6 +522,7 @@ type BackupServiceClient interface {
 	UpdateBackupSetAssurance(ctx context.Context, id string, req service.UpdateBackupSetAssuranceRequest) (service.BackupSetAssurance, error)
 	ResetBackupSetAssurance(ctx context.Context, id string) (service.BackupSetAssurance, error)
 	AssuranceDue(ctx context.Context, filter service.AssuranceDueFilter) ([]service.AssuranceDueItem, error)
+	AssuranceReads(ctx context.Context, backupSetID string) (service.AssuranceReads, error)
 
 	// StartRecoveryTest begins a recovery test of one backup set in the
 	// background and returns the operation id it can be followed by. One at

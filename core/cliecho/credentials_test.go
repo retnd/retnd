@@ -279,6 +279,7 @@ var flagsThatEchoWhatTheRequestSaid = map[string]string{
 	// NAME; none is credential material, and the validator is a bare id the
 	// service refuses to accept as a path.
 	"--scrub-strategy":              "which read a scrub does: auto, existence or content",
+	"--priority":                    "drive_life or integrity",
 	"--recovery-test-mode":          "off, builtin, required, inherit or custom",
 	"--recovery-test-builtin-check": "structure or off",
 	"--recovery-test-validator":     "the id of a registered validator, never a path",
@@ -477,6 +478,7 @@ var flagRoutes = map[string][]string{
 	"--name":                        {"POST /backup-sets/{source}/{set}/twin"},
 	"--root":                        {"PATCH /settings/workflow"},
 	"--run":                         {"POST /operations"},
+	"--priority":                    {"PATCH /backup-sets/{source}/{set}/assurance", "PATCH /settings/assurance"},
 	"--scrub-strategy":              {"PATCH /backup-sets/{source}/{set}/assurance", "PATCH /settings/assurance"},
 	"--secret-env":                  {"PUT /backup-sets/{source}/{set}/workflow/environment/{name}", "PUT /settings/workflow/environment/{name}"},
 	"--secret-file":                 {"PUT /backup-sets/{source}/{set}/workflow/environment/{name}", "PUT /settings/workflow/environment/{name}"},

@@ -315,6 +315,8 @@ type BackupSetHealth struct {
 	// guarantees it is set and positive).
 	StaleThreshold time.Duration
 
+	ScrubCoverageAge *time.Duration
+
 	CurrentTransfers []TransferInProgress
 	PendingDeletes   int
 	Failures         int
@@ -701,7 +703,15 @@ type Report struct {
 
 	RepositoryMaintenance []RepositoryMaintenanceHealth
 
+	Reads ReadsHealth
+
 	ScrubBudget *ScrubBudgetHealth
+}
+
+type ReadsHealth struct {
+	BytesRead        map[string]int64
+	RateLimit        *int64
+	LastFullCoverage *time.Time
 }
 
 type ScrubBudgetHealth struct {
