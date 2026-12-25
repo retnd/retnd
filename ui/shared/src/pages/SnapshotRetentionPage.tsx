@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { useApi } from "@shared/api/ApiContext";
+import { RetndError } from "@shared/api/contracts";
 import { apiErrorOf, describeFailure, isEngineOff } from "@shared/api/failure";
 import { Banner } from "@shared/components/Banner";
 import { ConfirmationDialog } from "@shared/components/ConfirmationDialog";
@@ -20,7 +21,9 @@ import { useMounted } from "@shared/hooks/useMounted";
 import { useSnapshotOperation } from "@shared/hooks/useSnapshotOperation";
 import { CommandEcho } from "@shared/pages/CommandEcho";
 import { snapshotRetentionApplyCommand } from "@shared/pages/snapshotCommands";
-import type { SnapshotHold, SnapshotRetentionVerdict } from "@shared/types/snapshot";
+import { followRetentionApply } from "@shared/pages/followRetentionApply";
+import { snapshotApplyOutcome } from "@shared/pages/snapshotApplyOutcome";
+import type { SnapshotHold, SnapshotRetentionPreview, SnapshotRetentionVerdict } from "@shared/types/snapshot";
 import { InfoTooltip } from "@shared/tooltips/InfoTooltip";
 import { relativeAge, stamp } from "@shared/utilities/format";
 import { backupSetPath, snapshotsPath } from "@shared/utilities/routes";
@@ -44,6 +47,10 @@ function StorageSentence() {
       {" reclaims it over several daily windows, so the space does not free at once."}
     </span>
   );
+}
+
+function heldOf(result: SnapshotRetentionPreview): number {
+  return result.heldCount ?? result.verdicts.filter((v) => v.action === "REFUSE" && v.holdReason).length;
 }
 
 export function SnapshotRetentionPage({ readOnly }: { readOnly: boolean }) {
@@ -74,8 +81,11 @@ export function SnapshotRetentionPage({ readOnly }: { readOnly: boolean }) {
   const [applyAcknowledged, setApplyAcknowledged] = useState(false);
   const [applyBusy, setApplyBusy] = useState(false);
   const [applyOutcome, setApplyOutcome] = useState<ApplyOutcome>(null);
-  const [applied, setApplied] = useState<{ planId: string; deleted: number; operationId: string } | null>(null);
+  const [applied, setApplied] = useState<{ planId: string; deleted: number; held: number; sentence: string; operationId: string } | null>(null);
   const [spent, setSpent] = useState<{ planId: string; why: "applied" | "refused" } | null>(null);
+  const [reading, setReading] = useState<string | null>(null);
+  const [held, setHeld] = useState<string | null>(null);
+  const [failedAfter, setFailedAfter] = useState<{ message: string; remediation?: string } | null>(null);
 
   const reloadBoth = () => {
     preview.reload();
@@ -181,24 +191,66 @@ export function SnapshotRetentionPage({ readOnly }: { readOnly: boolean }) {
   const runApply = () => {
     if (planId === undefined) return;
     setApplyBusy(true);
-    api.applySnapshotRetention(source, set, planId).then(
+    setHeld(null);
+    setFailedAfter(null);
+    let followed = false;
+    api
+      .applySnapshotRetention(source, set, planId)
+      .then(async (result) => {
+        if (result.running && result.operationId) {
+          followed = true;
+          if (mountedRef.current) {
+            closeApply();
+            setReading(result.restorePointRead ?? "");
+          }
+          const finished = await followRetentionApply(api, result.operationId, () => mountedRef.current);
+          const outcome = snapshotApplyOutcome(finished?.result);
+          if (outcome !== null)
+            return {
+              ...result,
+              deleteCount: outcome.deleted,
+              heldCount: outcome.held,
+              restorePointRead: outcome.restorePointRead ?? result.restorePointRead,
+              ...(outcome.heldReason ? { heldReason: outcome.heldReason } : {})
+            };
+        }
+        return result;
+      })
+      .then(
       (result) => {
         if (!mountedRef.current) return;
         setApplyBusy(false);
+        setReading(null);
         closeApply();
         setSpent({ planId, why: "applied" });
-        setApplied({
-          planId: result.planId ?? planId,
-          deleted: result.deleteCount ?? doomed.length,
-          operationId: result.operationId ?? ""
-        });
+        if (result.deleteCount === 0 && (result.heldReason || result.restorePointRead)) {
+          setHeld(result.heldReason ?? result.restorePointRead ?? "");
+        } else {
+          setApplied({
+            planId: result.planId ?? planId,
+            deleted: result.deleteCount ?? doomed.length,
+            held: heldOf(result),
+            sentence: heldOf(result) > 0 ? result.restorePointRead ?? "" : "",
+            operationId: result.operationId ?? ""
+          });
+        }
         reloadBoth();
       },
       (e: unknown) => {
         if (!mountedRef.current) return;
         setApplyBusy(false);
+        setReading(null);
         const code = apiErrorOf(e)?.code;
         if (code === "RETENTION_PLAN_STALE" || code === "RETENTION_APPLY_BUSY") setSpent({ planId, why: "refused" });
+        if (followed && code !== "RETENTION_PLAN_STALE" && code !== "RETENTION_APPLY_BUSY") {
+          setSpent({ planId, why: "refused" });
+          setFailedAfter(
+            e instanceof RetndError
+              ? { message: e.message, ...(e.api.remediation ? { remediation: e.api.remediation } : {}) }
+              : { message: describeFailure(e, "The apply failed after it was accepted.").message }
+          );
+          return;
+        }
         setApplyOutcome(
           code === "RETENTION_PLAN_STALE"
             ? { kind: "stale" }
@@ -220,12 +272,46 @@ export function SnapshotRetentionPage({ readOnly }: { readOnly: boolean }) {
         command={snapshotRetentionApplyCommand(setId)}
       />
 
+      {reading === null ? null : (
+        <div data-testid="apply-reading" style={{ marginBottom: 14 }}>
+          <Banner tone="info" role="status" dismissible={false} style={{ fontSize: "var(--text-sm)" }}>
+            {(reading ? reading + " " : "") +
+              "Nothing is deleted until that read is done. It keeps going if you leave this page, and backups are not held up meanwhile."}
+          </Banner>
+        </div>
+      )}
+
+      {failedAfter === null ? null : (
+        <div data-testid="apply-failed" style={{ marginBottom: 14 }}>
+          <Banner tone="danger" role="alert" dismissible={false} style={{ fontSize: "var(--text-sm)" }}>
+            {failedAfter.message + (failedAfter.remediation ? " " + failedAfter.remediation : "")}
+          </Banner>
+        </div>
+      )}
+
+      {held === null ? null : (
+        <div data-testid="apply-held" style={{ marginBottom: 14 }}>
+          <Banner tone="warn" role="status" dismissible={false} style={{ fontSize: "var(--text-sm)" }}>
+            {"Nothing was deleted. " + held}
+          </Banner>
+        </div>
+      )}
+
+      {applyOutcome?.kind === "stale" && applying === false ? (
+        <div data-testid="apply-stale" style={{ marginBottom: 14 }}>
+          <Banner tone="warn" role="status" dismissible={false} style={{ fontSize: "var(--text-sm)" }}>
+            {"The backup set changed while its restore point was being read, so nothing was deleted. Preview again before continuing."}
+          </Banner>
+        </div>
+      ) : null}
+
       {applied === null ? null : (
         <div data-testid="apply-result" style={{ marginBottom: 14 }}>
           <Banner tone="ok" role="status" dismissible={false} style={{ flexDirection: "column", alignItems: "stretch", gap: 6 }}>
             <div style={{ fontWeight: 600, fontSize: 13.5 }}>
-              {"Plan " + applied.planId + " applied: " + plural(applied.deleted, "snapshot") + " deleted"}
+              {"Plan " + applied.planId + " applied: " + plural(applied.deleted, "snapshot") + " deleted" + (applied.held > 0 ? ", " + applied.held + " held" : "")}
             </div>
+            {applied.sentence ? <div style={{ fontSize: "var(--text-sm)" }}>{applied.sentence}</div> : null}
             <div style={{ fontSize: "var(--text-sm)" }}>
               {"Recorded as operation "}
               <Link to="/activity" className="mono">{applied.operationId}</Link>
@@ -269,6 +355,11 @@ export function SnapshotRetentionPage({ readOnly }: { readOnly: boolean }) {
               <span data-testid="plan-keeps">{keeping.length + " to keep"}</span>
               <span data-testid="plan-refuses">{refused.length + " refused"}</span>
             </div>
+            {preview.data?.restorePointRead ? (
+              <p data-testid="restore-point-read" style={{ margin: "10px 0 0", fontSize: "var(--text-sm)", color: "var(--text-2)" }}>
+                {preview.data.restorePointRead}
+              </p>
+            ) : null}
             {disabledReason === null ? null : (
               <p data-testid="apply-disabled-reason" style={{ margin: "10px 0 0", fontSize: "var(--text-sm)", color: "var(--text-2)" }}>
                 {disabledReason}

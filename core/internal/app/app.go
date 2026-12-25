@@ -263,6 +263,8 @@ type Service struct {
 	// plain reader: counted nowhere and paced by nothing.
 	Reads *localread.Reader
 
+	SnapshotReadIdleLimit time.Duration
+
 	// Now is injectable so a test can control every clock reading this
 	// package makes (cycle timestamps, retention's "as of" instant, health's
 	// "as of" instant). Nil means time.Now.

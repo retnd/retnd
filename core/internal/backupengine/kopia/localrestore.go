@@ -786,7 +786,7 @@ func (x *extractor) copy(ctx context.Context, dst io.Writer, src io.Reader) (int
 		}
 
 		if readErr != nil {
-			return total, fmt.Errorf("reading restored bytes out of the repository: %w", readErr)
+			return total, fmt.Errorf("%w: reading restored bytes out of the repository: %w", backupengine.ErrContentUnreadable, readErr)
 		}
 	}
 }
