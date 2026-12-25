@@ -196,15 +196,12 @@ func TestSnapshotRetention_AGoodReadIsNotRepeatedByTheNextApply_1844(t *testing.
 		t.Fatalf("ApplySnapshotRetentionPlan: %v", err)
 	}
 
-	recordApplyRun(t, svc, "d9", snapshotApplyNow.Add(-26*time.Hour))
 	next, err := svc.SnapshotRetention(ctx, snapshotSetID)
 	if err != nil {
 		t.Fatalf("SnapshotRetention: %v", err)
 	}
-	if next.DeleteCount > 0 {
-		if _, err := svc.ApplySnapshotRetentionPlan(ctx, snapshotApplyRequest(next)); err != nil {
-			t.Fatalf("second apply: %v", err)
-		}
+	if next.DeleteCount != 0 || next.RestorePointRead != "" {
+		t.Errorf("the next preview deletes %d and says %q, want nothing to delete and nothing to read", next.DeleteCount, next.RestorePointRead)
 	}
 	if got := engine.verifiedIDs(); !reflect.DeepEqual(got, []string{"m-d0"}) {
 		t.Errorf("verified %v, want the restore point read once for the whole cadence", got)

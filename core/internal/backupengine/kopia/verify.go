@@ -4,12 +4,14 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -87,6 +89,8 @@ func (r *repository) Verify(ctx context.Context, id backupengine.SnapshotID, req
 		return backupengine.VerifyReport{}, err
 	}
 
+	plan.pace = req.Pace
+
 	man, err := r.load(ctx, id)
 	if err != nil {
 		return backupengine.VerifyReport{}, err
@@ -136,6 +140,10 @@ func (r *repository) Verify(ctx context.Context, id backupengine.SnapshotID, req
 		return report, fmt.Errorf("verifying snapshot %s: %w", id, ctxErr)
 	}
 
+	if cause := tally.stopped(); cause != nil {
+		return report, fmt.Errorf("verifying snapshot %s: %w", id, &readStopped{cause: cause})
+	}
+
 	if walkErr != nil {
 		return report, fmt.Errorf("verifying snapshot %s at level %s: %w", id, plan.level, walkErr)
 	}
@@ -166,6 +174,8 @@ type verifyPlan struct {
 	// restoreTo is where a restore drill writes, empty at every level
 	// below it.
 	restoreTo string
+
+	pace func(ctx context.Context, bytes int) error
 }
 
 // achieved is the level this plan PROVED, read off what the pass actually
@@ -293,6 +303,23 @@ type verifyTally struct {
 
 	mu       sync.Mutex
 	findings []string
+	stopErr  error
+}
+
+func (t *verifyTally) stop(cause error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+
+	if t.stopErr == nil {
+		t.stopErr = cause
+	}
+}
+
+func (t *verifyTally) stopped() error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+
+	return t.stopErr
 }
 
 // packPresence proves that pack blobs exist in the storage, one check per
@@ -423,6 +450,10 @@ func (r *repository) walkForVerification(
 
 	errs, _ := tw.GetErrors()
 	for _, e := range errs {
+		if errors.Is(e, backupengine.ErrReadStopped) || strings.Contains(e.Error(), backupengine.ErrReadStopped.Error()) {
+			continue
+		}
+
 		tally.finding("%s", e.Error())
 	}
 
@@ -497,8 +528,15 @@ func (r *repository) verifyEntry(
 		return nil
 	}
 
-	read, err := readWholeObject(ctx, r.rep, oid)
+	read, err := readWholeObject(ctx, r.rep, oid, plan.pace)
 	if err != nil {
+		var stopped *readStopped
+		if errors.As(err, &stopped) {
+			tally.stop(stopped.cause)
+
+			return fmt.Errorf("%s: %w", entryPath, stopped)
+		}
+
 		return fmt.Errorf("%s could not be read back: %w", entryPath, err)
 	}
 
@@ -515,7 +553,7 @@ func (r *repository) verifyEntry(
 // decrypts them, decompresses them and checks them against the hash they
 // are addressed by, so a read that completes IS the verification. Nothing
 // here needs to look at the content.
-func readWholeObject(ctx context.Context, rep repo.Repository, oid object.ID) (int64, error) {
+func readWholeObject(ctx context.Context, rep repo.Repository, oid object.ID, pace func(ctx context.Context, bytes int) error) (int64, error) {
 	reader, err := rep.OpenObject(ctx, oid)
 	if err != nil {
 		return 0, fmt.Errorf("opening object %v: %w", oid, err)
@@ -523,12 +561,47 @@ func readWholeObject(ctx context.Context, rep repo.Repository, oid object.ID) (i
 
 	defer reader.Close() //nolint:errcheck // a read-only object reader has nothing to report on close.
 
-	n, err := io.Copy(io.Discard, reader)
+	var source io.Reader = reader
+	if pace != nil {
+		source = pacedReader{ctx: ctx, source: reader, pace: pace}
+	}
+
+	n, err := io.Copy(io.Discard, source)
 	if err != nil {
+		var stopped *readStopped
+		if errors.As(err, &stopped) {
+			return n, err
+		}
+
 		return n, fmt.Errorf("reading object %v: %w", oid, err)
 	}
 
 	return n, nil
+}
+
+type readStopped struct{ cause error }
+
+func (e *readStopped) Error() string {
+	return fmt.Sprintf("%s: %v", backupengine.ErrReadStopped, e.cause)
+}
+
+func (e *readStopped) Unwrap() []error { return []error{backupengine.ErrReadStopped, e.cause} }
+
+type pacedReader struct {
+	ctx    context.Context
+	source io.Reader
+	pace   func(ctx context.Context, bytes int) error
+}
+
+func (p pacedReader) Read(buf []byte) (int, error) {
+	n, err := p.source.Read(buf)
+	if n > 0 {
+		if paceErr := p.pace(p.ctx, n); paceErr != nil {
+			return n, &readStopped{cause: paceErr}
+		}
+	}
+
+	return n, err //nolint:wrapcheck // io.Copy compares this against io.EOF itself.
 }
 
 // restoreDrill is the top rung: put the snapshot back on a real

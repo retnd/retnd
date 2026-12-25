@@ -7168,7 +7168,7 @@ export function createMockApi(
       const budget = written === 0 ? 0 : written ?? Math.round((total / cadence) * 86_400 * 1.5);
       const lifePerDay = budget > 0 ? budget : Math.round((total / cadence) * 86_400);
       const bytesToday = [
-        ["reconcile", 0], ["scrub", 31_400_000_000], ["recovery_test", 2_100_000_000], ["validator", 0], ["transfer", 5_000_000_000], ["delete_gate", 0]
+        ["reconcile", 0], ["scrub", 31_400_000_000], ["recovery_test", 2_100_000_000], ["validator", 0], ["snapshot_read", 0], ["transfer", 5_000_000_000], ["delete_gate", 0]
       ].map(([op, n]) => ({ op: op as string, bytes: n as number }));
       const spent = bytesToday.filter((r) => r.op !== "transfer" && r.op !== "delete_gate").reduce((n, r) => n + r.bytes, 0);
       const drive = scenario === "io-no-drive" ? undefined : scenario === "io-ssd" ? { kind: "ssd" as const } : { kind: "hdd" as const, ratedWorkloadTbPerYear: 180 };

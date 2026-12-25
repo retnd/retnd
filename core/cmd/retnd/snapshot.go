@@ -372,6 +372,9 @@ func printSnapshotRetention(preview service.SnapshotRetentionPreview) {
 	// tier holds as its own fallback, and which slots are still empty
 	// (#1699). Nothing is printed under the overlapping union.
 	printSlots("", preview.Slots)
+	if preview.RestorePointRead != "" {
+		fmt.Printf("restore point: %s\n", preview.RestorePointRead)
+	}
 	for _, v := range preview.Verdicts {
 		fmt.Printf("%-8s %-24s %s\n", v.Action, v.RunID, v.StartedAt.UTC().Format(time.RFC3339))
 		fmt.Printf("    %s\n", v.Reason)

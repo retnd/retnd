@@ -20,6 +20,7 @@ import { useMounted } from "@shared/hooks/useMounted";
 import { useSnapshotOperation } from "@shared/hooks/useSnapshotOperation";
 import { CommandEcho } from "@shared/pages/CommandEcho";
 import { snapshotRetentionApplyCommand } from "@shared/pages/snapshotCommands";
+import { followRetentionApply } from "@shared/pages/followRetentionApply";
 import type { SnapshotHold, SnapshotRetentionVerdict } from "@shared/types/snapshot";
 import { InfoTooltip } from "@shared/tooltips/InfoTooltip";
 import { relativeAge, stamp } from "@shared/utilities/format";
@@ -76,6 +77,8 @@ export function SnapshotRetentionPage({ readOnly }: { readOnly: boolean }) {
   const [applyOutcome, setApplyOutcome] = useState<ApplyOutcome>(null);
   const [applied, setApplied] = useState<{ planId: string; deleted: number; operationId: string } | null>(null);
   const [spent, setSpent] = useState<{ planId: string; why: "applied" | "refused" } | null>(null);
+  const [reading, setReading] = useState<string | null>(null);
+  const [held, setHeld] = useState<string | null>(null);
 
   const reloadBoth = () => {
     preview.reload();
@@ -181,22 +184,41 @@ export function SnapshotRetentionPage({ readOnly }: { readOnly: boolean }) {
   const runApply = () => {
     if (planId === undefined) return;
     setApplyBusy(true);
-    api.applySnapshotRetention(source, set, planId).then(
+    setHeld(null);
+    api
+      .applySnapshotRetention(source, set, planId)
+      .then(async (result) => {
+        if (result.running && result.operationId) {
+          if (mountedRef.current) {
+            closeApply();
+            setReading(result.restorePointRead ?? "");
+          }
+          await followRetentionApply(api, result.operationId, () => mountedRef.current);
+        }
+        return result;
+      })
+      .then(
       (result) => {
         if (!mountedRef.current) return;
         setApplyBusy(false);
+        setReading(null);
         closeApply();
         setSpent({ planId, why: "applied" });
-        setApplied({
-          planId: result.planId ?? planId,
-          deleted: result.deleteCount ?? doomed.length,
-          operationId: result.operationId ?? ""
-        });
+        if (result.deleteCount === 0 && result.restorePointRead) {
+          setHeld(result.restorePointRead);
+        } else {
+          setApplied({
+            planId: result.planId ?? planId,
+            deleted: result.deleteCount ?? doomed.length,
+            operationId: result.operationId ?? ""
+          });
+        }
         reloadBoth();
       },
       (e: unknown) => {
         if (!mountedRef.current) return;
         setApplyBusy(false);
+        setReading(null);
         const code = apiErrorOf(e)?.code;
         if (code === "RETENTION_PLAN_STALE" || code === "RETENTION_APPLY_BUSY") setSpent({ planId, why: "refused" });
         setApplyOutcome(
@@ -219,6 +241,31 @@ export function SnapshotRetentionPage({ readOnly }: { readOnly: boolean }) {
         headline="Applying a retention plan is refused over HTTP on this deployment"
         command={snapshotRetentionApplyCommand(setId)}
       />
+
+      {reading === null ? null : (
+        <div data-testid="apply-reading" style={{ marginBottom: 14 }}>
+          <Banner tone="info" role="status" dismissible={false} style={{ fontSize: "var(--text-sm)" }}>
+            {(reading ? reading + " " : "") +
+              "Nothing is deleted until that read is done. It keeps going if you leave this page, and backups are not held up meanwhile."}
+          </Banner>
+        </div>
+      )}
+
+      {held === null ? null : (
+        <div data-testid="apply-held" style={{ marginBottom: 14 }}>
+          <Banner tone="warn" role="status" dismissible={false} style={{ fontSize: "var(--text-sm)" }}>
+            {"Nothing was deleted. " + held}
+          </Banner>
+        </div>
+      )}
+
+      {applyOutcome?.kind === "stale" && applying === false ? (
+        <div data-testid="apply-stale" style={{ marginBottom: 14 }}>
+          <Banner tone="warn" role="status" dismissible={false} style={{ fontSize: "var(--text-sm)" }}>
+            {"The backup set changed while its restore point was being read, so nothing was deleted. Preview again before continuing."}
+          </Banner>
+        </div>
+      ) : null}
 
       {applied === null ? null : (
         <div data-testid="apply-result" style={{ marginBottom: 14 }}>
@@ -269,6 +316,11 @@ export function SnapshotRetentionPage({ readOnly }: { readOnly: boolean }) {
               <span data-testid="plan-keeps">{keeping.length + " to keep"}</span>
               <span data-testid="plan-refuses">{refused.length + " refused"}</span>
             </div>
+            {preview.data?.restorePointRead ? (
+              <p data-testid="restore-point-read" style={{ margin: "10px 0 0", fontSize: "var(--text-sm)", color: "var(--text-2)" }}>
+                {preview.data.restorePointRead}
+              </p>
+            ) : null}
             {disabledReason === null ? null : (
               <p data-testid="apply-disabled-reason" style={{ margin: "10px 0 0", fontSize: "var(--text-sm)", color: "var(--text-2)" }}>
                 {disabledReason}

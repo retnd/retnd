@@ -159,7 +159,7 @@ describe("#1825 the Assurance page shows what was read", () => {
   it("lists bytes read today by operation", async () => {
     mount(<AssuranceReadsCard />);
     const byOp = await screen.findByTestId("reads-by-op");
-    for (const op of ["reconcile", "scrub", "recovery_test", "validator", "transfer", "delete_gate"]) {
+    for (const op of ["reconcile", "scrub", "recovery_test", "validator", "snapshot_read", "transfer", "delete_gate"]) {
       expect(within(byOp).getByTestId("reads-op-" + op)).toBeInTheDocument();
     }
     expect(within(byOp).getByTestId("reads-op-scrub")).toHaveTextContent(/GB/);

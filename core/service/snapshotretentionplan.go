@@ -23,7 +23,7 @@ import (
 const ActionSnapshotRetentionApply = "snapshot_retention_apply"
 
 func toSnapshotRetentionPreview(id string, at time.Time, preview app.SnapshotRetentionPreview) SnapshotRetentionPreview {
-	out := SnapshotRetentionPreview{GeneratedAt: at, Selection: resolvedSelection(preview.Selection)}
+	out := SnapshotRetentionPreview{GeneratedAt: at, Selection: resolvedSelection(preview.Selection), RestorePointRead: preview.RestorePointRead}
 	runOf := map[string]string{}
 	for _, v := range preview.Verdicts {
 		out.Verdicts = append(out.Verdicts, toRetentionVerdict(id, v))
@@ -104,61 +104,158 @@ type snapshotRetentionApplySummary struct {
 	RefusedRuns []string `json:"refused_runs"`
 }
 
-func (b *BackupService) ApplySnapshotRetentionPlan(ctx context.Context, req ApplyRetentionRequest) (result SnapshotRetentionPreview, err error) {
-	if req.PlanID == "" {
-		return SnapshotRetentionPreview{}, fmt.Errorf("%w: snapshot retention apply requires a plan_id", ErrInvalidRequest)
-	}
-	want, err := model.NewBackupSetID(req.Source, req.Set)
-	if err != nil {
-		return SnapshotRetentionPreview{}, fmt.Errorf("%w: %v", ErrInvalidRequest, err)
-	}
+type snapshotRetentionRun struct {
+	set      model.BackupSetID
+	started  chan struct{}
+	done     chan struct{}
+	startErr error
+	initial  SnapshotRetentionPreview
+	result   SnapshotRetentionPreview
+	err      error
 
-	var opID, firstRefusal string
-	var deleted, refused int
-	defer func() {
-		outcome, reason := obs.SnapshotRetentionApplied, ""
-		switch {
-		case err != nil:
-			outcome, reason = obs.SnapshotRetentionRefused, err.Error()
-		case refused > 0 && deleted > 0:
-			outcome, reason = obs.SnapshotRetentionPartial, firstRefusal
-		case refused > 0:
-			outcome, reason = obs.SnapshotRetentionRefused, firstRefusal
-		}
-		b.logger.SnapshotRetentionApply(ctx, want.String(), req.PlanID, opID, req.Actor, outcome, deleted, refused, reason)
-	}()
+	opID         string
+	deleted      int
+	refused      int
+	firstRefusal string
+}
 
-	if !b.runOnce.TryLock() {
-		return SnapshotRetentionPreview{}, fmt.Errorf("%w: backup set %s", ErrRetentionApplyBusy, want)
-	}
-	defer b.runOnce.Unlock()
+const snapshotReadPasses = 3
 
-	stored, err := b.claimRetentionPlan(req.PlanID, want, true)
+func (b *BackupService) ApplySnapshotRetentionPlan(ctx context.Context, req ApplyRetentionRequest) (SnapshotRetentionPreview, error) {
+	run, err := b.startSnapshotRetentionApply(req)
 	if err != nil {
 		return SnapshotRetentionPreview{}, err
 	}
+	select {
+	case <-run.started:
+	case <-ctx.Done():
+		return SnapshotRetentionPreview{}, ctx.Err()
+	}
+	if run.startErr != nil {
+		return SnapshotRetentionPreview{}, run.startErr
+	}
+	var grace <-chan time.Time
+	if req.Detach {
+		grace = time.After(detachGrace)
+	}
+	select {
+	case <-run.done:
+		return run.result, run.err
+	case <-grace:
+		running := run.initial
+		running.Running = true
+		return running, nil
+	case <-ctx.Done():
+		return SnapshotRetentionPreview{}, ctx.Err()
+	}
+}
 
+func (b *BackupService) startSnapshotRetentionApply(req ApplyRetentionRequest) (*snapshotRetentionRun, error) {
+	if req.PlanID == "" {
+		return nil, fmt.Errorf("%w: snapshot retention apply requires a plan_id", ErrInvalidRequest)
+	}
+	want, err := model.NewBackupSetID(req.Source, req.Set)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrInvalidRequest, err)
+	}
+
+	b.retentionMu.Lock()
+	if run, ok := b.snapshotRetentionRuns[req.PlanID]; ok {
+		b.retentionMu.Unlock()
+		return joinSnapshotRetentionRun(run, req, want)
+	}
+	b.retentionMu.Unlock()
+
+	if !b.runOnce.TryLock() {
+		err := fmt.Errorf("%w: backup set %s", ErrRetentionApplyBusy, want)
+		b.logSnapshotApply(req, want, "", 0, 0, err.Error(), err)
+		return nil, err
+	}
+	b.runOnce.Unlock()
+
+	b.retentionMu.Lock()
+	if run, ok := b.snapshotRetentionRuns[req.PlanID]; ok {
+		b.retentionMu.Unlock()
+		return joinSnapshotRetentionRun(run, req, want)
+	}
+	stored, err := b.claimRetentionPlanLocked(req.PlanID, want, true)
+	if err != nil {
+		b.retentionMu.Unlock()
+		return nil, err
+	}
+	run := &snapshotRetentionRun{set: stored.set, started: make(chan struct{}), done: make(chan struct{})}
+	b.snapshotRetentionRuns[req.PlanID] = run
+	b.retentionMu.Unlock()
+
+	if err := b.beginSnapshotRetentionApply(req, stored, run); err != nil {
+		run.startErr = err
+		run.err = err
+		b.finishSnapshotRetentionRun(req, run)
+		close(run.started)
+	}
+	return run, nil
+}
+
+func joinSnapshotRetentionRun(run *snapshotRetentionRun, req ApplyRetentionRequest, want model.BackupSetID) (*snapshotRetentionRun, error) {
+	if run.set != want {
+		return nil, fmt.Errorf("%w: plan %s was not issued for backup set %s", ErrInvalidRequest, req.PlanID, want)
+	}
+	if !req.Detach {
+		return nil, fmt.Errorf("%w: plan %s is already being applied", ErrRetentionPlanNotFound, req.PlanID)
+	}
+	return run, nil
+}
+
+func (b *BackupService) finishSnapshotRetentionRun(req ApplyRetentionRequest, run *snapshotRetentionRun) {
+	b.retentionMu.Lock()
+	delete(b.snapshotRetentionRuns, req.PlanID)
+	b.retentionMu.Unlock()
+
+	reason := run.firstRefusal
+	if run.err != nil {
+		reason = run.err.Error()
+	}
+	b.logSnapshotApply(req, run.set, run.opID, run.deleted, run.refused, reason, run.err)
+	close(run.done)
+}
+
+func (b *BackupService) logSnapshotApply(req ApplyRetentionRequest, set model.BackupSetID, opID string, deleted, refused int, reason string, err error) {
+	outcome := obs.SnapshotRetentionApplied
+	switch {
+	case err != nil:
+		outcome = obs.SnapshotRetentionRefused
+	case refused > 0 && deleted > 0:
+		outcome = obs.SnapshotRetentionPartial
+	case refused > 0:
+		outcome = obs.SnapshotRetentionRefused
+	default:
+		reason = ""
+	}
+	b.logger.SnapshotRetentionApply(context.Background(), set.String(), req.PlanID, opID, req.Actor, outcome, deleted, refused, reason)
+}
+
+func (b *BackupService) beginSnapshotRetentionApply(req ApplyRetentionRequest, stored retentionPlanRecord, run *snapshotRetentionRun) error {
 	nowT := now()
 	if nowT.After(stored.expiresAt) {
-		return SnapshotRetentionPreview{}, fmt.Errorf("%w: plan %s expired at %s", ErrRetentionPlanStale, req.PlanID, stored.expiresAt.Format(time.RFC3339))
+		return fmt.Errorf("%w: plan %s expired at %s", ErrRetentionPlanStale, req.PlanID, stored.expiresAt.Format(time.RFC3339))
 	}
 
 	st := b.state.Load()
 	if st.revision != stored.configRevision {
-		return SnapshotRetentionPreview{}, fmt.Errorf("%w: backup set %s changed since plan %s was previewed", ErrRetentionPlanStale, stored.set, req.PlanID)
+		return fmt.Errorf("%w: backup set %s changed since plan %s was previewed", ErrRetentionPlanStale, stored.set, req.PlanID)
 	}
 
-	current, err := st.inner.SnapshotRetentionPreview(ctx, req.Source, req.Set, nowT)
+	current, err := st.inner.SnapshotRetentionPreview(b.ctx, req.Source, req.Set, nowT)
 	if err != nil {
-		return SnapshotRetentionPreview{}, snapshotSurfaceError(want.String(), err)
+		return snapshotSurfaceError(stored.set.String(), err)
 	}
 	inventory, reviewed := snapshotPlanRevisions(current)
 	if inventory != stored.inventoryRevision || reviewed != stored.reviewedRevision {
-		return SnapshotRetentionPreview{}, fmt.Errorf("%w: backup set %s changed since plan %s was previewed", ErrRetentionPlanStale, stored.set, req.PlanID)
+		return fmt.Errorf("%w: backup set %s changed since plan %s was previewed", ErrRetentionPlanStale, stored.set, req.PlanID)
 	}
 
-	opID = "op_" + uuid.New().String()
-	outcome, err := b.journal.CreateOperation(ctx, state.OperationRequest{
+	opID := "op_" + uuid.New().String()
+	outcome, err := b.journal.CreateOperation(b.ctx, state.OperationRequest{
 		OperationID:    opID,
 		IdempotencyKey: "snapshot_retention_apply_" + req.PlanID,
 		Actor:          req.Actor,
@@ -169,38 +266,113 @@ func (b *BackupService) ApplySnapshotRetentionPlan(ctx context.Context, req Appl
 		CreatedAt:      nowT,
 	})
 	if err != nil {
-		return SnapshotRetentionPreview{}, fmt.Errorf("service: apply snapshot retention: an internal error occurred")
+		return fmt.Errorf("service: apply snapshot retention: an internal error occurred")
 	}
 	if !outcome.Created {
-		return SnapshotRetentionPreview{}, fmt.Errorf("%w: plan %s was already applied", ErrRetentionPlanNotFound, req.PlanID)
+		return fmt.Errorf("%w: plan %s was already applied", ErrRetentionPlanNotFound, req.PlanID)
 	}
 	if err := b.journal.MarkOperationRunning(context.Background(), opID, now()); err != nil {
 		b.logger.Error(context.Background(), "mark-snapshot-retention-apply-running", err)
 	}
 
-	applied, err := st.inner.SnapshotRetentionApply(ctx, req.Source, req.Set, nowT, stored.verdicts)
+	run.opID = opID
+	run.initial = toSnapshotRetentionPreview(stored.set.String(), nowT, current)
+	run.initial.PlanID = req.PlanID
+	run.initial.ExpiresAt = stored.expiresAt
+	run.initial.ConfigRevision = stored.configRevision
+	run.initial.InventoryRevision = stored.inventoryRevision
+	run.initial.OperationID = opID
+	run.initial.RestorePointRead = current.RestorePointRead
+	close(run.started)
+	b.wg.Add(1)
+	go b.executeSnapshotRetentionApply(req, run, st, stored, nowT, current)
+	return nil
+}
+
+func (b *BackupService) failSnapshotRetentionApply(run *snapshotRetentionRun, err error, reason string) {
+	run.err = err
+	if failErr := b.journal.FailOperation(context.Background(), run.opID, now(), reason); failErr != nil {
+		b.logger.Error(context.Background(), "fail-snapshot-retention-apply", failErr)
+	}
+}
+
+func (b *BackupService) executeSnapshotRetentionApply(req ApplyRetentionRequest, run *snapshotRetentionRun, st *configState, stored retentionPlanRecord, at time.Time, current app.SnapshotRetentionPreview) {
+	defer b.wg.Done()
+	defer b.finishSnapshotRetentionRun(req, run)
+	defer func() {
+		if r := recover(); r != nil {
+			b.logger.Error(context.Background(), "execute-snapshot-retention-apply-panic", fmt.Errorf("recovered panic: %v", r))
+			b.failSnapshotRetentionApply(run, fmt.Errorf("service: apply snapshot retention: an internal error occurred"), "an internal error occurred while applying snapshot retention, some snapshots may already have been deleted")
+		}
+	}()
+
+	for pass := 0; pass < snapshotReadPasses; pass++ {
+		reading, err := st.inner.SnapshotReadRestorePoint(b.ctx, req.Source, req.Set, at, stored.verdicts)
+		if err != nil {
+			b.logger.Error(context.Background(), "read-snapshot-retention-restore-point", err)
+			b.failSnapshotRetentionApply(run, fmt.Errorf("service: apply snapshot retention: an internal error occurred"), "an internal error occurred while reading the restore point, so no snapshots were deleted")
+			return
+		}
+		if done := b.applySnapshotAfterRead(req, run, st, stored, at, current, reading); done {
+			return
+		}
+	}
+	b.failSnapshotRetentionApply(run, fmt.Errorf("service: apply snapshot retention: no restore point could be confirmed"), "bad news kept arriving for the restore point while it was being read, so no snapshots were deleted")
+}
+
+func (b *BackupService) applySnapshotAfterRead(req ApplyRetentionRequest, run *snapshotRetentionRun, st *configState, stored retentionPlanRecord, at time.Time, current app.SnapshotRetentionPreview, reading snapshotretention.Reading) (done bool) {
+	for !b.runOnce.TryLock() {
+		select {
+		case <-b.ctx.Done():
+			b.failSnapshotRetentionApply(run, fmt.Errorf("service: apply snapshot retention: the service is stopping"), "the service stopped before the delete, so no snapshots were deleted")
+			return true
+		case <-time.After(retentionLockPoll):
+		}
+	}
+	defer b.runOnce.Unlock()
+
+	stale := func(detail string) {
+		b.failSnapshotRetentionApply(run,
+			fmt.Errorf("%w: backup set %s changed while its restore point was being read, so nothing was deleted", ErrRetentionPlanStale, stored.set),
+			"RETENTION_PLAN_STALE: "+detail)
+	}
+	if b.state.Load().revision != stored.configRevision {
+		stale("the configuration changed while the restore point was being read, so nothing was deleted")
+		return true
+	}
+	again, err := st.inner.SnapshotRetentionPreview(b.ctx, req.Source, req.Set, at)
 	if err != nil {
-		detail := "an internal error occurred while applying snapshot retention"
-		if errors.Is(err, snapshotretention.ErrPlanChanged) {
-			detail = "the plan no longer matched the backup set, so nothing was deleted"
-		}
-		if failErr := b.journal.FailOperation(context.Background(), opID, now(), detail); failErr != nil {
-			b.logger.Error(context.Background(), "fail-snapshot-retention-apply", failErr)
-		}
-		if errors.Is(err, snapshotretention.ErrPlanChanged) {
-			return SnapshotRetentionPreview{}, fmt.Errorf("%w: backup set %s changed since plan %s was previewed", ErrRetentionPlanStale, stored.set, req.PlanID)
-		}
-		return SnapshotRetentionPreview{}, snapshotSurfaceError(want.String(), err)
+		b.failSnapshotRetentionApply(run, snapshotSurfaceError(stored.set.String(), err), "an internal error occurred while applying snapshot retention, so no snapshots were deleted")
+		return true
+	}
+	inventory, reviewed := snapshotPlanRevisions(again)
+	if inventory != stored.inventoryRevision || reviewed != stored.reviewedRevision {
+		stale("the backup set changed while the restore point was being read, so nothing was deleted")
+		return true
+	}
+
+	applied, err := st.inner.SnapshotRetentionApplyAfterRead(b.ctx, req.Source, req.Set, at, stored.verdicts, reading)
+	switch {
+	case errors.Is(err, snapshotretention.ErrReadFirst):
+		return false
+	case errors.Is(err, snapshotretention.ErrPlanChanged):
+		stale("the backup set changed while the restore point was being read, so nothing was deleted")
+		return true
+	case err != nil:
+		b.logger.Error(context.Background(), "apply-snapshot-retention", err)
+		b.failSnapshotRetentionApply(run, snapshotSurfaceError(stored.set.String(), err), "an internal error occurred while applying snapshot retention, so no snapshots were deleted")
+		return true
 	}
 
 	b.invalidateRetentionPlansFor(stored.set)
 
-	result = toSnapshotRetentionPreview(want.String(), nowT, app.SnapshotRetentionPreview{Verdicts: applied, Slots: current.Slots, Selection: current.Selection})
+	result := toSnapshotRetentionPreview(stored.set.String(), at, app.SnapshotRetentionPreview{Verdicts: applied, Slots: again.Slots, Selection: again.Selection})
 	result.PlanID = req.PlanID
 	result.ExpiresAt = stored.expiresAt
 	result.ConfigRevision = stored.configRevision
 	result.InventoryRevision = stored.inventoryRevision
-	result.OperationID = opID
+	result.OperationID = run.opID
+	result.RestorePointRead = reading.Sentence()
 
 	summary := snapshotRetentionApplySummary{KeepCount: result.KeepCount, DeleteCount: result.DeleteCount, DeletedRuns: []string{}, RefusedRuns: []string{}}
 	approved := map[string]bool{}
@@ -215,23 +387,24 @@ func (b *BackupService) ApplySnapshotRetentionPlan(ctx context.Context, req Appl
 		}
 		if v.Action == snapshotretention.Delete {
 			summary.DeletedRuns = append(summary.DeletedRuns, v.Run)
-			deleted++
+			run.deleted++
 			continue
 		}
 		summary.RefusedRuns = append(summary.RefusedRuns, v.Run)
-		if refused == 0 {
-			firstRefusal = v.Reason
+		if run.refused == 0 {
+			run.firstRefusal = v.Reason
 		}
-		refused++
+		run.refused++
 	}
 
 	encoded, err := json.Marshal(summary)
 	if err != nil {
 		encoded = []byte("{}")
 	}
-	if err := b.journal.CompleteOperation(context.Background(), opID, now(), string(encoded)); err != nil {
+	if err := b.journal.CompleteOperation(context.Background(), run.opID, now(), string(encoded)); err != nil {
 		b.logger.Error(context.Background(), "complete-snapshot-retention-apply", err)
 	}
 
-	return result, nil
+	run.result = result
+	return true
 }

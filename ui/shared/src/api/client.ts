@@ -1911,7 +1911,9 @@ function fromWireSnapshotRetention(r: WireSnapshotRetentionResponse): SnapshotRe
     expiresAt: r.expires_at,
     keepCount: r.keep_count,
     deleteCount: r.delete_count,
-    operationId: r.operation_id
+    operationId: r.operation_id,
+    restorePointRead: r.restore_point_read,
+    running: r.running
   };
 }
 

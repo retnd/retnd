@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Snapshot retention now reads the restore point it keeps in full before it deletes an older snapshot of the same backup set, the way file retention does. A full verification of it on record that is newer than the scrub cadence, with nothing bad reported since, counts and nothing is read again, otherwise the engine reads every file in it back, checks it and proves its packs are there, paced by `assurance.scrub.max_read_rate` for a local repository and counted as `snapshot_read`. A damaged restore point deletes nothing and is recorded; a read that could not run (cancelled, repository offline) deletes nothing and is not recorded as damage. The plan, the result, `retnd snapshot retention` and the page say which. The apply answers `202` and goes on in the background when the read takes longer than a second, and it does not hold the cycle lock while it reads (#1844).
+
 - Applying retention from the browser no longer dies at the UI host's 5 second cut. The apply answers
   `202` with `running: true` and its operation when it is still reading the restore point after a
   second, goes on in the background, and does not hold up backup cycles while it reads. Calling again

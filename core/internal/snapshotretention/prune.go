@@ -115,6 +115,10 @@ type Catalog interface {
 	// perform stops being reported as one it owes. See
 	// withdrawStaleIntent.
 	ClearSnapshotDeleteRequested(ctx context.Context, runID string, at time.Time) error
+
+	RecordSnapshotRead(ctx context.Context, read state.SnapshotRead) error
+
+	SnapshotReadSummary(ctx context.Context, runID string) (state.SnapshotReadSummary, error)
 }
 
 // Repository is everything retention may ask of an open repository, and
@@ -138,6 +142,8 @@ type Repository interface {
 	// DeleteSnapshot removes ONE manifest, named by identity. It does not
 	// reclaim space and cannot be asked to.
 	DeleteSnapshot(ctx context.Context, id backupengine.SnapshotID) error
+
+	Verify(ctx context.Context, id backupengine.SnapshotID, req backupengine.VerifyRequest) (backupengine.VerifyReport, error)
 }
 
 // Action is a pass's verdict for one snapshot: what should happen, or did
@@ -239,6 +245,12 @@ type Pruner struct {
 	// HistoryLimit bounds how much of the lineage a pass reads. Zero means
 	// DefaultHistoryLimit.
 	HistoryLimit int
+
+	Cadence time.Duration
+
+	Now func() time.Time
+
+	Pace func(ctx context.Context, bytes int) error
 }
 
 var ErrPlanChanged = errors.New("snapshotretention: the plan that was confirmed is not the plan this set produces now")
@@ -709,6 +721,11 @@ func protectsLastKnownGood(bs config.BackupSet) bool {
 // verdicts of manifests it has already deleted would report a deletion
 // that happened as one that was refused.
 func holdEveryDelete(verdicts []Verdict, why string) {
+	holdDeletes(verdicts, why, "Deleting anything in this backup set now would remove a restore point while the one it advertises is not one, "+
+		"so nothing here is deleted until reconciliation settles what this set actually holds")
+}
+
+func holdDeletes(verdicts []Verdict, why, advice string) {
 	if why == "" {
 		return
 	}
@@ -721,10 +738,7 @@ func holdEveryDelete(verdicts []Verdict, why string) {
 		// The run that took this one's slot is a note about a delete,
 		// and this delete is not happening (#1699).
 		verdicts[i].DisplacedBy = ""
-		verdicts[i].Reason = fmt.Sprintf(
-			"refusing to delete snapshot %s: %s. Deleting anything in this backup set now would remove a restore point while the one it advertises is not one, "+
-				"so nothing here is deleted until reconciliation settles what this set actually holds",
-			verdicts[i].Snapshot, why)
+		verdicts[i].Reason = fmt.Sprintf("refusing to delete snapshot %s: %s. %s", verdicts[i].Snapshot, why, advice)
 	}
 }
 
@@ -763,9 +777,13 @@ func holdEveryDelete(verdicts []Verdict, why string) {
 // intent cleared, so that a delete this product no longer means to perform
 // stops being reported as one it owes. See withdrawStaleIntent.
 func (p Pruner) Apply(ctx context.Context, now time.Time, bs config.BackupSet, confirmed []Verdict) ([]Verdict, error) {
+	return p.apply(ctx, now, bs, confirmed, nil)
+}
+
+func (p Pruner) confirmedPlan(ctx context.Context, now time.Time, bs config.BackupSet, confirmed []Verdict) ([]Verdict, map[string]state.SnapshotRun, error) {
 	verdicts, byRun, err := p.plan(ctx, now, bs, nil)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	approved := make([]string, 0, len(confirmed))
@@ -779,13 +797,57 @@ func (p Pruner) Apply(ctx context.Context, now time.Time, bs config.BackupSet, c
 	sort.Strings(approved)
 	sort.Strings(decided)
 	if !slices.Equal(approved, decided) {
-		return nil, ErrPlanChanged
+		return nil, nil, ErrPlanChanged
+	}
+	return verdicts, byRun, nil
+}
+
+func (p Pruner) apply(ctx context.Context, now time.Time, bs config.BackupSet, confirmed []Verdict, reading *Reading) ([]Verdict, error) {
+	verdicts, byRun, err := p.confirmedPlan(ctx, now, bs, confirmed)
+	if err != nil {
+		return nil, err
+	}
+
+	var watched *state.SnapshotRun
+	if hasDelete(verdicts) {
+		inline := reading == nil
+		if inline {
+			read, err := p.ReadRestorePoint(ctx, now, bs, verdicts)
+			if err != nil {
+				return nil, err
+			}
+			reading = &read
+			if verdicts, byRun, err = p.confirmedPlan(ctx, now, bs, confirmed); err != nil {
+				return nil, err
+			}
+		}
+		hold, run, err := p.gate(ctx, bs, verdicts, *reading)
+		if errors.Is(err, ErrReadFirst) && inline {
+			hold, err = fmt.Sprintf("bad news was reported for the restore point %s while it was being read", reading.Snapshot), nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		watched = run
+		holdDeletes(verdicts, hold, "Nothing in this backup set is deleted until the restore point it keeps has been read in full and read clean")
 	}
 
 	for i := range verdicts {
 		if verdicts[i].Action != Delete {
 			p.withdrawStaleIntent(ctx, now, byRun[verdicts[i].Run], &verdicts[i])
 			continue
+		}
+
+		if watched != nil {
+			news, err := p.badNewsSince(ctx, *watched, reading.StartedAt)
+			switch {
+			case err != nil:
+				holdDeletes(verdicts[i:], fmt.Sprintf("the record of reads of the restore point could not be read (%v)", err), "Nothing more in this backup set is deleted")
+				continue
+			case news:
+				holdDeletes(verdicts[i:], fmt.Sprintf("bad news was reported for the restore point %s after it was read", watched.SnapshotID), "Nothing more in this backup set is deleted")
+				continue
+			}
 		}
 
 		// The plan is the reviewed decision; the evidence is fresh. See

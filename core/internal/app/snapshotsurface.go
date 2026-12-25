@@ -10,6 +10,7 @@ import (
 
 	"github.com/retnd/retnd/core/internal/backupengine"
 	"github.com/retnd/retnd/core/internal/config"
+	"github.com/retnd/retnd/core/internal/localread"
 	"github.com/retnd/retnd/core/internal/model"
 	"github.com/retnd/retnd/core/internal/retention"
 	"github.com/retnd/retnd/core/internal/snapshotretention"
@@ -371,10 +372,29 @@ func (s *Service) SnapshotRetentionPreview(ctx context.Context, sourceName, setN
 	if err != nil {
 		return SnapshotRetentionPreview{}, err
 	}
-	return SnapshotRetentionPreview{Verdicts: verdicts, Slots: slots, Selection: bs.Retention.Selection}, nil
+	sentence, err := pruner.RestorePointRead(ctx, at, bs, verdicts)
+	if err != nil {
+		return SnapshotRetentionPreview{}, err
+	}
+	return SnapshotRetentionPreview{Verdicts: verdicts, Slots: slots, Selection: bs.Retention.Selection, RestorePointRead: sentence}, nil
 }
 
-func (s *Service) SnapshotRetentionApply(ctx context.Context, sourceName, setName string, at time.Time, confirmed []snapshotretention.Verdict) ([]snapshotretention.Verdict, error) {
+const snapshotReadCeiling = 12 * time.Hour
+
+func (s *Service) SnapshotReadRestorePoint(ctx context.Context, sourceName, setName string, at time.Time, confirmed []snapshotretention.Verdict) (snapshotretention.Reading, error) {
+	bs, pruner, closeRepo, err := s.snapshotPruner(ctx, sourceName, setName)
+	if err != nil {
+		return snapshotretention.Reading{}, err
+	}
+	defer closeRepo()
+
+	ctx, cancel := context.WithTimeout(ctx, snapshotReadCeiling)
+	defer cancel()
+
+	return pruner.ReadRestorePoint(ctx, at, bs, confirmed)
+}
+
+func (s *Service) SnapshotRetentionApplyAfterRead(ctx context.Context, sourceName, setName string, at time.Time, confirmed []snapshotretention.Verdict, reading snapshotretention.Reading) ([]snapshotretention.Verdict, error) {
 	bs, pruner, closeRepo, err := s.snapshotPruner(ctx, sourceName, setName)
 	if err != nil {
 		return nil, err
@@ -385,7 +405,7 @@ func (s *Service) SnapshotRetentionApply(ctx context.Context, sourceName, setNam
 		pruner.Repository = s.MaintenanceFence.GuardSnapshots(bs.Repository.Domain, pruner.Repository)
 	}
 
-	return pruner.Apply(ctx, at, bs, confirmed)
+	return pruner.ApplyAfterRead(ctx, at, bs, confirmed, reading)
 }
 
 func (s *Service) snapshotPruner(ctx context.Context, sourceName, setName string) (config.BackupSet, snapshotretention.Pruner, func(), error) {
@@ -404,7 +424,19 @@ func (s *Service) snapshotPruner(ctx context.Context, sourceName, setName string
 		return config.BackupSet{}, snapshotretention.Pruner{}, nil, err
 	}
 
-	return bs, snapshotretention.Pruner{Catalog: catalog, Repository: repo}, closeRepo, nil
+	pruner := snapshotretention.Pruner{
+		Catalog:    catalog,
+		Repository: repo,
+		Cadence:    bs.Assurance.Revalidation(bs.Revalidation).Interval.Duration(),
+		Now:        s.now,
+	}
+	if loc, err := s.repositoryLocation(bs); err == nil && loc.Kind == backupengine.LocationLocal && s.Reads != nil {
+		pruner.Pace = func(ctx context.Context, bytes int) error {
+			return s.Reads.Pace(ctx, localread.OpSnapshotRead, bytes)
+		}
+	}
+
+	return bs, pruner, closeRepo, nil
 }
 
 // SnapshotRetentionPreview is the verdicts plus, under selection:
@@ -415,6 +447,8 @@ type SnapshotRetentionPreview struct {
 	Verdicts  []snapshotretention.Verdict
 	Slots     []retention.GFSTierSlots
 	Selection string
+
+	RestorePointRead string
 }
 
 // VerifySnapshotRequest is one on-demand verification.
