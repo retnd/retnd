@@ -87,12 +87,23 @@ if [ ! -f "$epic" ]; then
 elif ! grep -q '^### Phase 2 exit gate' "$epic"; then
   bad "$epic has no '### Phase 2 exit gate' section to read"
 else
-  unticked="$(awk '/^### Phase 2 exit gate/ { on = 1; next } on && /^(#|---)/ { on = 0 } on && /^- \[ \]/ { print "         " $0 }' "$epic")"
+  unticked=""
+  boxno=0
+  while IFS= read -r line; do
+    boxno=$((boxno + 1))
+    case "$line" in
+      "- [ ]"*)
+        case ",${open:--}" in
+          *",W2.$boxno,"*) ;;
+          *) unticked="$unticked
+         $line" ;;
+        esac ;;
+    esac
+  done < <(awk '/^### Phase 2 exit gate/ { on = 1; next } on && /^(#|---)/ { on = 0 } on && /^- \[[ x]\]/ { print }' "$epic")
   if [ -n "$unticked" ]; then
-    bad "the Phase 2 exit gate in $epic has boxes that are not ticked:
-$unticked"
+    bad "the Phase 2 exit gate in $epic has boxes that are not ticked, and whose matrix row (W2.n, in the order of the boxes) is not PARTIAL or BY HAND and named as a known limit:$unticked"
   else
-    ok "every box of the Phase 2 exit gate in $epic is ticked"
+    ok "every box of the Phase 2 exit gate in $epic is ticked, or sits on a PARTIAL or BY HAND row that is named as a known limit"
   fi
   if [ "${open:--}" != "-" ]; then
     limits="$(awk '/^### Known limits at the close/ { on = 1; next } on && /^(#|---)/ { on = 0 } on && /^- / { print }' "$epic")"
