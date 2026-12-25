@@ -24,11 +24,12 @@ const SENTENCE =
 const DAMAGED =
   "The last read of m-new found damage on 2026-12-25 10:00: pack p9 is missing. It is read again before the first delete, and nothing in this backup set is deleted unless it reads clean.";
 
-function operation(status: Operation["status"], error?: string): Operation {
+function operation(status: Operation["status"], error?: string, result?: object): Operation {
   return {
     id: "op_snapret_reading", setId: "production/postgres-primary", setName: "production/postgres-primary", kind: "transfer",
     label: "snapshot retention apply", status, progress: null, cycle: null, nonDestructive: false, startedAt: "2026-12-25T10:00:00Z",
-    ...(error ? { error } : {})
+    ...(error ? { error } : {}),
+    ...(result ? { result: JSON.stringify(result) } : {})
   };
 }
 
@@ -117,6 +118,53 @@ describe("snapshot retention reads the restore point before it deletes (#1844)",
       await vi.advanceTimersByTimeAsync(RETENTION_APPLY_POLL_MS);
     });
     expect(screen.getByTestId("apply-stale")).toBeTruthy();
+    expect(screen.queryByTestId("apply-result")).toBeNull();
+    expect(screen.queryByTestId("apply-held")).toBeNull();
+  });
+
+  const READ_CLEAN = "m-new, the restore point that stays, was read in full on 2026-12-25 10:00 UTC and read clean.";
+  const finished = (result: object) => vi.fn().mockResolvedValue(operation("completed", undefined, result));
+  const afterOnePoll = async () => {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(RETENTION_APPLY_POLL_MS);
+    });
+  };
+
+  it("says all three were deleted when the operation result says so", async () => {
+    const getOperation = finished({ keep_count: 2, delete_count: 3, deleted_runs: ["a", "b", "c"], refused_runs: [], held_count: 0, restore_point_read: READ_CLEAN });
+    await rig({ restorePointRead: SENTENCE, deleteCount: 3 }, { running: true, operationId: "op_snapret_reading" }, getOperation);
+    await confirmApply();
+    await afterOnePoll();
+
+    const done = await screen.findByTestId("apply-result");
+    expect(done.textContent).toContain("3 snapshots deleted");
+    expect(done.textContent).not.toContain("held");
+    expect(screen.queryByTestId("apply-held")).toBeNull();
+  });
+
+  it("reads as held, not as applied, when the read held every delete after the 202", async () => {
+    const getOperation = finished({ keep_count: 2, delete_count: 0, deleted_runs: [], refused_runs: ["a", "b", "c"], held_count: 3, restore_point_read: DAMAGED });
+    await rig({ restorePointRead: SENTENCE, deleteCount: 3 }, { running: true, operationId: "op_snapret_reading" }, getOperation);
+    await confirmApply();
+    await afterOnePoll();
+
+    const held = await screen.findByTestId("apply-held");
+    expect(held.textContent).toContain("Nothing was deleted");
+    expect(held.textContent).toContain("pack p9 is missing");
+    expect(screen.queryByTestId("apply-result")).toBeNull();
+  });
+
+  it("says how many went and how many were held when only some were held", async () => {
+    const getOperation = finished({ keep_count: 2, delete_count: 1, deleted_runs: ["a"], refused_runs: ["b", "c"], held_count: 2, restore_point_read: READ_CLEAN });
+    await rig({ restorePointRead: SENTENCE, deleteCount: 3 }, { running: true, operationId: "op_snapret_reading" }, getOperation);
+    await confirmApply();
+    await afterOnePoll();
+
+    const done = await screen.findByTestId("apply-result");
+    expect(done.textContent).toContain("1 snapshot deleted");
+    expect(done.textContent).toContain("2 held");
+    expect(done.textContent).not.toContain("3 snapshots deleted");
+    expect(done.textContent).toContain(READ_CLEAN);
   });
 
   it("says why nothing was deleted when the read found the restore point damaged", async () => {
