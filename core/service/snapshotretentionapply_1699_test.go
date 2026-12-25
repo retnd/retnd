@@ -31,6 +31,12 @@ type snapshotApplyEngine struct {
 
 	verifyHook func(ctx context.Context, id backupengine.SnapshotID) (backupengine.VerifyReport, error)
 	verified   []backupengine.SnapshotID
+
+	restoreErr error
+}
+
+func (r snapshotApplyRepository) Restore(context.Context, backupengine.SnapshotID, backupengine.RestoreRequest) (backupengine.RestoreReport, error) {
+	return backupengine.RestoreReport{}, r.e.restoreErr
 }
 
 func (e *snapshotApplyEngine) verifiedIDs() []string {

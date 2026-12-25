@@ -88,6 +88,8 @@ type runSpec struct {
 	verifyFails bool
 
 	achieved string
+
+	logicalBytes int64
 }
 
 func openCatalog(t *testing.T) *state.Journal {
@@ -140,7 +142,11 @@ func record(t *testing.T, j *state.Journal, set model.BackupSetID, uuid string, 
 	manifest := spec.snapshotID
 	step(state.PhaseSourceScan, state.SnapshotRunUpdate{})
 	step(state.PhaseSnapshotWrite, state.SnapshotRunUpdate{})
-	step(state.PhaseManifestCommitted, state.SnapshotRunUpdate{SnapshotID: &manifest, SourceComplete: &complete})
+	manifestUpdate := state.SnapshotRunUpdate{SnapshotID: &manifest, SourceComplete: &complete}
+	if spec.logicalBytes > 0 {
+		manifestUpdate.LogicalBytes = &spec.logicalBytes
+	}
+	step(state.PhaseManifestCommitted, manifestUpdate)
 	step(state.PhaseVerification, state.SnapshotRunUpdate{})
 
 	if spec.verifyFails {

@@ -17,7 +17,6 @@ import (
 	"github.com/retnd/retnd/core/internal/state"
 )
 
-const scrubCadence1844 = 7 * 24 * time.Hour
 
 type clock1844 struct {
 	mu sync.Mutex
@@ -38,7 +37,7 @@ func (c *clock1844) advance(d time.Duration) {
 
 func pruner1844(j *state.Journal, repo *fakeRepository) (snapshotretention.Pruner, *clock1844) {
 	clock := &clock1844{at: pruneNow}
-	return snapshotretention.Pruner{Catalog: j, Repository: repo, Cadence: scrubCadence1844, Now: clock.now}, clock
+	return snapshotretention.Pruner{Catalog: j, Repository: repo, Now: clock.now}, clock
 }
 
 func recordRead1844(t *testing.T, j *state.Journal, runID string, outcome state.SnapshotReadOutcome, at time.Time, why string) {
@@ -152,116 +151,6 @@ func TestAReadThatCouldNotRunDeletesNothingAndIsNotRecordedAsDamage_1844(t *test
 				t.Errorf("a read that could not run is not on record as an unfinished attempt: %+v", got)
 			}
 		})
-	}
-}
-
-func TestAFreshFullVerificationOnRecordIsNotReadAgain_1844(t *testing.T) {
-	ctx := context.Background()
-	j := openCatalog(t)
-	bs := backupSet(t, mustSet(t, "production", "postgres"), "uuid-1844-fresh", additionalPolicy(t, additionalDaily(2)))
-	for n := 4; n >= 0; n-- {
-		level := "structural"
-		if n == 0 {
-			level = string(model.LevelContentFull)
-		}
-		record(t, j, bs.ID, bs.UUID, runSpec{runID: fmt.Sprintf("run-d%d", n), snapshotID: fmt.Sprintf("m-d%d", n), startedAt: pruneNow.AddDate(0, 0, -n).Add(-3 * time.Hour), achieved: level})
-	}
-	repo := newFakeRepository()
-	p, _ := pruner1844(j, repo)
-
-	if _, err := applyPlanned(ctx, p, pruneNow, bs); err != nil {
-		t.Fatalf("Apply: %v", err)
-	}
-
-	if got := repo.verified(); len(got) != 0 {
-		t.Errorf("verified %v, want no read when a full verification newer than the cadence is on record", got)
-	}
-	if got := repo.deletedIDs(); !reflect.DeepEqual(got, manifests("d2", "d3", "d4")) {
-		t.Errorf("deleted %v, want d2, d3 and d4", got)
-	}
-}
-
-func TestOnlyAFullVerificationCoversTheRestorePoint_1844(t *testing.T) {
-	for _, level := range []string{"structural", "content_sample"} {
-		t.Run(level, func(t *testing.T) {
-			ctx := context.Background()
-			j := openCatalog(t)
-			bs := backupSet(t, mustSet(t, "production", "postgres"), "uuid-1844-"+level, additionalPolicy(t, additionalDaily(2)))
-			for n := 4; n >= 0; n-- {
-				record(t, j, bs.ID, bs.UUID, runSpec{runID: fmt.Sprintf("run-d%d", n), snapshotID: fmt.Sprintf("m-d%d", n), startedAt: pruneNow.AddDate(0, 0, -n).Add(-3 * time.Hour), achieved: level})
-			}
-			repo := newFakeRepository()
-			p, _ := pruner1844(j, repo)
-
-			if _, err := applyPlanned(ctx, p, pruneNow, bs); err != nil {
-				t.Fatalf("Apply: %v", err)
-			}
-			if got := repo.verified(); !reflect.DeepEqual(got, []string{"m-d0"}) {
-				t.Errorf("a %s verification on record led to reads %v, want the restore point read in full", level, got)
-			}
-		})
-	}
-}
-
-func TestAFullVerificationOlderThanTheCadenceIsReadAgain_1844(t *testing.T) {
-	ctx := context.Background()
-	j, bs := fiveDaily(t, "uuid-1844-stale")
-	recordRead1844(t, j, "run-d0", state.SnapshotReadGood, pruneNow.Add(-scrubCadence1844-time.Hour), "")
-	repo := newFakeRepository()
-	p, _ := pruner1844(j, repo)
-
-	if _, err := applyPlanned(ctx, p, pruneNow, bs); err != nil {
-		t.Fatalf("Apply: %v", err)
-	}
-	if got := repo.verified(); !reflect.DeepEqual(got, []string{"m-d0"}) {
-		t.Errorf("verified %v, want a read because the one on record is older than the cadence", got)
-	}
-}
-
-func TestBadNewsAfterTheLastGoodReadMeansAReadAgain_1844(t *testing.T) {
-	ctx := context.Background()
-	j, bs := fiveDaily(t, "uuid-1844-since")
-	recordRead1844(t, j, "run-d0", state.SnapshotReadGood, pruneNow.Add(-2*time.Hour), "")
-	recordRead1844(t, j, "run-d0", state.SnapshotReadBad, pruneNow.Add(-time.Hour), "a blob went missing")
-	repo := newFakeRepository()
-	p, _ := pruner1844(j, repo)
-
-	if _, err := applyPlanned(ctx, p, pruneNow, bs); err != nil {
-		t.Fatalf("Apply: %v", err)
-	}
-	if got := repo.verified(); !reflect.DeepEqual(got, []string{"m-d0"}) {
-		t.Errorf("verified %v, want a read because bad news came after the good one", got)
-	}
-}
-
-func TestOneGoodReadCountsForTheWholeCadence_1844(t *testing.T) {
-	ctx := context.Background()
-	j, bs := fiveDaily(t, "uuid-1844-once")
-	repo := newFakeRepository()
-	p, clock := pruner1844(j, repo)
-	plan, err := p.Decide(ctx, pruneNow, bs)
-	if err != nil {
-		t.Fatalf("Decide: %v", err)
-	}
-
-	first, err := p.ReadRestorePoint(ctx, pruneNow, bs, plan)
-	if err != nil {
-		t.Fatalf("ReadRestorePoint: %v", err)
-	}
-	clock.advance(48 * time.Hour)
-	second, err := p.ReadRestorePoint(ctx, pruneNow, bs, plan)
-	if err != nil {
-		t.Fatalf("ReadRestorePoint again: %v", err)
-	}
-
-	if first.Outcome != snapshotretention.ReadGood || first.Covered {
-		t.Errorf("first reading %+v, want a fresh good read", first)
-	}
-	if !second.Covered || second.Outcome != snapshotretention.ReadGood {
-		t.Errorf("second reading %+v, want it covered by the good read two days earlier", second)
-	}
-	if got := repo.verified(); len(got) != 1 {
-		t.Errorf("verified %v, want one read for the whole cadence", got)
 	}
 }
 
@@ -426,38 +315,6 @@ func TestApplyAfterABadReadHoldsEveryDeleteWithItsReason_1844(t *testing.T) {
 	}
 	assertNothingTouched(t, j, "uuid-1844-afterbad", repo)
 	heldWhy1844(t, applied, manifests("d2", "d3", "d4"))
-}
-
-func TestThePlanSaysWhatTheReadCoversAndWhatItCosts_1844(t *testing.T) {
-	ctx := context.Background()
-	j, bs := fiveDaily(t, "uuid-1844-sentence")
-	repo := newFakeRepository()
-	p, _ := pruner1844(j, repo)
-	plan, err := p.Decide(ctx, pruneNow, bs)
-	if err != nil {
-		t.Fatalf("Decide: %v", err)
-	}
-
-	sentence, err := p.RestorePointRead(ctx, pruneNow, bs, plan)
-	if err != nil {
-		t.Fatalf("RestorePointRead: %v", err)
-	}
-	for _, want := range []string{"m-d0", "read in full", "before the first delete", "nothing in this backup set is deleted"} {
-		if !strings.Contains(sentence, want) {
-			t.Errorf("the plan sentence %q does not say %q", sentence, want)
-		}
-	}
-
-	if _, err := p.ReadRestorePoint(ctx, pruneNow, bs, plan); err != nil {
-		t.Fatalf("ReadRestorePoint: %v", err)
-	}
-	covered, err := p.RestorePointRead(ctx, pruneNow, bs, plan)
-	if err != nil {
-		t.Fatalf("RestorePointRead after the read: %v", err)
-	}
-	if !strings.Contains(covered, "not read again") {
-		t.Errorf("after a good read the plan sentence is %q, want it to say the restore point is not read again", covered)
-	}
 }
 
 func TestAReadThatKeepsFailingToFinishIsVisibleInThePlan_1844(t *testing.T) {

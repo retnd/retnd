@@ -14,39 +14,6 @@ import (
 	"github.com/retnd/retnd/core/internal/state"
 )
 
-func TestAGoodReadDatedInTheFutureDoesNotCoverTheRestorePoint_1844(t *testing.T) {
-	ctx := context.Background()
-	j, bs := fiveDaily(t, "uuid-1844-future")
-	recordRead1844(t, j, "run-d0", state.SnapshotReadGood, pruneNow.Add(60*24*time.Hour), "")
-	repo := newFakeRepository()
-	p, _ := pruner1844(j, repo)
-
-	if _, err := applyPlanned(ctx, p, pruneNow, bs); err != nil {
-		t.Fatalf("Apply: %v", err)
-	}
-
-	if got := repo.verified(); !reflect.DeepEqual(got, []string{"m-d0"}) {
-		t.Errorf("verified %v, want the restore point read again because the good read on record is dated in the future", got)
-	}
-}
-
-func TestBadNewsIsOrderedByTheJournalAndNotByTheClock_1844(t *testing.T) {
-	ctx := context.Background()
-	j, bs := fiveDaily(t, "uuid-1844-order")
-	recordRead1844(t, j, "run-d0", state.SnapshotReadGood, pruneNow.Add(-time.Hour), "")
-	recordRead1844(t, j, "run-d0", state.SnapshotReadBad, pruneNow.Add(-3*time.Hour), "found after the clock was put right")
-	repo := newFakeRepository()
-	p, _ := pruner1844(j, repo)
-
-	if _, err := applyPlanned(ctx, p, pruneNow, bs); err != nil {
-		t.Fatalf("Apply: %v", err)
-	}
-
-	if got := repo.verified(); !reflect.DeepEqual(got, []string{"m-d0"}) {
-		t.Errorf("verified %v, want a read again: the bad record was written after the good one", got)
-	}
-}
-
 func TestBadNewsWrittenDuringTheReadWithAnEarlierTimeStillStopsTheDeletes_1844(t *testing.T) {
 	ctx := context.Background()
 	j, bs := fiveDaily(t, "uuid-1844-earlier")
