@@ -98,6 +98,8 @@ type BackupService struct {
 
 	journal *state.Journal
 
+	drives driveHolder
+
 	// keys is key custody for encrypted retained copies (keycustody.go).
 	// It is also what inner.Keys holds, so the engine, a scrub and the
 	// encryption routes all reach one custodian.

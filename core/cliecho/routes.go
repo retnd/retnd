@@ -131,6 +131,10 @@ var routes = map[string]entry{
 		build:    func(a Action) *cmd { return newCmd("storage-costs").flagIfSet("set", a.Query.Get("set")) },
 		examples: []Action{{}, {Query: mustQuery("set=api-server%2Fvar-backups")}},
 	},
+	key("GET", "/drives"): {
+		build:    func(Action) *cmd { return newCmd("drives") },
+		examples: []Action{{}},
+	},
 	key("GET", "/system/first-run"): {
 		build:    func(Action) *cmd { return newCmd("system", "first-run") },
 		examples: []Action{{}},

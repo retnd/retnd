@@ -15,6 +15,10 @@ func Drive(d DriveSpec, u Usage) Row {
 		label = d.ID
 	}
 	row := Row{ID: d.ID, Label: label, Kind: "drive", Currency: d.Currency, Copies: &copies, Places: &places}
+	if d.LocalCopies > 0 {
+		local := d.LocalCopies
+		row.Copies = &local
+	}
 	usable := ratio(count*d.CapacityBytes, int64(copies))
 	share := quo(rat(u.StoredBytes), usable)
 	hdd := d.Kind == "hdd"
@@ -55,7 +59,7 @@ func Drive(d DriveSpec, u Usage) Row {
 	fixed := new(big.Rat)
 	switch {
 	case poolPrice == nil:
-		l.missing(lifeLine, "the price paid is not entered")
+		l.missing(lifeLine, "the price paid is not entered, set drives.devices[].price for this drive")
 	case age == nil:
 		l.missing(lifeLine, "there is no life estimate and no life limit")
 	case endurance == nil:
@@ -115,14 +119,14 @@ func Drive(d DriveSpec, u Usage) Row {
 	}
 	written := perByte(int64(copies))
 	rates := []Rate{
-		rateWithReason("Stored", "GB month", stored, "the price, the rating or the life is not known"),
-		rateWithReason("Written", "GB", perGB(written), "the price or the rating is not known"),
-		rateWithReason("1,000 writes", "1,000", perThousand(written), "the price, the rating or the mean write size is not known"),
+		rateWithReason("Stored", "GB month", stored, "the price (drives.devices[].price), the rating or the life is not known"),
+		rateWithReason("Written", "GB", perGB(written), "the price (drives.devices[].price) or the rating is not known"),
+		rateWithReason("1,000 writes", "1,000", perThousand(written), "the price (drives.devices[].price), the rating or the mean write size is not known"),
 	}
 	if hdd {
 		read := perByte(1)
 		rates = append(rates,
-			rateWithReason("Read back", "GB", perGB(read), "the price or the rating is not known"),
+			rateWithReason("Read back", "GB", perGB(read), "the price (drives.devices[].price) or the rating is not known"),
 			rateWithReason("1,000 reads", "1,000", perThousand(read), "the price, the rating or the mean read size is not known"))
 	} else {
 		free := Rate{Item: "Read back", Per: "GB", Decimal: decimal(new(big.Rat)), Reason: "reads do not wear flash, and power is in the monthly figure"}
@@ -153,7 +157,7 @@ func driveRestore(d DriveSpec, u Usage, limitedBy string, poolPrice, endurance *
 		return Total{Amount: amount(new(big.Rat))}
 	}
 	if poolPrice == nil || endurance == nil {
-		return Total{Reason: "the price or the rating is not known"}
+		return Total{Reason: "the price (drives.devices[].price) or the rating is not known"}
 	}
 	return Total{Amount: amount(mul(poolPrice, quo(ratio(u.RestoreBytes, count), endurance)))}
 }

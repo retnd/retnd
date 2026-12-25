@@ -4,6 +4,8 @@
 
 Worth reading before you upgrade:
 
+- A config that carries the new `drives:` block is refused by 0.8.1 and older as an unknown key. A deployment without the block is untouched and reads no drive. To roll back, delete the block by hand. The new journal table `drive_readings` (migration 0025) stays behind and older releases never read it. See `docs/drive-life.md`.
+
 - A config that carries the new `retained_copy_encryption.previous_external_keys` key is refused by
   0.8.1 and older as an unknown key. Only `--keep-previous` (or `keep_previous` on the API) writes
   it, so a deployment that never used it is untouched; to roll back, delete the key by hand.

@@ -46,6 +46,7 @@ type DriveSpec struct {
 	Currency                  string
 	Count                     int
 	Copies                    int
+	LocalCopies               int
 	PricePerDrive             *big.Rat
 	CapacityBytes             int64
 	RatedWriteBytes           *int64

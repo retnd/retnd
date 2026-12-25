@@ -11,14 +11,40 @@ import (
 
 const bytesPerTerabyte = 1e12
 
-func (b *BackupService) driveRows(context.Context) []apicontract.Drive { return nil }
+func (b *BackupService) driveRows(ctx context.Context) []apicontract.Drive {
+	resp, err := b.Drives(ctx)
+	if err != nil {
+		return nil
+	}
+	return resp.Drives
+}
 
-func ownedDrives(rows []apicontract.Drive, cfg *config.Config, resolved config.ResolvedStorageCosts) []storagecost.DriveSpec {
+func localCopies(rows []apicontract.Drive, set string) int {
+	if set == "" {
+		return 0
+	}
+	n := 0
+	for _, row := range rows {
+		if row.Kind == "virtual" {
+			continue
+		}
+		for _, id := range row.Sets {
+			if id == set {
+				n++
+				break
+			}
+		}
+	}
+	return n
+}
+
+func ownedDrives(set string, rows []apicontract.Drive, cfg *config.Config, resolved config.ResolvedStorageCosts) []storagecost.DriveSpec {
 	settings := map[string]config.DriveDevice{}
 	for _, d := range cfg.Drives.Devices {
 		settings[d.Path] = d
 	}
 	var out []storagecost.DriveSpec
+	local := localCopies(rows, set)
 	for _, row := range rows {
 		kind := map[string]string{"nvme": "ssd", "ssd": "ssd", "hdd": "hdd"}[row.Kind]
 		if kind == "" || row.SizeBytes == nil {
@@ -26,7 +52,7 @@ func ownedDrives(rows []apicontract.Drive, cfg *config.Config, resolved config.R
 		}
 		device := settings[row.Path]
 		spec := storagecost.DriveSpec{
-			ID: row.ID, Label: "Own " + row.Model, Kind: kind, Currency: resolved.Currency, Count: 1, Copies: 1,
+			ID: row.ID, Label: "Own " + row.Model, Kind: kind, Currency: resolved.Currency, Count: 1, Copies: 1, LocalCopies: local,
 			CapacityBytes: *row.SizeBytes, PowerPricePerKWh: resolved.PowerPricePerKWh, HostSharePerMonth: resolved.HostSharePerMonth,
 			LimitMonths: device.LifeLimitMonths, Watts: decimalFloat(device.Watts),
 			PricePerDrive: decimalFloat(device.Price),

@@ -23,7 +23,7 @@ func (b *BackupService) StorageCosts(ctx context.Context, set string) (apicontra
 	resolved := cfg.StorageCostsResolved()
 	file, problem := openPriceFile(resolved.PriceFile)
 	now := time.Now().UTC()
-	return storageCostsResponse(set, resolved, file, problem, artifactUsage(artifacts, now), ownedDrives(b.driveRows(ctx), cfg, resolved), now), nil
+	return storageCostsResponse(set, resolved, file, problem, artifactUsage(artifacts, now), ownedDrives(set, b.driveRows(ctx), cfg, resolved), now), nil
 }
 
 func openPriceFile(path string) (storagecost.File, string) {
