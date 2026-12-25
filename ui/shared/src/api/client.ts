@@ -3306,7 +3306,7 @@ function fromWireAssuranceReads(r: WireAssuranceReadsResponse): AssuranceReads {
     bytesToday: (r.bytes_today ?? []).map((x) => ({ op: x.op ?? "", bytes: x.bytes ?? 0 })),
     budget: {
       bytesPerDay: r.read_budget_per_day_bytes ? r.read_budget_per_day_bytes : null,
-      remainingBytes: r.read_budget_per_day_bytes && r.read_budget_remaining_bytes !== undefined ? r.read_budget_remaining_bytes : null
+      remainingBytes: r.read_budget_per_day_bytes ? r.read_budget_remaining_bytes ?? null : null
     },
     readRateLimit: r.read_rate_limit_bytes_per_second ? r.read_rate_limit_bytes_per_second : null,
     pollIntervalSeconds: r.poll_interval_seconds ?? 0,

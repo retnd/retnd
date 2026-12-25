@@ -16,17 +16,17 @@ func TestIssue1825_TheReadsCommandSaysItsCountsAreItsOwnAndNotTheDaemons(t *test
 	}
 }
 
-func TestIssue1825_TheReadsJSONKeepsASpentBudgetAsZeroLeft(t *testing.T) {
+func TestIssue1825_TheReadsJSONKeepsASpentBudgetAsZeroLeftAndNoBudgetAsNull(t *testing.T) {
 	spent := int64(0)
-	raw, err := json.Marshal(assuranceReadsJSON(service.AssuranceReads{ReadBudgetPerDay: 100, ReadBudgetRemaining: &spent}))
+	raw, err := json.Marshal(assuranceReadsWire(service.AssuranceReads{ReadBudgetPerDay: 100, ReadBudgetRemaining: &spent}))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(string(raw), "\"read_budget_remaining_bytes\":0") {
 		t.Errorf("%s leaves out the spent budget", raw)
 	}
-	raw, _ = json.Marshal(assuranceReadsJSON(service.AssuranceReads{}))
-	if strings.Contains(string(raw), "read_budget_remaining_bytes") {
-		t.Errorf("%s names a remaining budget although there is none", raw)
+	raw, _ = json.Marshal(assuranceReadsWire(service.AssuranceReads{}))
+	if !strings.Contains(string(raw), "\"read_budget_remaining_bytes\":null") {
+		t.Errorf("%s does not say null for a remaining budget when there is no budget", raw)
 	}
 }

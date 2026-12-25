@@ -35,6 +35,14 @@ describe("#1825 the client's wire for priority, read rate and budget", () => {
     expect(JSON.parse(second.body as string)).toEqual({ scrub_max_read_rate_bytes_per_second: 1024, scrub_read_budget_per_day_bytes: -1 });
   });
 
+  it("keeps a spent budget as 0 left and no budget as nothing", async () => {
+    const body = (remaining: number | null, perDay: number) => ({ generated_at: "2026-12-24T00:00:00Z", bytes_today: [], read_budget_per_day_bytes: perDay, read_budget_remaining_bytes: remaining, sets: [], modes: [] });
+    vi.stubGlobal("fetch", ok(body(0, 100)));
+    expect((await httpApi.getAssuranceReads()).budget).toEqual({ bytesPerDay: 100, remainingBytes: 0 });
+    vi.stubGlobal("fetch", ok(body(null, 0)));
+    expect((await httpApi.getAssuranceReads()).budget).toEqual({ bytesPerDay: null, remainingBytes: null });
+  });
+
   it("reads the reads document, the server's figures as they are", async () => {
     const fetchMock = ok({
       generated_at: "2026-12-24T00:00:00Z", bytes_today: [{ op: "reconcile", bytes: 5 }, { op: "scrub", bytes: 7 }],

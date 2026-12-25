@@ -118,7 +118,7 @@ const reportFor = (scenario: string): DrivesReport => {
     drives[0].warnings = [{ code: "years_left_under_one", message: "Less than a year left at the rate this drive is written." }];
   }
   const lastGoodReadAt = scenario === "drives-stale" ? "2026-11-20T06:00:00Z" : "2026-12-24T06:00:00Z";
-  return { enabled: true, reader: "smartctl", readAt: "2026-12-24T06:00:00Z", lastGoodReadAt, drives, missing: [] };
+  return { enabled: true, reader: "smartctl", readAt: "2026-12-24T06:00:00Z", drives: drives.map((d) => ({ ...d, lastGoodReadAt })), missing: [] };
 };
 
 const defaultDriveSettings = (scenario: string): DriveSettings =>
@@ -181,6 +181,10 @@ export function createMockDrives(scenario: string, setIds: () => string[]) {
     });
     return {
       set: set ?? null, currency: costSettings.currency, note: "An estimate: taxes and discounts are left out.",
+      usage: {
+        storedBytes: 1.2e12, objects: 48_000, writtenBytesPerMonth: 90e9, putOpsPerMonth: 3_000,
+        readBytesPerMonth: 0, restoreBytes: 1.2e12, restoreObjects: 48_000
+      },
       priceFile: { collectedOn: "2026-12-24", source: costSettings.priceFile === "" ? "shipped" : "custom", problem: null },
       columns: [...driveColumns, ...providerColumns]
     };

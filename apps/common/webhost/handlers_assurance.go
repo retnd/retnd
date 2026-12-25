@@ -546,22 +546,10 @@ type assuranceReadsResponse struct {
 	Modes                       []assuranceReadsModeBody `json:"modes"`
 	PollIntervalSeconds         int64                    `json:"poll_interval_seconds"`
 	ReadBudgetPerDayBytes       int64                    `json:"read_budget_per_day_bytes"`
-	ReadBudgetRemainingBytes    int64                    `json:"read_budget_remaining_bytes,omitempty"`
+	ReadBudgetRemainingBytes    *int64                   `json:"read_budget_remaining_bytes"`
 	ReadRateLimitBytesPerSecond int64                    `json:"read_rate_limit_bytes_per_second"`
 	ScrubCadenceSeconds         int64                    `json:"scrub_cadence_seconds"`
 	Sets                        []assuranceReadsSetBody  `json:"sets"`
-	budgetSpent                 bool                     `json:"-"`
-}
-
-func (r assuranceReadsResponse) MarshalJSON() ([]byte, error) {
-	type plain assuranceReadsResponse
-	if !r.budgetSpent {
-		return json.Marshal(plain(r))
-	}
-	return json.Marshal(struct {
-		plain
-		ReadBudgetRemainingBytes int64 `json:"read_budget_remaining_bytes"`
-	}{plain: plain(r)})
 }
 
 func (h *handlers) getAssuranceReads(w http.ResponseWriter, r *http.Request) {
@@ -583,10 +571,7 @@ func toAssuranceReadsBody(a service.AssuranceReads) assuranceReadsResponse {
 		ScrubCadenceSeconds:         durationSeconds(a.ScrubCadence),
 		ReadBudgetPerDayBytes:       a.ReadBudgetPerDay,
 		ReadRateLimitBytesPerSecond: a.ReadRateLimit,
-	}
-	if a.ReadBudgetRemaining != nil {
-		out.ReadBudgetRemainingBytes = *a.ReadBudgetRemaining
-		out.budgetSpent = *a.ReadBudgetRemaining == 0
+		ReadBudgetRemainingBytes:    a.ReadBudgetRemaining,
 	}
 	for _, o := range a.BytesToday {
 		out.BytesToday = append(out.BytesToday, assuranceReadByOpBody{Op: o.Op, Bytes: o.Bytes})

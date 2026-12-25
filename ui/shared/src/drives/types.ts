@@ -63,13 +63,13 @@ export interface DriveReading {
   workload: DriveWorkload | null;
   warnings: DriveWarning[];
   missing: DriveMissing[];
+  lastGoodReadAt?: string | null;
 }
 
 export interface DrivesReport {
   enabled: boolean;
   reader: string;
   readAt: string | null;
-  lastGoodReadAt?: string | null;
   drives: DriveReading[];
   missing: DriveMissing[];
 }
@@ -134,10 +134,21 @@ export interface PriceFileInfo {
   problem: string | null;
 }
 
+export interface CostUsage {
+  storedBytes: number;
+  objects: number;
+  writtenBytesPerMonth: number;
+  putOpsPerMonth: number;
+  readBytesPerMonth: number;
+  restoreBytes: number;
+  restoreObjects: number;
+}
+
 export interface StorageCostTable {
   set: string | null;
   currency: string;
   note: string;
+  usage: CostUsage;
   priceFile: PriceFileInfo;
   columns: CostColumn[];
 }

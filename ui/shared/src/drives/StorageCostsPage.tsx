@@ -6,7 +6,7 @@ import { PageHeader } from "@shared/components/PageHeader";
 import { settingsLink } from "@shared/utilities/routes";
 import { Link } from "react-router-dom";
 import { formatMoney, minimumStorageText } from "./costFormat";
-import { MISSING } from "./driveText";
+import { formatSize, MISSING } from "./driveText";
 import type { CostCell, CostColumn, CostRowKey, StorageCostTable } from "./types";
 
 const ROWS: Array<{ key: CostRowKey; label: (all: boolean) => string }> = [
@@ -185,6 +185,9 @@ export function StorageCostsPage({ readOnly }: { readOnly: boolean }) {
               {first.priceFile.source === "custom"
                 ? "These come from your own price file. Nothing is fetched from the internet on its own."
                 : "These come from the price file that ships with retnd. Nothing is fetched from the internet on its own."}
+            </p>
+            <p className="cost-note" data-testid="cost-usage">
+              Worked out for {formatSize(first.usage.storedBytes)} stored in {first.usage.objects.toLocaleString("en-US")} objects, {formatSize(first.usage.writtenBytesPerMonth)} written a month and {formatSize(first.usage.readBytesPerMonth)} read back a month.
             </p>
             {first.priceFile.problem ? <p className="cost-note" role="alert" data-testid="price-file-problem">{first.priceFile.problem}</p> : null}
             <p className="cost-note" data-testid="cost-caveat">

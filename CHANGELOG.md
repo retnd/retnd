@@ -15,7 +15,9 @@
   longer saturate the disks it protects (#1823). A copy that was never read in full no longer shows up
   as checked in the year 1; the coverage gauges are filled in on `/metrics` and in the health report,
   the Drives card shows how old the reading it came from is, `docs/deployment.md` counts the metric families again, and a spent read budget is reported as
-  `read_budget_remaining_bytes: 0` instead of being left out (#1825).
+  `read_budget_remaining_bytes: 0`, and no budget as `null`, instead of the field being left out. The Drives card now reads
+  `last_good_read_at` from each drive, where the contract has it, the Storage costs page says what the comparison was worked
+  out for, and the read plan shows the ceiling the settings put on each mode (#1825).
 
 Worth reading before you upgrade:
 

@@ -22,7 +22,8 @@ function MissingNote({ items }: { items: DriveMissing[] }) {
   );
 }
 
-function Drive({ d, readAt, lastGoodReadAt }: { d: DriveReading; readAt: string | null; lastGoodReadAt: string | null | undefined }) {
+function Drive({ d, readAt }: { d: DriveReading; readAt: string | null }) {
+  const lastGoodReadAt = d.lastGoodReadAt;
   const unavailable = d.kind === "virtual" || d.kind === "network";
   const reading = unavailable || lastGoodReadAt === undefined ? null : readingAgeLine(readAt, lastGoodReadAt);
   const hasTotals = d.readBytes !== null || d.writtenBytes !== null;
@@ -89,7 +90,6 @@ export function DrivesCard() {
   const report = useAsync(() => api.getDrives(), [api]);
   if (isNothingThereYet(report.error)) return null;
   const readAt = report.data?.readAt ?? null;
-  const lastGoodReadAt = report.data?.lastGoodReadAt;
   return (
     <section className="card" aria-label="Drives" data-testid="drives-card">
       <div className="card__header">
@@ -113,7 +113,7 @@ export function DrivesCard() {
         {report.data?.enabled ? (
           <>
             {report.data.missing.length > 0 ? <MissingNote items={report.data.missing} /> : null}
-            <div className="drives-grid">{report.data.drives.map((d) => <Drive key={d.id} d={d} readAt={readAt} lastGoodReadAt={lastGoodReadAt} />)}</div>
+            <div className="drives-grid">{report.data.drives.map((d) => <Drive key={d.id} d={d} readAt={readAt} />)}</div>
           </>
         ) : null}
         <p style={{ margin: 0 }}>

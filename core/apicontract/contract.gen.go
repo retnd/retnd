@@ -37,7 +37,7 @@ const (
 // hashes api/v1/openapi.json and compares. The full byte-for-byte
 // comparison still lives in scripts/api/check-contract-drift.sh, which is
 // the only thing that can also catch a hand edit to the body of this file.
-const ContractSHA256 = "4781b73239416dd2ba5e940700345ba88fd61a716abfe64954bc6a1e5c643f9e"
+const ContractSHA256 = "5175e57a75ec69db97ad1ee8ed6fa5074d7c052713de0a1d504727ab9e78abba"
 
 // ErrorCode is a stable, machine-readable failure token. The human-readable
 // message beside it on the wire MAY change without notice; this may not.
@@ -2895,7 +2895,7 @@ type AssuranceReadsResponse struct {
 	Modes                       []AssuranceReadsMode `json:"modes"`
 	PollIntervalSeconds         int64                `json:"poll_interval_seconds"`
 	ReadBudgetPerDayBytes       int64                `json:"read_budget_per_day_bytes"`
-	ReadBudgetRemainingBytes    int64                `json:"read_budget_remaining_bytes,omitempty"`
+	ReadBudgetRemainingBytes    *int64               `json:"read_budget_remaining_bytes"`
 	ReadRateLimitBytesPerSecond int64                `json:"read_rate_limit_bytes_per_second"`
 	ScrubCadenceSeconds         int64                `json:"scrub_cadence_seconds"`
 	Sets                        []AssuranceReadsSet  `json:"sets"`

@@ -13041,10 +13041,12 @@
             "format": "int64"
           },
           "read_budget_remaining_bytes": {
-            "type": "integer",
-            "description": "What is left of the budget in its rolling 24 hours, which is not the same window as bytes_today (local midnight). Absent when there is no budget.",
-            "format": "int64",
-            "x-go-omitempty": true
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "What is left of the budget in its rolling 24 hours, which is not the same window as bytes_today (local midnight). 0 means the budget is spent. Null when there is no budget.",
+            "format": "int64"
           },
           "read_rate_limit_bytes_per_second": {
             "type": "integer",

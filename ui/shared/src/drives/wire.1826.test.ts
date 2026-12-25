@@ -79,6 +79,12 @@ describe("the storage costs wire shape (#1827)", () => {
     expect(c.cells.storedPerGbMonth.value).toBe(0.023);
   });
 
+  it("keeps what the comparison was worked out for", () => {
+    expect(fromWireStorageCosts(wireTable).usage).toEqual({
+      storedBytes: 1, objects: 1, writtenBytesPerMonth: 1, putOpsPerMonth: 1, readBytesPerMonth: 1, restoreBytes: 1, restoreObjects: 1
+    });
+  });
+
   it("carries at least, the copies reason, places, lines and the empty limit", () => {
     const c = fromWireStorageCosts(wireTable).columns[0];
     expect(c.cells.monthlyForSet).toEqual({ value: null, atLeast: 12.4, reason: "no price for one part" });
