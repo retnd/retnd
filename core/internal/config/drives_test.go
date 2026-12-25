@@ -95,7 +95,7 @@ func TestDrives_EachBadValueIsRefusedWithItsOwnPath(t *testing.T) {
 }
 
 func TestDrives_ARaidControllerTypeIsAccepted(t *testing.T) {
-	got, err := resolveDrivesDocument(t, "drives: {devices: [{path: /dev/sda, type: 'megaraid,0'}, {path: /dev/sdb, type: sat+megaraid,1}]}")
+	got, err := resolveDrivesDocument(t, "drives: {devices: [{path: /dev/sda, type: 'megaraid,0'}, {path: /dev/sdb, type: 'sat+megaraid,1'}]}")
 	if err != nil {
 		t.Fatal(err)
 	}

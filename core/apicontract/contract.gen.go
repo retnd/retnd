@@ -37,7 +37,7 @@ const (
 // hashes api/v1/openapi.json and compares. The full byte-for-byte
 // comparison still lives in scripts/api/check-contract-drift.sh, which is
 // the only thing that can also catch a hand edit to the body of this file.
-const ContractSHA256 = "1b145678a5033acb5719e13d7a4c1ae2a424c6982ce5cf6340749da8f6656aca"
+const ContractSHA256 = "3a4043d88dc2e2d87dbd34f9a664a9cf2306589d9e1ff625c8512161dc22888e"
 
 // ErrorCode is a stable, machine-readable failure token. The human-readable
 // message beside it on the wire MAY change without notice; this may not.
@@ -1580,6 +1580,16 @@ var Endpoints = []Endpoint{
 			401: {ErrorCodeUnauthenticated},
 			403: {ErrorCodeCSRFTokenMissing, ErrorCodeCSRFTokenMismatch},
 			500: {ErrorCodeInternal},
+		},
+	},
+	{
+		ID: "listDrives", Method: "GET", Path: "/drives",
+		Authenticated: true, CSRFRequired: false, IdempotencyKey: "none", DestructiveGate: false, InsecureTransportAck: false, Concurrency: "",
+		RequestSchema: "", ResponseSchema: "DrivesResponse", SuccessStatus: 200,
+		ErrorCodes: map[int][]ErrorCode{
+			401: {ErrorCodeUnauthenticated},
+			500: {ErrorCodeInternal},
+			503: {ErrorCodeNotConfigured},
 		},
 	},
 	{
@@ -3419,6 +3429,88 @@ type DestructiveOperationsStatus struct {
 	Reason                       string `json:"reason"`
 	State                        string `json:"state"`
 	StepUpRequired               bool   `json:"step_up_required"`
+}
+
+// Drive is one drive. Every number that the drive or the kernel did not give
+// is null, never zero, and missing says why.
+type Drive struct {
+	Health          string          `json:"health"`
+	ID              string          `json:"id"`
+	Kind            string          `json:"kind"`
+	Missing         []DriveMissing  `json:"missing"`
+	Model           string          `json:"model"`
+	Path            string          `json:"path"`
+	PowerOnDays     *float64        `json:"power_on_days"`
+	Rates           *DriveRates     `json:"rates,omitempty"`
+	RatingSource    *string         `json:"rating_source"`
+	RatingSourceURL *string         `json:"rating_source_url"`
+	RatingTbw       *float64        `json:"rating_tbw"`
+	ReadBytes       *int64          `json:"read_bytes"`
+	ReadOps         *int64          `json:"read_ops"`
+	Sets            []string        `json:"sets"`
+	SizeBytes       *int64          `json:"size_bytes"`
+	TemperatureC    *int64          `json:"temperature_c"`
+	Warnings        []DriveWarning  `json:"warnings"`
+	WearUsed        *int64          `json:"wear_used"`
+	Workload        *DriveWorkload  `json:"workload,omitempty"`
+	WriteOps        *int64          `json:"write_ops"`
+	WrittenBytes    *int64          `json:"written_bytes"`
+	YearsLeft       *DriveYearsLeft `json:"years_left,omitempty"`
+	YearsLeftReason *string         `json:"years_left_reason"`
+}
+
+// DriveMissing is something that stops a number from being shown, and what to do
+// about it.
+type DriveMissing struct {
+	Allow *string `json:"allow"`
+	What  string  `json:"what"`
+	Why   string  `json:"why"`
+}
+
+// DriveRates is rates over the interval between two reads of the kernel's
+// counters. Only whole drives are counted, never the partitions or
+// layers above them, so nothing is counted twice.
+type DriveRates struct {
+	ReadBps       float64  `json:"read_bps"`
+	ReadOpsPs     float64  `json:"read_ops_ps"`
+	RetndReadBps  *float64 `json:"retnd_read_bps"`
+	RetndWriteBps *float64 `json:"retnd_write_bps"`
+	WriteBps      float64  `json:"write_bps"`
+	WriteOpsPs    float64  `json:"write_ops_ps"`
+}
+
+// DriveWarning is something to look at.
+type DriveWarning struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+// DriveWorkload is A hard disk's yearly workload, reads and writes together, against
+// what the maker rates it for.
+type DriveWorkload struct {
+	RatedTbPerYear *float64 `json:"rated_tb_per_year"`
+	TbPerYear      *float64 `json:"tb_per_year"`
+}
+
+// DriveYearsLeft is years until the rated endurance is used up at the rate of the last
+// weeks.
+type DriveYearsLeft struct {
+	Basis string   `json:"basis"`
+	Mean  float64  `json:"mean"`
+	Sd    *float64 `json:"sd"`
+	Weeks int64    `json:"weeks"`
+}
+
+// DrivesResponse is what retnd knows about the drives under its backup sets, read from
+// the drives' own health logs once a day and from the kernel's
+// counters on every request. enabled is false, and drives empty, for
+// a deployment that has no drives block in its configuration.
+type DrivesResponse struct {
+	Drives  []Drive        `json:"drives"`
+	Enabled bool           `json:"enabled"`
+	Missing []DriveMissing `json:"missing"`
+	ReadAt  *string        `json:"read_at"`
+	Reader  string         `json:"reader"`
 }
 
 // EncryptExistingCandidate is one plaintext copy and what a run would do with it. verdict is
@@ -6426,6 +6518,13 @@ var SchemaTypes = map[string]any{
 	"CycleMoveOutcome":                   CycleMoveOutcome{},
 	"CycleOutcome":                       CycleOutcome{},
 	"DestructiveOperationsStatus":        DestructiveOperationsStatus{},
+	"Drive":                              Drive{},
+	"DriveMissing":                       DriveMissing{},
+	"DriveRates":                         DriveRates{},
+	"DriveWarning":                       DriveWarning{},
+	"DriveWorkload":                      DriveWorkload{},
+	"DriveYearsLeft":                     DriveYearsLeft{},
+	"DrivesResponse":                     DrivesResponse{},
 	"EncryptExistingCandidate":           EncryptExistingCandidate{},
 	"EncryptExistingPlan":                EncryptExistingPlan{},
 	"EncryptionCopy":                     EncryptionCopy{},

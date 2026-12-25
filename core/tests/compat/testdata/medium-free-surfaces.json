@@ -249,7 +249,8 @@
         "migration 0020 encryption_key_suites",
         "migration 0021 encryption_default_suite",
         "migration 0022 agent_access",
-        "migration 0023 retired_artifacts"
+        "migration 0023 retired_artifacts",
+        "migration 0025 drive_readings"
       ]
     },
     "04-retention-verdicts": {
