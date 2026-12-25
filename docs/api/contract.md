@@ -414,7 +414,7 @@ fields above: an artifact can genuinely be zero bytes, so a recorded zero must
 not encode identically to a size nobody recorded.
 
 **Nothing is a price and nothing is an estimate.** There is no cost field and no
-restore ETA on any of these schemas, because the engine has no price list, does
+restore ETA on any of these schemas, because outside the storage cost comparison (#1827, `GET /storage-costs`) the engine has no price list, does
 not know what an operator negotiated, and gets no progress report from the
 provider while a restore runs. What it serves instead is the bytes, the storage
 class, whether reads require a restore, and the two disclosure sentences, in the

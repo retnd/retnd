@@ -89,7 +89,7 @@ Critical findings:
 Required corrections, all adopted:
 
 - placement access is a closed vocabulary (`immediate`, `requires_restore`, `restoring`, `unreachable`), derived only from facts the backend holds, and restore is an explicit durable operation, never a side effect of a read (FR-34);
-- no cost figures anywhere; the UI and CLI state the bytes, the storage class, and the fact that the provider bills for retrieval, and stop there (FR-34);
+- no cost figures anywhere outside the storage cost comparison (#1827); the UI and CLI state the bytes, the storage class, and the fact that the provider bills for retrieval, and stop there (FR-34);
 - the tier-to-medium mapping is written through the existing settings flow with an explicit disclosure naming the deletion consequence, the same pattern as remote-source deletion disclosure (FR-27);
 - automatic revalidation of S3 placements is existence-checked by default; anything that costs egress is operator-initiated (FR-31).
 
@@ -344,7 +344,7 @@ A colder storage class can take hours to restore and costs money to read. The pr
 - Each placement carries an `access` state from a closed vocabulary, derived only from held facts: `immediate` (local, or a non-archive class), `requires_restore` (archive class, no restore in progress), `restoring` (restore initiated; S3 reports no percentage, so none is shown), `unreachable` (the medium cannot currently be reached; distinct from the artifact being gone).
 - Restore is an explicit durable operation (`submitOperation` family): it names the artifact, the placement, and the restore window in days, records the operation before acting, and survives restarts like every other operation. Reads never initiate a restore as a side effect.
 - When S3 reports a restore's expiry date, it is shown; until then the surface says a restore is in progress and that the provider reports no progress. No ETA is invented.
-- No cost figures are served anywhere. The backend cannot compute egress or restore pricing honestly (no price list, no negotiated rates), so per the #211 rule it serves what it holds: bytes, storage class, and a plain statement that retrieval from this class is billed by the provider. If a future FR adds operator-entered price tables, that is its own decision; nothing here fakes it.
+- No cost figures are served anywhere. The backend cannot compute egress or restore pricing honestly (no price list, no negotiated rates), so per the #211 rule it serves what it holds: bytes, storage class, and a plain statement that retrieval from this class is billed by the provider. Amended by #1827: money now appears in one place only, the storage cost comparison (`GET /storage-costs`, `retnd storage-costs`) and its settings (`/settings/storage-costs`, plus the purchase fields of `/settings/drives`). Its figures are list prices read from the providers, with the date they were read, and arithmetic on the operator's own entries. It is never a bill, never a restore cost anywhere else, and what cannot be worked out is null with a reason, never zero. Everything above about archive restores stands: no cost figure there. `core/tests/compat/moneyschemas_test.go` pins which schemas may carry money and which routes may serve them.
 - The CLI mirrors the same vocabulary (`retnd artifacts`, artifact detail), so a terminal operator and a UI operator read the same truth.
 
 ## FR-35, Compatibility
