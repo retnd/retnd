@@ -256,11 +256,11 @@ func TestIssue1584_TheCapPrunesOldestFirstAndOnlyWhatItMade(t *testing.T) {
 	dbPath := seedJournalBeforeMigration23(t, dir)
 	old := []string{
 		"pre-migration-20250101T000000Z-schema10",
-		"pre-migration-20250102T000000Z-schema11",
-		"pre-migration-20250103T000000Z-schema12",
-		"pre-migration-20250104T000000Z-schema13",
-		"pre-migration-20250105T000000Z-schema14",
-		"pre-migration-20250106T000000Z-schema15",
+		"pre-migration-20250102T000000Z-schema10",
+		"pre-migration-20250103T000000Z-schema10",
+		"pre-migration-20250104T000000Z-schema10",
+		"pre-migration-20250105T000000Z-schema10",
+		"pre-migration-20250106T000000Z-schema10",
 	}
 	for _, n := range old {
 		seedRetainedCopy(t, dir, n)

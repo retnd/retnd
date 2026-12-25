@@ -186,22 +186,8 @@ func migrate(ctx context.Context, db *sql.DB) error {
 		return err
 	}
 
-	versions := make([]int, 0, len(applied))
-	for version := range applied {
-		versions = append(versions, version)
-	}
-	sort.Ints(versions)
-
-	for _, version := range versions {
-		row := applied[version]
-		m, ok := byVersion[version]
-		if !ok {
-			return fmt.Errorf("%w: version %d (%s) is recorded in the database but not compiled into this binary",
-				ErrUnknownSchemaVersion, version, describeAppliedAt(row.appliedAt))
-		}
-		if m.checksum != row.checksum {
-			return fmt.Errorf("%w: version %d (%s)", ErrSchemaDrift, version, m.name)
-		}
+	if err := verifyApplied(byVersion, applied); err != nil {
+		return err
 	}
 
 	pending := make([]migration, 0, len(known))
@@ -227,6 +213,27 @@ func migrate(ctx context.Context, db *sql.DB) error {
 		}
 	}
 
+	return nil
+}
+
+func verifyApplied(byVersion map[int]migration, applied map[int]appliedRow) error {
+	versions := make([]int, 0, len(applied))
+	for version := range applied {
+		versions = append(versions, version)
+	}
+	sort.Ints(versions)
+
+	for _, version := range versions {
+		row := applied[version]
+		m, ok := byVersion[version]
+		if !ok {
+			return fmt.Errorf("%w: version %d (%s) is recorded in the database but not compiled into this binary",
+				ErrUnknownSchemaVersion, version, describeAppliedAt(row.appliedAt))
+		}
+		if m.checksum != row.checksum {
+			return fmt.Errorf("%w: version %d (%s)", ErrSchemaDrift, version, m.name)
+		}
+	}
 	return nil
 }
 
@@ -557,6 +564,65 @@ func AppliedSchemaVersion(ctx context.Context, path string) (int, error) {
 		highest = max(highest, v)
 	}
 	return highest, nil
+}
+
+func IntegrityCheck(ctx context.Context, path string) error {
+	db, err := openForVerification(ctx, path)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	var verdict string
+	if err := db.QueryRowContext(ctx, "PRAGMA integrity_check").Scan(&verdict); err != nil {
+		return fmt.Errorf("state: integrity check of %s: %w", path, err)
+	}
+	if verdict != "ok" {
+		return fmt.Errorf("state: integrity check of %s: %s", path, verdict)
+	}
+	return nil
+}
+
+func VerifyLedger(ctx context.Context, path string) error {
+	known, err := loadMigrations()
+	if err != nil {
+		return err
+	}
+	byVersion := make(map[int]migration, len(known))
+	for _, m := range known {
+		byVersion[m.version] = m
+	}
+	db, err := openForVerification(ctx, path)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	var tracked string
+	err = db.QueryRowContext(ctx,
+		"SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'").Scan(&tracked)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return nil
+	case err != nil:
+		return fmt.Errorf("state: verifying %s: %w", path, err)
+	}
+	applied, err := appliedMigrations(ctx, db)
+	if err != nil {
+		return err
+	}
+	return verifyApplied(byVersion, applied)
+}
+
+func openForVerification(ctx context.Context, path string) (*sql.DB, error) {
+	db, err := sql.Open(driverName, path)
+	if err != nil {
+		return nil, fmt.Errorf("state: verifying %s: %w", path, err)
+	}
+	db.SetMaxOpenConns(1)
+	if _, err := db.ExecContext(ctx, "PRAGMA busy_timeout = 5000"); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("state: verifying %s: %w", path, err)
+	}
+	return db, nil
 }
 
 // LatestSchemaVersion is the highest migration this binary carries. A retained

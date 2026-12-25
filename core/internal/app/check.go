@@ -69,6 +69,9 @@ func Check(ctx context.Context, configPath string) (*config.Config, error) {
 		if err != nil {
 			return cfg, fmt.Errorf("state: %w", err)
 		}
+		if err := state.VerifyLedger(ctx, cfg.State.Database); err != nil {
+			return cfg, fmt.Errorf("state: %w", err)
+		}
 		if pending {
 			return cfg, nil
 		}

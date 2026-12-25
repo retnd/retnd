@@ -119,16 +119,26 @@ Worth reading before you upgrade:
   the scrub budget ledger #1823 with its `changed_bytes` column), all additive. That is a one-way door
   for the journal: 0.8.1 and older refuse a `state.db` that has been migrated past them with
   "database schema is newer than this binary's migrations", whatever `config.yaml` says. The way back is
-  the `pre-migration-<UTC time>-schema23/` copy of the journal that the first start of the daemon keeps
+  the `pre-migration-<UTC time>-schema23/` copy of the journal that the first start that migrates keeps
   beside `state.db`: stop everything, put its `state.db` back (and its `state.db-wal` if it has one),
   take out the config keys named above, and start 0.8.1 (runbook 6 has the steps). Every start that
   migrates an existing journal keeps that copy first, the daemon and every command alike, and refuses to
   migrate (leaving the journal as it was) when the copy can't be made, for lack of room or because the
   directory can't be written. Before this, the copy was a courtesy that a full disk skipped, and
   `retnd check` migrated without one. `retnd check` now leaves a journal that needs a migration alone
-  and says so, so the first start that migrates is the one that keeps the copy. Two things to know first.
-  The copy is the journal as it was before the upgrade, so it doesn't list the snapshots taken since. 0.8.1 still restores any of them with
-  `snapshot restore --snapshot <id>`, because the repository format didn't move, and the new build lists
+  and says so, so the first start that migrates is the one that keeps the copy. The copy is opened and
+  integrity-checked before the migration runs, and a start that dies over and over keeps at most five copies and
+  never pushes out the newest copy of an older schema. Three things to know first. **Going back costs
+  something.** The journal goes back to the day you upgraded, and every file an artifact set backed up since
+  fails under 0.8.1 with "refusing to overwrite an existing final-name file", because 0.8.1 finds the file
+  under its final name and doesn't know it. Retrying doesn't clear it. Runbook 6 has the one step per file
+  (move the file and its manifest out of the set, `retnd retry`, `retnd run`), the way to list what arrived
+  since the upgrade (`retnd artifacts --since` with the time in the copy's name), and what to do with a file
+  whose source is already deleted: it is the only copy, so move it out of the set before you roll back, 0.8.1
+  can't take it back in, and this build does once the journal it kept aside is put back. The journal you put
+  back has to be owned by `PUID:PGID` (`cp -p` and `chown`), or 0.8.1 can't open it. And the copy is the journal
+  as it was before the upgrade, so it doesn't list the snapshots taken since. 0.8.1 still restores any of them
+  with `snapshot restore --snapshot <id>`, because the repository format didn't move, and the new build lists
   them again once it starts on that journal. Nothing else is rewritten: no backup, hash or manifest
   changes.
 

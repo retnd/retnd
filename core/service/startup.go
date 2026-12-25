@@ -208,7 +208,9 @@ func openUnderSharedLock(ctx context.Context, dbPath string) (*state.Journal, fu
 // migrateUnderExclusiveLock is the rare start that is actually about to
 // change the schema: a first-ever deployment, or an upgrade to a binary
 // carrying migrations this journal has not seen. It is the only path that
-// snapshots, and therefore the only one on which a restore can ever fire.
+// snapshots, keeps the copy a person can go back with, and therefore the
+// only one on which a restore can ever fire. The copy is removed again only
+// when the restore has put the journal back.
 func migrateUnderExclusiveLock(ctx context.Context, dbPath string, copied *migrationCopy) (*state.Journal, func() error, error) {
 	lock, err := acquireExclusiveJournalLock(dbPath + journalLockSuffix)
 	if err != nil {
@@ -221,11 +223,6 @@ func migrateUnderExclusiveLock(ctx context.Context, dbPath string, copied *migra
 		return nil, nil, err
 	}
 
-	// Only to name the copy kept after a success. It is read AFTER the
-	// snapshot on purpose: opening a journal through SQLite can recover and
-	// checkpoint a crash WAL, and the snapshot should hold the raw bytes. Not
-	// being able to read it must not stop a migration, so it falls back to 0
-	// ("unknown").
 	schemaBefore, _ := state.AppliedSchemaVersion(ctx, dbPath)
 
 	kept := retainPreMigrationCopy(ctx, dbPath, schemaBefore, snap)
@@ -234,14 +231,19 @@ func migrateUnderExclusiveLock(ctx context.Context, dbPath string, copied *migra
 		return nil, nil, fmt.Errorf("service: not migrating the journal at %s, because the copy that would let you go back could not be kept: %s", dbPath, kept.Problem)
 	}
 
-	journal, err := state.Open(ctx, dbPath)
+	kept.pruneOthers(ctx)
+
+	journal, err := openJournal(ctx, dbPath)
 	if err != nil {
 		_ = lock.release()
-		kept.discard(ctx)
-		return nil, nil, migrationFailure(snap, err)
+		failure := migrationFailure(snap, err)
+		var lost *restoreFailure
+		if !errors.As(failure, &lost) {
+			kept.discard(ctx)
+		}
+		return nil, nil, failure
 	}
 
-	kept.pruneOthers(ctx)
 	*copied = kept
 
 	if err := lock.downgradeToShared(); err != nil {
@@ -281,7 +283,20 @@ func migrationFailure(snap *sqliteSnapshot, cause error) error {
 // state directory.
 func restoreSnapshotAfter(snap *sqliteSnapshot, cause error) error {
 	if restoreErr := snap.restore(); restoreErr != nil {
-		return fmt.Errorf("%w (restoring the pre-migration snapshot also failed, previous data may be at risk: %v)", cause, restoreErr)
+		return &restoreFailure{cause: cause, restoreErr: restoreErr}
 	}
 	return cause
 }
+
+type restoreFailure struct {
+	cause      error
+	restoreErr error
+}
+
+func (f *restoreFailure) Error() string {
+	return fmt.Sprintf("%v (restoring the pre-migration snapshot also failed, previous data may be at risk: %v)", f.cause, f.restoreErr)
+}
+
+func (f *restoreFailure) Unwrap() error { return f.cause }
+
+var openJournal = state.Open
