@@ -1,7 +1,7 @@
 import type { AssurancePriority, AssuranceReads } from "@shared/api/contracts";
 import { FieldHelp } from "@shared/components/FieldHelp";
 import { FIELD_HELP } from "@shared/components/fieldHelpCopy";
-import { bytes, percent } from "@shared/utilities/format";
+import { decimalBytes, percent } from "@shared/utilities/format";
 import { coverageWarning, daysOrHours, yearlyShare } from "./readPlan";
 import type { ReadPlanDraft } from "./readPlan";
 
@@ -76,8 +76,8 @@ export function ReadPlanFields({ draft, saved, onChange, readOnly, reads, scope 
               <div key={c.priority} data-testid={"cost-" + c.priority} data-selected={String(draft.priority === c.priority)}
                 style={{ ...MUTED, borderLeft: "3px solid " + (draft.priority === c.priority ? "var(--accent)" : "var(--border)"), paddingLeft: 8 }}>
                 <b style={{ color: "var(--text)" }}>{(c.priority === "integrity" ? "Integrity" : "Drive life") + (draft.priority === c.priority ? " (chosen)" : "")}</b>
-                {": reads " + (c.bytesPerDayIsUpperBound ? "up to " : "about ") + bytes(c.bytesPerDay) + " a day (" + bytes(reads.localBytes) + " of enabled sets). "}
-                {c.mostBytesPerDay > 0 ? "The settings cap it at " + bytes(c.mostBytesPerDay) + " a day. " : ""}
+                {": reads " + (c.bytesPerDayIsUpperBound ? "up to " : "about ") + decimalBytes(c.bytesPerDay) + " a day (" + decimalBytes(reads.localBytes) + " of enabled sets). "}
+                {c.mostBytesPerDay > 0 ? "The settings cap it at " + decimalBytes(c.mostBytesPerDay) + " a day. " : ""}
                 {"A write, truncation or replacement is found within " + daysOrHours(c.metadataChangeFoundWithinSeconds) + " without reading content. A flipped bit that leaves the metadata alone can go unnoticed for "
                   + (c.longestUndetectedIsLowerBound ? "at least " : "up to ") + daysOrHours(c.longestUndetectedSeconds) + "."}
                 {share !== null && rated ? (

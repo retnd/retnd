@@ -24,3 +24,14 @@ test.describe("#1820 #1827 narrow screens", () => {
     expect(first!.x, "first price column starts inside the frame").toBeLessThan(frame!.x + frame!.width - 100);
   });
 });
+
+test.describe("#1827 the cost table labels at 1280px", () => {
+  test("a row label wraps inside its 150px column instead of running under the prices (#1827)", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await open(page, "/storage-costs");
+    const table = page.getByTestId("cost-table-all");
+    await expect(table).toBeVisible();
+    const cut = await table.locator("tbody th").evaluateAll((els) => els.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent));
+    expect(cut, "labels wider than their cell").toEqual([]);
+  });
+});

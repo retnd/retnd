@@ -2,7 +2,7 @@ import "./assurance.css";
 import { useEffect, useState } from "react";
 import { useApi } from "@shared/api/ApiContext";
 import type { AssuranceReads } from "@shared/api/contracts";
-import { bytes, clock, relativeAge } from "@shared/utilities/format";
+import { decimalBytes, clock, relativeAge } from "@shared/utilities/format";
 import { coverageWarning, daysOrHours, yearlyRatingLine } from "./readPlan";
 
 const LABEL: Record<string, string> = {
@@ -45,17 +45,17 @@ export function AssuranceReadsCard() {
               {reads.bytesToday.map((r) => (
                 <div key={r.op} data-testid={"reads-op-" + r.op} style={{ display: "flex", flexDirection: "column", gap: 2 }}>
                   <span className="aclaim__lab">{LABEL[r.op] ?? r.op}</span>
-                  <b>{bytes(r.bytes)}</b>
+                  <b>{decimalBytes(r.bytes)}</b>
                 </div>
               ))}
             </div>
-            <div style={MUTED}>{bytes(total) + " read today in total, counted by retnd itself as it reads."}</div>
+            <div style={MUTED}>{decimalBytes(total) + " read today in total, counted by retnd itself as it reads."}</div>
             {yearlyLine ? <div data-testid="reads-yearly-rating">{yearlyLine}</div> : null}
             <div data-testid="reads-budget">
               {reads.budget.bytesPerDay
-                ? "Daily budget " + bytes(reads.budget.bytesPerDay) + ", " + bytes(reads.budget.remainingBytes ?? 0) + " left in the last 24 hours."
+                ? "Daily budget " + decimalBytes(reads.budget.bytesPerDay) + ", " + decimalBytes(reads.budget.remainingBytes ?? 0) + " left in the last 24 hours."
                 : "No daily budget is set, so the scrub is paced only by its cadence."}
-              {reads.readRateLimit ? " Reads are limited to " + bytes(reads.readRateLimit) + " a second." : ""}
+              {reads.readRateLimit ? " Reads are limited to " + decimalBytes(reads.readRateLimit) + " a second." : ""}
             </div>
             {warning ? <div role="alert" data-testid="reads-budget-warning">{warning}</div> : null}
             <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>

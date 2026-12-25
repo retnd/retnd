@@ -1,5 +1,5 @@
 import type { AssurancePolicy, AssurancePriority, AssuranceReads } from "@shared/api/contracts";
-import { bytes, duration, percent } from "@shared/utilities/format";
+import { decimalBytes, duration, percent } from "@shared/utilities/format";
 import { formatCadence } from "./duration";
 
 const DAY = 86_400;
@@ -24,8 +24,8 @@ export function coverageWarning(reads: AssuranceReads): string | null {
   if (!life || !reads.scrubCadenceSeconds || !reads.budget.bytesPerDay) return null;
   if (life.longestUndetectedSeconds <= reads.scrubCadenceSeconds + reads.pollIntervalSeconds) return null;
   return (
-    "The budget of " + bytes(reads.budget.bytesPerDay) + " a day cannot cover the " + formatCadence(reads.scrubCadenceSeconds) +
-    " cadence: reading " + bytes(reads.localBytes) + " takes about " + daysOrHours(life.longestUndetectedSeconds) + ", so some copies will wait past it."
+    "The budget of " + decimalBytes(reads.budget.bytesPerDay) + " a day cannot cover the " + formatCadence(reads.scrubCadenceSeconds) +
+    " cadence: reading " + decimalBytes(reads.localBytes) + " takes about " + daysOrHours(life.longestUndetectedSeconds) + ", so some copies will wait past it."
   );
 }
 

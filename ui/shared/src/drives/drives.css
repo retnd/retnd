@@ -13,7 +13,7 @@
 .drive__warning--failing { background: var(--danger-quiet); border-color: var(--danger); }
 .cost-table { min-width: 620px; }
 .cost-table th, .cost-table td { vertical-align: top; text-align: left; overflow-wrap: anywhere; }
-.cost-table tbody th { position: sticky; left: 0; background: var(--surface); font-weight: 600; color: var(--text); width: 150px; min-width: 150px; max-width: 150px; }
+.cost-table tbody th { position: sticky; left: 0; background: var(--surface); font-weight: 600; color: var(--text); width: 150px; min-width: 150px; max-width: 150px; white-space: normal; }
 .cost-table td { min-width: 130px; }
 .cost-table__why { display: block; margin-top: 2px; font-size: var(--text-xs); color: var(--text-2); font-weight: 400; }
 .cost-table__missing { font-weight: 600; color: var(--text); font-style: italic; }
