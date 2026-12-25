@@ -287,7 +287,7 @@ export function RetentionPreviewDialog({
                   ) : undefined
                 }
               >
-                {applyError.remediation ?? applyError.message}
+                {applyError.code === "RETENTION_PLAN_STALE" ? [applyError.message, applyError.remediation].filter(Boolean).join(" ") : applyError.remediation ?? applyError.message}
               </WarningBanner>
             </div>
           ) : stale ? (
@@ -345,11 +345,17 @@ export function RetentionPreviewDialog({
                 </p>
               </InfoTooltip>
 
-              {p.restorePointRead ? (
+              {p.restorePointRead && !following ? (
                 <p style={{ margin: "12px 22px 0", fontSize: "var(--text-sm)", color: "var(--text-2)" }}>
                   {p.restorePointRead}
                 </p>
               ) : null}
+
+              {(p.setAside ?? []).map((name) => (
+                <p key={name} data-testid="retention-set-aside" style={{ margin: "12px 22px 0", fontSize: "var(--text-sm)", color: "var(--text)" }}>
+                  {name + " did not match the journal when it was read, so it was quarantined and this plan was made again without it."}
+                </p>
+              ))}
 
               {p.slots && p.slots.length > 0 ? (
                 <div style={{ margin: "14px 22px 0" }}>

@@ -306,6 +306,10 @@ export const SCENARIOS = [
   // working, which is what keeps the existing cases about the screens
   // themselves.
   "gate-shut",
+  "prune-reading",
+  "prune-reading-stale",
+  "prune-held",
+  "prune-set-aside",
   // Issue #1163: what a GATEWAY profile (UGOS) reports. The gate is shut with
   // the reason the engine gives for a gateway profile, which is also how a
   // spec proves the screens read the reason from the field rather than
@@ -4625,6 +4629,7 @@ export function createMockApi(
   // ever honors the plan_id from the LATEST tick — anything older is,
   // correctly, stale — mirroring ApplyRetentionPlan's real revision check.
   let retentionTick = 0;
+  const pruneOperationPolls = new Map<string, number>();
   const engineOff = scenario === "engine-off" || scenario === "first-run-engine-off";
   const maintenanceRecords: Record<string, RepositoryMaintenance> = structuredClone(MOCK_MAINTENANCE);
   const custodyDates = new Map<string, { generatedAt: string; exportedAt: string | null; confirmedAt: string | null }>();
@@ -5989,6 +5994,25 @@ export function createMockApi(
     },
 
     getOperation: (id) => {
+      if (id.startsWith("op_mock_prune_")) {
+        const polls = (pruneOperationPolls.get(id) ?? 0) + 1;
+        pruneOperationPolls.set(id, polls);
+        const done = polls >= 3;
+        const stale = scenario === "prune-reading-stale";
+        return delay({
+          id,
+          setId: "production/postgres-primary",
+          setName: "production/postgres-primary",
+          kind: "transfer",
+          label: "retention apply",
+          status: !done ? "running" : stale ? "failed" : "completed",
+          ...(done && stale ? { error: "RETENTION_PLAN_STALE: the backup set changed while the restore point was being read, so nothing was deleted" } : {}),
+          progress: null,
+          cycle: null,
+          nonDestructive: false,
+          startedAt: new Date().toISOString()
+        });
+      }
       const found = OPERATIONS.find((op) => op.id === id);
       if (!found)
         return Promise.reject(
@@ -6311,7 +6335,20 @@ export function createMockApi(
 
     previewRetention: (source, set) => {
       retentionTick += 1;
-      return delay(retentionPlan(retentionOverrides, source, set, retentionTick, !noMedium, deployment));
+      const plan = retentionPlan(retentionOverrides, source, set, retentionTick, !noMedium, deployment);
+      if (scenario === "prune-held")
+        return delay({
+          ...plan,
+          deleteCount: 0,
+          reclaimBytes: 0,
+          verdicts: plan.verdicts.map((v) =>
+            v.action === "DELETE" ? { ...v, action: "REFUSE" as const, reason: "held until the restore point has a full read on record" } : v
+          ),
+          restorePointRead:
+            "Nothing in this backup set can be deleted yet: backup-20260828.dump.zst is only on storage medium offsite_s3, and no full read of that copy is on record from the last 7d. Read that copy in full first."
+        });
+      if (scenario === "prune-set-aside") return delay({ ...plan, setAside: ["backup-20260829.dump.zst"] });
+      return delay(plan);
     },
 
     // Issue #333's three per-set retention operations. The write half
@@ -6381,6 +6418,8 @@ export function createMockApi(
           remediation: "No files were deleted. Review the updated retention plan before continuing.",
           correlationId: "cid_stale991"
         }));
+      if (scenario === "prune-reading" || scenario === "prune-reading-stale")
+        return delay({ ...current, operationId: "op_mock_prune_" + retentionTick, running: true });
       return delay({ ...current, operationId: "op_mock_retention_" + retentionTick });
     },
 
