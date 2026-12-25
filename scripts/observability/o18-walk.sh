@@ -30,6 +30,17 @@ need_docker() {
   }
 }
 
+remove_all() {
+  failed=0
+  if docker inspect "$name" >/dev/null 2>&1; then
+    docker rm -f "$name" >/dev/null || { echo "o18-walk: could not remove container $name" >&2; failed=1; }
+  fi
+  if docker volume inspect "$volume" >/dev/null 2>&1; then
+    docker volume rm "$volume" >/dev/null || { echo "o18-walk: could not remove volume $volume" >&2; failed=1; }
+  fi
+  return "$failed"
+}
+
 start() {
   need_docker
   if docker inspect "$name" >/dev/null 2>&1; then
@@ -57,20 +68,20 @@ start() {
     if [ "$(docker inspect -f '{{.State.Running}}' "$name" 2>/dev/null)" != "true" ]; then
       echo "o18-walk: the container stopped before it answered; its log:" >&2
       docker logs --tail 40 "$name" >&2 || true
-      docker rm -f "$name" >/dev/null 2>&1 || true
+      remove_all || true
       exit 1
     fi
     sleep 2
   done
   echo "o18-walk: no answer from http://127.0.0.1:$port/ after 300 seconds; its log:" >&2
   docker logs --tail 40 "$name" >&2 || true
+  remove_all || true
   exit 1
 }
 
 stop() {
   need_docker
-  docker rm -f "$name" >/dev/null 2>&1 || true
-  docker volume rm "$volume" >/dev/null 2>&1 || true
+  remove_all || { echo "o18-walk: stop failed, something is still there; check 'docker ps -a' and 'docker volume ls'" >&2; exit 1; }
   echo "o18-walk: stopped, container and package cache removed"
 }
 
