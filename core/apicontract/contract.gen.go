@@ -37,7 +37,7 @@ const (
 // hashes api/v1/openapi.json and compares. The full byte-for-byte
 // comparison still lives in scripts/api/check-contract-drift.sh, which is
 // the only thing that can also catch a hand edit to the body of this file.
-const ContractSHA256 = "452327512d4e69d41f8f6fca8d151712b2f5900ffc5e5bd3120061c4bd362ab3"
+const ContractSHA256 = "9d8904c1d03a0ed1cf3c3a0aebb53c796b54a4468acd733f7a86b700785d4a1c"
 
 // ErrorCode is a stable, machine-readable failure token. The human-readable
 // message beside it on the wire MAY change without notice; this may not.
@@ -3553,6 +3553,7 @@ type Drive struct {
 	Health            string          `json:"health"`
 	ID                string          `json:"id"`
 	Kind              string          `json:"kind"`
+	LastGoodReadAt    *string         `json:"last_good_read_at"`
 	Missing           []DriveMissing  `json:"missing"`
 	Model             string          `json:"model"`
 	Path              string          `json:"path"`

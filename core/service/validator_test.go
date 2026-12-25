@@ -27,6 +27,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/retnd/retnd/core/apicontract"
 	"github.com/retnd/retnd/core/internal/config"
 )
 
@@ -135,6 +136,8 @@ func TestNoAPIRequestCanNameAnExecutable(t *testing.T) {
 		UpdateBackupSetRequest{},
 		ConnectionTestRequest{},
 		RunCycleRequest{},
+		apicontract.UpdateDrivesSettingsRequest{},
+		apicontract.UpdateStorageCostSettingsRequest{},
 	}
 
 	for _, req := range requests {

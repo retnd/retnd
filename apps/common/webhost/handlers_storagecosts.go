@@ -47,6 +47,8 @@ func (h *handlers) updateStorageCostSettings(w http.ResponseWriter, r *http.Requ
 		writeJSON(w, http.StatusOK, s)
 	case errors.Is(err, service.ErrInvalidRequest):
 		writeError(w, http.StatusBadRequest, "INVALID_REQUEST", err.Error())
+	case errors.Is(err, service.ErrConfigNotFileBacked):
+		writeError(w, http.StatusServiceUnavailable, "NOT_CONFIGURED", "this deployment has no configuration file to keep storage cost settings in")
 	default:
 		h.internalError(w, r, "INTERNAL", "the storage cost settings could not be written", err)
 	}

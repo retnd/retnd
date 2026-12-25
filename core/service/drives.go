@@ -30,6 +30,7 @@ func (b *BackupService) driveMonitor() *drives.Monitor {
 	defer b.drives.mu.Unlock()
 	if b.drives.mon == nil {
 		table, _ := drives.EmbeddedTable()
+		attributedFrom := time.Now()
 		b.drives.mon = &drives.Monitor{
 			Store:     b.journal,
 			Table:     table,
@@ -38,7 +39,11 @@ func (b *BackupService) driveMonitor() *drives.Monitor {
 			Now:       time.Now,
 			Retnd: func() drives.Attributed {
 				a := b.state.Load().inner.Reads.Attributed()
-				return drives.Attributed{Since: a.Since, Read: a.Read, Written: a.Written}
+				since := a.Since
+				if since.Before(attributedFrom) {
+					since = attributedFrom
+				}
+				return drives.Attributed{Since: since, Read: a.Read, Written: a.Written}
 			},
 			SetPaths: b.driveSetPaths,
 		}

@@ -9097,7 +9097,7 @@
               "null"
             ],
             "format": "date-time",
-            "description": "When the health logs were last read. Null before the first read."
+            "description": "When the health logs were last tried to be read, whether or not it worked. Null before the first try. The time of the reading a drive shows is last_good_read_at on the drive."
           },
           "reader": {
             "type": "string",
@@ -9214,6 +9214,14 @@
             ],
             "format": "int64",
             "description": "Bytes retnd itself wrote to this drive since retnd_counted_since. Null where the volume cannot be mapped to this one drive."
+          },
+          "last_good_read_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the reading shown for this drive was taken. It is older than read_at when the last attempt to read the drive failed; health is unknown once it is older than two read_every."
           },
           "retnd_counted_since": {
             "type": [

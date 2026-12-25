@@ -156,6 +156,14 @@ func (r Resolver) blockName(m Mount) (string, bool) {
 			return name, true
 		}
 	}
+	if mapped := strings.TrimPrefix(m.Source, "/dev/mapper/"); mapped != m.Source {
+		entries, _ := r.Sys.ReadDir("class/block")
+		for _, e := range entries {
+			if v, err := r.Sys.ReadFile("class/block/" + e + "/dm/name"); err == nil && strings.TrimSpace(v) == mapped {
+				return e, true
+			}
+		}
+	}
 	return "", false
 }
 

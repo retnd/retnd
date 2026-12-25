@@ -19,14 +19,14 @@ drives:
 - `devices` lists the drives retnd may read. A drive under a backup set that is not listed is shown, with a line saying how to add it.
 - `type` is the `smartctl -d` type, for a disk behind a RAID controller.
 - `rated_tbw` is the maker's endurance rating in terabytes written. It wins over the table and over the wear percentage.
-- `price`, `currency`, `bought`, `life_limit_months` and `watts` are for the cost comparison and are not used here. The same purchase price is called `bought_for` in the API (`GET` and `PATCH /api/v1/settings/drives`), because the contract does not allow a field named after a price. The `price` key is what you write in `config.yaml`, and `bought_for` is what the settings page and the API send and return.
+- `price`, `currency`, `bought`, `life_limit_months` and `watts` are for the cost comparison and are not used here. A drive priced in another currency than `storage_costs.currency` leaves the price of power and the share of the machine out of its column, and the column says so. The same purchase price is called `bought_for` in the API (`GET` and `PATCH /api/v1/settings/drives`), because the contract does not allow a field named after a price. The `price` key is what you write in `config.yaml`, and `bought_for` is what the settings page and the API send and return.
 - `read_every` is how often the health log is read (default 24h, at least 1h).
 
 ## Where smartctl comes from
 
 `smartctl` is GPL software. retnd runs it as a separate program and does not ship it, and the container image (distroless) does not contain it. Two ways to give retnd readings:
 
-1. A `smartctl` on the path (or at `smartctl:`). In a container that means a drive passed in with `devices:`, the `SYS_RAWIO` capability (`SYS_ADMIN` for NVMe) and a `smartctl` binary mounted in. When the device cannot be opened, the page says so and says how to allow it.
+1. A `smartctl` on the path (or at `smartctl:`, which can only be set in `config.yaml`: `PATCH /api/v1/settings/drives` refuses it). In a container that means a drive passed in with `devices:`, the `SYS_RAWIO` capability (`SYS_ADMIN` for NVMe) and a `smartctl` binary mounted in. When the device cannot be opened, the page says so and says how to allow it.
 2. A report file the host writes. Run this from cron or a systemd timer on the host and point `report_file` at the result:
 
 ```sh
@@ -34,6 +34,8 @@ drives:
 ```
 
 The file can be a JSON array of smartctl documents, an object with a `devices` array, or one document. A document matches a configured device by its `device.name` and, for a RAID controller, its type. The file's own modification time is the time of the reading.
+
+`read_at` is when retnd last tried to read the drives, whether or not it worked. Each drive carries `last_good_read_at`, the time of the reading it shows. When the last try failed, the drive says so under `missing`, and its health reads `unknown` once that reading is older than two `read_every`.
 
 ## A NAS where retnd runs in a container
 
@@ -91,13 +93,13 @@ The `path` of each device is the one the script passed to `smartctl`, and `type`
 
 ## How much of a drive's use is retnd's own
 
-Every file retnd reads (a scrub, a recovery test, a validator, a transfer) and every backup it copies in is counted against the drive that holds the backup set's folder, by retnd itself. The counters start when retnd starts and are not kept across a restart: the page says since when (`retnd_counted_since`), and the rates (`retnd_read_bps`, `retnd_write_bps`) come from the last few minutes of the same counters. Reads that a person makes outside retnd are not retnd's, and show up only in the kernel's total.
+Every file retnd reads (a scrub, a recovery test, a validator, a transfer) and every backup it copies in is counted against the drive that holds the backup set's folder, by retnd itself. The counters start when retnd starts, or when drives are switched on if that is later, and are not kept across a restart: the page says since when (`retnd_counted_since`), and the rates (`retnd_read_bps`, `retnd_write_bps`) come from the last few minutes of the same counters. Reads that a person makes outside retnd are not retnd's, and show up only in the kernel's total.
 
 A figure is not shown, and the drive says so (`retnd_share` under `missing`), where the folder cannot be mapped to exactly one drive: a network share, a virtual disk, or a volume spread over several drives.
 
 ## How the years are worked out
 
-- The rating comes from `rated_tbw`, then from the table built into retnd (`core/internal/drives/ratings.json`, with the maker's source link and the day it was collected), then, once the drive reports more than 5% of its life used, from what it has written so far divided by that fraction.
+- The rating comes from `rated_tbw`, then from the table built into retnd (`core/internal/drives/ratings.json`, with the maker's source link and the day it was collected; an entry is used only when its capacity is within 5% of the drive's, otherwise the drive has no table rating), then, once the drive reports more than 5% of its life used, from what it has written so far divided by that fraction.
 - With four full weeks of readings, the years left are the remaining rated writes divided by the mean weekly writes, and the standard deviation follows from the spread of the weekly totals. With less, retnd uses the lifetime average (bytes written over power-on time) and gives no deviation.
 - A counter that goes backwards starts a new series, so a swapped drive does not inherit the old one's history.
 - A drive past its rating shows 0 years and a warning.

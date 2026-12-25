@@ -6,6 +6,7 @@ import (
 
 	"github.com/retnd/retnd/core/apicontract"
 	"github.com/retnd/retnd/core/internal/config"
+	"github.com/retnd/retnd/core/internal/drives"
 	"github.com/retnd/retnd/core/internal/storagecost"
 )
 
@@ -50,7 +51,10 @@ func ownedDrives(set string, rows []apicontract.Drive, cfg *config.Config, resol
 		if kind == "" || row.SizeBytes == nil {
 			continue
 		}
-		device := settings[row.Path]
+		device, found := settings[row.Path]
+		if !found {
+			device = settings[drives.ControllerPath(row.Path)]
+		}
 		spec := storagecost.DriveSpec{
 			ID: row.ID, Label: "Own " + row.Model, Kind: kind, Currency: resolved.Currency, Count: 1, Copies: 1, LocalCopies: local,
 			CapacityBytes: *row.SizeBytes, PowerPricePerKWh: resolved.PowerPricePerKWh, HostSharePerMonth: resolved.HostSharePerMonth,
@@ -59,6 +63,9 @@ func ownedDrives(set string, rows []apicontract.Drive, cfg *config.Config, resol
 		}
 		if device.Currency != "" {
 			spec.Currency = device.Currency
+		}
+		if spec.Currency != resolved.Currency {
+			spec.PowerPricePerKWh, spec.HostSharePerMonth = nil, nil
 		}
 		if row.Model == "" {
 			spec.Label = "Own " + row.Path

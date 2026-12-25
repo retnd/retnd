@@ -106,6 +106,11 @@ Worth reading before you upgrade:
   everything and one per backup set, your drives beside the providers you picked, with copies,
   places and the date of the price file next to the price, and a price nobody knows shown as
   missing, never as zero. Settings gets a Drives card and a Storage prices card.
+  A drive that can no longer be read keeps its last reading but now shows when that was
+  (`last_good_read_at`), names the failure under missing, and reads health `unknown` once the reading is older than two
+  `read_every` (part of #1832, #1836). The drives' `smartctl` can only be named in the config file; `PATCH /settings/drives` refuses it.
+  A btrfs volume on device mapper maps to its drive, a table rating needs a capacity within 5%, and a drive priced in
+  another currency leaves power and the host share out of its column (part of #1832, #1837).
 - **What my own drives cost against S3 and the rest** (#1827). `retnd storage-costs [--set source/set] [--json]` and
   `GET /api/v1/storage-costs` put an owned drive or pool next to the providers in `storage_costs.compare`: per GB and
   month, per 1,000 writes and reads, per GB written, read back and sent out, per month for the set at the rate it is used,
