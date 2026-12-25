@@ -55,6 +55,9 @@ func TestSnapshotRetention_AnApplyWhileAnAbandonedReadIsStillRunningSaysSo_1844(
 		t.Errorf("the plan says %q (%v), want it to say an earlier read is still running", again.RestorePointRead, perr)
 	}
 
+	if err == nil || err.Error() != ErrSnapshotReadStillRunning.Error() || !strings.HasSuffix(err.Error(), ".") || strings.Contains(err.Error(), ":") {
+		t.Errorf("the second apply returned %q, want the bare sentence ending in a full stop", err)
+	}
 	if !errors.Is(err, ErrSnapshotReadStillRunning) || !strings.Contains(err.Error(), "still running") {
 		t.Errorf("the second apply returned %v, want it to say an earlier read is still running", err)
 	}

@@ -116,3 +116,10 @@ func TestThePlanSaysWhenAnAbandonedReadIsStillRunning_1859(t *testing.T) {
 		t.Errorf("plan sentence %q (%v), want it to say an earlier read is still running", sentence, err)
 	}
 }
+
+func TestTheRefusalSentenceIsPlainProseEndingInAFullStop_1859(t *testing.T) {
+	text := snapshotretention.ErrReadStillRunning.Error()
+	if strings.Contains(text, ":") || !strings.HasSuffix(text, ".") || text[0] < 'A' || text[0] > 'Z' {
+		t.Errorf("sentence %q, want a capitalised sentence with no package prefix and a full stop", text)
+	}
+}

@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 import { ApiProvider } from "@shared/api/ApiContext";
 import type { RetndApi } from "@shared/api/contracts";
+import { RetndError } from "@shared/api/contracts";
 import { createMockApi, resetMockFixtures } from "@shared/api/mock";
 import { RETENTION_APPLY_POLL_MS } from "@shared/pages/followRetentionApply";
 import { SnapshotRetentionPage } from "@shared/pages/SnapshotRetentionPage";
@@ -33,13 +34,13 @@ function operation(status: Operation["status"], error?: string, result?: object)
   };
 }
 
-async function rig(overrides: Partial<SnapshotRetentionPreview>, apply: Partial<SnapshotRetentionPreview>, getOperation?: RetndApi["getOperation"]) {
+async function rig(overrides: Partial<SnapshotRetentionPreview>, apply: Partial<SnapshotRetentionPreview>, getOperation?: RetndApi["getOperation"], applyFn?: RetndApi["applySnapshotRetention"]) {
   const base = createMockApi();
   const plan = await base.getSnapshotRetention("production", "postgres-primary");
   const api: RetndApi = {
     ...base,
     getSnapshotRetention: () => Promise.resolve({ ...plan, ...overrides }),
-    applySnapshotRetention: () => Promise.resolve({ ...plan, ...overrides, ...apply }),
+    applySnapshotRetention: applyFn ?? (() => Promise.resolve({ ...plan, ...overrides, ...apply })),
     ...(getOperation ? { getOperation } : {})
   };
   const sets = await api.listSets();
@@ -203,5 +204,36 @@ describe("snapshot retention reads the restore point before it deletes (#1844)",
     const held = await screen.findByTestId("apply-held");
     expect(held.textContent).toContain("Nothing was deleted");
     expect(held.textContent).toContain("pack p9 is missing");
+  });
+
+  const STILL = "An earlier read of this backup set's restore point was given up on and is still running, so no new read is started until the storage answers it or the daemon restarts.";
+
+  async function refusedWithStillRunning() {
+    const apply = vi.fn().mockRejectedValue(
+      new RetndError({ code: "RETENTION_READ_STILL_RUNNING", message: STILL, correlationId: "cid_still" })
+    );
+    await rig({ restorePointRead: SENTENCE }, {}, undefined, apply);
+    await confirmApply();
+    return apply;
+  }
+
+  it("shows the server's message for a read that is still running and offers Preview again (#1859)", async () => {
+    await refusedWithStillRunning();
+
+    const notice = await screen.findByTestId("apply-busy");
+    expect(notice.textContent).toBe(STILL + " Nothing was deleted.");
+    expect(screen.getByRole("button", { name: "Preview again" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Apply plan" })).toBeNull();
+  });
+
+  it("does not send the spent plan a second time after that refusal (#1859)", async () => {
+    const apply = await refusedWithStillRunning();
+    await screen.findByTestId("apply-busy");
+
+    fireEvent.click(screen.getByRole("button", { name: "Preview again" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(apply).toHaveBeenCalledTimes(1);
+    expect((screen.getByRole("button", { name: /^Apply plan/ }) as HTMLButtonElement).disabled).toBe(true);
   });
 });
