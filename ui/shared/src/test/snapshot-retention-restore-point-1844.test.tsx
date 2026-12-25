@@ -130,6 +130,35 @@ describe("snapshot retention reads the restore point before it deletes (#1844)",
     });
   };
 
+  it("shows a failure after the 202 that is not a stale plan", async () => {
+    const getOperation = vi.fn().mockResolvedValue(
+      operation("failed", "interrupted by restart, some snapshots may already have been deleted; open the retention plan again to see what is left")
+    );
+    await rig({ restorePointRead: SENTENCE }, { running: true, operationId: "op_snapret_reading" }, getOperation);
+    await confirmApply();
+    await afterOnePoll();
+
+    const failed = await screen.findByTestId("apply-failed");
+    expect(failed.textContent).toContain("interrupted by restart");
+    expect(screen.queryByTestId("apply-reading")).toBeNull();
+    expect(screen.queryByTestId("apply-result")).toBeNull();
+  });
+
+  it("gives the real reason when the read was clean and the deletes were held for another reason", async () => {
+    const getOperation = finished({
+      keep_count: 2, delete_count: 0, deleted_runs: [], refused_runs: ["a", "b"], held_count: 2,
+      restore_point_read: READ_CLEAN, held_reason: "bad news was reported for the restore point m-new after it was read"
+    });
+    await rig({ restorePointRead: SENTENCE, deleteCount: 2 }, { running: true, operationId: "op_snapret_reading" }, getOperation);
+    await confirmApply();
+    await afterOnePoll();
+
+    const held = await screen.findByTestId("apply-held");
+    expect(held.textContent).toContain("Nothing was deleted");
+    expect(held.textContent).toContain("bad news was reported for the restore point m-new after it was read");
+    expect(held.textContent).not.toContain("read clean");
+  });
+
   it("says all three were deleted when the operation result says so", async () => {
     const getOperation = finished({ keep_count: 2, delete_count: 3, deleted_runs: ["a", "b", "c"], refused_runs: [], held_count: 0, restore_point_read: READ_CLEAN });
     await rig({ restorePointRead: SENTENCE, deleteCount: 3 }, { running: true, operationId: "op_snapret_reading" }, getOperation);
