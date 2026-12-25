@@ -1,0 +1,4679 @@
+{
+ "schema": 1,
+ "collected_on": "2026-12-24",
+ "entries": [
+  {
+   "id": "aws/standard/us-east-1",
+   "label": "AWS Standard, us-east-1",
+   "provider": "AWS",
+   "service": "S3",
+   "class": "Standard",
+   "region": "us-east-1",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": 51200,
+     "price": "0.023"
+    },
+    {
+     "up_to_gb": 512000,
+     "price": "0.022"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.021"
+    }
+   ],
+   "put_per_1000": "0.005",
+   "get_per_1000": "0.0004",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.000000",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10340,
+     "price": "0.09"
+    },
+    {
+     "up_to_gb": 51300,
+     "price": "0.085"
+    },
+    {
+     "up_to_gb": 153700,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 0,
+   "min_object_kb": 0,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/us-east-1/index.json"
+  },
+  {
+   "id": "aws/standard-ia/us-east-1",
+   "label": "AWS Standard-IA, us-east-1",
+   "provider": "AWS",
+   "service": "S3",
+   "class": "Standard-IA",
+   "region": "us-east-1",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.0125"
+    }
+   ],
+   "put_per_1000": "0.01",
+   "get_per_1000": "0.001",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.01",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10340,
+     "price": "0.09"
+    },
+    {
+     "up_to_gb": 51300,
+     "price": "0.085"
+    },
+    {
+     "up_to_gb": 153700,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 30,
+   "min_object_kb": 128,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/us-east-1/index.json"
+  },
+  {
+   "id": "aws/one-zone-ia/us-east-1",
+   "label": "AWS One Zone-IA, us-east-1",
+   "provider": "AWS",
+   "service": "S3",
+   "class": "One Zone-IA",
+   "region": "us-east-1",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.01"
+    }
+   ],
+   "put_per_1000": "0.01",
+   "get_per_1000": "0.001",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.01",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10340,
+     "price": "0.09"
+    },
+    {
+     "up_to_gb": 51300,
+     "price": "0.085"
+    },
+    {
+     "up_to_gb": 153700,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 30,
+   "min_object_kb": 128,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/us-east-1/index.json"
+  },
+  {
+   "id": "aws/intelligent-tiering/us-east-1",
+   "label": "AWS Intelligent-Tiering, us-east-1",
+   "provider": "AWS",
+   "service": "S3",
+   "class": "Intelligent-Tiering",
+   "region": "us-east-1",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": 51200,
+     "price": "0.023"
+    },
+    {
+     "up_to_gb": 512000,
+     "price": "0.022"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.021"
+    }
+   ],
+   "put_per_1000": "0.005",
+   "get_per_1000": "0.0004",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.000000",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10340,
+     "price": "0.09"
+    },
+    {
+     "up_to_gb": 51300,
+     "price": "0.085"
+    },
+    {
+     "up_to_gb": 153700,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 0,
+   "min_object_kb": 0,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/us-east-1/index.json"
+  },
+  {
+   "id": "aws/express-one-zone/us-east-1",
+   "label": "AWS Express One Zone, us-east-1",
+   "provider": "AWS",
+   "service": "S3",
+   "class": "Express One Zone",
+   "region": "us-east-1",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.11"
+    }
+   ],
+   "put_per_1000": "0.00113",
+   "get_per_1000": "0.00003",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.0006",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10340,
+     "price": "0.09"
+    },
+    {
+     "up_to_gb": 51300,
+     "price": "0.085"
+    },
+    {
+     "up_to_gb": 153700,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": null,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/us-east-1/index.json"
+  },
+  {
+   "id": "aws/glacier-instant-retrieval/us-east-1",
+   "label": "AWS Glacier Instant Retrieval, us-east-1",
+   "provider": "AWS",
+   "service": "S3",
+   "class": "Glacier Instant Retrieval",
+   "region": "us-east-1",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.004"
+    }
+   ],
+   "put_per_1000": "0.02",
+   "get_per_1000": "0.01",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.03",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10340,
+     "price": "0.09"
+    },
+    {
+     "up_to_gb": 51300,
+     "price": "0.085"
+    },
+    {
+     "up_to_gb": 153700,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 90,
+   "min_object_kb": 128,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/us-east-1/index.json"
+  },
+  {
+   "id": "aws/glacier-flexible-retrieval/us-east-1",
+   "label": "AWS Glacier Flexible Retrieval, us-east-1",
+   "provider": "AWS",
+   "service": "S3",
+   "class": "Glacier Flexible Retrieval",
+   "region": "us-east-1",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.0036"
+    }
+   ],
+   "put_per_1000": "0.03",
+   "get_per_1000": "0.0004",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.01",
+    "bulk": "0.000000",
+    "expedited": "0.03"
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10340,
+     "price": "0.09"
+    },
+    {
+     "up_to_gb": 51300,
+     "price": "0.085"
+    },
+    {
+     "up_to_gb": 153700,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 90,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/us-east-1/index.json"
+  },
+  {
+   "id": "aws/glacier-deep-archive/us-east-1",
+   "label": "AWS Glacier Deep Archive, us-east-1",
+   "provider": "AWS",
+   "service": "S3",
+   "class": "Glacier Deep Archive",
+   "region": "us-east-1",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.00099"
+    }
+   ],
+   "put_per_1000": "0.05",
+   "get_per_1000": "0.0004",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.02",
+    "bulk": "0.0025",
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10340,
+     "price": "0.09"
+    },
+    {
+     "up_to_gb": 51300,
+     "price": "0.085"
+    },
+    {
+     "up_to_gb": 153700,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 180,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3GlacierDeepArchive/current/us-east-1/index.json"
+  },
+  {
+   "id": "aws/standard/eu-west-1",
+   "label": "AWS Standard, eu-west-1",
+   "provider": "AWS",
+   "service": "S3",
+   "class": "Standard",
+   "region": "eu-west-1",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": 51200,
+     "price": "0.023"
+    },
+    {
+     "up_to_gb": 512000,
+     "price": "0.022"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.021"
+    }
+   ],
+   "put_per_1000": "0.005",
+   "get_per_1000": "0.0004",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.000000",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10340,
+     "price": "0.09"
+    },
+    {
+     "up_to_gb": 51300,
+     "price": "0.085"
+    },
+    {
+     "up_to_gb": 153700,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 0,
+   "min_object_kb": 0,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/eu-west-1/index.json"
+  },
+  {
+   "id": "aws/standard-ia/eu-west-1",
+   "label": "AWS Standard-IA, eu-west-1",
+   "provider": "AWS",
+   "service": "S3",
+   "class": "Standard-IA",
+   "region": "eu-west-1",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.0125"
+    }
+   ],
+   "put_per_1000": "0.01",
+   "get_per_1000": "0.001",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.01",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10340,
+     "price": "0.09"
+    },
+    {
+     "up_to_gb": 51300,
+     "price": "0.085"
+    },
+    {
+     "up_to_gb": 153700,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 30,
+   "min_object_kb": 128,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/eu-west-1/index.json"
+  },
+  {
+   "id": "aws/one-zone-ia/eu-west-1",
+   "label": "AWS One Zone-IA, eu-west-1",
+   "provider": "AWS",
+   "service": "S3",
+   "class": "One Zone-IA",
+   "region": "eu-west-1",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.01"
+    }
+   ],
+   "put_per_1000": "0.01",
+   "get_per_1000": "0.001",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.01",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10340,
+     "price": "0.09"
+    },
+    {
+     "up_to_gb": 51300,
+     "price": "0.085"
+    },
+    {
+     "up_to_gb": 153700,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 30,
+   "min_object_kb": 128,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/eu-west-1/index.json"
+  },
+  {
+   "id": "aws/intelligent-tiering/eu-west-1",
+   "label": "AWS Intelligent-Tiering, eu-west-1",
+   "provider": "AWS",
+   "service": "S3",
+   "class": "Intelligent-Tiering",
+   "region": "eu-west-1",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": 51200,
+     "price": "0.023"
+    },
+    {
+     "up_to_gb": 512000,
+     "price": "0.022"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.021"
+    }
+   ],
+   "put_per_1000": "0.005",
+   "get_per_1000": "0.0004",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.000000",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10340,
+     "price": "0.09"
+    },
+    {
+     "up_to_gb": 51300,
+     "price": "0.085"
+    },
+    {
+     "up_to_gb": 153700,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 0,
+   "min_object_kb": 0,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/eu-west-1/index.json"
+  },
+  {
+   "id": "aws/express-one-zone/eu-west-1",
+   "label": "AWS Express One Zone, eu-west-1",
+   "provider": "AWS",
+   "service": "S3",
+   "class": "Express One Zone",
+   "region": "eu-west-1",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.11"
+    }
+   ],
+   "put_per_1000": "0.00113",
+   "get_per_1000": "0.00003",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.0006",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10340,
+     "price": "0.09"
+    },
+    {
+     "up_to_gb": 51300,
+     "price": "0.085"
+    },
+    {
+     "up_to_gb": 153700,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": null,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/eu-west-1/index.json"
+  },
+  {
+   "id": "aws/glacier-instant-retrieval/eu-west-1",
+   "label": "AWS Glacier Instant Retrieval, eu-west-1",
+   "provider": "AWS",
+   "service": "S3",
+   "class": "Glacier Instant Retrieval",
+   "region": "eu-west-1",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.004"
+    }
+   ],
+   "put_per_1000": "0.02",
+   "get_per_1000": "0.01",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.03",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10340,
+     "price": "0.09"
+    },
+    {
+     "up_to_gb": 51300,
+     "price": "0.085"
+    },
+    {
+     "up_to_gb": 153700,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 90,
+   "min_object_kb": 128,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/eu-west-1/index.json"
+  },
+  {
+   "id": "aws/glacier-flexible-retrieval/eu-west-1",
+   "label": "AWS Glacier Flexible Retrieval, eu-west-1",
+   "provider": "AWS",
+   "service": "S3",
+   "class": "Glacier Flexible Retrieval",
+   "region": "eu-west-1",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.0036"
+    }
+   ],
+   "put_per_1000": "0.033",
+   "get_per_1000": "0.0004",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.01",
+    "bulk": "0.000000",
+    "expedited": "0.03"
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10340,
+     "price": "0.09"
+    },
+    {
+     "up_to_gb": 51300,
+     "price": "0.085"
+    },
+    {
+     "up_to_gb": 153700,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 90,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/eu-west-1/index.json"
+  },
+  {
+   "id": "aws/glacier-deep-archive/eu-west-1",
+   "label": "AWS Glacier Deep Archive, eu-west-1",
+   "provider": "AWS",
+   "service": "S3",
+   "class": "Glacier Deep Archive",
+   "region": "eu-west-1",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.00099"
+    }
+   ],
+   "put_per_1000": "0.055",
+   "get_per_1000": "0.0004",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.02",
+    "bulk": "0.003",
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10340,
+     "price": "0.09"
+    },
+    {
+     "up_to_gb": 51300,
+     "price": "0.085"
+    },
+    {
+     "up_to_gb": 153700,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 180,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3GlacierDeepArchive/current/eu-west-1/index.json"
+  },
+  {
+   "id": "aws/standard/ca-central-1",
+   "label": "AWS Standard, ca-central-1",
+   "provider": "AWS",
+   "service": "S3",
+   "class": "Standard",
+   "region": "ca-central-1",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": 51200,
+     "price": "0.025"
+    },
+    {
+     "up_to_gb": 512000,
+     "price": "0.024"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.023"
+    }
+   ],
+   "put_per_1000": "0.0055",
+   "get_per_1000": "0.00044",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.000000",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10340,
+     "price": "0.09"
+    },
+    {
+     "up_to_gb": 51300,
+     "price": "0.085"
+    },
+    {
+     "up_to_gb": 153700,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 0,
+   "min_object_kb": 0,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/ca-central-1/index.json"
+  },
+  {
+   "id": "aws/standard-ia/ca-central-1",
+   "label": "AWS Standard-IA, ca-central-1",
+   "provider": "AWS",
+   "service": "S3",
+   "class": "Standard-IA",
+   "region": "ca-central-1",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.0138"
+    }
+   ],
+   "put_per_1000": "0.01",
+   "get_per_1000": "0.001",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.01",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10340,
+     "price": "0.09"
+    },
+    {
+     "up_to_gb": 51300,
+     "price": "0.085"
+    },
+    {
+     "up_to_gb": 153700,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 30,
+   "min_object_kb": 128,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/ca-central-1/index.json"
+  },
+  {
+   "id": "aws/one-zone-ia/ca-central-1",
+   "label": "AWS One Zone-IA, ca-central-1",
+   "provider": "AWS",
+   "service": "S3",
+   "class": "One Zone-IA",
+   "region": "ca-central-1",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.01104"
+    }
+   ],
+   "put_per_1000": "0.01",
+   "get_per_1000": "0.001",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.01",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10340,
+     "price": "0.09"
+    },
+    {
+     "up_to_gb": 51300,
+     "price": "0.085"
+    },
+    {
+     "up_to_gb": 153700,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 30,
+   "min_object_kb": 128,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/ca-central-1/index.json"
+  },
+  {
+   "id": "aws/intelligent-tiering/ca-central-1",
+   "label": "AWS Intelligent-Tiering, ca-central-1",
+   "provider": "AWS",
+   "service": "S3",
+   "class": "Intelligent-Tiering",
+   "region": "ca-central-1",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": 51200,
+     "price": "0.025"
+    },
+    {
+     "up_to_gb": 512000,
+     "price": "0.024"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.023"
+    }
+   ],
+   "put_per_1000": "0.0055",
+   "get_per_1000": "0.00044",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.000000",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10340,
+     "price": "0.09"
+    },
+    {
+     "up_to_gb": 51300,
+     "price": "0.085"
+    },
+    {
+     "up_to_gb": 153700,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 0,
+   "min_object_kb": 0,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/ca-central-1/index.json"
+  },
+  {
+   "id": "aws/express-one-zone/ca-central-1",
+   "label": "AWS Express One Zone, ca-central-1",
+   "provider": "AWS",
+   "service": "S3",
+   "class": "Express One Zone",
+   "region": "ca-central-1",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.12"
+    }
+   ],
+   "put_per_1000": "0.00124",
+   "get_per_1000": "0.000033",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.00066",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10340,
+     "price": "0.09"
+    },
+    {
+     "up_to_gb": 51300,
+     "price": "0.085"
+    },
+    {
+     "up_to_gb": 153700,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": null,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/ca-central-1/index.json"
+  },
+  {
+   "id": "aws/glacier-instant-retrieval/ca-central-1",
+   "label": "AWS Glacier Instant Retrieval, ca-central-1",
+   "provider": "AWS",
+   "service": "S3",
+   "class": "Glacier Instant Retrieval",
+   "region": "ca-central-1",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.005"
+    }
+   ],
+   "put_per_1000": "0.02",
+   "get_per_1000": "0.01",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.03",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10340,
+     "price": "0.09"
+    },
+    {
+     "up_to_gb": 51300,
+     "price": "0.085"
+    },
+    {
+     "up_to_gb": 153700,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 90,
+   "min_object_kb": 128,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/ca-central-1/index.json"
+  },
+  {
+   "id": "aws/glacier-flexible-retrieval/ca-central-1",
+   "label": "AWS Glacier Flexible Retrieval, ca-central-1",
+   "provider": "AWS",
+   "service": "S3",
+   "class": "Glacier Flexible Retrieval",
+   "region": "ca-central-1",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.00405"
+    }
+   ],
+   "put_per_1000": "0.033",
+   "get_per_1000": "0.00044",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.011",
+    "bulk": "0.000000",
+    "expedited": "0.033"
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10340,
+     "price": "0.09"
+    },
+    {
+     "up_to_gb": 51300,
+     "price": "0.085"
+    },
+    {
+     "up_to_gb": 153700,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 90,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/ca-central-1/index.json"
+  },
+  {
+   "id": "aws/glacier-deep-archive/ca-central-1",
+   "label": "AWS Glacier Deep Archive, ca-central-1",
+   "provider": "AWS",
+   "service": "S3",
+   "class": "Glacier Deep Archive",
+   "region": "ca-central-1",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.0018"
+    }
+   ],
+   "put_per_1000": "0.06",
+   "get_per_1000": "0.00044",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.022",
+    "bulk": "0.005",
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10340,
+     "price": "0.09"
+    },
+    {
+     "up_to_gb": 51300,
+     "price": "0.085"
+    },
+    {
+     "up_to_gb": 153700,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 180,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3GlacierDeepArchive/current/ca-central-1/index.json"
+  },
+  {
+   "id": "azure/hot-lrs/eastus",
+   "label": "Azure Hot LRS, eastus",
+   "provider": "Azure",
+   "service": "Blob Storage (General Block Blob v2)",
+   "class": "Hot LRS",
+   "region": "eastus",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": 51200,
+     "price": "0.0208"
+    },
+    {
+     "up_to_gb": 512000,
+     "price": "0.019968"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.019136"
+    }
+   ],
+   "put_per_1000": "0.005",
+   "get_per_1000": "0.0004",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.000000",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10335,
+     "price": "0.087"
+    },
+    {
+     "up_to_gb": 51295,
+     "price": "0.083"
+    },
+    {
+     "up_to_gb": 153695,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": 512095,
+     "price": "0.05"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 0,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'eastus' and productName eq 'General Block Blob v2'"
+  },
+  {
+   "id": "azure/hot-zrs/eastus",
+   "label": "Azure Hot ZRS, eastus",
+   "provider": "Azure",
+   "service": "Blob Storage (General Block Blob v2)",
+   "class": "Hot ZRS",
+   "region": "eastus",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": 51200,
+     "price": "0.026"
+    },
+    {
+     "up_to_gb": 512000,
+     "price": "0.02496"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.02392"
+    }
+   ],
+   "put_per_1000": "0.00625",
+   "get_per_1000": "0.0004",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.000000",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10335,
+     "price": "0.087"
+    },
+    {
+     "up_to_gb": 51295,
+     "price": "0.083"
+    },
+    {
+     "up_to_gb": 153695,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": 512095,
+     "price": "0.05"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 0,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'eastus' and productName eq 'General Block Blob v2'"
+  },
+  {
+   "id": "azure/hot-grs/eastus",
+   "label": "Azure Hot GRS, eastus",
+   "provider": "Azure",
+   "service": "Blob Storage (General Block Blob v2)",
+   "class": "Hot GRS",
+   "region": "eastus",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": 51200,
+     "price": "0.0458"
+    },
+    {
+     "up_to_gb": 512000,
+     "price": "0.043968"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.042136"
+    }
+   ],
+   "put_per_1000": "0.01",
+   "get_per_1000": "0.0004",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.000000",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10335,
+     "price": "0.087"
+    },
+    {
+     "up_to_gb": 51295,
+     "price": "0.083"
+    },
+    {
+     "up_to_gb": 153695,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": 512095,
+     "price": "0.05"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 0,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'eastus' and productName eq 'General Block Blob v2'"
+  },
+  {
+   "id": "azure/cool-lrs/eastus",
+   "label": "Azure Cool LRS, eastus",
+   "provider": "Azure",
+   "service": "Blob Storage (General Block Blob v2)",
+   "class": "Cool LRS",
+   "region": "eastus",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.0152"
+    }
+   ],
+   "put_per_1000": "0.01",
+   "get_per_1000": "0.001",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.01",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10335,
+     "price": "0.087"
+    },
+    {
+     "up_to_gb": 51295,
+     "price": "0.083"
+    },
+    {
+     "up_to_gb": 153695,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": 512095,
+     "price": "0.05"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 30,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'eastus' and productName eq 'General Block Blob v2'"
+  },
+  {
+   "id": "azure/cool-zrs/eastus",
+   "label": "Azure Cool ZRS, eastus",
+   "provider": "Azure",
+   "service": "Blob Storage (General Block Blob v2)",
+   "class": "Cool ZRS",
+   "region": "eastus",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.019"
+    }
+   ],
+   "put_per_1000": "0.01",
+   "get_per_1000": "0.001",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.01",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10335,
+     "price": "0.087"
+    },
+    {
+     "up_to_gb": 51295,
+     "price": "0.083"
+    },
+    {
+     "up_to_gb": 153695,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": 512095,
+     "price": "0.05"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 30,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'eastus' and productName eq 'General Block Blob v2'"
+  },
+  {
+   "id": "azure/cool-grs/eastus",
+   "label": "Azure Cool GRS, eastus",
+   "provider": "Azure",
+   "service": "Blob Storage (General Block Blob v2)",
+   "class": "Cool GRS",
+   "region": "eastus",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.0334"
+    }
+   ],
+   "put_per_1000": "0.02",
+   "get_per_1000": "0.001",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.01",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10335,
+     "price": "0.087"
+    },
+    {
+     "up_to_gb": 51295,
+     "price": "0.083"
+    },
+    {
+     "up_to_gb": 153695,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": 512095,
+     "price": "0.05"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 30,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'eastus' and productName eq 'General Block Blob v2'"
+  },
+  {
+   "id": "azure/cold-lrs/eastus",
+   "label": "Azure Cold LRS, eastus",
+   "provider": "Azure",
+   "service": "Blob Storage (General Block Blob v2)",
+   "class": "Cold LRS",
+   "region": "eastus",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.0036"
+    }
+   ],
+   "put_per_1000": "0.018",
+   "get_per_1000": "0.01",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.03",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10335,
+     "price": "0.087"
+    },
+    {
+     "up_to_gb": 51295,
+     "price": "0.083"
+    },
+    {
+     "up_to_gb": 153695,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": 512095,
+     "price": "0.05"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 90,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'eastus' and productName eq 'General Block Blob v2'"
+  },
+  {
+   "id": "azure/cold-zrs/eastus",
+   "label": "Azure Cold ZRS, eastus",
+   "provider": "Azure",
+   "service": "Blob Storage (General Block Blob v2)",
+   "class": "Cold ZRS",
+   "region": "eastus",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.004"
+    }
+   ],
+   "put_per_1000": "0.02",
+   "get_per_1000": "0.01",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.03",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10335,
+     "price": "0.087"
+    },
+    {
+     "up_to_gb": 51295,
+     "price": "0.083"
+    },
+    {
+     "up_to_gb": 153695,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": 512095,
+     "price": "0.05"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 90,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'eastus' and productName eq 'General Block Blob v2'"
+  },
+  {
+   "id": "azure/cold-grs/eastus",
+   "label": "Azure Cold GRS, eastus",
+   "provider": "Azure",
+   "service": "Blob Storage (General Block Blob v2)",
+   "class": "Cold GRS",
+   "region": "eastus",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.0081"
+    }
+   ],
+   "put_per_1000": "0.036",
+   "get_per_1000": "0.01",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.03",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10335,
+     "price": "0.087"
+    },
+    {
+     "up_to_gb": 51295,
+     "price": "0.083"
+    },
+    {
+     "up_to_gb": 153695,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": 512095,
+     "price": "0.05"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 90,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'eastus' and productName eq 'General Block Blob v2'"
+  },
+  {
+   "id": "azure/archive-lrs/eastus",
+   "label": "Azure Archive LRS, eastus",
+   "provider": "Azure",
+   "service": "Blob Storage (General Block Blob v2)",
+   "class": "Archive LRS",
+   "region": "eastus",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.00099"
+    }
+   ],
+   "put_per_1000": "0.01",
+   "get_per_1000": "0.5",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.02",
+    "bulk": null,
+    "expedited": "0.1"
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10335,
+     "price": "0.087"
+    },
+    {
+     "up_to_gb": 51295,
+     "price": "0.083"
+    },
+    {
+     "up_to_gb": 153695,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": 512095,
+     "price": "0.05"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 180,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'eastus' and productName eq 'General Block Blob v2'"
+  },
+  {
+   "id": "azure/archive-grs/eastus",
+   "label": "Azure Archive GRS, eastus",
+   "provider": "Azure",
+   "service": "Blob Storage (General Block Blob v2)",
+   "class": "Archive GRS",
+   "region": "eastus",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.00299"
+    }
+   ],
+   "put_per_1000": "0.021",
+   "get_per_1000": "0.5",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.02",
+    "bulk": null,
+    "expedited": "0.1"
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10335,
+     "price": "0.087"
+    },
+    {
+     "up_to_gb": 51295,
+     "price": "0.083"
+    },
+    {
+     "up_to_gb": 153695,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": 512095,
+     "price": "0.05"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 180,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'eastus' and productName eq 'General Block Blob v2'"
+  },
+  {
+   "id": "azure/hot-lrs/westeurope",
+   "label": "Azure Hot LRS, westeurope",
+   "provider": "Azure",
+   "service": "Blob Storage (General Block Blob v2)",
+   "class": "Hot LRS",
+   "region": "westeurope",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": 51200,
+     "price": "0.0196"
+    },
+    {
+     "up_to_gb": 512000,
+     "price": "0.018816"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.018032"
+    }
+   ],
+   "put_per_1000": "0.0054",
+   "get_per_1000": "0.00043",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.000000",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10335,
+     "price": "0.087"
+    },
+    {
+     "up_to_gb": 51295,
+     "price": "0.083"
+    },
+    {
+     "up_to_gb": 153695,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": 512095,
+     "price": "0.05"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 0,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'westeurope' and productName eq 'General Block Blob v2'"
+  },
+  {
+   "id": "azure/hot-zrs/westeurope",
+   "label": "Azure Hot ZRS, westeurope",
+   "provider": "Azure",
+   "service": "Blob Storage (General Block Blob v2)",
+   "class": "Hot ZRS",
+   "region": "westeurope",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": 51200,
+     "price": "0.024"
+    },
+    {
+     "up_to_gb": 512000,
+     "price": "0.02304"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.02208"
+    }
+   ],
+   "put_per_1000": "0.00675",
+   "get_per_1000": "0.00043",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.000000",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10335,
+     "price": "0.087"
+    },
+    {
+     "up_to_gb": 51295,
+     "price": "0.083"
+    },
+    {
+     "up_to_gb": 153695,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": 512095,
+     "price": "0.05"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 0,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'westeurope' and productName eq 'General Block Blob v2'"
+  },
+  {
+   "id": "azure/hot-grs/westeurope",
+   "label": "Azure Hot GRS, westeurope",
+   "provider": "Azure",
+   "service": "Blob Storage (General Block Blob v2)",
+   "class": "Hot GRS",
+   "region": "westeurope",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": 51200,
+     "price": "0.0392"
+    },
+    {
+     "up_to_gb": 512000,
+     "price": "0.037632"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.036064"
+    }
+   ],
+   "put_per_1000": "0.0108",
+   "get_per_1000": "0.00043",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.000000",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10335,
+     "price": "0.087"
+    },
+    {
+     "up_to_gb": 51295,
+     "price": "0.083"
+    },
+    {
+     "up_to_gb": 153695,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": 512095,
+     "price": "0.05"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 0,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'westeurope' and productName eq 'General Block Blob v2'"
+  },
+  {
+   "id": "azure/cool-lrs/westeurope",
+   "label": "Azure Cool LRS, westeurope",
+   "provider": "Azure",
+   "service": "Blob Storage (General Block Blob v2)",
+   "class": "Cool LRS",
+   "region": "westeurope",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.01"
+    }
+   ],
+   "put_per_1000": "0.01",
+   "get_per_1000": "0.001",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.01",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10335,
+     "price": "0.087"
+    },
+    {
+     "up_to_gb": 51295,
+     "price": "0.083"
+    },
+    {
+     "up_to_gb": 153695,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": 512095,
+     "price": "0.05"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 30,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'westeurope' and productName eq 'General Block Blob v2'"
+  },
+  {
+   "id": "azure/cool-zrs/westeurope",
+   "label": "Azure Cool ZRS, westeurope",
+   "provider": "Azure",
+   "service": "Blob Storage (General Block Blob v2)",
+   "class": "Cool ZRS",
+   "region": "westeurope",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.0131"
+    }
+   ],
+   "put_per_1000": "0.01",
+   "get_per_1000": "0.001",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.01",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10335,
+     "price": "0.087"
+    },
+    {
+     "up_to_gb": 51295,
+     "price": "0.083"
+    },
+    {
+     "up_to_gb": 153695,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": 512095,
+     "price": "0.05"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 30,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'westeurope' and productName eq 'General Block Blob v2'"
+  },
+  {
+   "id": "azure/cool-grs/westeurope",
+   "label": "Azure Cool GRS, westeurope",
+   "provider": "Azure",
+   "service": "Blob Storage (General Block Blob v2)",
+   "class": "Cool GRS",
+   "region": "westeurope",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.02"
+    }
+   ],
+   "put_per_1000": "0.02",
+   "get_per_1000": "0.001",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.01",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10335,
+     "price": "0.087"
+    },
+    {
+     "up_to_gb": 51295,
+     "price": "0.083"
+    },
+    {
+     "up_to_gb": 153695,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": 512095,
+     "price": "0.05"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 30,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'westeurope' and productName eq 'General Block Blob v2'"
+  },
+  {
+   "id": "azure/cold-lrs/westeurope",
+   "label": "Azure Cold LRS, westeurope",
+   "provider": "Azure",
+   "service": "Blob Storage (General Block Blob v2)",
+   "class": "Cold LRS",
+   "region": "westeurope",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.0045"
+    }
+   ],
+   "put_per_1000": "0.018",
+   "get_per_1000": "0.01",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.03",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10335,
+     "price": "0.087"
+    },
+    {
+     "up_to_gb": 51295,
+     "price": "0.083"
+    },
+    {
+     "up_to_gb": 153695,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": 512095,
+     "price": "0.05"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 90,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'westeurope' and productName eq 'General Block Blob v2'"
+  },
+  {
+   "id": "azure/cold-zrs/westeurope",
+   "label": "Azure Cold ZRS, westeurope",
+   "provider": "Azure",
+   "service": "Blob Storage (General Block Blob v2)",
+   "class": "Cold ZRS",
+   "region": "westeurope",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.005"
+    }
+   ],
+   "put_per_1000": "0.02",
+   "get_per_1000": "0.01",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.03",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10335,
+     "price": "0.087"
+    },
+    {
+     "up_to_gb": 51295,
+     "price": "0.083"
+    },
+    {
+     "up_to_gb": 153695,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": 512095,
+     "price": "0.05"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 90,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'westeurope' and productName eq 'General Block Blob v2'"
+  },
+  {
+   "id": "azure/cold-grs/westeurope",
+   "label": "Azure Cold GRS, westeurope",
+   "provider": "Azure",
+   "service": "Blob Storage (General Block Blob v2)",
+   "class": "Cold GRS",
+   "region": "westeurope",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.0081"
+    }
+   ],
+   "put_per_1000": "0.036",
+   "get_per_1000": "0.01",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.03",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10335,
+     "price": "0.087"
+    },
+    {
+     "up_to_gb": 51295,
+     "price": "0.083"
+    },
+    {
+     "up_to_gb": 153695,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": 512095,
+     "price": "0.05"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 90,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'westeurope' and productName eq 'General Block Blob v2'"
+  },
+  {
+   "id": "azure/archive-lrs/westeurope",
+   "label": "Azure Archive LRS, westeurope",
+   "provider": "Azure",
+   "service": "Blob Storage (General Block Blob v2)",
+   "class": "Archive LRS",
+   "region": "westeurope",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.0018"
+    }
+   ],
+   "put_per_1000": "0.012",
+   "get_per_1000": "0.6",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.024",
+    "bulk": null,
+    "expedited": "0.13"
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10335,
+     "price": "0.087"
+    },
+    {
+     "up_to_gb": 51295,
+     "price": "0.083"
+    },
+    {
+     "up_to_gb": 153695,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": 512095,
+     "price": "0.05"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 180,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'westeurope' and productName eq 'General Block Blob v2'"
+  },
+  {
+   "id": "azure/archive-grs/westeurope",
+   "label": "Azure Archive GRS, westeurope",
+   "provider": "Azure",
+   "service": "Blob Storage (General Block Blob v2)",
+   "class": "Archive GRS",
+   "region": "westeurope",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.00279"
+    }
+   ],
+   "put_per_1000": "0.023",
+   "get_per_1000": "0.6",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.024",
+    "bulk": null,
+    "expedited": "0.13"
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10335,
+     "price": "0.087"
+    },
+    {
+     "up_to_gb": 51295,
+     "price": "0.083"
+    },
+    {
+     "up_to_gb": 153695,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": 512095,
+     "price": "0.05"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 180,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'westeurope' and productName eq 'General Block Blob v2'"
+  },
+  {
+   "id": "azure/hot-lrs/canadacentral",
+   "label": "Azure Hot LRS, canadacentral",
+   "provider": "Azure",
+   "service": "Blob Storage (General Block Blob v2)",
+   "class": "Hot LRS",
+   "region": "canadacentral",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": 51200,
+     "price": "0.02"
+    },
+    {
+     "up_to_gb": 512000,
+     "price": "0.0192"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.0184"
+    }
+   ],
+   "put_per_1000": "0.0055",
+   "get_per_1000": "0.00044",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.000000",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10335,
+     "price": "0.087"
+    },
+    {
+     "up_to_gb": 51295,
+     "price": "0.083"
+    },
+    {
+     "up_to_gb": 153695,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": 512095,
+     "price": "0.05"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 0,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'canadacentral' and productName eq 'General Block Blob v2'"
+  },
+  {
+   "id": "azure/hot-zrs/canadacentral",
+   "label": "Azure Hot ZRS, canadacentral",
+   "provider": "Azure",
+   "service": "Blob Storage (General Block Blob v2)",
+   "class": "Hot ZRS",
+   "region": "canadacentral",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": 51200,
+     "price": "0.025"
+    },
+    {
+     "up_to_gb": 512000,
+     "price": "0.024"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.023"
+    }
+   ],
+   "put_per_1000": "0.00688",
+   "get_per_1000": "0.00044",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.000000",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10335,
+     "price": "0.087"
+    },
+    {
+     "up_to_gb": 51295,
+     "price": "0.083"
+    },
+    {
+     "up_to_gb": 153695,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": 512095,
+     "price": "0.05"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 0,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'canadacentral' and productName eq 'General Block Blob v2'"
+  },
+  {
+   "id": "azure/hot-grs/canadacentral",
+   "label": "Azure Hot GRS, canadacentral",
+   "provider": "Azure",
+   "service": "Blob Storage (General Block Blob v2)",
+   "class": "Hot GRS",
+   "region": "canadacentral",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": 51200,
+     "price": "0.04"
+    },
+    {
+     "up_to_gb": 512000,
+     "price": "0.0384"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.0368"
+    }
+   ],
+   "put_per_1000": "0.011",
+   "get_per_1000": "0.00044",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.000000",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10335,
+     "price": "0.087"
+    },
+    {
+     "up_to_gb": 51295,
+     "price": "0.083"
+    },
+    {
+     "up_to_gb": 153695,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": 512095,
+     "price": "0.05"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 0,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'canadacentral' and productName eq 'General Block Blob v2'"
+  },
+  {
+   "id": "azure/cool-lrs/canadacentral",
+   "label": "Azure Cool LRS, canadacentral",
+   "provider": "Azure",
+   "service": "Blob Storage (General Block Blob v2)",
+   "class": "Cool LRS",
+   "region": "canadacentral",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.011"
+    }
+   ],
+   "put_per_1000": "0.01",
+   "get_per_1000": "0.001",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.01",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10335,
+     "price": "0.087"
+    },
+    {
+     "up_to_gb": 51295,
+     "price": "0.083"
+    },
+    {
+     "up_to_gb": 153695,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": 512095,
+     "price": "0.05"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 30,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'canadacentral' and productName eq 'General Block Blob v2'"
+  },
+  {
+   "id": "azure/cool-zrs/canadacentral",
+   "label": "Azure Cool ZRS, canadacentral",
+   "provider": "Azure",
+   "service": "Blob Storage (General Block Blob v2)",
+   "class": "Cool ZRS",
+   "region": "canadacentral",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.01375"
+    }
+   ],
+   "put_per_1000": "0.01",
+   "get_per_1000": "0.001",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.01",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10335,
+     "price": "0.087"
+    },
+    {
+     "up_to_gb": 51295,
+     "price": "0.083"
+    },
+    {
+     "up_to_gb": 153695,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": 512095,
+     "price": "0.05"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 30,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'canadacentral' and productName eq 'General Block Blob v2'"
+  },
+  {
+   "id": "azure/cool-grs/canadacentral",
+   "label": "Azure Cool GRS, canadacentral",
+   "provider": "Azure",
+   "service": "Blob Storage (General Block Blob v2)",
+   "class": "Cool GRS",
+   "region": "canadacentral",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.022"
+    }
+   ],
+   "put_per_1000": "0.02",
+   "get_per_1000": "0.001",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.01",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10335,
+     "price": "0.087"
+    },
+    {
+     "up_to_gb": 51295,
+     "price": "0.083"
+    },
+    {
+     "up_to_gb": 153695,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": 512095,
+     "price": "0.05"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 30,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'canadacentral' and productName eq 'General Block Blob v2'"
+  },
+  {
+   "id": "azure/cold-lrs/canadacentral",
+   "label": "Azure Cold LRS, canadacentral",
+   "provider": "Azure",
+   "service": "Blob Storage (General Block Blob v2)",
+   "class": "Cold LRS",
+   "region": "canadacentral",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.0045"
+    }
+   ],
+   "put_per_1000": "0.018",
+   "get_per_1000": "0.01",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.03",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10335,
+     "price": "0.087"
+    },
+    {
+     "up_to_gb": 51295,
+     "price": "0.083"
+    },
+    {
+     "up_to_gb": 153695,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": 512095,
+     "price": "0.05"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 90,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'canadacentral' and productName eq 'General Block Blob v2'"
+  },
+  {
+   "id": "azure/cold-zrs/canadacentral",
+   "label": "Azure Cold ZRS, canadacentral",
+   "provider": "Azure",
+   "service": "Blob Storage (General Block Blob v2)",
+   "class": "Cold ZRS",
+   "region": "canadacentral",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.005"
+    }
+   ],
+   "put_per_1000": "0.02",
+   "get_per_1000": "0.01",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.03",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10335,
+     "price": "0.087"
+    },
+    {
+     "up_to_gb": 51295,
+     "price": "0.083"
+    },
+    {
+     "up_to_gb": 153695,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": 512095,
+     "price": "0.05"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 90,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'canadacentral' and productName eq 'General Block Blob v2'"
+  },
+  {
+   "id": "azure/cold-grs/canadacentral",
+   "label": "Azure Cold GRS, canadacentral",
+   "provider": "Azure",
+   "service": "Blob Storage (General Block Blob v2)",
+   "class": "Cold GRS",
+   "region": "canadacentral",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.009"
+    }
+   ],
+   "put_per_1000": "0.036",
+   "get_per_1000": "0.01",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.03",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10335,
+     "price": "0.087"
+    },
+    {
+     "up_to_gb": 51295,
+     "price": "0.083"
+    },
+    {
+     "up_to_gb": 153695,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": 512095,
+     "price": "0.05"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 90,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'canadacentral' and productName eq 'General Block Blob v2'"
+  },
+  {
+   "id": "azure/archive-lrs/canadacentral",
+   "label": "Azure Archive LRS, canadacentral",
+   "provider": "Azure",
+   "service": "Blob Storage (General Block Blob v2)",
+   "class": "Archive LRS",
+   "region": "canadacentral",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.0018"
+    }
+   ],
+   "put_per_1000": "0.011",
+   "get_per_1000": "0.55",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.022",
+    "bulk": null,
+    "expedited": "0.12"
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10335,
+     "price": "0.087"
+    },
+    {
+     "up_to_gb": 51295,
+     "price": "0.083"
+    },
+    {
+     "up_to_gb": 153695,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": 512095,
+     "price": "0.05"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 180,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'canadacentral' and productName eq 'General Block Blob v2'"
+  },
+  {
+   "id": "azure/archive-grs/canadacentral",
+   "label": "Azure Archive GRS, canadacentral",
+   "provider": "Azure",
+   "service": "Blob Storage (General Block Blob v2)",
+   "class": "Archive GRS",
+   "region": "canadacentral",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.0042"
+    }
+   ],
+   "put_per_1000": "0.023",
+   "get_per_1000": "0.55",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.022",
+    "bulk": null,
+    "expedited": "0.12"
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 100,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": 10335,
+     "price": "0.087"
+    },
+    {
+     "up_to_gb": 51295,
+     "price": "0.083"
+    },
+    {
+     "up_to_gb": 153695,
+     "price": "0.07"
+    },
+    {
+     "up_to_gb": 512095,
+     "price": "0.05"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.05"
+    }
+   ],
+   "min_storage_days": 180,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://prices.azure.com/api/retail/prices?currencyCode='USD'&$filter=serviceName eq 'Storage' and armRegionName eq 'canadacentral' and productName eq 'General Block Blob v2'"
+  },
+  {
+   "id": "google/standard/us-central1",
+   "label": "Google Cloud Standard, us-central1",
+   "provider": "Google Cloud",
+   "service": "Cloud Storage",
+   "class": "Standard",
+   "region": "us-central1",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.02"
+    }
+   ],
+   "put_per_1000": "0.005",
+   "get_per_1000": "0.0004",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.000000",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 10240,
+     "price": "0.12"
+    },
+    {
+     "up_to_gb": 153600,
+     "price": "0.11"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.08"
+    }
+   ],
+   "free_storage_gb": 5,
+   "free_put": 5000,
+   "free_get": 50000,
+   "free_egress_gb": 100,
+   "min_storage_days": 0,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://cloud.google.com/storage/pricing"
+  },
+  {
+   "id": "google/nearline/us-central1",
+   "label": "Google Cloud Nearline, us-central1",
+   "provider": "Google Cloud",
+   "service": "Cloud Storage",
+   "class": "Nearline",
+   "region": "us-central1",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.01"
+    }
+   ],
+   "put_per_1000": "0.01",
+   "get_per_1000": "0.001",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.01",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 10240,
+     "price": "0.12"
+    },
+    {
+     "up_to_gb": 153600,
+     "price": "0.11"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.08"
+    }
+   ],
+   "min_storage_days": 30,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://cloud.google.com/storage/pricing"
+  },
+  {
+   "id": "google/coldline/us-central1",
+   "label": "Google Cloud Coldline, us-central1",
+   "provider": "Google Cloud",
+   "service": "Cloud Storage",
+   "class": "Coldline",
+   "region": "us-central1",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.004"
+    }
+   ],
+   "put_per_1000": "0.02",
+   "get_per_1000": "0.01",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.02",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 10240,
+     "price": "0.12"
+    },
+    {
+     "up_to_gb": 153600,
+     "price": "0.11"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.08"
+    }
+   ],
+   "min_storage_days": 90,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://cloud.google.com/storage/pricing"
+  },
+  {
+   "id": "google/archive/us-central1",
+   "label": "Google Cloud Archive, us-central1",
+   "provider": "Google Cloud",
+   "service": "Cloud Storage",
+   "class": "Archive",
+   "region": "us-central1",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.0012"
+    }
+   ],
+   "put_per_1000": "0.05",
+   "get_per_1000": "0.05",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.05",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 10240,
+     "price": "0.12"
+    },
+    {
+     "up_to_gb": 153600,
+     "price": "0.11"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.08"
+    }
+   ],
+   "min_storage_days": 365,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://cloud.google.com/storage/pricing"
+  },
+  {
+   "id": "google/standard/europe-west4",
+   "label": "Google Cloud Standard, europe-west4",
+   "provider": "Google Cloud",
+   "service": "Cloud Storage",
+   "class": "Standard",
+   "region": "europe-west4",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.02"
+    }
+   ],
+   "put_per_1000": "0.005",
+   "get_per_1000": "0.0004",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.000000",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 10240,
+     "price": "0.12"
+    },
+    {
+     "up_to_gb": 153600,
+     "price": "0.11"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.08"
+    }
+   ],
+   "min_storage_days": 0,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://cloud.google.com/storage/pricing"
+  },
+  {
+   "id": "google/nearline/europe-west4",
+   "label": "Google Cloud Nearline, europe-west4",
+   "provider": "Google Cloud",
+   "service": "Cloud Storage",
+   "class": "Nearline",
+   "region": "europe-west4",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.01"
+    }
+   ],
+   "put_per_1000": "0.01",
+   "get_per_1000": "0.001",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.01",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 10240,
+     "price": "0.12"
+    },
+    {
+     "up_to_gb": 153600,
+     "price": "0.11"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.08"
+    }
+   ],
+   "min_storage_days": 30,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://cloud.google.com/storage/pricing"
+  },
+  {
+   "id": "google/coldline/europe-west4",
+   "label": "Google Cloud Coldline, europe-west4",
+   "provider": "Google Cloud",
+   "service": "Cloud Storage",
+   "class": "Coldline",
+   "region": "europe-west4",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.004"
+    }
+   ],
+   "put_per_1000": "0.02",
+   "get_per_1000": "0.01",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.02",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 10240,
+     "price": "0.12"
+    },
+    {
+     "up_to_gb": 153600,
+     "price": "0.11"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.08"
+    }
+   ],
+   "min_storage_days": 90,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://cloud.google.com/storage/pricing"
+  },
+  {
+   "id": "google/archive/europe-west4",
+   "label": "Google Cloud Archive, europe-west4",
+   "provider": "Google Cloud",
+   "service": "Cloud Storage",
+   "class": "Archive",
+   "region": "europe-west4",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.0012"
+    }
+   ],
+   "put_per_1000": "0.05",
+   "get_per_1000": "0.05",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.05",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 10240,
+     "price": "0.12"
+    },
+    {
+     "up_to_gb": 153600,
+     "price": "0.11"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.08"
+    }
+   ],
+   "min_storage_days": 365,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://cloud.google.com/storage/pricing"
+  },
+  {
+   "id": "google/standard/northamerica-northeast1",
+   "label": "Google Cloud Standard, northamerica-northeast1",
+   "provider": "Google Cloud",
+   "service": "Cloud Storage",
+   "class": "Standard",
+   "region": "northamerica-northeast1",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.023"
+    }
+   ],
+   "put_per_1000": "0.005",
+   "get_per_1000": "0.0004",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.000000",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 10240,
+     "price": "0.12"
+    },
+    {
+     "up_to_gb": 153600,
+     "price": "0.11"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.08"
+    }
+   ],
+   "min_storage_days": 0,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://cloud.google.com/storage/pricing"
+  },
+  {
+   "id": "google/nearline/northamerica-northeast1",
+   "label": "Google Cloud Nearline, northamerica-northeast1",
+   "provider": "Google Cloud",
+   "service": "Cloud Storage",
+   "class": "Nearline",
+   "region": "northamerica-northeast1",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.013"
+    }
+   ],
+   "put_per_1000": "0.01",
+   "get_per_1000": "0.001",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.01",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 10240,
+     "price": "0.12"
+    },
+    {
+     "up_to_gb": 153600,
+     "price": "0.11"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.08"
+    }
+   ],
+   "min_storage_days": 30,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://cloud.google.com/storage/pricing"
+  },
+  {
+   "id": "google/coldline/northamerica-northeast1",
+   "label": "Google Cloud Coldline, northamerica-northeast1",
+   "provider": "Google Cloud",
+   "service": "Cloud Storage",
+   "class": "Coldline",
+   "region": "northamerica-northeast1",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.007"
+    }
+   ],
+   "put_per_1000": "0.02",
+   "get_per_1000": "0.01",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.02",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 10240,
+     "price": "0.12"
+    },
+    {
+     "up_to_gb": 153600,
+     "price": "0.11"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.08"
+    }
+   ],
+   "min_storage_days": 90,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://cloud.google.com/storage/pricing"
+  },
+  {
+   "id": "google/archive/northamerica-northeast1",
+   "label": "Google Cloud Archive, northamerica-northeast1",
+   "provider": "Google Cloud",
+   "service": "Cloud Storage",
+   "class": "Archive",
+   "region": "northamerica-northeast1",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.0025"
+    }
+   ],
+   "put_per_1000": "0.05",
+   "get_per_1000": "0.05",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.05",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 10240,
+     "price": "0.12"
+    },
+    {
+     "up_to_gb": 153600,
+     "price": "0.11"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.08"
+    }
+   ],
+   "min_storage_days": 365,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://cloud.google.com/storage/pricing"
+  },
+  {
+   "id": "backblaze/b2",
+   "label": "Backblaze B2",
+   "provider": "Backblaze",
+   "service": "B2 Cloud Storage",
+   "class": "B2 pay-as-you-go",
+   "region": "us-west (page quotes U.S. West rates)",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": 10,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.00695"
+    }
+   ],
+   "put_per_1000": "0.000000",
+   "get_per_1000": "0.000000",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.000000",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": null,
+     "price": "0.01"
+    }
+   ],
+   "free_egress_times_stored": 3,
+   "min_storage_days": 0,
+   "min_object_kb": 0,
+   "monthly_minimum": null,
+   "gb_definition": "GB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://www.backblaze.com/cloud-storage/pricing"
+  },
+  {
+   "id": "cloudflare/r2",
+   "label": "Cloudflare R2",
+   "provider": "Cloudflare",
+   "service": "R2",
+   "class": "Standard",
+   "region": "all (single price list)",
+   "currency": "USD",
+   "valid_until": "2027-01-01",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": 10,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.015"
+    }
+   ],
+   "put_per_1000": "0.0045",
+   "get_per_1000": "0.00036",
+   "ingress_per_gb": null,
+   "retrieval_per_gb": {
+    "standard": "0.000000",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": null,
+     "price": "0.000000"
+    }
+   ],
+   "free_put": 1000000,
+   "free_get": 10000000,
+   "min_storage_days": 0,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://developers.cloudflare.com/r2/pricing/"
+  },
+  {
+   "id": "cloudflare/r2",
+   "label": "Cloudflare R2",
+   "provider": "Cloudflare",
+   "service": "R2",
+   "class": "Standard",
+   "region": "all (single price list)",
+   "currency": "USD",
+   "valid_from": "2027-01-01",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": 10,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.0185"
+    }
+   ],
+   "put_per_1000": "0.0045",
+   "get_per_1000": "0.00036",
+   "ingress_per_gb": null,
+   "retrieval_per_gb": {
+    "standard": "0.000000",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": null,
+     "price": "0.000000"
+    }
+   ],
+   "free_put": 1000000,
+   "free_get": 10000000,
+   "min_storage_days": 0,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://developers.cloudflare.com/r2/pricing/"
+  },
+  {
+   "id": "cloudflare/r2-ia",
+   "label": "Cloudflare R2 Infrequent Access",
+   "provider": "Cloudflare",
+   "service": "R2",
+   "class": "Infrequent Access",
+   "region": "all (single price list)",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.01"
+    }
+   ],
+   "put_per_1000": "0.009",
+   "get_per_1000": "0.0009",
+   "ingress_per_gb": null,
+   "retrieval_per_gb": {
+    "standard": "0.01",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": null,
+     "price": "0.000000"
+    }
+   ],
+   "min_storage_days": 30,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://developers.cloudflare.com/r2/pricing/"
+  },
+  {
+   "id": "wasabi/pay-as-you-go/north-america",
+   "label": "Wasabi Pay as You Go, North America",
+   "provider": "Wasabi",
+   "service": "Hot Cloud Storage",
+   "class": "Pay as You Go",
+   "region": "North America",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.007802734"
+    }
+   ],
+   "put_per_1000": "0.000000",
+   "get_per_1000": "0.000000",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.000000",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": null,
+     "price": "0.000000"
+    }
+   ],
+   "min_storage_days": 90,
+   "min_object_kb": null,
+   "monthly_minimum": "7.99",
+   "monthly_minimum_kind": "floor",
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://wasabi.com/pricing/faq"
+  },
+  {
+   "id": "wasabi/pay-as-you-go/emea",
+   "label": "Wasabi Pay as You Go, EMEA",
+   "provider": "Wasabi",
+   "service": "Hot Cloud Storage",
+   "class": "Pay as You Go",
+   "region": "EMEA",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.007802734"
+    }
+   ],
+   "put_per_1000": "0.000000",
+   "get_per_1000": "0.000000",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.000000",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": null,
+     "price": "0.000000"
+    }
+   ],
+   "min_storage_days": 90,
+   "min_object_kb": null,
+   "monthly_minimum": "7.99",
+   "monthly_minimum_kind": "floor",
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://wasabi.com/pricing/faq"
+  },
+  {
+   "id": "wasabi/pay-as-you-go/apac",
+   "label": "Wasabi Pay as You Go, APAC",
+   "provider": "Wasabi",
+   "service": "Hot Cloud Storage",
+   "class": "Pay as You Go",
+   "region": "APAC",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.007802734"
+    }
+   ],
+   "put_per_1000": "0.000000",
+   "get_per_1000": "0.000000",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.000000",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": null,
+     "price": "0.000000"
+    }
+   ],
+   "min_storage_days": 90,
+   "min_object_kb": null,
+   "monthly_minimum": "7.99",
+   "monthly_minimum_kind": "floor",
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://wasabi.com/pricing/faq"
+  },
+  {
+   "id": "hetzner/object-storage",
+   "label": "Hetzner Object Storage",
+   "provider": "Hetzner",
+   "service": "Object Storage",
+   "class": "Object Storage",
+   "region": "FSN1/NBG1/HEL1 (page lists these locations, one price)",
+   "currency": "EUR",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": 1000,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.0064728"
+    }
+   ],
+   "put_per_1000": "0.000000",
+   "get_per_1000": "0.000000",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.000000",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 1000,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.001"
+    }
+   ],
+   "min_storage_days": null,
+   "min_object_kb": 64,
+   "monthly_minimum": "6.49",
+   "monthly_minimum_kind": "base",
+   "gb_definition": "GB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://www.hetzner.com/storage/object-storage/"
+  },
+  {
+   "id": "ovhcloud/standard-s3-1-az-plan-storage-standard",
+   "label": "OVHcloud Standard (S3, 1-AZ plan storage-standard)",
+   "provider": "OVHcloud",
+   "service": "Object Storage",
+   "class": "Standard (S3, 1-AZ plan storage-standard)",
+   "region": "1-AZ regions (catalog plan storage-standard)",
+   "currency": "EUR",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.007"
+    }
+   ],
+   "put_per_1000": "0.000000",
+   "get_per_1000": "0.000000",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.000000",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": null,
+     "price": "0.000000"
+    }
+   ],
+   "min_storage_days": null,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://api.ovh.com/1.0/order/catalog/public/cloud?ovhSubsidiary=IE"
+  },
+  {
+   "id": "ovhcloud/standard-s3-3-az-plan-storage-standard-3az",
+   "label": "OVHcloud Standard (S3, 3-AZ plan storage-standard-3AZ)",
+   "provider": "OVHcloud",
+   "service": "Object Storage",
+   "class": "Standard (S3, 3-AZ plan storage-standard-3AZ)",
+   "region": "3-AZ regions (catalog plan storage-standard-3AZ)",
+   "currency": "EUR",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": 51200,
+     "price": "0.0138024"
+    },
+    {
+     "up_to_gb": 512000,
+     "price": "0.0123264"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.0108432"
+    }
+   ],
+   "put_per_1000": "0.000000",
+   "get_per_1000": "0.000000",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.000000",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": null,
+     "price": "0.000000"
+    }
+   ],
+   "min_storage_days": null,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://api.ovh.com/1.0/order/catalog/public/cloud?ovhSubsidiary=IE"
+  },
+  {
+   "id": "ovhcloud/standard-infrequent-access-1-az",
+   "label": "OVHcloud Standard Infrequent Access (1-AZ)",
+   "provider": "OVHcloud",
+   "service": "Object Storage",
+   "class": "Standard Infrequent Access (1-AZ)",
+   "region": "1-AZ regions (catalog plan storage-standard-ia)",
+   "currency": "EUR",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.0039456"
+    }
+   ],
+   "put_per_1000": "0.000000",
+   "get_per_1000": "0.000000",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.004",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": null,
+     "price": "0.000000"
+    }
+   ],
+   "min_storage_days": null,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://api.ovh.com/1.0/order/catalog/public/cloud?ovhSubsidiary=IE"
+  },
+  {
+   "id": "ovhcloud/standard-infrequent-access-3-az",
+   "label": "OVHcloud Standard Infrequent Access (3-AZ)",
+   "provider": "OVHcloud",
+   "service": "Object Storage",
+   "class": "Standard Infrequent Access (3-AZ)",
+   "region": "3-AZ regions (catalog plan storage-standard-ia-3AZ)",
+   "currency": "EUR",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.0093672"
+    }
+   ],
+   "put_per_1000": "0.000000",
+   "get_per_1000": "0.000000",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.004",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": null,
+     "price": "0.000000"
+    }
+   ],
+   "min_storage_days": null,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://api.ovh.com/1.0/order/catalog/public/cloud?ovhSubsidiary=IE"
+  },
+  {
+   "id": "ovhcloud/high-performance",
+   "label": "OVHcloud High Performance",
+   "provider": "OVHcloud",
+   "service": "Object Storage",
+   "class": "High Performance",
+   "region": "regions offering plan storage-high-perf (not listed in catalog)",
+   "currency": "EUR",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.018"
+    }
+   ],
+   "put_per_1000": "0.000000",
+   "get_per_1000": "0.000000",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.000000",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": null,
+     "price": "0.000000"
+    }
+   ],
+   "min_storage_days": null,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://api.ovh.com/1.0/order/catalog/public/cloud?ovhSubsidiary=IE"
+  },
+  {
+   "id": "ovhcloud/cold-archive",
+   "label": "OVHcloud Cold Archive",
+   "provider": "OVHcloud",
+   "service": "Object Storage",
+   "class": "Cold Archive",
+   "region": "regions offering Cold Archive (not listed in catalog)",
+   "currency": "EUR",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.0012672"
+    }
+   ],
+   "put_per_1000": "0.000000",
+   "get_per_1000": "0.000000",
+   "ingress_per_gb": null,
+   "retrieval_per_gb": {
+    "standard": "0.00488281",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": null,
+     "price": "0.000000"
+    }
+   ],
+   "min_storage_days": null,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://api.ovh.com/1.0/order/catalog/public/cloud?ovhSubsidiary=IE"
+  },
+  {
+   "id": "scaleway/standard-multi-az/fr-par",
+   "label": "Scaleway Standard Multi-AZ, fr-par",
+   "provider": "Scaleway",
+   "service": "Object Storage",
+   "class": "Standard Multi-AZ",
+   "region": "fr-par",
+   "currency": "EUR",
+   "storage_per_gb_month": null,
+   "put_per_1000": null,
+   "get_per_1000": null,
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": null,
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": null,
+     "price": "0.01"
+    }
+   ],
+   "min_storage_days": null,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://api.scaleway.com/product-catalog/v2alpha1/public-catalog/products?product_types=object_storage"
+  },
+  {
+   "id": "scaleway/standard-one-zone/fr-par",
+   "label": "Scaleway Standard One Zone, fr-par",
+   "provider": "Scaleway",
+   "service": "Object Storage",
+   "class": "Standard One Zone",
+   "region": "fr-par",
+   "currency": "EUR",
+   "storage_per_gb_month": null,
+   "put_per_1000": null,
+   "get_per_1000": null,
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": null,
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": null,
+     "price": "0.01"
+    }
+   ],
+   "min_storage_days": null,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://api.scaleway.com/product-catalog/v2alpha1/public-catalog/products?product_types=object_storage"
+  },
+  {
+   "id": "scaleway/glacier/fr-par",
+   "label": "Scaleway Glacier, fr-par",
+   "provider": "Scaleway",
+   "service": "Object Storage",
+   "class": "Glacier",
+   "region": "fr-par",
+   "currency": "EUR",
+   "storage_per_gb_month": null,
+   "put_per_1000": null,
+   "get_per_1000": null,
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.009",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": null,
+     "price": "0.01"
+    }
+   ],
+   "min_storage_days": null,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://api.scaleway.com/product-catalog/v2alpha1/public-catalog/products?product_types=object_storage"
+  },
+  {
+   "id": "scaleway/standard-multi-az/nl-ams",
+   "label": "Scaleway Standard Multi-AZ, nl-ams",
+   "provider": "Scaleway",
+   "service": "Object Storage",
+   "class": "Standard Multi-AZ",
+   "region": "nl-ams",
+   "currency": "EUR",
+   "storage_per_gb_month": null,
+   "put_per_1000": null,
+   "get_per_1000": null,
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": null,
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": null,
+     "price": "0.01"
+    }
+   ],
+   "min_storage_days": null,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://api.scaleway.com/product-catalog/v2alpha1/public-catalog/products?product_types=object_storage"
+  },
+  {
+   "id": "scaleway/standard-one-zone/nl-ams",
+   "label": "Scaleway Standard One Zone, nl-ams",
+   "provider": "Scaleway",
+   "service": "Object Storage",
+   "class": "Standard One Zone",
+   "region": "nl-ams",
+   "currency": "EUR",
+   "storage_per_gb_month": null,
+   "put_per_1000": null,
+   "get_per_1000": null,
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": null,
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": null,
+     "price": "0.01"
+    }
+   ],
+   "min_storage_days": null,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://api.scaleway.com/product-catalog/v2alpha1/public-catalog/products?product_types=object_storage"
+  },
+  {
+   "id": "scaleway/glacier/nl-ams",
+   "label": "Scaleway Glacier, nl-ams",
+   "provider": "Scaleway",
+   "service": "Object Storage",
+   "class": "Glacier",
+   "region": "nl-ams",
+   "currency": "EUR",
+   "storage_per_gb_month": null,
+   "put_per_1000": null,
+   "get_per_1000": null,
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.009",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": null,
+     "price": "0.01"
+    }
+   ],
+   "min_storage_days": null,
+   "min_object_kb": null,
+   "monthly_minimum": null,
+   "gb_definition": "GB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://api.scaleway.com/product-catalog/v2alpha1/public-catalog/products?product_types=object_storage"
+  },
+  {
+   "id": "idrive/pay-as-you-go",
+   "label": "iDrive Pay-as-you-go",
+   "provider": "iDrive",
+   "service": "e2",
+   "class": "Pay-as-you-go",
+   "region": "all (single price list)",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.006"
+    }
+   ],
+   "put_per_1000": "0.000000",
+   "get_per_1000": "0.000000",
+   "ingress_per_gb": "0.000000",
+   "retrieval_per_gb": {
+    "standard": "0.000000",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": null,
+     "price": "0.01"
+    }
+   ],
+   "min_storage_days": 0,
+   "min_object_kb": null,
+   "monthly_minimum": "6.000000",
+   "monthly_minimum_kind": "floor",
+   "gb_definition": "GB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://www.idrive.com/s3-storage-e2/pricing"
+  },
+  {
+   "id": "digitalocean/standard",
+   "label": "DigitalOcean Standard",
+   "provider": "DigitalOcean",
+   "service": "Spaces",
+   "class": "Standard",
+   "region": "all (single price list)",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": 250,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.02"
+    }
+   ],
+   "put_per_1000": null,
+   "get_per_1000": null,
+   "ingress_per_gb": null,
+   "retrieval_per_gb": {
+    "standard": "0.000000",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 1024,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.01"
+    }
+   ],
+   "min_storage_days": 0,
+   "min_object_kb": null,
+   "monthly_minimum": "5.000000",
+   "monthly_minimum_kind": "base",
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://docs.digitalocean.com/products/spaces/details/pricing/"
+  },
+  {
+   "id": "digitalocean/cold-storage",
+   "label": "DigitalOcean Cold Storage",
+   "provider": "DigitalOcean",
+   "service": "Spaces",
+   "class": "Cold Storage",
+   "region": "all (single price list)",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.007"
+    }
+   ],
+   "put_per_1000": null,
+   "get_per_1000": null,
+   "ingress_per_gb": null,
+   "retrieval_per_gb": {
+    "standard": "0.01",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": 1024,
+     "price": "0.000000"
+    },
+    {
+     "up_to_gb": null,
+     "price": "0.01"
+    }
+   ],
+   "min_storage_days": 30,
+   "min_object_kb": 128,
+   "monthly_minimum": null,
+   "gb_definition": "GiB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://docs.digitalocean.com/products/spaces/details/pricing/"
+  },
+  {
+   "id": "storj/standard",
+   "label": "Storj Standard",
+   "provider": "Storj",
+   "service": "Object Storage",
+   "class": "Standard",
+   "region": "global (distributed network)",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.007"
+    }
+   ],
+   "put_per_1000": "0.000000",
+   "get_per_1000": "0.000000",
+   "ingress_per_gb": null,
+   "retrieval_per_gb": {
+    "standard": "0.000000",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": null,
+     "price": "0.007"
+    }
+   ],
+   "min_storage_days": 30,
+   "min_object_kb": 50,
+   "monthly_minimum": "5.000000",
+   "monthly_minimum_kind": "floor",
+   "gb_definition": "GB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://storj.dev/dcs/pricing/simplified"
+  },
+  {
+   "id": "storj/advanced",
+   "label": "Storj Advanced",
+   "provider": "Storj",
+   "service": "Object Storage",
+   "class": "Advanced",
+   "region": "US (SOC2 data centers per pricing page) / region-specific",
+   "currency": "USD",
+   "storage_per_gb_month": [
+    {
+     "up_to_gb": null,
+     "price": "0.01"
+    }
+   ],
+   "put_per_1000": "0.000000",
+   "get_per_1000": "0.000000",
+   "ingress_per_gb": null,
+   "retrieval_per_gb": {
+    "standard": "0.000000",
+    "bulk": null,
+    "expedited": null
+   },
+   "egress_per_gb": [
+    {
+     "up_to_gb": null,
+     "price": "0.007"
+    }
+   ],
+   "min_storage_days": 30,
+   "min_object_kb": 50,
+   "monthly_minimum": "5.000000",
+   "monthly_minimum_kind": "floor",
+   "gb_definition": "GB",
+   "copies": null,
+   "places": null,
+   "source_url": "https://storj.dev/dcs/pricing/simplified"
+  }
+ ]
+}

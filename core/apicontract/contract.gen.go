@@ -37,7 +37,7 @@ const (
 // hashes api/v1/openapi.json and compares. The full byte-for-byte
 // comparison still lives in scripts/api/check-contract-drift.sh, which is
 // the only thing that can also catch a hand edit to the body of this file.
-const ContractSHA256 = "1b145678a5033acb5719e13d7a4c1ae2a424c6982ce5cf6340749da8f6656aca"
+const ContractSHA256 = "d41d6e6ed0d84f76f582401510523db2cc4c2182a5e74b359bed7c75e4454adf"
 
 // ErrorCode is a stable, machine-readable failure token. The human-readable
 // message beside it on the wire MAY change without notice; this may not.
@@ -2179,6 +2179,17 @@ var Endpoints = []Endpoint{
 		ErrorCodes: map[int][]ErrorCode{
 			401: {ErrorCodeUnauthenticated},
 			500: {ErrorCodeInternal},
+		},
+	},
+	{
+		ID: "getStorageCosts", Method: "GET", Path: "/storage-costs",
+		Authenticated: true, CSRFRequired: false, IdempotencyKey: "none", DestructiveGate: false, InsecureTransportAck: false, Concurrency: "",
+		RequestSchema: "", ResponseSchema: "StorageCostsResponse", SuccessStatus: 200,
+		ErrorCodes: map[int][]ErrorCode{
+			401: {ErrorCodeUnauthenticated},
+			404: {ErrorCodeBackupSetNotFound},
+			500: {ErrorCodeInternal},
+			503: {ErrorCodeNotConfigured},
 		},
 	},
 	{
@@ -5611,6 +5622,83 @@ type StartReencryptRequest struct {
 	SuiteID           string `json:"suite_id,omitempty"`
 }
 
+// StorageCostCell is one figure in the comparison. value is an exact decimal in the
+// column's currency, or null when it cannot be worked out, and then
+// reason says why. A null is never a zero. at_least is only set on a
+// total with some of its parts missing, and is what the known parts
+// add up to.
+type StorageCostCell struct {
+	AtLeast *string `json:"at_least"`
+	Reason  *string `json:"reason"`
+	Value   *string `json:"value"`
+}
+
+// StorageCostCells is the rows of the comparison table for one column.
+type StorageCostCells struct {
+	FullRestore      StorageCostCell `json:"full_restore"`
+	MonthlyForSet    StorageCostCell `json:"monthly_for_set"`
+	Per1000Reads     StorageCostCell `json:"per_1000_reads"`
+	Per1000Writes    StorageCostCell `json:"per_1000_writes"`
+	PerGbRead        StorageCostCell `json:"per_gb_read"`
+	PerGbSentOut     StorageCostCell `json:"per_gb_sent_out"`
+	PerGbWritten     StorageCostCell `json:"per_gb_written"`
+	StoredPerGbMonth StorageCostCell `json:"stored_per_gb_month"`
+}
+
+// StorageCostColumn is one owned drive (or pool) or one provider and storage class. Each
+// column keeps its own currency, and columns in different currencies
+// are never added together.
+type StorageCostColumn struct {
+	Caveats            []string          `json:"caveats"`
+	Cells              StorageCostCells  `json:"cells"`
+	Converted          *string           `json:"converted"`
+	Copies             *int              `json:"copies"`
+	Currency           string            `json:"currency"`
+	EarlyDeleteCharged bool              `json:"early_delete_charged"`
+	ID                 string            `json:"id"`
+	Kind               string            `json:"kind"`
+	Label              string            `json:"label"`
+	LimitedBy          *string           `json:"limited_by"`
+	Lines              []StorageCostLine `json:"lines"`
+	MinimumStorageDays *int              `json:"minimum_storage_days"`
+	Places             *int              `json:"places"`
+	PricesFrom         *string           `json:"prices_from"`
+	SourceURL          *string           `json:"source_url"`
+}
+
+// StorageCostLine is one part of a monthly figure.
+type StorageCostLine struct {
+	Item   string  `json:"item"`
+	Reason *string `json:"reason"`
+	Value  *string `json:"value"`
+}
+
+// StorageCostUsage is what the comparison was worked out for, in bytes and counts per
+// month, from the catalog.
+type StorageCostUsage struct {
+	Objects              int64 `json:"objects"`
+	PutOpsPerMonth       int64 `json:"put_ops_per_month"`
+	ReadBytesPerMonth    int64 `json:"read_bytes_per_month"`
+	RestoreBytes         int64 `json:"restore_bytes"`
+	RestoreObjects       int64 `json:"restore_objects"`
+	StoredBytes          int64 `json:"stored_bytes"`
+	WrittenBytesPerMonth int64 `json:"written_bytes_per_month"`
+}
+
+// StorageCostsResponse is GET /storage-costs. What it costs to keep these backups on the
+// operator's own drives and on the providers they picked, per month
+// and for one full restore. An estimate: it leaves out taxes and
+// discounts, and a drive at home is one copy in one place where a
+// provider keeps several.
+type StorageCostsResponse struct {
+	Columns   []StorageCostColumn `json:"columns"`
+	Currency  string              `json:"currency"`
+	Note      string              `json:"note"`
+	PriceFile StoragePriceFile    `json:"price_file"`
+	Set       *string             `json:"set"`
+	Usage     StorageCostUsage    `json:"usage"`
+}
+
 // StorageMediumCredentialsReference is where one storage medium's credentials come from. Exactly one of
 // the four must be set, and none of them is credential MATERIAL:
 // this is a reference in all four spellings. credentials_id is the
@@ -5690,6 +5778,13 @@ type StorageMediumUsageResponse struct {
 	BackupSets []StorageMediumUsageBySet `json:"backup_sets"`
 	Medium     string                    `json:"medium"`
 	Placements int                       `json:"placements"`
+}
+
+// StoragePriceFile is the price file the provider columns came from.
+type StoragePriceFile struct {
+	CollectedOn string  `json:"collected_on"`
+	Problem     *string `json:"problem"`
+	Source      string  `json:"source"`
 }
 
 // StorageSchema is the closed value sets and the consent text a storage-medium
@@ -6601,11 +6696,18 @@ var SchemaTypes = map[string]any{
 	"StartEncryptExistingRequest":        StartEncryptExistingRequest{},
 	"StartRecoveryTestRequest":           StartRecoveryTestRequest{},
 	"StartReencryptRequest":              StartReencryptRequest{},
+	"StorageCostCell":                    StorageCostCell{},
+	"StorageCostCells":                   StorageCostCells{},
+	"StorageCostColumn":                  StorageCostColumn{},
+	"StorageCostLine":                    StorageCostLine{},
+	"StorageCostUsage":                   StorageCostUsage{},
+	"StorageCostsResponse":               StorageCostsResponse{},
 	"StorageMediumCredentialsReference":  StorageMediumCredentialsReference{},
 	"StorageMediumRequest":               StorageMediumRequest{},
 	"StorageMediumSummary":               StorageMediumSummary{},
 	"StorageMediumUsageBySet":            StorageMediumUsageBySet{},
 	"StorageMediumUsageResponse":         StorageMediumUsageResponse{},
+	"StoragePriceFile":                   StoragePriceFile{},
 	"StorageSchema":                      StorageSchema{},
 	"StorageStatus":                      StorageStatus{},
 	"SubmitOperationRequest":             SubmitOperationRequest{},

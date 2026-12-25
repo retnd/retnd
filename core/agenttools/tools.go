@@ -480,7 +480,7 @@ var refusalRows = join(
 	no(whyConfirmDecide, "GET /agent/confirmations", "POST /agent/confirmations/{id}/approve", "POST /agent/confirmations/{id}/deny"),
 	no(whyTransport, "POST /agent/mcp", "GET /agent/mcp", "DELETE /agent/mcp"),
 	no(whyRead,
-		"GET /system/version", "GET /system/capabilities", "GET /system/staging-directories", "GET /system/storage",
+		"GET /system/version", "GET /system/capabilities", "GET /system/staging-directories", "GET /system/storage", "GET /storage-costs",
 		"GET /backup-sets/{source}/{set}/snapshots", "GET /backup-sets/{source}/{set}/snapshots/{run}",
 		"GET /backup-sets/{source}/{set}/holds", "GET /backup-sets/{source}/{set}/snapshot-retention",
 		"GET /repositories", "GET /repositories/{domain}/maintenance",

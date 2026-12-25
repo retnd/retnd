@@ -204,6 +204,7 @@ func (c *Config) Validate() error {
 	v.validateEngineReferences(c, declaredDomains)
 
 	v.validateAlerts(&c.Alerts)
+	v.validateStorageCosts(c.StorageCosts)
 	v.validateCapacity(&c.Capacity)
 	v.validateKeyEncryption(&c.KeyEncryption)
 	v.validateIncrementalEngine()

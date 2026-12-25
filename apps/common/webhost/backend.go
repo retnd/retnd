@@ -3,6 +3,7 @@ package webhost
 import (
 	"context"
 
+	"github.com/retnd/retnd/core/apicontract"
 	"github.com/retnd/retnd/core/service"
 )
 
@@ -185,6 +186,8 @@ type BackupServiceClient interface {
 	// from here can turn a "critical" result into a deletion or a call
 	// into internal/retention's apply path.
 	ListStorageStatus(ctx context.Context) ([]service.StorageStatus, error)
+
+	StorageCosts(ctx context.Context, set string) (apicontract.StorageCostsResponse, error)
 
 	// ManagerStorage backs the other half of GET /api/v1/system/storage
 	// (issue #286): the ONE manager-wide reading, taken from the

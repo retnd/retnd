@@ -233,6 +233,10 @@ GET /ssh-keys
 GET /ssh/key-candidates
 	example: command
 
+GET /storage-costs
+	example: command
+	example ?set=api-server%2Fvar-backups: command
+
 GET /storage-mediums
 	example: command
 

@@ -16,7 +16,7 @@ export const API_BASE_PATH = "/api/v1";
  *  A contract edited without regenerating changes this value, so the
  *  change is visible in review as well as to
  *  scripts/api/check-contract-drift.sh. */
-export const CONTRACT_SHA256 = "1b145678a5033acb5719e13d7a4c1ae2a424c6982ce5cf6340749da8f6656aca";
+export const CONTRACT_SHA256 = "d41d6e6ed0d84f76f582401510523db2cc4c2182a5e74b359bed7c75e4454adf";
 
 /** Codes a server may actually put on the wire. */
 export const WIRE_ERROR_CODES = [
@@ -3242,6 +3242,26 @@ export const API_OPERATIONS: readonly ContractOperation[] = [
     errorCodes: {
       401: ["UNAUTHENTICATED"],
       500: ["INTERNAL"],
+    }
+  },
+  {
+    id: "getStorageCosts",
+    method: "GET",
+    path: "/storage-costs",
+    authenticated: true,
+    csrfRequired: false,
+    idempotencyKey: "none",
+    destructiveGate: false,
+    insecureTransportAck: false,
+    concurrency: "",
+    requestSchema: "",
+    responseSchema: "StorageCostsResponse",
+    successStatus: 200,
+    errorCodes: {
+      401: ["UNAUTHENTICATED"],
+      404: ["BACKUP_SET_NOT_FOUND"],
+      500: ["INTERNAL"],
+      503: ["NOT_CONFIGURED"],
     }
   },
   {
@@ -6921,6 +6941,83 @@ export interface WireStartReencryptRequest {
   suite_id?: string;
 }
 
+/** One figure in the comparison. value is an exact decimal in the
+ *  column's currency, or null when it cannot be worked out, and then
+ *  reason says why. A null is never a zero. at_least is only set on a
+ *  total with some of its parts missing, and is what the known parts
+ *  add up to. */
+export interface WireStorageCostCell {
+  at_least: string | null;
+  reason: string | null;
+  value: string | null;
+}
+
+/** The rows of the comparison table for one column. */
+export interface WireStorageCostCells {
+  full_restore: WireStorageCostCell;
+  monthly_for_set: WireStorageCostCell;
+  per_1000_reads: WireStorageCostCell;
+  per_1000_writes: WireStorageCostCell;
+  per_gb_read: WireStorageCostCell;
+  per_gb_sent_out: WireStorageCostCell;
+  per_gb_written: WireStorageCostCell;
+  stored_per_gb_month: WireStorageCostCell;
+}
+
+/** One owned drive (or pool) or one provider and storage class. Each
+ *  column keeps its own currency, and columns in different currencies
+ *  are never added together. */
+export interface WireStorageCostColumn {
+  caveats: string[];
+  cells: WireStorageCostCells;
+  converted: string | null;
+  copies: number | null;
+  currency: string;
+  early_delete_charged: boolean;
+  id: string;
+  kind: "drive" | "provider";
+  label: string;
+  limited_by: "writes" | "age" | "" | null;
+  lines: WireStorageCostLine[];
+  minimum_storage_days: number | null;
+  places: number | null;
+  prices_from: string | null;
+  source_url: string | null;
+}
+
+/** One part of a monthly figure. */
+export interface WireStorageCostLine {
+  item: string;
+  reason: string | null;
+  value: string | null;
+}
+
+/** What the comparison was worked out for, in bytes and counts per
+ *  month, from the catalog. */
+export interface WireStorageCostUsage {
+  objects: number;
+  put_ops_per_month: number;
+  read_bytes_per_month: number;
+  restore_bytes: number;
+  restore_objects: number;
+  stored_bytes: number;
+  written_bytes_per_month: number;
+}
+
+/** GET /storage-costs. What it costs to keep these backups on the
+ *  operator's own drives and on the providers they picked, per month
+ *  and for one full restore. An estimate: it leaves out taxes and
+ *  discounts, and a drive at home is one copy in one place where a
+ *  provider keeps several. */
+export interface WireStorageCostsResponse {
+  columns: WireStorageCostColumn[];
+  currency: string;
+  note: string;
+  price_file: WireStoragePriceFile;
+  set: string | null;
+  usage: WireStorageCostUsage;
+}
+
 /** Where one storage medium's credentials come from. Exactly one of
  *  the four must be set, and none of them is credential MATERIAL:
  *  this is a reference in all four spellings. credentials_id is the
@@ -7000,6 +7097,13 @@ export interface WireStorageMediumUsageResponse {
   backup_sets: WireStorageMediumUsageBySet[];
   medium: string;
   placements: number;
+}
+
+/** The price file the provider columns came from. */
+export interface WireStoragePriceFile {
+  collected_on: string;
+  problem: string | null;
+  source: "shipped" | "custom";
 }
 
 /** The closed value sets and the consent text a storage-medium

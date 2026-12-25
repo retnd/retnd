@@ -40,6 +40,8 @@ Worth reading before you upgrade:
   `maintenance: {enabled: false}` under that domain before you upgrade, or this deployment's
   daemon can claim it before the instance that really looks after it does, and there's no verb
   yet that moves a claim.
+- A config that sets the new `storage_costs` block (#1827) is refused by 0.8.1 and older as an unknown key, so take
+  the block out before rolling back. Only keys you write are saved, and a config that doesn't set it is untouched.
 - A config that sets the new `retention.selection` key is refused by 0.8.1 and older as an
   unknown key, so take the key out before rolling back. A config that doesn't set it is
   untouched.
@@ -51,6 +53,15 @@ Worth reading before you upgrade:
 
 ### Added
 
+- **What my own drives cost against S3 and the rest** (#1827). `retnd storage-costs [--set source/set] [--json]` and
+  `GET /api/v1/storage-costs` put an owned drive or pool next to the providers in `storage_costs.compare`: per GB and
+  month, per 1,000 writes and reads, per GB written, read back and sent out, per month for the set at the rate it is used,
+  and for one full restore. It is exact arithmetic from bytes (GiB and GB are told apart per provider), with tiers,
+  free allowances, minimum storage time, small object minimums and a price file that carries the dates its prices come into
+  force. Wear is charged to writes or to storage, never to both. A price or rating nobody published is null with the reason,
+  never zero, and columns in different currencies are never added. The shipped prices are the list prices read on 2026-12-24
+  (`scripts/storage-costs/build-prices.py` builds them), and `storage_costs.price_file` replaces them. See
+  `docs/storage-costs.md`.
 - **The release e2e runs suite-w and suite-d** (#1707, #1517). `run-tests-repo-gate.sh --full`
   runs retnd-tests' `make suite-w` (EPIC W's incremental story and the 0.8.1 upgrade and
   rollback) and `make suite-d` (the encrypted-copy key lifecycle against two S3 servers) after

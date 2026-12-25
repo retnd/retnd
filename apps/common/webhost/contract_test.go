@@ -78,6 +78,7 @@ var contractBindings = map[string]contractBinding{
 	"completeFirstRun":        {backupSetSpec{}, completeFirstRunResponse{}, "/api/v1/system/first-run"},
 	"skipFirstRunStep":        {skipFirstRunRequest{}, firstRunStatusResponse{}, "/api/v1/system/first-run/skip"},
 	"listStorageStatus":       {nil, listStorageStatusResponse{}, "/api/v1/system/storage"},
+	"getStorageCosts":         {nil, apicontract.StorageCostsResponse{}, "/api/v1/storage-costs"},
 	"submitOperation":         {submitOperationRequest{}, operationResponse{}, "/api/v1/operations"},
 	"getOperation":            {nil, operationResponse{}, "/api/v1/operations/op_1"},
 	"previewRetention":        {nil, retentionPlanResponse{}, "/api/v1/backup-sets/src/set/retention/preview"},

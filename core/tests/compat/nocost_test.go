@@ -55,6 +55,9 @@ var forbiddenFieldWord = regexp.MustCompile(`(?i)(^|[^a-z])(cost|costs|price|pri
 // exists. What would be caught, and should be, is anything spelling
 // "percent" next to it.
 var allowedDespiteTheRule = map[string]string{
+	"StorageCostsResponse.price_file": "Says which price file the storage cost comparison (#1827) was worked out from: the shipped one or the operator's own, the date its prices were read, and why a configured one was not used. " +
+		"It carries no price. The figures of that comparison are list prices read from the providers and arithmetic on the operator's own entries, and FR-34's rule against inventing a number is kept by it: " +
+		"what cannot be worked out is null with a reason, never zero and never a guess.",
 	// The four entries below are one operator setting crossing the
 	// contract in four places: the resolved value a read reports, the
 	// value a create carries, the value a patch changes, and a one-run

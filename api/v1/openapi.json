@@ -1001,6 +1001,345 @@
           "level"
         ]
       },
+      "StorageCostsResponse": {
+        "type": "object",
+        "description": "GET /storage-costs. What it costs to keep these backups on the operator's own drives and on the providers they picked, per month and for one full restore. An estimate: it leaves out taxes and discounts, and a drive at home is one copy in one place where a provider keeps several.",
+        "additionalProperties": false,
+        "properties": {
+          "set": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The backup set the table is for, or null for everything."
+          },
+          "currency": {
+            "type": "string",
+            "description": "The currency the operator's own costs are in."
+          },
+          "price_file": {
+            "$ref": "#/components/schemas/StoragePriceFile"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/StorageCostUsage"
+          },
+          "note": {
+            "type": "string",
+            "description": "The sentence that says what this is and is not."
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorageCostColumn"
+            }
+          }
+        },
+        "required": [
+          "set",
+          "currency",
+          "price_file",
+          "usage",
+          "note",
+          "columns"
+        ]
+      },
+      "StorageCostColumn": {
+        "type": "object",
+        "description": "One owned drive (or pool) or one provider and storage class. Each column keeps its own currency, and columns in different currencies are never added together.",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The id from the price file (aws/standard/us-east-1) or the configured drive."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "drive",
+              "provider"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string",
+            "description": "ISO 4217 code every figure in this column is in."
+          },
+          "copies": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "How many copies the product keeps, or null when the source does not say."
+          },
+          "places": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "In how many separate places, or null when the source does not say."
+          },
+          "minimum_storage_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The provider's minimum storage time, or null for a drive or when it is not published."
+          },
+          "early_delete_charged": {
+            "type": "boolean",
+            "description": "Whether deleting before the minimum storage time is billed."
+          },
+          "limited_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "writes",
+              "age",
+              null
+            ],
+            "description": "For a drive: what ends its life first. writes means the rated endurance, and the price is charged to writes. age means the life limit, and the price is charged to storage. Never both."
+          },
+          "prices_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The date these prices came into force, when the file says."
+          },
+          "source_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the provider's price was read."
+          },
+          "cells": {
+            "$ref": "#/components/schemas/StorageCostCells"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorageCostLine"
+            },
+            "description": "What the monthly figure is made of."
+          },
+          "caveats": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Things the figure leaves out or could not apply, in plain words."
+          },
+          "converted": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The monthly figure in the report currency, only when the operator gave a rate for this currency. Otherwise null."
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "label",
+          "currency",
+          "copies",
+          "places",
+          "minimum_storage_days",
+          "early_delete_charged",
+          "limited_by",
+          "prices_from",
+          "source_url",
+          "cells",
+          "lines",
+          "caveats",
+          "converted"
+        ]
+      },
+      "StorageCostCells": {
+        "type": "object",
+        "description": "The rows of the comparison table for one column.",
+        "additionalProperties": false,
+        "properties": {
+          "stored_per_gb_month": {
+            "$ref": "#/components/schemas/StorageCostCell"
+          },
+          "per_1000_writes": {
+            "$ref": "#/components/schemas/StorageCostCell"
+          },
+          "per_1000_reads": {
+            "$ref": "#/components/schemas/StorageCostCell"
+          },
+          "per_gb_written": {
+            "$ref": "#/components/schemas/StorageCostCell"
+          },
+          "per_gb_read": {
+            "$ref": "#/components/schemas/StorageCostCell"
+          },
+          "per_gb_sent_out": {
+            "$ref": "#/components/schemas/StorageCostCell"
+          },
+          "monthly_for_set": {
+            "$ref": "#/components/schemas/StorageCostCell"
+          },
+          "full_restore": {
+            "$ref": "#/components/schemas/StorageCostCell"
+          }
+        },
+        "required": [
+          "stored_per_gb_month",
+          "per_1000_writes",
+          "per_1000_reads",
+          "per_gb_written",
+          "per_gb_read",
+          "per_gb_sent_out",
+          "monthly_for_set",
+          "full_restore"
+        ]
+      },
+      "StorageCostCell": {
+        "type": "object",
+        "description": "One figure in the comparison. value is an exact decimal in the column's currency, or null when it cannot be worked out, and then reason says why. A null is never a zero. at_least is only set on a total with some of its parts missing, and is what the known parts add up to.",
+        "additionalProperties": false,
+        "properties": {
+          "value": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The figure as an exact decimal string, or null when it is unknown."
+          },
+          "at_least": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the known parts add up to when value is null because a part is missing, otherwise null."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why value is null, or a short note on a figure that is not what it looks like (flash reads, for example), otherwise null."
+          }
+        },
+        "required": [
+          "value",
+          "at_least",
+          "reason"
+        ]
+      },
+      "StorageCostLine": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "One part of a monthly figure.",
+        "properties": {
+          "item": {
+            "type": "string"
+          },
+          "value": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Exact decimal in the column currency, or null with a reason."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why value is null."
+          }
+        },
+        "required": [
+          "item",
+          "value",
+          "reason"
+        ]
+      },
+      "StorageCostUsage": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "What the comparison was worked out for, in bytes and counts per month, from the catalog.",
+        "properties": {
+          "stored_bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "objects": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "written_bytes_per_month": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes of artifacts discovered in the last 30 days."
+          },
+          "put_ops_per_month": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "read_bytes_per_month": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes read back from the copy in the last 30 days, 0 until the read counters report one."
+          },
+          "restore_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The size of one full restore."
+          },
+          "restore_objects": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "stored_bytes",
+          "objects",
+          "written_bytes_per_month",
+          "put_ops_per_month",
+          "read_bytes_per_month",
+          "restore_bytes",
+          "restore_objects"
+        ]
+      },
+      "StoragePriceFile": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "The price file the provider columns came from.",
+        "properties": {
+          "collected_on": {
+            "type": "string",
+            "description": "The date the prices were read, YYYY-MM-DD."
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "shipped",
+              "custom"
+            ]
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why a configured price file could not be used, in which case the shipped one answered."
+          }
+        },
+        "required": [
+          "collected_on",
+          "source",
+          "problem"
+        ]
+      },
       "ListStorageStatusResponse": {
         "type": "object",
         "description": "GET /system/storage. The manager-wide reading a dashboard gauge is drawn from, plus one entry per configured backup set.",
@@ -11935,6 +12274,100 @@
             },
             "x-error-codes": [
               "UNAUTHENTICATED"
+            ]
+          }
+        },
+        "x-destructive-gate": false,
+        "x-idempotency-key": "none",
+        "x-optimistic-concurrency": null,
+        "x-csrf-required": false,
+        "x-authenticated": true
+      }
+    },
+    "/storage-costs": {
+      "get": {
+        "operationId": "getStorageCosts",
+        "summary": "Compare what the operator's own drives cost with object storage providers, per GB, per operation and per month, for one backup set or for everything. Read-only.",
+        "tags": [
+          "assurance"
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "set",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "A backup set as source/set. Omitted or empty means everything."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageCostsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Refused: UNAUTHENTICATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "UNAUTHENTICATED"
+            ]
+          },
+          "404": {
+            "description": "Refused: BACKUP_SET_NOT_FOUND.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "BACKUP_SET_NOT_FOUND"
+            ]
+          },
+          "500": {
+            "description": "Refused: INTERNAL.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "INTERNAL"
+            ]
+          },
+          "503": {
+            "description": "Refused: NOT_CONFIGURED. This deployment has no configuration yet and is serving the first-run setup flow instead of the application. Every operation outside that flow answers this until setup completes, so a client can send the operator to setup rather than interpret a bare 404.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "NOT_CONFIGURED"
             ]
           }
         },

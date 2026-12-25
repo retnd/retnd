@@ -99,6 +99,7 @@ var commands = map[string]func([]string) int{
 	"unconfigured":    cmdUnconfigured,
 	"medium":          cmdMedium,
 	"storage":         cmdStorage,
+	"storage-costs":   cmdStorageCosts,
 	"retry":           cmdRetry,
 	"backups":         cmdBackups,
 	"retire":          cmdRetire,
@@ -881,6 +882,12 @@ commands:
                                                   level. Under the API's own field names; --json prints GET
                                                   /api/v1/system/storage. Exits 0 whenever the reading was taken,
                                                   whatever level it found; status is the verb that exits non-zero (#1154)
+  storage-costs [--set source/set] [--json]       what keeping these backups costs on your own drives and on the providers
+                                                  in storage_costs.compare, per GB, per operation, per month and for one
+                                                  full restore, for one backup set or for everything. Unknown prices and
+                                                  ratings print as unknown with the reason, never as zero, and each column
+                                                  stays in its own currency. An estimate from the shipped price file (or
+                                                  storage_costs.price_file); --json prints GET /api/v1/storage-costs (#1827)
   retry <source/backup-set/artifact> [--note T]   put one FAILED backup back into the pipeline so it is attempted
                                                   again. FAILED means an attempt did not finish, which is not the
                                                   same thing as quarantine, so this is its own command and not a
