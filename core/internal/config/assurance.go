@@ -81,6 +81,12 @@ const (
 type AssuranceScrub struct {
 	Cadence  Duration `yaml:"cadence,omitempty"`
 	Strategy string   `yaml:"strategy,omitempty"`
+
+	// ReadBudgetPerDay is the most bytes a day the scrub may read, over all
+	// sets, rolling. Nil is absent: the product works out 1.5 times what the
+	// sets owe at their cadence. Zero is written: no budget. It is
+	// deployment-wide, so a set may not carry one.
+	ReadBudgetPerDay *int64 `yaml:"read_budget_per_day,omitempty"`
 }
 
 // AssuranceRecoveryTest is the recovery-test half of the policy.
@@ -186,6 +192,13 @@ type AssuranceDefaults struct {
 	MaxConcurrentFullReadsWritten bool
 	MaxPerDestinationWritten      bool
 
+	// ReadBudgetPerDay is assurance.scrub.read_budget_per_day in bytes, valid
+	// only when ReadBudgetPerDayWritten says the operator wrote it. Written
+	// with zero is the operator's "no budget"; not written is the default
+	// the scrub works out from the sets' size and cadence.
+	ReadBudgetPerDay        int64
+	ReadBudgetPerDayWritten bool
+
 	// Validators are assurance.validators, validated and compiled, in the
 	// order they are written (#1203).
 	Validators []ResolvedCustomValidator
@@ -273,6 +286,13 @@ func (c *Config) resolveGlobalAssurance(v *validator) AssuranceDefaults {
 		out.Scrub.Cadence = Duration(DefaultScrubCadence)
 	}
 	checkCadence(v, p+".scrub.cadence", out.Scrub.Cadence, MinScrubCadence)
+	if b.Scrub.ReadBudgetPerDay != nil {
+		out.ReadBudgetPerDayWritten = true
+		out.ReadBudgetPerDay = *b.Scrub.ReadBudgetPerDay
+		if out.ReadBudgetPerDay < 0 {
+			v.addf("%s.scrub.read_budget_per_day: %d must not be negative; 0 means no budget", p, out.ReadBudgetPerDay)
+		}
+	}
 	out.Scrub.Strategy = b.Scrub.Strategy
 	if out.Scrub.Strategy == "" {
 		out.Scrub.Strategy = ScrubStrategyAuto
@@ -382,6 +402,9 @@ func resolveSetAssurance(v *validator, path string, o *AssuranceOverride, global
 	if o.Scrub.Cadence != 0 {
 		checkCadence(v, path+".scrub.cadence", o.Scrub.Cadence, MinScrubCadence)
 		out.Scrub.Cadence = o.Scrub.Cadence
+	}
+	if o.Scrub.ReadBudgetPerDay != nil {
+		v.addf("%s.scrub.read_budget_per_day: the budget is shared by every set; set it under the deployment's assurance.scrub instead", path)
 	}
 	if o.Scrub.Strategy != "" {
 		if !containsString(ScrubStrategies, o.Scrub.Strategy) {

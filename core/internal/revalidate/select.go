@@ -1,6 +1,7 @@
 package revalidate
 
 import (
+	"context"
 	"sort"
 	"time"
 
@@ -162,6 +163,48 @@ func SelectDue(records []state.Record, cfg config.Revalidation, now time.Time) [
 	out := make([]state.Record, len(due))
 	for i, c := range due {
 		out[i] = c.rec
+	}
+	return out
+}
+
+func changedAndStartedFirst(ctx context.Context, deps Deps, records []state.Record, cfg config.Revalidation, now time.Time) []state.Record {
+	if deps.Cursors == nil || cfg.MaxPerCycle <= 0 {
+		return SelectDue(records, cfg, now)
+	}
+	uncapped := cfg
+	uncapped.MaxPerCycle = len(records)
+	due := SelectDue(records, uncapped, now)
+
+	inDue := make(map[string]bool, len(due))
+	for _, rec := range due {
+		inDue[rec.Artifact.String()] = true
+	}
+	var changed, started, rest []state.Record
+	pending := append([]state.Record(nil), due...)
+	for _, rec := range records {
+		if !inDue[rec.Artifact.String()] && eligibleStates[lifecycle.State(rec.State)] {
+			pending = append(pending, rec)
+		}
+	}
+	for _, rec := range pending {
+		isDue := inDue[rec.Artifact.String()]
+		if path, ok := rec.ReadableLocalPath(); ok {
+			if flagged, err := deps.Cursors.ChangedCopy(ctx, rec.Artifact, path); err == nil && flagged {
+				changed = append(changed, rec)
+				continue
+			}
+			if _, begun, err := deps.Cursors.LoadScrubCursor(ctx, rec.Artifact, path); err == nil && begun && isDue {
+				started = append(started, rec)
+				continue
+			}
+		}
+		if isDue {
+			rest = append(rest, rec)
+		}
+	}
+	out := append(append(changed, started...), rest...)
+	if len(out) > cfg.MaxPerCycle {
+		out = out[:cfg.MaxPerCycle]
 	}
 	return out
 }

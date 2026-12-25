@@ -2,17 +2,13 @@ package revalidate
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"strconv"
 	"strings"
 
 	"github.com/retnd/retnd/core/internal/archive"
 	"github.com/retnd/retnd/core/internal/config"
-	"github.com/retnd/retnd/core/internal/fsopen"
 	"github.com/retnd/retnd/core/internal/lifecycle"
 	"github.com/retnd/retnd/core/internal/model"
 	"github.com/retnd/retnd/core/internal/placement"
@@ -167,6 +163,10 @@ type copyOutcome struct {
 	// longer holds the bytes that were read (state.ErrCopyChanged). A failure
 	// about bytes that are gone is not a failure of the copy that is there.
 	rewritten bool
+	// deferred is set when the read stopped at the day's budget with part of
+	// the copy still unread. Nothing is recorded for it: a budget is not a
+	// fact about the copy, and its due time must stay where it was.
+	deferred bool
 }
 
 func int64p(n int64) *int64 { return &n }
@@ -531,11 +531,18 @@ func checkLocalCopy(ctx context.Context, deps Deps, cfg config.Revalidation, rec
 			passed = false
 			reasons = append(reasons, "no local copy of this artifact is recorded, so its content cannot be re-read")
 		default:
-			sum, n, readErr := recomputeLocalHash(ctx, localPath)
+			hashed, readErr := hashLocalCopy(ctx, deps, rec.Artifact, localPath)
+			sum, n := hashed.sum, hashed.read
 			if n > 0 || readErr == nil {
 				bytesRead = int64p(n)
 			}
 			switch {
+			case readErr == nil && !hashed.complete:
+				why := fmt.Sprintf("the day's read budget ran out after %d bytes of %s; the next pass resumes from there", n, localPath)
+				return checkResult{
+					passed: true, reason: why,
+					copies: []copyOutcome{{medium: state.MediumLocal, deferred: true, reason: why, bytesRead: bytesRead}},
+				}, nil
 			case readErr != nil && isCancelled(readErr):
 				return checkResult{}, readErr
 			case readErr != nil:
@@ -611,49 +618,4 @@ func checkLocalCopy(ctx context.Context, deps Deps, cfg config.Revalidation, rec
 		checked: true, passed: passed, class: class, reason: reason,
 		copies: []copyOutcome{{medium: state.MediumLocal, verdict: verdict, class: class, reason: reason, bytesRead: bytesRead}},
 	}, nil
-}
-
-// recomputeLocalHash reads path in full and returns its SHA-256, in hex.
-//
-// This duplicates a small (open, io.Copy into a hasher, hex-encode)
-// utility that already exists, independently, in both
-// internal/lifecycle's verify.go (readAndHashLocal) and
-// internal/reconcile's localcheck.go (sha256File): each package that has
-// ever needed this has kept its own copy rather than reach across a
-// package boundary for ten lines, and this package follows that same,
-// already-established convention rather than introduce a new shared
-// dependency for it.
-//
-// It opens through fsopen.OpenRegular, not os.Open: a FIFO placed at the
-// copy's path would otherwise block this call for ever, holding the copy's
-// lease and a read slot with it, in a way no context can interrupt.
-func recomputeLocalHash(ctx context.Context, path string) (sum string, n int64, err error) {
-	f, err := fsopen.OpenRegular(path)
-	if err != nil {
-		return "", 0, err
-	}
-	defer f.Close()
-
-	h := sha256.New()
-	n, err = io.Copy(h, &ctxReader{ctx: ctx, r: f})
-	if err != nil {
-		return "", n, err
-	}
-	return hex.EncodeToString(h.Sum(nil)), n, nil
-}
-
-// ctxReader stops a long read when its context ends. A content scrub of a
-// large local file is minutes of disk reads, and a held backup set or a
-// shutting-down daemon must be able to stop it between chunks rather than
-// wait the file out.
-type ctxReader struct {
-	ctx context.Context
-	r   io.Reader
-}
-
-func (c *ctxReader) Read(p []byte) (int, error) {
-	if err := c.ctx.Err(); err != nil {
-		return 0, err
-	}
-	return c.r.Read(p)
 }
