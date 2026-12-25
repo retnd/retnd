@@ -145,4 +145,3 @@ func TestIssue1831_EveryReadOfARestorePointHappensOutsideTheCycleLock(t *testing
 		})
 	}
 }
-

@@ -112,7 +112,7 @@ describe("RetentionPreviewDialog while the restore point is being read (#1831)",
     await act(async () => {
       await vi.advanceTimersByTimeAsync(RETENTION_APPLY_POLL_MS);
     });
-    expect(document.body.textContent).toContain("some files may already have been deleted: old.dump");
+    expect(document.body.textContent).toContain("may already have been deleted: old.dump");
     expect(document.body.textContent).not.toContain("No files were deleted");
   });
 

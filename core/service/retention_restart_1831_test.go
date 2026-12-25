@@ -47,4 +47,3 @@ func TestIssue1831_ARestartInTheMiddleOfTheDeletesSaysSomeFilesMayBeGone(t *test
 		t.Errorf("an apply interrupted before it deleted says %q, want it to say no files were deleted", reading.Error)
 	}
 }
-

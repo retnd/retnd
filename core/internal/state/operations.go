@@ -340,6 +340,17 @@ func (j *Journal) MarkOperationRunning(ctx context.Context, operationID string, 
 	return requireRowsAffected(res, operationID)
 }
 
+func (j *Journal) RecordOperationProgress(ctx context.Context, operationID string, progress string) error {
+	res, err := j.db.ExecContext(ctx,
+		`UPDATE operations SET result = ? WHERE operation_id = ? AND status = ?`,
+		progress, operationID, OperationRunning,
+	)
+	if err != nil {
+		return fmt.Errorf("state: record operation progress: %w", err)
+	}
+	return requireRowsAffected(res, operationID)
+}
+
 // CompleteOperation transitions operationID to completed, recording when it
 // finished and an opaque, caller-supplied result summary.
 func (j *Journal) CompleteOperation(ctx context.Context, operationID string, finishedAt time.Time, result string) error {

@@ -91,6 +91,10 @@ type Confirmation struct {
 
 const racyWindow = 2 * time.Second
 
+func (c *Confirmation) Covers(artifact model.ArtifactID) bool {
+	return c != nil && c.artifact == artifact
+}
+
 func ReadBeforeDelete(ctx context.Context, deps Deps, rec state.Record) (Confirmation, error) {
 	checker := deps.checker()
 	checker.full = true
@@ -136,6 +140,9 @@ func ConfirmBeforeDelete(ctx context.Context, deps Deps, source transport.Source
 	checker := deps.checker()
 	checker.full = true
 	checker.op = localread.OpDeleteGate
+	if deps.Prior.Covers(rec.Artifact) && deps.Prior.verdict.Unreadable {
+		return deps.Prior.verdict.Reason, false, nil
+	}
 	if deps.Prior.stillHolds(deps.Reads, rec) {
 		checker.settled = &deps.Prior.verdict
 	}

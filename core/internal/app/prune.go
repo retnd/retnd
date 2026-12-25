@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -201,11 +202,17 @@ func (s *Service) ReadRestorePoint(ctx context.Context, set model.BackupSetID, a
 	return &reading, nil
 }
 
+var ErrReadFirst = errors.New("app: the next restore point has to be read before anything is deleted")
+
 func (s *Service) PruneApplySnapshot(ctx context.Context, set model.BackupSetID, at time.Time, records []state.Record) (PrunePlan, error) {
-	return s.PruneApplyAfterRead(ctx, set, at, records, nil)
+	return s.pruneApply(ctx, set, at, records, nil, false)
 }
 
 func (s *Service) PruneApplyAfterRead(ctx context.Context, set model.BackupSetID, at time.Time, records []state.Record, prior *RestorePointReading) (PrunePlan, error) {
+	return s.pruneApply(ctx, set, at, records, prior, true)
+}
+
+func (s *Service) pruneApply(ctx context.Context, set model.BackupSetID, at time.Time, records []state.Record, prior *RestorePointReading, readOnlyWhatWasRead bool) (PrunePlan, error) {
 	src, bs, ok := s.backupSetConfigFor(set)
 	if !ok {
 		return PrunePlan{}, &NotFoundError{Kind: "backup set", Name: set.String()}
@@ -213,7 +220,10 @@ func (s *Service) PruneApplyAfterRead(ctx context.Context, set model.BackupSetID
 	var verdicts []retention.PruneVerdict
 	var setAside []model.ArtifactID
 	for {
-		hold, quarantined, err := s.confirmRestorePoint(ctx, at, src, bs, records, prior)
+		hold, quarantined, err := s.confirmRestorePoint(ctx, at, src, bs, records, prior, readOnlyWhatWasRead)
+		if errors.Is(err, ErrReadFirst) {
+			return PrunePlan{Set: set, Records: records}, ErrReadFirst
+		}
 		if err != nil {
 			return PrunePlan{}, fmt.Errorf("app: prune apply: %s: %w", set, err)
 		}
@@ -221,6 +231,9 @@ func (s *Service) PruneApplyAfterRead(ctx context.Context, set model.BackupSetID
 			setAside = append(setAside, *quarantined)
 			if records, err = s.Journal.ListByBackupSet(ctx, set); err != nil {
 				return PrunePlan{}, fmt.Errorf("app: prune apply: listing %s: %w", set, err)
+			}
+			if readOnlyWhatWasRead {
+				return PrunePlan{Set: set, Records: records, SetAside: setAside}, ErrReadFirst
 			}
 			continue
 		}
@@ -408,7 +421,7 @@ func (s *Service) reconcileDeps() reconcile.Deps {
 	return reconcile.Deps{Journal: s.Journal, Transport: s.Transport, Now: s.Now, Reads: s.Reads}
 }
 
-func (s *Service) confirmRestorePoint(ctx context.Context, at time.Time, src config.Source, bs config.BackupSet, records []state.Record, prior *RestorePointReading) (hold string, setAside *model.ArtifactID, err error) {
+func (s *Service) confirmRestorePoint(ctx context.Context, at time.Time, src config.Source, bs config.BackupSet, records []state.Record, prior *RestorePointReading, readOnlyWhatWasRead bool) (hold string, setAside *model.ArtifactID, err error) {
 	verdicts, err := retention.PruneDecide(at, bs.Retention, bs, records, ActiveMediumFromRecords(records))
 	if err != nil {
 		return "", nil, err
@@ -419,6 +432,9 @@ func (s *Service) confirmRestorePoint(ctx context.Context, at time.Time, src con
 	}
 	if !check.read {
 		return check.hold, nil, nil
+	}
+	if readOnlyWhatWasRead && !prior.Covers(check.rec.Artifact) {
+		return "", nil, ErrReadFirst
 	}
 	deps := s.reconcileDeps()
 	deps.Prior = prior
