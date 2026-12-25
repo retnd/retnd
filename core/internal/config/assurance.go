@@ -568,8 +568,22 @@ func (a Assurance) RecoveryTestScheduled() bool {
 	return a.RecoveryTestEnabled() || a.RecoveryTest.Mode == RecoveryTestBuiltin
 }
 
+func (c *Config) anySetOnIntegrity() bool {
+	for _, src := range c.Sources {
+		for _, bs := range src.BackupSets {
+			if bs.Assurance.Priority == PriorityIntegrity {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (c *Config) ScrubMaxReadRate() int64 {
 	if c.Assurance.Scrub.MaxReadRate == nil {
+		if c.anySetOnIntegrity() {
+			return 0
+		}
 		return DefaultMaxReadRate
 	}
 	return *c.Assurance.Scrub.MaxReadRate

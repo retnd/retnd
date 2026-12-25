@@ -11,6 +11,11 @@
 
 Worth reading before you upgrade:
 
+- A config that carries the new `assurance.priority` key (global, or in a backup set's own `assurance`
+  block) is refused by 0.8.1 and older as an unknown key. The key is only written when somebody
+  chooses `integrity` (or pins `drive_life` on a set), so a deployment that never did is untouched
+  and stays on `drive_life`; to roll back, delete the key by hand.
+
 - A config that carries the new `assurance.scrub.read_budget_per_day` key is refused by 0.8.1 and
   older as an unknown key. Only a config somebody wrote it into has it, so a deployment that
   never did is untouched; to roll back, delete the key by hand. This release also adds a
@@ -73,6 +78,18 @@ Worth reading before you upgrade:
   `state.db`. Nothing else is rewritten: no backup, hash or manifest changes.
 
 ### Added
+
+- **An integrity switch: `assurance.priority`** (#1825). `drive_life` is the default and what every
+  existing install keeps: file attributes every cycle, content on the scrub's cadence, under the
+  daily budget and the read rate limit. `integrity` reads and hashes every byte of every enabled
+  local copy every cycle, with no daily budget; the poll interval, the idle I/O priority and the
+  byte counting still apply, and `max_read_rate` counts only if you wrote one. It is set globally
+  and per backup set, a set's own choice wins, and a change counts from the next cycle with no
+  restart. `GET /api/v1/assurance/reads` and `retnd assurance reads` show the bytes read today, the
+  budget, and what each priority would cost your enabled sets in bytes a day and in how long a
+  flipped bit can go unnoticed, so the choice can be seen before it is saved. Hard disks are rated
+  for a yearly workload that counts reads and writes together, so integrity does use that rating
+  up; on flash, wear comes from writes and reads hardly count.
 
 - **A daily read budget for the scrub** (#1823). `assurance.scrub.read_budget_per_day` caps what
   the scrub reads in any rolling 24 hours over all sets. Absent, it is 1.5 times what the sets owe

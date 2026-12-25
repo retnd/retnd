@@ -491,5 +491,5 @@ var refusalRows = join(
 		"GET /settings/assurance", "GET /settings/observability", "GET /backup-sets/{source}/{set}/recovery-test/output",
 		"GET /encryption/suites", "GET /encryption/encrypt-existing", "GET /encryption/reencrypt",
 		"GET /assurance/validators", "GET /assurance/validator-patterns", "GET /assurance/default-validator-script",
-		"GET /assurance/operations/{op}", "GET /workflow-runs/{run}/steps", "GET /workflow-recovery"),
+		"GET /assurance/operations/{op}", "GET /assurance/reads", "GET /workflow-runs/{run}/steps", "GET /workflow-recovery"),
 )

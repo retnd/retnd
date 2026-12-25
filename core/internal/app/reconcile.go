@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 
+	"github.com/retnd/retnd/core/internal/config"
 	"github.com/retnd/retnd/core/internal/model"
 	"github.com/retnd/retnd/core/internal/reconcile"
 	"github.com/retnd/retnd/core/internal/transport"
@@ -55,6 +56,13 @@ type ReconcileSetReport struct {
 // through therefore leaves nothing for a full retry to disagree with.
 func (s *Service) reconcileOne(ctx context.Context, source transport.Source, set model.BackupSetID) (reconcile.Report, error) {
 	deps := reconcile.Deps{Journal: s.Journal, Transport: s.Transport, Now: s.Now, Reads: s.Reads}
+	for _, src := range s.Config.Sources {
+		for _, bs := range src.BackupSets {
+			if bs.ID == set {
+				deps.FullContent = bs.Assurance.Priority == config.PriorityIntegrity
+			}
+		}
+	}
 	var rep reconcile.Report
 	err := retry.Do(ctx, s.retryPolicy(), nil, func(ctx context.Context) error {
 		var err error

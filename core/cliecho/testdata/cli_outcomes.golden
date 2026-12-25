@@ -86,6 +86,10 @@ GET /assurance/due
 GET /assurance/operations/{op}
 	example: command
 
+GET /assurance/reads
+	example: command
+	example ?backup_set=api-server%2Fvar-backups: command
+
 GET /assurance/validator-patterns
 	example: command
 	example ?backup_set=api-server%2Fvar-backups: command
@@ -306,6 +310,7 @@ PATCH /backup-sets/{source}/{set}/assurance
 	corpus: command
 	example {"scrub_cadence_seconds":7200}: command
 	example {"recovery_test_mode":"custom","recovery_test_cadence_seconds":172800,"recovery_test_validator_id":"pg-restore-check"}: command
+	example {"priority":"integrity"}: command
 	body that isn't JSON: malformed: there is no verb that patches a backup set's assurance policy from a request body
 
 PATCH /backup-sets/{source}/{set}/workflow
@@ -343,6 +348,9 @@ PATCH /settings/assurance
 	example {"scrub_cadence_seconds":0,"scrub_strategy":"","staging_root":"/var/lib/retnd/staging"}: command
 	example {"recovery_test_mode":"builtin","recovery_test_cadence_seconds":2592000}: command
 	example {"recovery_test_builtin_check":"off"}: command
+	example {"priority":"integrity"}: command
+	example {"priority":"","scrub_read_budget_per_day_bytes":-1}: command
+	example {"scrub_read_budget_per_day_bytes":0}: command
 	body that isn't JSON: malformed: there is no verb that patches the deployment's assurance policy from a request body
 
 PATCH /settings/observability

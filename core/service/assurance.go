@@ -54,8 +54,12 @@ type AssurancePolicy struct {
 
 // AssuranceScrubPolicy is the scrub half.
 type AssuranceScrubPolicy struct {
-	Cadence  time.Duration
-	Strategy string
+	Cadence                 time.Duration
+	Strategy                string
+	ReadBudgetPerDay        int64
+	ReadBudgetPerDayWritten bool
+	MaxReadRate             int64
+	MaxReadRateWritten      bool
 }
 
 // AssuranceRecoveryTestPolicy is the recovery-test half.
@@ -103,6 +107,9 @@ type UpdateAssuranceSettingsRequest struct {
 	Priority      *string
 	ScrubCadence  *time.Duration
 	ScrubStrategy *string
+
+	ScrubReadBudgetPerDay *int64
+	ScrubMaxReadRate      *int64
 
 	RecoveryTestMode         *string
 	RecoveryTestCadence      *time.Duration
@@ -379,14 +386,27 @@ func assuranceSettingsOf(cfg *config.Config) AssuranceSettings {
 }
 
 // AssuranceSettings reports the resolved deployment-wide policy.
-func (b *BackupService) AssuranceSettings(_ context.Context) (AssuranceSettings, error) {
-	return b.withRecoveryCeilings(assuranceSettingsOf(b.state.Load().inner.Config)), nil
+func (b *BackupService) AssuranceSettings(ctx context.Context) (AssuranceSettings, error) {
+	s := b.withRecoveryCeilings(assuranceSettingsOf(b.state.Load().inner.Config))
+	b.fillReadBudget(ctx, &s.Policy)
+	return s, nil
+}
+
+func (b *BackupService) fillReadBudget(ctx context.Context, p *AssurancePolicy) {
+	inner := b.state.Load().inner
+	p.Scrub.ReadBudgetPerDayWritten = inner.Config.Assurance.ReadBudgetPerDayWritten
+	p.Scrub.ReadBudgetPerDay = inner.Config.Assurance.ReadBudgetPerDay
+	p.Scrub.MaxReadRateWritten = inner.Config.Assurance.Scrub.MaxReadRate != nil
+	p.Scrub.MaxReadRate = inner.Config.ScrubMaxReadRate()
+	if reading, ok := inner.ScrubBudgetReading(ctx); ok && !p.Scrub.ReadBudgetPerDayWritten {
+		p.Scrub.ReadBudgetPerDay = reading.LimitBytesPerDay
+	}
 }
 
 // UpdateAssuranceSettings patches the deployment-wide block and hot-reloads
 // this service, so every inheriting set decides under the new policy on its
 // next read.
-func (b *BackupService) UpdateAssuranceSettings(_ context.Context, req UpdateAssuranceSettingsRequest) (AssuranceSettings, error) {
+func (b *BackupService) UpdateAssuranceSettings(ctx context.Context, req UpdateAssuranceSettingsRequest) (AssuranceSettings, error) {
 	if b.configPath == "" {
 		return AssuranceSettings{}, ErrConfigNotFileBacked
 	}
@@ -413,6 +433,22 @@ func (b *BackupService) UpdateAssuranceSettings(_ context.Context, req UpdateAss
 	}
 	if req.ScrubStrategy != nil {
 		blk.Scrub.Strategy = strings.TrimSpace(*req.ScrubStrategy)
+	}
+	if req.ScrubMaxReadRate != nil {
+		if *req.ScrubMaxReadRate < 0 {
+			blk.Scrub.MaxReadRate = nil
+		} else {
+			perSecond := *req.ScrubMaxReadRate
+			blk.Scrub.MaxReadRate = &perSecond
+		}
+	}
+	if req.ScrubReadBudgetPerDay != nil {
+		if *req.ScrubReadBudgetPerDay < 0 {
+			blk.Scrub.ReadBudgetPerDay = nil
+		} else {
+			perDay := *req.ScrubReadBudgetPerDay
+			blk.Scrub.ReadBudgetPerDay = &perDay
+		}
 	}
 	if req.RecoveryTestMode != nil {
 		blk.RecoveryTest.Mode = strings.TrimSpace(*req.RecoveryTestMode)
@@ -453,7 +489,9 @@ func (b *BackupService) UpdateAssuranceSettings(_ context.Context, req UpdateAss
 	if err := b.persistConfig(cfg); err != nil {
 		return AssuranceSettings{}, err
 	}
-	return b.withRecoveryCeilings(assuranceSettingsOf(b.state.Load().inner.Config)), nil
+	s := b.withRecoveryCeilings(assuranceSettingsOf(b.state.Load().inner.Config))
+	b.fillReadBudget(ctx, &s.Policy)
+	return s, nil
 }
 
 // withRecoveryCeilings adds what only the running engine knows: the download
@@ -475,6 +513,7 @@ func (b *BackupService) BackupSetAssurance(ctx context.Context, id string) (Back
 		return BackupSetAssurance{}, err
 	}
 	out := backupSetAssuranceOf(id, bs)
+	b.fillReadBudget(ctx, &out.Policy)
 	out.ValidatorDeclared, err = st.inner.RecoveryTestValidatorDeclared(ctx, bs.ID)
 	if err != nil {
 		return BackupSetAssurance{}, err
