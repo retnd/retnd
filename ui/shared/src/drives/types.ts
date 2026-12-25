@@ -69,6 +69,7 @@ export interface DrivesReport {
   enabled: boolean;
   reader: string;
   readAt: string | null;
+  lastGoodReadAt?: string | null;
   drives: DriveReading[];
   missing: DriveMissing[];
 }

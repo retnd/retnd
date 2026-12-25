@@ -87,6 +87,9 @@ export function StorageCostSettingsCard({ readOnly }: { readOnly: boolean }) {
                 <input className="input" type="number" value={draft.share} disabled={readOnly} onChange={(e) => set({ share: e.target.value })} />
               </label>
             </div>
+            <p style={{ margin: 0, color: "var(--text-2)", fontSize: "var(--text-sm)" }} data-testid="cost-share-note">
+              The host share is charged in full to every drive column, it is not divided between them.
+            </p>
             <fieldset className="cost-settings__providers">
               <legend>Providers to compare</legend>
               {saved.availableProviders.map((p) => (

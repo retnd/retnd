@@ -36,6 +36,7 @@ const fromDrive = (d: WireDrive): DriveReading => ({
 
 export const fromWireDrives = (r: WireDrivesResponse): DrivesReport => ({
   enabled: r.enabled ?? false, reader: r.reader ?? "none", readAt: r.read_at ?? null,
+  lastGoodReadAt: "last_good_read_at" in r ? (r as WireDrivesResponse & { last_good_read_at?: string | null }).last_good_read_at ?? null : undefined,
   drives: (r.drives ?? []).map(fromDrive), missing: (r.missing ?? []).map(fromMissing)
 });
 

@@ -27,7 +27,7 @@ This is the number to trust. Container BlockIO (`docker stats`) counts a read on
 
 Verification reads (`reconcile`, `scrub`, `recovery_test`, `validator`) share one rate limit, `assurance.scrub.max_read_rate` in bytes per second. It defaults to 40 MB/s (41943040) and `0` means unlimited. `retnd_read_rate_limit_bytes_per_second` reports the value in force. `transfer` and `delete_gate` are counted and never paced, because somebody is waiting on them.
 
-`retnd_scrub_coverage_age_seconds{backup_set}` is the age of the oldest content check in a set, and `retnd_last_full_coverage_timestamp_seconds` is when every copy had last been checked. Both are absent until there is a reading.
+`retnd_scrub_coverage_age_seconds{backup_set}` is the age of the oldest content check in a set, and `retnd_last_full_coverage_timestamp_seconds` is when every copy had last been checked. Both are absent until there is a reading: a copy that has been baselined but never had its content read in full counts as no reading, so right after an upgrade they stay absent until the first full scrub of the set has finished.
 
 ## The log stream is a schema
 

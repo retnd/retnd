@@ -4,7 +4,7 @@ import { useApi } from "@shared/api/ApiContext";
 import { useAsync } from "@shared/hooks/useAsync";
 import { describeFailure, isNothingThereYet } from "@shared/api/failure";
 import {
-  basisSentence, driveKindLabel, formatCount, formatSize, formatTerabytes, formatYearsLeft, MISSING, ratesLine, retndTotalsLine, ratingSentence,
+  basisSentence, driveKindLabel, formatCount, formatSize, formatTerabytes, formatYearsLeft, MISSING, ratesLine, readingAgeLine, retndTotalsLine, ratingSentence,
   workloadSentence, yearsLeftReasonSentence
 } from "./driveText";
 import type { DriveMissing, DriveReading } from "./types";
@@ -22,8 +22,9 @@ function MissingNote({ items }: { items: DriveMissing[] }) {
   );
 }
 
-function Drive({ d }: { d: DriveReading }) {
+function Drive({ d, readAt, lastGoodReadAt }: { d: DriveReading; readAt: string | null; lastGoodReadAt: string | null | undefined }) {
   const unavailable = d.kind === "virtual" || d.kind === "network";
+  const reading = unavailable || lastGoodReadAt === undefined ? null : readingAgeLine(readAt, lastGoodReadAt);
   const hasTotals = d.readBytes !== null || d.writtenBytes !== null;
   return (
     <article className="drive" data-testid={"drive-" + d.id} aria-label={d.model}>
@@ -37,6 +38,16 @@ function Drive({ d }: { d: DriveReading }) {
       {d.warnings.map((w) => (
         <p key={w.code} className={"drive__warning" + (d.health === "failing" ? " drive__warning--failing" : "")} role="status" data-testid={"drive-warning-" + d.id}>{w.message}</p>
       ))}
+      {reading ? (
+        <p
+          className={reading.failed ? "drive__warning" : "drive__note"}
+          role={reading.failed ? "status" : undefined}
+          title={lastGoodReadAt ?? undefined}
+          data-testid="drive-reading-age"
+        >
+          {reading.text}
+        </p>
+      ) : null}
       {unavailable ? <p className="drive__note">Health, wear and years left: not available for a {d.kind === "virtual" ? "virtual disk" : "network share"}.</p> : null}
       {!unavailable ? (
         <ul className="drive__facts">
@@ -77,6 +88,8 @@ export function DrivesCard() {
   const api = useApi();
   const report = useAsync(() => api.getDrives(), [api]);
   if (isNothingThereYet(report.error)) return null;
+  const readAt = report.data?.readAt ?? null;
+  const lastGoodReadAt = report.data?.lastGoodReadAt;
   return (
     <section className="card" aria-label="Drives" data-testid="drives-card">
       <div className="card__header">
@@ -100,7 +113,7 @@ export function DrivesCard() {
         {report.data?.enabled ? (
           <>
             {report.data.missing.length > 0 ? <MissingNote items={report.data.missing} /> : null}
-            <div className="drives-grid">{report.data.drives.map((d) => <Drive key={d.id} d={d} />)}</div>
+            <div className="drives-grid">{report.data.drives.map((d) => <Drive key={d.id} d={d} readAt={readAt} lastGoodReadAt={lastGoodReadAt} />)}</div>
           </>
         ) : null}
         <p style={{ margin: 0 }}>

@@ -168,7 +168,7 @@ func (b *BackupService) AssuranceReads(ctx context.Context, setID string) (Assur
 				if err != nil {
 					return AssuranceReads{}, fmt.Errorf("service: reading when %s was last verified: %w", id, err)
 				}
-				if found {
+				if found && !at.IsZero() {
 					age := out.GeneratedAt.Sub(at)
 					set.CoverageAge = &age
 					if out.LastFullCoverageAt == nil || at.Before(*out.LastFullCoverageAt) {

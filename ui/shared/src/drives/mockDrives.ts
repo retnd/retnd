@@ -5,7 +5,7 @@ import type {
   StorageCostSettings, StorageCostTable
 } from "./types";
 
-export const DRIVES_SCENARIOS = ["drives-no-smartctl", "drives-off", "drives-missing", "drives-warning", "costs-custom-file", "costs-empty"] as const;
+export const DRIVES_SCENARIOS = ["drives-no-smartctl", "drives-off", "drives-missing", "drives-warning", "drives-stale", "costs-custom-file", "costs-empty"] as const;
 
 const PROVIDERS: Record<string, { label: string; places: number | null; placesKind: string | null; minDays: number; early: boolean; prices: Record<CostRowKey, number> }> = {
   "aws/standard/us-east-1": {
@@ -117,7 +117,8 @@ const reportFor = (scenario: string): DrivesReport => {
     drives[0].yearsLeft = { mean: 0.8, sd: 0.3, basis: "weekly_writes", weeks: 12 };
     drives[0].warnings = [{ code: "years_left_under_one", message: "Less than a year left at the rate this drive is written." }];
   }
-  return { enabled: true, reader: "smartctl", readAt: "2026-12-24T06:00:00Z", drives, missing: [] };
+  const lastGoodReadAt = scenario === "drives-stale" ? "2026-11-20T06:00:00Z" : "2026-12-24T06:00:00Z";
+  return { enabled: true, reader: "smartctl", readAt: "2026-12-24T06:00:00Z", lastGoodReadAt, drives, missing: [] };
 };
 
 const defaultDriveSettings = (scenario: string): DriveSettings =>

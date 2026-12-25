@@ -74,13 +74,15 @@ export function readPlanProblem(draft: ReadPlanDraft): string | null {
 
 export const priorityLabel = (p: AssurancePriority): string => (p === "integrity" ? "integrity" : "drive life");
 
-export function yearlyRatingLine(drive: AssuranceReads["drive"], bytesToday: number): string | null {
+export function yearlyRatingLine(drive: AssuranceReads["drive"], bytesToday: number, hoursCounted = 24): string | null {
   if (!drive || drive.kind === "ssd") return null;
   if (drive.kind === "unknown") return drive.reason ?? "retnd cannot tell which drive holds these files, so it cannot say how much of a yearly rating its reads use.";
-  const share = yearlyShare(bytesToday, drive.ratedWorkloadTbPerYear);
+  const hours = Math.min(24, Math.max(1, hoursCounted));
+  const share = yearlyShare((bytesToday * 24) / hours, drive.ratedWorkloadTbPerYear);
   if (share === null || !drive.ratedWorkloadTbPerYear) return "This hard disk has no yearly workload rating known here, so the share its reads use is missing.";
   return (
-    "At today's pace retnd's reads would use " + (share >= 1 ? share.toFixed(1) + " times" : percent(share)) + " of the " +
-    drive.ratedWorkloadTbPerYear + " TB a year this hard disk is rated for. The rating counts reads and writes together."
+    "At the pace of the last " + (hours === 1 ? "hour" : Math.round(hours) + " hours") + " retnd's reads would use " +
+    (share >= 1 ? share.toFixed(1) + " times" : percent(share)) + " of the " + drive.ratedWorkloadTbPerYear +
+    " TB a year the lowest rated hard disk is rated for. The rating counts reads and writes together."
   );
 }
