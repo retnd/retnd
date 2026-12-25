@@ -169,6 +169,42 @@ type Assurance struct {
 	RecoveryDurationMS      *int64
 }
 
+func (a Assurance) BadNews() (report string, bad bool) {
+	var parts []string
+	switch {
+	case a.LastFailureAt != nil:
+		parts = append(parts, "scrub "+formatTime(*a.LastFailureAt))
+	case a.AssuranceState == AssuranceFailed || a.AssuranceState == AssuranceCouldNotComplete:
+		parts = append(parts, "scrub "+a.AssuranceState)
+	}
+	if a.RecoveryState == RecoveryFailed || a.RecoveryState == RecoveryCouldNotComplete {
+		tested, next := "", ""
+		if a.RecoveryTestedAt != nil {
+			tested = formatTime(*a.RecoveryTestedAt)
+		}
+		if a.RecoveryNextDueAt != nil {
+			next = formatTime(*a.RecoveryNextDueAt)
+		}
+		parts = append(parts, "recovery "+a.RecoveryState+" "+tested+" "+next)
+	}
+	return strings.Join(parts, "; "), len(parts) > 0
+}
+
+func BadNewsSince(before, after []Placement) bool {
+	earlier := make(map[string]string, len(before))
+	for _, p := range before {
+		if report, bad := p.BadNews(); bad {
+			earlier[p.Medium] = report
+		}
+	}
+	for _, p := range after {
+		if report, bad := p.BadNews(); bad && earlier[p.Medium] != report {
+			return true
+		}
+	}
+	return false
+}
+
 // assuranceColumns is the tail of placementColumns, in the order
 // assuranceFields.dests scans it. Every one is read through the LEFT JOIN on
 // placement_assurance, so a copy with no row yields NULL for all of them and

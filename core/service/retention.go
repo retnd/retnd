@@ -397,7 +397,7 @@ type retentionPlanRecord struct {
 	planID            string
 	set               model.BackupSetID
 	inventoryRevision string
-	decidingRevision  string
+	baseline          []state.Record
 	configRevision    string
 
 	// reviewedRevision fingerprints the whole plan PreviewRetention
@@ -487,7 +487,7 @@ func (b *BackupService) newRetentionPlan(set model.BackupSetID, configRevision s
 		planID:            planID,
 		set:               set,
 		inventoryRevision: inventoryRevision,
-		decidingRevision:  computeDecidingRevision(plan.Records),
+		baseline:          plan.Records,
 		configRevision:    configRevision,
 		reviewedRevision:  computeReviewedRevision(plan),
 		createdAt:         created,
@@ -652,7 +652,7 @@ func (b *BackupService) beginRetentionApply(req ApplyRetentionRequest, stored re
 	if err != nil {
 		return fmt.Errorf("service: apply retention: an internal error occurred")
 	}
-	if computeDecidingRevision(current.Records) != stored.decidingRevision ||
+	if decidingChanged(stored.baseline, current.Records) ||
 		computeReviewedRevision(current) != stored.reviewedRevision {
 		return fmt.Errorf("%w: backup set %s changed since plan %s was previewed", ErrRetentionPlanStale, stored.set, req.PlanID)
 	}
@@ -701,7 +701,7 @@ func (b *BackupService) executeRetentionApply(req ApplyRetentionRequest, run *re
 		return
 	}
 	records := current.Records
-	baseline := stored.decidingRevision
+	baseline := stored.baseline
 	var setAside []model.ArtifactID
 	for pass := 0; pass <= len(current.Records)+1; pass++ {
 		reading, err := st.inner.ReadRestorePoint(b.ctx, stored.set, at, records)
@@ -713,12 +713,12 @@ func (b *BackupService) executeRetentionApply(req ApplyRetentionRequest, run *re
 		if done {
 			return
 		}
-		records, baseline = next, computeDecidingRevision(next)
+		records, baseline = next, next
 	}
 	b.failRetentionApply(run, opID, fmt.Errorf("service: apply retention: no restore point could be confirmed"), "no restore point could be confirmed, so no files were deleted")
 }
 
-func (b *BackupService) applyAfterRead(run *retentionRun, st *configState, stored retentionPlanRecord, at time.Time, opID string, reading *app.RestorePointReading, baseline string, first bool, setAside *[]model.ArtifactID) (next []state.Record, done bool) {
+func (b *BackupService) applyAfterRead(run *retentionRun, st *configState, stored retentionPlanRecord, at time.Time, opID string, reading *app.RestorePointReading, baseline []state.Record, first bool, setAside *[]model.ArtifactID) (next []state.Record, done bool) {
 	for !b.runOnce.TryLock() {
 		select {
 		case <-b.ctx.Done():
@@ -741,7 +741,7 @@ func (b *BackupService) applyAfterRead(run *retentionRun, st *configState, store
 		b.failRetentionApply(run, opID, fmt.Errorf("service: apply retention: an internal error occurred"), "an internal error occurred while applying retention, so no files were deleted")
 		return nil, true
 	}
-	if computeDecidingRevision(again.Records) != baseline || (first && computeReviewedRevision(again) != stored.reviewedRevision) {
+	if decidingChanged(baseline, again.Records) || (first && computeReviewedRevision(again) != stored.reviewedRevision) {
 		b.failRetentionApply(run, opID, stale(), "RETENTION_PLAN_STALE: the backup set changed while the restore point was being read, so nothing was deleted")
 		return nil, true
 	}
@@ -1102,17 +1102,28 @@ func omitPlacementInAMediumFreeDeployment() ([]RetentionMove, []string) {
 // plan going stale too often over a plan silently staying applyable
 // against a backup set that changed in some way this function did not
 // think to single out.
+func decidingChanged(before, after []state.Record) bool {
+	if computeDecidingRevision(before) != computeDecidingRevision(after) {
+		return true
+	}
+	earlier := make(map[model.ArtifactID][]state.Placement, len(before))
+	for _, rec := range before {
+		earlier[rec.Artifact] = rec.Placements
+	}
+	for _, rec := range after {
+		if state.BadNewsSince(earlier[rec.Artifact], rec.Placements) {
+			return true
+		}
+	}
+	return false
+}
+
 func computeDecidingRevision(records []state.Record) string {
 	stripped := make([]state.Record, len(records))
 	for i, rec := range records {
 		rec.Placements = append([]state.Placement(nil), rec.Placements...)
 		for j := range rec.Placements {
-			failure := rec.Placements[j].Assurance
-			rec.Placements[j].Assurance = state.Assurance{
-				LastFailureAt:       failure.LastFailureAt,
-				LastFailureReason:   failure.LastFailureReason,
-				ConsecutiveFailures: failure.ConsecutiveFailures,
-			}
+			rec.Placements[j].Assurance = state.Assurance{}
 			rec.Placements[j].VerificationClass = ""
 			rec.Placements[j].VerifiedAt = nil
 			rec.Placements[j].UpdatedAt = time.Time{}

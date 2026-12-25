@@ -20,7 +20,11 @@
   that finds the restore point unreadable or rotten while it is read, or while the apply waits for the
   lock, stops the deletes again, and an earlier good read is not reused once a failure was recorded
   after it started. An apply that cannot write down what it is about to delete deletes nothing, and
-  an apply with no such note after a restart says some files may have been deleted.
+  an apply with no such note after a restart says some files may have been deleted. A recovery test
+  that fails the restore point during the read, or while the apply waits, stops the deletes as well:
+  one rule on the placement (`BadNews`) says whether any check of a copy, scrub or recovery test,
+  has reported bad news, and the staleness check and the guard before the deletes both use it. Good
+  news never stops an apply.
 
 - The retention preview now says, in one sentence, which backup is read in full before the first delete
   of an apply, and the apply result lists any backup that read turned up as changed or unreadable and

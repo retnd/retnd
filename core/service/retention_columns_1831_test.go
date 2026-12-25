@@ -100,14 +100,14 @@ func walkTo(v reflect.Value, prefix, path string) reflect.Value {
 func TestIssue1831_EveryJournalColumnIsDecidedForTheStalenessCheck(t *testing.T) {
 	stops := map[string]bool{
 		"Placement.Assurance.AssuranceState":          false,
-		"Placement.Assurance.ConsecutiveFailures":     true,
+		"Placement.Assurance.ConsecutiveFailures":     false,
 		"Placement.Assurance.ContentVerifiedAt":       false,
 		"Placement.Assurance.LastBytesRead":           false,
 		"Placement.Assurance.LastCheckedAt":           false,
 		"Placement.Assurance.LastCheckedClass":        false,
 		"Placement.Assurance.LastDurationMS":          false,
 		"Placement.Assurance.LastFailureAt":           true,
-		"Placement.Assurance.LastFailureReason":       true,
+		"Placement.Assurance.LastFailureReason":       false,
 		"Placement.Assurance.NextDueAt":               false,
 		"Placement.Assurance.RecoveryBytesRead":       false,
 		"Placement.Assurance.RecoveryCleanupState":    false,
@@ -174,7 +174,7 @@ func TestIssue1831_EveryJournalColumnIsDecidedForTheStalenessCheck(t *testing.T)
 		}
 		changed := journalRow()
 		atPath(&changed, path, func(v reflect.Value) { bump(t, v, path) })
-		got := computeDecidingRevision([]state.Record{changed}) != computeDecidingRevision([]state.Record{journalRow()})
+		got := decidingChanged([]state.Record{journalRow()}, []state.Record{changed})
 		if got != want {
 			t.Errorf("%s: a change of it during the read stops the apply = %v, want %v", path, got, want)
 		}
