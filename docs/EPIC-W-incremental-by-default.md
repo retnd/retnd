@@ -276,6 +276,11 @@ Dependency order: this specification, then #1698, then {#1699, #1700, #1701}, th
 - [x] No document on `main` says the engine is off by default except ADR 0018.
 - [ ] The matrix has no `BLOCKED` row, and `scripts/ci-local.sh` is green with the new `gate_step`.
 
+### Known limits at the close
+
+- W2.4: the MinIO half of the bucket-backed domain is proven. A real off-site bucket is not run from here, and the owner runs it.
+- W2.6: the case runs on amd64 against 0.8.1 built from a2b0ee26. The arm64 run is made by hand at the release tree, and a set that removes its remote copy after a verified backup is not covered.
+
 ---
 
 # 7. TDD contract and planted violations
