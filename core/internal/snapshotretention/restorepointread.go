@@ -42,6 +42,21 @@ var ErrReadStillRunning = errors.New("snapshotretention: an earlier read of this
 
 var abandonedReads sync.Map
 
+func abandonedKey(bs config.BackupSet) string { return bs.UUID + "|" + string(bs.Repository.Domain) }
+
+func (p Pruner) abandonedStillRunning(bs config.BackupSet) bool {
+	running, ok := abandonedReads.Load(abandonedKey(bs))
+	if !ok {
+		return false
+	}
+	select {
+	case <-running.(chan struct{}):
+		return false
+	default:
+		return true
+	}
+}
+
 var ErrReadFirst = errors.New("snapshotretention: the restore point has to be read before anything is deleted")
 
 const (
@@ -211,6 +226,9 @@ func (p Pruner) RestorePointRead(ctx context.Context, now time.Time, bs config.B
 		fmt.Fprintf(&b, " (at %s/s)", humanBytes(rate))
 	}
 	b.WriteString(". If it cannot be read in full or is damaged, nothing in this backup set is deleted.")
+	if p.abandonedStillRunning(bs) {
+		b.WriteString(" An earlier read of it that was given up on is still running, so an apply is refused until the storage answers it.")
+	}
 	if bad := summary.LastBadAt; bad != nil && (summary.LastGoodAt == nil || summary.LastBadID > summary.LastGoodID) {
 		fmt.Fprintf(&b, " The last read of it found damage on %s: %s.", stamp(*bad), summary.LastBadReason)
 	}
@@ -234,10 +252,10 @@ func (p Pruner) ReadRestorePoint(ctx context.Context, now time.Time, bs config.B
 	if err != nil {
 		return Reading{}, fmt.Errorf("snapshotretention: reading the record of reads of run %s: %w", run.RunID, err)
 	}
-	if running, ok := abandonedReads.Load(bs.UUID); ok {
+	if running, ok := abandonedReads.Load(abandonedKey(bs)); ok {
 		select {
 		case <-running.(chan struct{}):
-			abandonedReads.Delete(bs.UUID)
+			abandonedReads.Delete(abandonedKey(bs))
 		default:
 			return Reading{}, ErrReadStillRunning
 		}
@@ -295,7 +313,7 @@ func (p Pruner) ReadRestorePoint(ctx context.Context, now time.Time, bs config.B
 		select {
 		case got = <-answer:
 		case <-time.After(abandonGrace):
-			abandonedReads.Store(bs.UUID, finished)
+			abandonedReads.Store(abandonedKey(bs), finished)
 			got = verified{err: fmt.Errorf("the repository did not answer after the read was stopped: %w", context.Cause(readCtx))}
 		}
 	}

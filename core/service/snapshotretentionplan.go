@@ -23,6 +23,8 @@ import (
 
 const ActionSnapshotRetentionApply = "snapshot_retention_apply"
 
+var ErrSnapshotReadStillRunning = snapshotretention.ErrReadStillRunning
+
 func toSnapshotRetentionPreview(id string, at time.Time, preview app.SnapshotRetentionPreview) SnapshotRetentionPreview {
 	out := SnapshotRetentionPreview{GeneratedAt: at, Selection: resolvedSelection(preview.Selection), RestorePointRead: preview.RestorePointRead}
 	runOf := map[string]string{}
