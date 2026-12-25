@@ -103,4 +103,28 @@ describe("RetentionPreviewDialog while the restore point is being read (#1831)",
     expect(screen.getByText("Plan rejected")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Review new plan" })).toBeTruthy();
   });
+  it("does not claim that no files were deleted when the apply failed after it began deleting", async () => {
+    const getOperation = vi.fn().mockResolvedValue(
+      operation("failed", "the apply was interrupted by a restart while deleting, so some files may already have been deleted: old.dump")
+    );
+    await applyWith(getOperation, vi.fn());
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(RETENTION_APPLY_POLL_MS);
+    });
+    expect(document.body.textContent).toContain("some files may already have been deleted: old.dump");
+    expect(document.body.textContent).not.toContain("No files were deleted");
+  });
+
+  it("says no files were deleted when the apply failed before it deleted anything", async () => {
+    const getOperation = vi.fn().mockResolvedValue(
+      operation("failed", "the apply was interrupted by a restart before it deleted anything, so no files were deleted")
+    );
+    await applyWith(getOperation, vi.fn());
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(RETENTION_APPLY_POLL_MS);
+    });
+    expect(document.body.textContent).toContain("No files were deleted");
+  });
 });
