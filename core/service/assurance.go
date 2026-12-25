@@ -47,6 +47,7 @@ const (
 
 // AssurancePolicy is one resolved scrub and recovery-test policy.
 type AssurancePolicy struct {
+	Priority     string
 	Scrub        AssuranceScrubPolicy
 	RecoveryTest AssuranceRecoveryTestPolicy
 }
@@ -99,6 +100,7 @@ type AssuranceSettings struct {
 // UpdateAssuranceSettingsRequest patches the deployment-wide block. A nil
 // field is left alone; a zero value clears the field back to its default.
 type UpdateAssuranceSettingsRequest struct {
+	Priority      *string
 	ScrubCadence  *time.Duration
 	ScrubStrategy *string
 
@@ -143,6 +145,7 @@ type BackupSetAssurance struct {
 // UpdateBackupSetAssuranceRequest patches one set's override. A nil field is
 // left alone; a zero value clears that field so it inherits again.
 type UpdateBackupSetAssuranceRequest struct {
+	Priority      *string
 	ScrubCadence  *time.Duration
 	ScrubStrategy *string
 
@@ -353,7 +356,8 @@ func assuranceHostKnobs(d config.AssuranceDefaults) []AssuranceHostKnob {
 
 func policyOf(a config.Assurance) AssurancePolicy {
 	return AssurancePolicy{
-		Scrub: AssuranceScrubPolicy{Cadence: a.Scrub.Cadence.Duration(), Strategy: a.Scrub.Strategy},
+		Priority: a.Priority,
+		Scrub:    AssuranceScrubPolicy{Cadence: a.Scrub.Cadence.Duration(), Strategy: a.Scrub.Strategy},
 		RecoveryTest: AssuranceRecoveryTestPolicy{
 			Mode: a.RecoveryTest.Mode, Cadence: a.RecoveryTest.Cadence.Duration(), ValidatorID: a.RecoveryTest.ValidatorID,
 			BuiltinCheck: a.RecoveryTest.BuiltinCheck,
@@ -400,6 +404,9 @@ func (b *BackupService) UpdateAssuranceSettings(_ context.Context, req UpdateAss
 	blk := cfg.AssuranceBlock
 	if blk == nil {
 		blk = &config.AssuranceBlock{}
+	}
+	if req.Priority != nil {
+		blk.Priority = strings.TrimSpace(*req.Priority)
 	}
 	if req.ScrubCadence != nil {
 		blk.Scrub.Cadence = config.Duration(*req.ScrubCadence)
@@ -485,7 +492,7 @@ func (b *BackupService) UpdateBackupSetAssurance(ctx context.Context, id string,
 		return BackupSetAssurance{}, ErrConfigNotFileBacked
 	}
 	if req.isEmpty() {
-		return BackupSetAssurance{}, fmt.Errorf("%w: this patch changes nothing; name at least one of scrub cadence, scrub strategy, recovery-test mode, cadence or validator", ErrInvalidRequest)
+		return BackupSetAssurance{}, fmt.Errorf("%w: this patch changes nothing; name at least one of priority, scrub cadence, scrub strategy, recovery-test mode, cadence or validator", ErrInvalidRequest)
 	}
 
 	b.configMu.Lock()
@@ -502,6 +509,9 @@ func (b *BackupService) UpdateBackupSetAssurance(ctx context.Context, id string,
 	o := bs.AssuranceConfig
 	if o == nil {
 		o = &config.AssuranceOverride{}
+	}
+	if req.Priority != nil {
+		o.Priority = strings.TrimSpace(*req.Priority)
 	}
 	if req.ScrubCadence != nil {
 		o.Scrub.Cadence = config.Duration(*req.ScrubCadence)

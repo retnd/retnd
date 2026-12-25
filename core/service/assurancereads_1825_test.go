@@ -31,8 +31,8 @@ func TestIssue1825_DriveLifeReadsASetOncePerCadenceAndFindsRotWithinIt(t *testin
 	if got.MetadataChangeFoundWithin != time.Hour {
 		t.Errorf("a write found within %s, want the poll interval", got.MetadataChangeFoundWithin)
 	}
-	if want := int64(float64(estimateSetBytes) / 7 * 1.5); !near(float64(got.MostBytesPerDay), float64(want)) {
-		t.Errorf("most per day = %d, want the default budget of 1.5 times the due volume, %d", got.MostBytesPerDay, want)
+	if want := float64(estimateSetBytes) / 7 * 1.5; !near(float64(got.MostBytesPerDay), want) {
+		t.Errorf("most per day = %d, want the default budget of 1.5 times the due volume, %.0f", got.MostBytesPerDay, want)
 	}
 }
 
@@ -90,7 +90,8 @@ func TestIssue1825_IntegrityWithNoRateIsHonestThatItsFiguresAreBounds(t *testing
 
 func TestIssue1825_IntegrityWithAMeasuredSpeedPutsARealNumberOnTheReadTime(t *testing.T) {
 	got := EstimateReads("integrity", ReadEstimateInput{SetBytes: estimateSetBytes, Cadence: estimateWeek, PollInterval: time.Hour, ObservedBytesPerSecond: 236_000_000})
-	readTime := time.Duration(float64(estimateSetBytes) / 236e6 * float64(time.Second))
+	observed := 236_000_000.0
+	readTime := seconds(float64(estimateSetBytes) / observed)
 	if !near(float64(got.LongestUndetected), float64(time.Hour+readTime)) || got.LongestUndetectedIsLowerBound || got.BytesPerDayIsUpperBound {
 		t.Errorf("got %+v, want one measured cycle, %s, with no bound caveats", got, time.Hour+readTime)
 	}

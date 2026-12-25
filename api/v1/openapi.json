@@ -8117,6 +8117,24 @@
           "strategy": {
             "type": "string",
             "description": "What a scrub reads: auto lets the engine pick the strongest read the copy's destination allows without cost, existence checks the copy is still there and the right size, content re-reads and re-hashes every byte."
+          },
+          "max_read_rate_bytes_per_second": {
+            "type": "integer",
+            "description": "The most bytes per second the verification reads (reconcile, scrub, recovery test, validator) may take together. 0 is unlimited. RESOLVED: under drive_life an unwritten rate is the product default, under integrity an unwritten rate is 0. Global only: one bucket paces every verification read, so a backup set's answer repeats the deployment's value.",
+            "format": "int64"
+          },
+          "max_read_rate_written": {
+            "type": "boolean",
+            "description": "Whether the operator wrote max_read_rate, as against the product filling it in."
+          },
+          "read_budget_per_day_bytes": {
+            "type": "integer",
+            "description": "The most bytes the scrub may read in a day. 0 means no budget. RESOLVED: an unwritten budget is the enabled sets' size over the scrub cadence, times 1.5, and integrity has none. Global only: the budget is shared by all sets, so a backup set's answer repeats the deployment's value.",
+            "format": "int64"
+          },
+          "read_budget_per_day_written": {
+            "type": "boolean",
+            "description": "Whether the operator wrote read_budget_per_day, as against the product deriving it."
           }
         }
       },
@@ -8197,6 +8215,14 @@
         "description": "The deployment-wide assurance policy, RESOLVED. A config that never mentions assurance reports the defaults here, which is the point: the default is good enough that nobody has to set it.",
         "additionalProperties": false,
         "properties": {
+          "priority": {
+            "type": "string",
+            "enum": [
+              "drive_life",
+              "integrity"
+            ],
+            "description": "What the assurance work is for. drive_life (the default, and what a config that never mentions it gets) checks a copy's file attributes every cycle and reads its bytes on the scrub's cadence, under a daily budget and a read rate limit, so the drives are read as little as possible. integrity reads and hashes every byte of every enabled local copy every cycle, with no daily budget, so a flipped bit is found within one cycle; the poll interval, the I/O priority and the byte counting still apply, and max_read_rate counts only if the operator wrote one. A backup set's own choice beats the deployment's, and a change counts from the next cycle with no restart. Hard disks are rated for a yearly workload that counts reads and writes together, so integrity does use up that rating; on flash, wear comes from writes and reads hardly count."
+          },
           "configured": {
             "type": "boolean",
             "description": "Whether config.yaml carries an assurance block at all. False means every value here is a default nobody had to set."
@@ -8245,6 +8271,11 @@
         "description": "PATCH the deployment-wide assurance block. Every field is nullable because this is a PATCH: omitted leaves the setting alone, and a zero or empty value clears it back to its default. A body that names nothing is refused.",
         "additionalProperties": false,
         "properties": {
+          "priority": {
+            "type": "string",
+            "description": "drive_life or integrity, for the deployment. Empty clears it back to drive_life.",
+            "x-go-pointer": true
+          },
           "scrub_cadence_seconds": {
             "type": "integer",
             "description": "The default scrub cadence. Zero clears it back to the product default. Below the one-hour floor is refused.",
@@ -8299,6 +8330,18 @@
             "description": "Zero clears it back to the default.",
             "format": "int64",
             "x-go-pointer": true
+          },
+          "scrub_max_read_rate_bytes_per_second": {
+            "type": "integer",
+            "description": "The verification read rate limit for the deployment, in bytes per second. 0 is unlimited, a negative value clears it back to its default. There is no per-set spelling.",
+            "format": "int64",
+            "x-go-pointer": true
+          },
+          "scrub_read_budget_per_day_bytes": {
+            "type": "integer",
+            "description": "The scrub's daily read budget for the deployment, in bytes. 0 means no budget, a negative value clears it back to its default. There is no per-set spelling.",
+            "format": "int64",
+            "x-go-pointer": true
           }
         }
       },
@@ -8314,6 +8357,14 @@
             "type": "boolean",
             "description": "True when this set carries its own assurance block. Reported rather than derived by comparing values: a set that pinned the same cadence as the deployment is not inheriting, and a later change to the deployment will not move it."
           },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "drive_life",
+              "integrity"
+            ],
+            "description": "What the assurance work is for. drive_life (the default, and what a config that never mentions it gets) checks a copy's file attributes every cycle and reads its bytes on the scrub's cadence, under a daily budget and a read rate limit, so the drives are read as little as possible. integrity reads and hashes every byte of every enabled local copy every cycle, with no daily budget, so a flipped bit is found within one cycle; the poll interval, the I/O priority and the byte counting still apply, and max_read_rate counts only if the operator wrote one. A backup set's own choice beats the deployment's, and a change counts from the next cycle with no restart. Hard disks are rated for a yearly workload that counts reads and writes together, so integrity does use up that rating; on flash, wear comes from writes and reads hardly count."
+          },
           "scrub": {
             "$ref": "#/components/schemas/AssuranceScrubPolicy"
           },
@@ -8324,6 +8375,7 @@
         "required": [
           "backup_set_id",
           "is_override",
+          "priority",
           "scrub",
           "recovery_test"
         ]
@@ -8333,6 +8385,11 @@
         "description": "PATCH one backup set's own assurance block. Omitted leaves a field alone and a zero or empty value clears it, so the set inherits it again. Clearing every field is the same as a reset. A body that names nothing is refused.",
         "additionalProperties": false,
         "properties": {
+          "priority": {
+            "type": "string",
+            "description": "drive_life or integrity, for this set. Empty clears it so the set follows the deployment's.",
+            "x-go-pointer": true
+          },
           "scrub_cadence_seconds": {
             "type": "integer",
             "description": "This set's scrub cadence. Zero clears it.",
@@ -11852,6 +11909,172 @@
         "required": [
           "error"
         ]
+      },
+      "AssuranceReadByOp": {
+        "type": "object",
+        "description": "Bytes the engine read from local copies for one kind of work.",
+        "additionalProperties": false,
+        "properties": {
+          "op": {
+            "type": "string",
+            "enum": [
+              "reconcile",
+              "scrub",
+              "recovery_test",
+              "validator",
+              "transfer",
+              "delete_gate"
+            ],
+            "description": "What the read was for. reconcile, scrub, recovery_test and validator share the paced read bucket; transfer and delete_gate are counted but not paced."
+          },
+          "bytes": {
+            "type": "integer",
+            "description": "Bytes read for it.",
+            "format": "int64"
+          }
+        }
+      },
+      "AssuranceReadsMode": {
+        "type": "object",
+        "description": "What one priority would cost the enabled backup sets, from their current size and the current settings. Both modes are always listed, so a screen can show the choice before it is saved.",
+        "additionalProperties": false,
+        "properties": {
+          "priority": {
+            "type": "string",
+            "enum": [
+              "drive_life",
+              "integrity"
+            ],
+            "description": "What the assurance work is for. drive_life (the default, and what a config that never mentions it gets) checks a copy's file attributes every cycle and reads its bytes on the scrub's cadence, under a daily budget and a read rate limit, so the drives are read as little as possible. integrity reads and hashes every byte of every enabled local copy every cycle, with no daily budget, so a flipped bit is found within one cycle; the poll interval, the I/O priority and the byte counting still apply, and max_read_rate counts only if the operator wrote one. A backup set's own choice beats the deployment's, and a change counts from the next cycle with no restart. Hard disks are rated for a yearly workload that counts reads and writes together, so integrity does use up that rating; on flash, wear comes from writes and reads hardly count."
+          },
+          "bytes_per_day": {
+            "type": "integer",
+            "description": "Expected bytes read per day from local copies.",
+            "format": "int64"
+          },
+          "bytes_per_day_is_upper_bound": {
+            "type": "boolean",
+            "description": "True when bytes_per_day is the most it could be: integrity with no read rate written, where the cycle's length depends on how fast the drive reads."
+          },
+          "most_bytes_per_day": {
+            "type": "integer",
+            "description": "The ceiling the settings impose, from the daily budget or the read rate. 0 means nothing limits it.",
+            "format": "int64"
+          },
+          "longest_undetected_seconds": {
+            "type": "integer",
+            "description": "The longest a flipped bit can go unnoticed under this priority: the time to read everything once plus the poll interval.",
+            "format": "int64"
+          },
+          "longest_undetected_is_lower_bound": {
+            "type": "boolean",
+            "description": "True when longest_undetected_seconds is the least it could be, because the time to read the sets once is not known."
+          },
+          "metadata_change_found_within_seconds": {
+            "type": "integer",
+            "description": "How soon a write, truncation or replacement of a copy is found: the poll interval.",
+            "format": "int64"
+          }
+        }
+      },
+      "AssuranceReadsSet": {
+        "type": "object",
+        "description": "One backup set's place in the read plan.",
+        "additionalProperties": false,
+        "properties": {
+          "backup_set_id": {
+            "type": "string"
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "drive_life",
+              "integrity"
+            ],
+            "description": "What the assurance work is for. drive_life (the default, and what a config that never mentions it gets) checks a copy's file attributes every cycle and reads its bytes on the scrub's cadence, under a daily budget and a read rate limit, so the drives are read as little as possible. integrity reads and hashes every byte of every enabled local copy every cycle, with no daily budget, so a flipped bit is found within one cycle; the poll interval, the I/O priority and the byte counting still apply, and max_read_rate counts only if the operator wrote one. A backup set's own choice beats the deployment's, and a change counts from the next cycle with no restart. Hard disks are rated for a yearly workload that counts reads and writes together, so integrity does use up that rating; on flash, wear comes from writes and reads hardly count."
+          },
+          "local_bytes": {
+            "type": "integer",
+            "description": "Bytes of the set's enabled local copies.",
+            "format": "int64"
+          },
+          "coverage_age_seconds": {
+            "type": "integer",
+            "description": "How long ago the oldest local copy of the set had its content last verified. Absent when a copy has never been verified.",
+            "format": "int64",
+            "x-go-omitempty": true
+          }
+        }
+      },
+      "AssuranceReadsResponse": {
+        "type": "object",
+        "description": "What the engine has read from local copies and what the settings would have it read.",
+        "additionalProperties": false,
+        "properties": {
+          "generated_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The clock this was computed against."
+          },
+          "bytes_today": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssuranceReadByOp"
+            },
+            "description": "Bytes read today, one row per kind of work, in a fixed order."
+          },
+          "read_budget_per_day_bytes": {
+            "type": "integer",
+            "description": "The scrub's daily budget in force for the deployment. 0 means none.",
+            "format": "int64"
+          },
+          "read_budget_remaining_bytes": {
+            "type": "integer",
+            "description": "What is left of today's budget. Absent when there is no budget.",
+            "format": "int64",
+            "x-go-omitempty": true
+          },
+          "read_rate_limit_bytes_per_second": {
+            "type": "integer",
+            "description": "The verification read rate limit in force. 0 is unlimited.",
+            "format": "int64"
+          },
+          "poll_interval_seconds": {
+            "type": "integer",
+            "description": "How often a cycle starts, measured from the end of the last one.",
+            "format": "int64"
+          },
+          "scrub_cadence_seconds": {
+            "type": "integer",
+            "description": "How often each copy is owed a content read under drive_life.",
+            "format": "int64"
+          },
+          "local_bytes": {
+            "type": "integer",
+            "description": "Bytes of the enabled sets' local copies this answer covers.",
+            "format": "int64"
+          },
+          "last_full_coverage_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When every enabled local copy had last been content-verified at once. Absent when that has not happened yet.",
+            "x-go-omitempty": true
+          },
+          "sets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssuranceReadsSet"
+            },
+            "description": "One row per enabled set."
+          },
+          "modes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssuranceReadsMode"
+            },
+            "description": "drive_life then integrity, each costed for the enabled sets and the current settings."
+          }
+        }
       }
     },
     "responses": {}
@@ -24561,6 +24784,100 @@
         "x-authenticated": true
       }
     },
+    "/assurance/reads": {
+      "get": {
+        "operationId": "getAssuranceReads",
+        "summary": "What the engine has read from local copies today, the budget and rate limit in force, how old each set's content coverage is, and what each priority would cost the enabled sets in bytes per day and in how long a flipped bit can go unnoticed. Read-only.",
+        "tags": [
+          "assurance"
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "backup_set",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Narrow the answer to one backup set, by its source/backup-set id. Omitted means every enabled set."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssuranceReadsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Refused: UNAUTHENTICATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "UNAUTHENTICATED"
+            ]
+          },
+          "404": {
+            "description": "Refused: BACKUP_SET_NOT_FOUND.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "BACKUP_SET_NOT_FOUND"
+            ]
+          },
+          "500": {
+            "description": "Refused: INTERNAL.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "INTERNAL"
+            ]
+          },
+          "503": {
+            "description": "Refused: NOT_CONFIGURED. This deployment has no configuration yet and is serving the first-run setup flow instead of the application. Every operation outside that flow answers this until setup completes, so a client can send the operator to setup rather than interpret a bare 404.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "NOT_CONFIGURED"
+            ]
+          }
+        },
+        "x-destructive-gate": false,
+        "x-idempotency-key": "none",
+        "x-optimistic-concurrency": null,
+        "x-csrf-required": false,
+        "x-authenticated": true
+      }
+    },
     "/system/first-run/skip": {
       "post": {
         "operationId": "skipFirstRunStep",
@@ -27306,7 +27623,8 @@
         "x-csrf-required": true,
         "x-authenticated": true
       }
-    },    "/encryption/keys/{id}/supersede": {
+    },
+    "/encryption/keys/{id}/supersede": {
       "post": {
         "operationId": "supersedeEncryptionKey",
         "summary": "Supersede an external key: nothing new is written under it, and its copies keep opening through any declared reference. Refused while a key provider (the deployment's or any set's, whatever the mode) still yields it, and for a managed key, which a rotation supersedes. Superseding a superseded key changes nothing.",

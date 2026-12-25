@@ -350,9 +350,8 @@ func (o checkOutcome) evidence() lifecycle.ReinstatementEvidence {
 // verify.go, internal/reconcile's localcheck.go and
 // internal/revalidate's checks.go: each package that has ever needed this
 // has kept its own copy rather than reach across a package boundary for
-// ten lines (see revalidate's own recomputeLocalHash doc, which names this
-// as the established convention), and this package follows the same,
-// already-established one.
+// ten lines, and this package follows the same, already-established
+// convention.
 func sha256File(path string) (string, error) {
 	f, err := os.Open(path)
 	if err != nil {

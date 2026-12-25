@@ -4,6 +4,12 @@
 
 Worth reading before you upgrade:
 
+- A config that carries the new `assurance.scrub.read_budget_per_day` key is refused by 0.8.1 and
+  older as an unknown key. Only a config somebody wrote it into has it, so a deployment that
+  never did is untouched; to roll back, delete the key by hand. This release also adds a
+  migration (`0026_scrub_budget_ledger.sql`) that an older build does not know about, so roll back
+  from a copy of the state directory, as you would for any migration.
+
 - A config that carries the new `retained_copy_encryption.previous_external_keys` key is refused by
   0.8.1 and older as an unknown key. Only `--keep-previous` (or `keep_previous` on the API) writes
   it, so a deployment that never used it is untouched; to roll back, delete the key by hand.
@@ -50,6 +56,16 @@ Worth reading before you upgrade:
   config that doesn't set it is untouched.
 
 ### Added
+
+- **A daily read budget for the scrub** (#1823). `assurance.scrub.read_budget_per_day` caps what
+  the scrub reads in any rolling 24 hours over all sets. Absent, it is 1.5 times what the sets owe
+  a day at their cadence, and `0` is no budget. When it runs out the pass stops and the copy it
+  was in keeps its place: the digest so far and the byte it reached are saved, so the next pass
+  resumes mid-file, and a file that was replaced since starts again from zero. The count lives in
+  the journal, so a container that restarts every hour does not read a budget an hour, and a clock
+  that jumps back does not hand out a second one. A copy flagged as changed goes first. If the
+  budget cannot cover the sets within their cadence there is one `scrub_budget_short` line a
+  day, and `retnd_scrub_budget_remaining_bytes` shows what is left.
 
 - **The release e2e runs suite-w and suite-d** (#1707, #1517). `run-tests-repo-gate.sh --full`
   runs retnd-tests' `make suite-w` (EPIC W's incremental story and the 0.8.1 upgrade and

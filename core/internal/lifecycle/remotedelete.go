@@ -721,12 +721,10 @@ func expectedLocalSize(rec state.Record) (size int64, source string, err error) 
 
 // sha256File reads path in full and returns its SHA-256, in hex.
 //
-// This is the same ten lines internal/reconcile's sha256File and
-// internal/revalidate's recomputeLocalHash already have, kept as a third
-// copy on the convention this tree already follows: a package that needs to
-// hash a file keeps its own reader rather than growing a dependency on
-// another package for it. See recomputeLocalHash's comment, which is where
-// that convention is written down.
+// This is the same ten lines internal/reconcile's sha256File already has,
+// kept as another copy on the convention this tree already follows: a
+// package that needs to hash a file keeps its own reader rather than growing
+// a dependency on another package for it.
 func sha256File(path string) (string, error) {
 	f, err := os.Open(path)
 	if err != nil {
