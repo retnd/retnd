@@ -801,11 +801,13 @@ see rather than something you have to suspect.
 ## Proactive alerting
 
 retnd can tell an administrator that something is wrong without anyone
-having to open the dashboard. It notifies on exactly four conditions
+having to open the dashboard. It started with four conditions
 (`docs/EPIC-B-multi-nas.md` §71): a **stale backup**, **repeated failure** on a backup
-set, a **changed SSH host key**, and **critical storage pressure**. That list is
-deliberately closed; this is one narrow notification path, not a general alerting
-framework, and it will not grow one in v1.
+set, a **changed SSH host key**, and **critical storage pressure**. Later epics added
+more kinds, among them `ENCRYPTION_KEY_UNRESOLVABLE`, raised when a set that requires
+encryption cannot resolve its key and its copies are being refused; the full list is
+`Kinds` in `core/internal/alert/alert.go`. This is still one narrow notification path, not a
+general alerting framework.
 
 It is off unless you turn it on:
 

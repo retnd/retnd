@@ -494,7 +494,7 @@ func (f *syncFakeBackend) SubmitRestorePlacement(_ context.Context, req service.
 			Access:     "restoring",
 			Detail:     "a restore of this copy is running; the provider reports whether a restore is finished and nothing else",
 			Wait:       "AWS publishes a standard restore from DEEP_ARCHIVE as taking up to twelve hours",
-			Billing:    "the provider bills for retrieving an object from DEEP_ARCHIVE, and this product has no price list",
+			Billing:    "the provider bills for retrieving an object from DEEP_ARCHIVE, and this product does not know your rates",
 		},
 	}
 	f.ops[op.ID] = op

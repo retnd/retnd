@@ -1429,7 +1429,7 @@ describe("httpApi requests the paths the contract declares", () => {
       restore: {
         window_days: 14,
         wait: "AWS publishes a standard restore from DEEP_ARCHIVE as taking up to twelve hours",
-        billing: "the provider bills for retrieving an object from DEEP_ARCHIVE, and this product has no price list"
+        billing: "the provider bills for retrieving an object from DEEP_ARCHIVE, and this product does not know your rates"
       }
     });
     vi.stubGlobal("fetch", fetchMock);
@@ -1462,7 +1462,7 @@ describe("httpApi requests the paths the contract declares", () => {
     expect(sub.operationId).toBe("op_9");
     expect(sub.windowDays).toBe(14);
     expect(sub.wait).toContain("twelve hours");
-    expect(sub.billing).toContain("no price list");
+    expect(sub.billing).toContain("does not know your rates");
   });
 
   it("never reads a percentage or a finishing time out of a restore, whatever the server sends", async () => {

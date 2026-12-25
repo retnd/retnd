@@ -429,7 +429,7 @@ func printArtifactCopies(copies []app.ArtifactCopy, layout string) {
 			fmt.Printf("  checkable_as:      nothing, while this copy's medium is not answering\n")
 		}
 		if c.RetrievalBilled {
-			fmt.Printf("  retrieval:         the provider bills to read this copy back; this product holds no price list and will not guess an amount\n")
+			fmt.Printf("  retrieval:         the provider bills to read this copy back; this product does not know your rates and will not guess an amount\n")
 		}
 		if c.Detail != "" {
 			fmt.Printf("  note:              %s\n", c.Detail)

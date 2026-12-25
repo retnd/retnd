@@ -164,7 +164,7 @@ export function BackupsSelectionBar({
             {archived + " of the " + selected.length + " selected " + (archived === 1 ? "is" : "are") + " in an archive class and must be restored by the provider before " + (archived === 1 ? "it" : "they") + " can be read."}
           </strong>
           <div style={{ marginTop: 4 }}>
-            Each restore takes hours and the provider bills for it. retnd holds no price list, so it shows no amount. Nothing starts until you tick the box once for the whole selection.
+            Each restore takes hours and the provider bills for it. retnd does not know your rates, so it shows no amount. Nothing starts until you tick the box once for the whole selection.
           </div>
           <label style={{ display: "inline-flex", gap: 6, alignItems: "center", marginTop: 8 }}>
             <input type="checkbox" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} />

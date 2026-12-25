@@ -25,15 +25,19 @@ file fails the build.
 
 ## What does it connect to?
 
-Four classes of destination, and the administrator chooses every member of all four:
-the SFTP sources configured as backup sources; any storage destination they configured to
-hold retained copies (an S3 bucket, or any endpoint that speaks the S3 API); if they
-configured account recovery, the SMTP server they nominated for the account's own mail;
-and, if they selected webhook alert delivery, the one URL they named for alerts, which
-receives a condition kind, what it is about (a backup set or a repository), a
-title, a short message and a time, and never a credential. Nothing else. The application
-makes no outbound connection that an administrator did not configure, and every host it
-will ever reach is visible in its own configuration.
+Five classes of destination, and the administrator chooses every member of all five:
+the SFTP sources configured as backup sources (read from, and written to when a recovery
+goes back to the source or a write check runs); any storage destination they configured to
+hold retained copies (an S3 bucket, or any endpoint that speaks the S3 API); the hosts they
+list under `workflows.exec_connections`, which need not be a backup source, where a workflow
+hook runs over SSH and receives its script and its environment; if they configured account
+recovery, the SMTP server they nominated for the account's own mail; and, if they selected
+webhook alert delivery, the one URL they named for alerts, which receives a condition kind,
+what it is about (a backup set or a repository), a title, a short message and a time, and
+never a credential. The application's own code makes no other outbound connection, and a
+test (`core/tests/privacygate`) fails when a package starts connecting out without an entry
+in `docs/compliance/outbound-data.md`, which lists every call site, what it sends and when.
+Every host it will ever reach is visible in its own configuration.
 
 The published URLs in this package's metadata point at the project's own source repository,
 its issue tracker and its container registry. Those are for a human reading the listing;
@@ -76,7 +80,7 @@ On the NAS, in locations the administrator picks at install time:
 
 ## Does any of it leave the NAS?
 
-Four things, each only where the administrator asked for it.
+Six things, each only where the administrator asked for it.
 
 - The account's own mail: an enrollment confirmation, a password-reset link, or a test
   message, sent to their own address through their own mail server.
@@ -84,15 +88,25 @@ Four things, each only where the administrator asked for it.
   may be a bucket they do not own or operate. With retained-copy encryption on, the copy
   sent there is the `age` file described above, with its object name in the
   clear. The sidecar is not sent. Nothing is sent to a destination nobody configured.
-- Recovered files, to the storage destination the administrator names for that recovery:
-  the files themselves and, when several backups are recovered at once, a
-  `recovery-manifest.json` beside them that lists each file's name, size and SHA-256.
+- Recovered files, to the one target the administrator names for that recovery: their
+  own browser (a download the app serves), a staging folder on the NAS, a storage
+  destination, or back to the source host over SFTP, which is the default of `retnd recover`
+  (a new folder under the source's path). For a storage destination and for the source host,
+  a recovery of several backups also writes a `recovery-manifest.json` beside the files that
+  lists each file's name, size and SHA-256.
+- Alerts, when webhook delivery is on: the kind, the backup set or repository it is about,
+  a title, a short message and a time, to the one URL the administrator named.
+- Workflow hooks, to a host the administrator listed under `workflows.exec_connections`:
+  the hook's script and its environment (which includes any secret the administrator put
+  in it) over an SSH session to that host.
 - The recovery bundle, only as a file the administrator exports to a place they choose.
   Nothing sends it anywhere.
 
-Nothing else. No catalog, no configuration and no credential is uploaded, mirrored,
-synchronised or reported anywhere, and nothing is reported to the project or to any third
-party.
+Nothing else leaves from the application's own code, which is what the test named above
+holds. The catalog and the configuration are not uploaded, mirrored or synchronised
+anywhere. Credentials go only where the administrator pointed them: a storage destination's
+keys sign requests to that destination, an SSH key authenticates to its own host. Nothing
+is reported to the project or to any third party.
 
 ## Data retention and deletion
 

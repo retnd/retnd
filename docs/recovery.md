@@ -1294,9 +1294,10 @@ Whether a key actually opens a copy is a different question, and `retnd validate
 report an existence check in its place.
 
 On a machine that cannot get the key back into a deployment, which is every machine
-after a lost host, the copy is opened with `retnd encryption decrypt` and the key from the recovery
-bundle, as [recovery without a terminal](recovery-without-a-terminal.md#6-an-encrypted-copy-has-to-be-opened-on-a-machine-with-no-state)
-walks through, per suite (the stock `age` tool is the independent fallback there: any release
+after a lost host, the copy is opened with `retnd encryption decrypt`, the key from the recovery
+bundle and the artifact's recorded SHA-256 (or the copy's sidecar, which sat beside the local copy
+on the lost host), as [recovery without a terminal](recovery-without-a-terminal.md#6-an-encrypted-copy-has-to-be-opened-on-a-machine-with-no-state)
+walks through, per suite (`decrypt` refuses to run with neither a sidecar nor a digest, so with only the bundle the stock `age` tool is the route that works, with no digest check: any release
 opens an `age/v1` copy, an `age-pq/v1` copy needs age 1.3 or newer, and the bundle's `format`
 field is the thing to check first). `retnd recover` itself does not
 decrypt, and `retnd encryption key import --bundle FILE` is what makes a rebuilt deployment know the key. The operations
