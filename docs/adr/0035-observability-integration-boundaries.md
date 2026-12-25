@@ -50,7 +50,7 @@ against guessing and hands an unauthenticated caller a CPU amplifier.
 ## Decision 3: no schema version on each log line
 
 The log schema's version is the `schema="1"` stream label the shipped pipelines set and an attribute
-on the once-per-process `startup` event.
+on the `startup` event, which `retnd run`, `retnd daemon` and `retnd-web serve` write once (`status` and a few verbs that change something, such as `encryption key create`, do not).
 
 Rejected: a `schema_version` field on every line, which costs bytes on every line of a high-volume
 stream to answer a question that changes once a year.

@@ -37,7 +37,7 @@ const (
 // hashes api/v1/openapi.json and compares. The full byte-for-byte
 // comparison still lives in scripts/api/check-contract-drift.sh, which is
 // the only thing that can also catch a hand edit to the body of this file.
-const ContractSHA256 = "d06ef3fbf280e910c4319099aeea269866ae5e0a595c896295391295ba1843b1"
+const ContractSHA256 = "6b587ae8c634efa36bd285d0fe2d5b1a8f3e268b95a1328517d12f405042d18b"
 
 // ErrorCode is a stable, machine-readable failure token. The human-readable
 // message beside it on the wire MAY change without notice; this may not.
@@ -1350,7 +1350,7 @@ var Endpoints = []Endpoint{
 	{
 		ID: "applySnapshotRetention", Method: "POST", Path: "/backup-sets/{source}/{set}/snapshot-retention/apply",
 		Authenticated: true, CSRFRequired: true, IdempotencyKey: "none", DestructiveGate: true, InsecureTransportAck: false, Concurrency: "inventory_revision+config_revision",
-		RequestSchema: "ApplyRetentionRequest", ResponseSchema: "SnapshotRetentionResponse", SuccessStatus: 200,
+		RequestSchema: "ApplyRetentionRequest", ResponseSchema: "SnapshotRetentionResponse", SuccessStatus: 202,
 		ErrorCodes: map[int][]ErrorCode{
 			400: {ErrorCodeInvalidRequest, ErrorCodeBackupSetNotIncremental},
 			401: {ErrorCodeUnauthenticated},
@@ -5707,6 +5707,8 @@ type SnapshotRetentionResponse struct {
 	KeepCount         int                        `json:"keep_count"`
 	OperationID       string                     `json:"operation_id,omitempty"`
 	PlanID            string                     `json:"plan_id,omitempty"`
+	RestorePointRead  string                     `json:"restore_point_read,omitempty"`
+	Running           bool                       `json:"running,omitempty"`
 	Selection         string                     `json:"selection,omitempty"`
 	Slots             []RetentionTierSlots       `json:"slots,omitempty"`
 	Verdicts          []SnapshotRetentionVerdict `json:"verdicts"`

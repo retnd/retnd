@@ -1,5 +1,6 @@
 import { RetndError } from "@shared/api/contracts";
 import type { RetndApi } from "@shared/api/contracts";
+import type { Operation } from "@shared/types/operation";
 
 export const RETENTION_APPLY_POLL_MS = 1500;
 
@@ -31,13 +32,13 @@ export async function followRetentionApply(
   api: Pick<RetndApi, "getOperation">,
   operationId: string,
   isLive: () => boolean
-): Promise<void> {
+): Promise<Operation | undefined> {
   for (;;) {
     await new Promise((resolve) => setTimeout(resolve, RETENTION_APPLY_POLL_MS));
-    if (!isLive()) return;
+    if (!isLive()) return undefined;
     const operation = await api.getOperation(operationId);
-    if (!isLive()) return;
-    if (operation.status === "completed") return;
+    if (!isLive()) return undefined;
+    if (operation.status === "completed") return operation;
     if (operation.status === "failed") throw failure(operation.error);
   }
 }

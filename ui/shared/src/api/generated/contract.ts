@@ -16,7 +16,7 @@ export const API_BASE_PATH = "/api/v1";
  *  A contract edited without regenerating changes this value, so the
  *  change is visible in review as well as to
  *  scripts/api/check-contract-drift.sh. */
-export const CONTRACT_SHA256 = "d06ef3fbf280e910c4319099aeea269866ae5e0a595c896295391295ba1843b1";
+export const CONTRACT_SHA256 = "6b587ae8c634efa36bd285d0fe2d5b1a8f3e268b95a1328517d12f405042d18b";
 
 /** Codes a server may actually put on the wire. */
 export const WIRE_ERROR_CODES = [
@@ -1801,7 +1801,7 @@ export const API_OPERATIONS: readonly ContractOperation[] = [
     concurrency: "inventory_revision+config_revision",
     requestSchema: "ApplyRetentionRequest",
     responseSchema: "SnapshotRetentionResponse",
-    successStatus: 200,
+    successStatus: 202,
     errorCodes: {
       400: ["INVALID_REQUEST", "BACKUP_SET_NOT_INCREMENTAL"],
       401: ["UNAUTHENTICATED"],
@@ -4245,7 +4245,7 @@ export interface WireAssuranceOperationRecord {
 /** Bytes the engine read from local copies for one kind of work. */
 export interface WireAssuranceReadByOp {
   bytes?: number;
-  op?: "reconcile" | "scrub" | "recovery_test" | "validator" | "transfer" | "delete_gate";
+  op?: "reconcile" | "scrub" | "recovery_test" | "validator" | "snapshot_read" | "transfer" | "delete_gate";
 }
 
 /** What one priority would cost the enabled backup sets, from their
@@ -7080,6 +7080,8 @@ export interface WireSnapshotRetentionResponse {
   keep_count?: number;
   operation_id?: string;
   plan_id?: string;
+  restore_point_read?: string;
+  running?: boolean;
   selection?: "overlapping" | "additional";
   slots?: WireRetentionTierSlots[];
   verdicts: WireSnapshotRetentionVerdict[];

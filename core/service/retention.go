@@ -779,10 +779,13 @@ func interruptedRetentionApplies(journal *state.Journal, logger *obs.Logger) {
 		return
 	}
 	for _, op := range ops {
-		if op.Action != ActionRetentionApply || (op.Status != state.OperationQueued && op.Status != state.OperationRunning) {
+		if (op.Action != ActionRetentionApply && op.Action != ActionSnapshotRetentionApply) || (op.Status != state.OperationQueued && op.Status != state.OperationRunning) {
 			continue
 		}
 		reason := "interrupted by restart, " + deletedSentence(op.Result)
+		if op.Action == ActionSnapshotRetentionApply {
+			reason = "interrupted by restart, some snapshots may already have been deleted; open the retention plan again to see what is left"
+		}
 		if err := journal.FailOperation(context.Background(), op.OperationID, now(), reason); err != nil {
 			logger.Error(context.Background(), "fail-interrupted-retention-apply", err)
 		}
