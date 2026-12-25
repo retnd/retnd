@@ -58,6 +58,8 @@ test.describe("#1820 jumping to a panel", () => {
   test("#1820 the entry for the panel in view is current as the page scrolls, and the hash follows", async ({ page }) => {
     await openSettings(page);
     await expect(tree(page).getByRole("treeitem").first()).toHaveAttribute("aria-current", "location");
+    const heightBefore = await page.evaluate(() => document.documentElement.scrollHeight);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight), { intervals: [100], timeout: 1500, message: "the page was still growing when the spec scrolled" }).toBe(heightBefore);
     await page.locator("#system-information").evaluate((el) => el.scrollIntoView({ block: "start", behavior: "instant" }));
     await expect(item(page, "System information")).toHaveAttribute("aria-current", "location");
     await expect(tree(page).locator("[aria-current=location]")).toHaveCount(1);
