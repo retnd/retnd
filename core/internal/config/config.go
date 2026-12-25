@@ -165,6 +165,9 @@ type Config struct {
 	// never the pointer above.
 	Observability Observability `yaml:"-"`
 
+	DrivesBlock *DrivesBlock `yaml:"drives,omitempty"`
+	Drives      Drives       `yaml:"-"`
+
 	// AssuranceBlock is the deployment-wide assurance policy (EPIC Q,
 	// Q1.4). Nil means "the operator wrote nothing", which resolves to
 	// good defaults, and omitempty keeps a config that never mentions it

@@ -16,7 +16,7 @@ export const API_BASE_PATH = "/api/v1";
  *  A contract edited without regenerating changes this value, so the
  *  change is visible in review as well as to
  *  scripts/api/check-contract-drift.sh. */
-export const CONTRACT_SHA256 = "d41d6e6ed0d84f76f582401510523db2cc4c2182a5e74b359bed7c75e4454adf";
+export const CONTRACT_SHA256 = "dbf10bbd6125f47765cc59a8ec048a21f14adbdd70cb52bd78439dc215eff342";
 
 /** Codes a server may actually put on the wire. */
 export const WIRE_ERROR_CODES = [
@@ -2193,6 +2193,25 @@ export const API_OPERATIONS: readonly ContractOperation[] = [
       401: ["UNAUTHENTICATED"],
       403: ["CSRF_TOKEN_MISSING", "CSRF_TOKEN_MISMATCH"],
       500: ["INTERNAL"],
+    }
+  },
+  {
+    id: "listDrives",
+    method: "GET",
+    path: "/drives",
+    authenticated: true,
+    csrfRequired: false,
+    idempotencyKey: "none",
+    destructiveGate: false,
+    insecureTransportAck: false,
+    concurrency: "",
+    requestSchema: "",
+    responseSchema: "DrivesResponse",
+    successStatus: 200,
+    errorCodes: {
+      401: ["UNAUTHENTICATED"],
+      500: ["INTERNAL"],
+      503: ["NOT_CONFIGURED"],
     }
   },
   {
@@ -4749,6 +4768,88 @@ export interface WireDestructiveOperationsStatus {
   reason: string;
   state: "open" | "shut";
   step_up_required: boolean;
+}
+
+/** One drive. Every number that the drive or the kernel did not give
+ *  is null, never zero, and missing says why. */
+export interface WireDrive {
+  health?: "passed" | "failing" | "unknown";
+  id?: string;
+  kind?: "nvme" | "ssd" | "hdd" | "virtual" | "network" | "unknown";
+  missing?: WireDriveMissing[];
+  model?: string;
+  path?: string;
+  power_on_days?: number | null;
+  rates?: WireDriveRates;
+  rating_source?: "setting" | "table" | "wear" | null;
+  rating_source_url?: string | null;
+  rating_tbw?: number | null;
+  read_bytes?: number | null;
+  read_ops?: number | null;
+  sets?: string[];
+  size_bytes?: number | null;
+  temperature_c?: number | null;
+  warnings?: WireDriveWarning[];
+  wear_used?: number | null;
+  workload?: WireDriveWorkload;
+  write_ops?: number | null;
+  written_bytes?: number | null;
+  years_left?: WireDriveYearsLeft;
+  years_left_reason?: string | null;
+}
+
+/** Something that stops a number from being shown, and what to do
+ *  about it. */
+export interface WireDriveMissing {
+  allow?: string | null;
+  what?: string;
+  why?: string;
+}
+
+/** Rates over the interval between two reads of the kernel's
+ *  counters. Only whole drives are counted, never the partitions or
+ *  layers above them, so nothing is counted twice. */
+export interface WireDriveRates {
+  read_bps?: number;
+  read_ops_ps?: number;
+  retnd_read_bps?: number | null;
+  retnd_write_bps?: number | null;
+  write_bps?: number;
+  write_ops_ps?: number;
+}
+
+/** Something to look at. */
+export interface WireDriveWarning {
+  code?: string;
+  message?: string;
+}
+
+/** A hard disk's yearly workload, reads and writes together, against
+ *  what the maker rates it for. */
+export interface WireDriveWorkload {
+  rated_tb_per_year?: number | null;
+  tb_per_year?: number | null;
+}
+
+/** Years until the rated endurance is used up at the rate of the last
+ *  weeks. */
+export interface WireDriveYearsLeft {
+  basis?: "weekly_writes" | "lifetime_average";
+  mean?: number;
+  sd?: number | null;
+  weeks?: number;
+}
+
+/** What retnd knows about the drives under its backup sets, read from
+ *  the drives' own health logs once a day and from the kernel's
+ *  counters on every request. enabled is false, and drives empty, for
+ *  a deployment that has no drives block in its configuration. */
+export interface WireDrivesResponse {
+  drives?: WireDrive[];
+  enabled?: boolean;
+  missing?: WireDriveMissing[];
+  read_at?: string | null;
+  reader?: string;
 }
 
 /** One plaintext copy and what a run would do with it. verdict is

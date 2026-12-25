@@ -8849,6 +8849,333 @@
           }
         }
       },
+      "DrivesResponse": {
+        "type": "object",
+        "description": "What retnd knows about the drives under its backup sets, read from the drives' own health logs once a day and from the kernel's counters on every request. enabled is false, and drives empty, for a deployment that has no drives block in its configuration.",
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "False when the configuration has no drives block."
+          },
+          "read_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the health logs were last read. Null before the first read."
+          },
+          "reader": {
+            "type": "string",
+            "description": "Where the health logs come from: smartctl (the program, found on the path or named in the configuration), report_file (a file the host writes) or none."
+          },
+          "drives": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Drive"
+            },
+            "description": "One row per drive under a backup set, and per configured device that no set uses."
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DriveMissing"
+            },
+            "description": "What is missing for the whole page, such as no smartctl at all, each with the way to allow it."
+          }
+        }
+      },
+      "Drive": {
+        "type": "object",
+        "description": "One drive. Every number that the drive or the kernel did not give is null, never zero, and missing says why.",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The kernel's name for the whole drive, such as sda or nvme0n1. Partitions, md, LVM and device mapper layers are never rows."
+          },
+          "path": {
+            "type": "string",
+            "description": "The device path smartctl is asked about."
+          },
+          "model": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "nvme",
+              "ssd",
+              "hdd",
+              "virtual",
+              "network",
+              "unknown"
+            ],
+            "description": "nvme, ssd, hdd, virtual (a disk a hypervisor presents), network (a share) or unknown."
+          },
+          "size_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "sets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The backup sets whose placements live on this drive, as source/backup-set ids."
+          },
+          "read_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Lifetime bytes read, as the drive counts them."
+          },
+          "written_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Lifetime bytes written, as the drive counts them."
+          },
+          "read_ops": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Lifetime read operations, where the drive counts them."
+          },
+          "write_ops": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Lifetime write operations, where the drive counts them."
+          },
+          "rates": {
+            "$ref": "#/components/schemas/DriveRates",
+            "description": "Current rates from the kernel's counters, read once on every request and compared with the previous read. Absent until two reads exist.",
+            "x-go-omitempty": true,
+            "x-go-pointer": true
+          },
+          "wear_used": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How much of the drive's life the drive says it has used, in percent. SSD and NVMe only."
+          },
+          "power_on_days": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Power-on time in days."
+          },
+          "temperature_c": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "health": {
+            "type": "string",
+            "enum": [
+              "passed",
+              "failing",
+              "unknown"
+            ],
+            "description": "The drive's own verdict: passed, failing or unknown."
+          },
+          "rating_tbw": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Rated endurance in terabytes written (10^12 bytes). SSD and NVMe only. Never set for a hard disk."
+          },
+          "rating_source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "setting",
+              "table",
+              "wear"
+            ],
+            "description": "Where rating_tbw came from: setting, table or wear."
+          },
+          "rating_source_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The maker's page or datasheet behind a table rating."
+          },
+          "years_left": {
+            "$ref": "#/components/schemas/DriveYearsLeft",
+            "description": "Absent for a hard disk, and when there is no rating or no writes to go on; years_left_reason says which.",
+            "x-go-omitempty": true,
+            "x-go-pointer": true
+          },
+          "years_left_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why years_left is absent: no_rating, no_writes, not_enough_data, hard_disk or not_available."
+          },
+          "workload": {
+            "$ref": "#/components/schemas/DriveWorkload",
+            "description": "Hard disks only: the yearly workload against the maker's rating.",
+            "x-go-omitempty": true,
+            "x-go-pointer": true
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DriveWarning"
+            }
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DriveMissing"
+            },
+            "description": "What this drive is missing and how to allow it."
+          }
+        }
+      },
+      "DriveRates": {
+        "type": "object",
+        "description": "Rates over the interval between two reads of the kernel's counters. Only whole drives are counted, never the partitions or layers above them, so nothing is counted twice.",
+        "additionalProperties": false,
+        "properties": {
+          "read_bps": {
+            "type": "number"
+          },
+          "write_bps": {
+            "type": "number"
+          },
+          "read_ops_ps": {
+            "type": "number"
+          },
+          "write_ops_ps": {
+            "type": "number"
+          },
+          "retnd_read_bps": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Bytes per second retnd itself read. Null when more than one drive holds retnd data, because the counters are not split by drive."
+          },
+          "retnd_write_bps": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Always null today: retnd does not count its own writes by drive."
+          }
+        }
+      },
+      "DriveYearsLeft": {
+        "type": "object",
+        "description": "Years until the rated endurance is used up at the rate of the last weeks.",
+        "additionalProperties": false,
+        "properties": {
+          "mean": {
+            "type": "number"
+          },
+          "sd": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "The spread of the weekly writes carried through to years. Null when there are fewer than four full weeks."
+          },
+          "basis": {
+            "type": "string",
+            "enum": [
+              "weekly_writes",
+              "lifetime_average"
+            ],
+            "description": "weekly_writes (the mean of the last full weeks) or lifetime_average (everything the drive has written over its power-on time)."
+          },
+          "weeks": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Full weeks the estimate is built from."
+          }
+        }
+      },
+      "DriveWorkload": {
+        "type": "object",
+        "description": "A hard disk's yearly workload, reads and writes together, against what the maker rates it for.",
+        "additionalProperties": false,
+        "properties": {
+          "tb_per_year": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Terabytes read and written per year at the lifetime rate."
+          },
+          "rated_tb_per_year": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "The maker's workload rating in terabytes per year. Null when no rating is known."
+          }
+        }
+      },
+      "DriveWarning": {
+        "type": "object",
+        "description": "Something to look at.",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "years_below_one, health_failing, workload_over_rating, past_rating, reallocated_sectors, pending_sectors, media_errors or critical_warning."
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "DriveMissing": {
+        "type": "object",
+        "description": "Something that stops a number from being shown, and what to do about it.",
+        "additionalProperties": false,
+        "properties": {
+          "what": {
+            "type": "string",
+            "description": "smartctl, device_access, report_file, rating, not_available or devices."
+          },
+          "why": {
+            "type": "string"
+          },
+          "allow": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The step that would allow it, such as the device to pass into the container."
+          }
+        }
+      },
       "AssuranceDueResponse": {
         "type": "object",
         "description": "The scrub schedule, most overdue first, computed from each set's resolved policy.",
@@ -24875,6 +25202,76 @@
         "x-idempotency-key": "none",
         "x-optimistic-concurrency": null,
         "x-csrf-required": true,
+        "x-authenticated": true
+      }
+    },
+    "/drives": {
+      "get": {
+        "operationId": "listDrives",
+        "summary": "The drives under the backup sets: lifetime reads and writes, rates, wear, temperature, health, and years left as a mean and a standard deviation. Read-only. Never starts a self-test and never writes to a device.",
+        "tags": [
+          "drives"
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DrivesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Refused: UNAUTHENTICATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "UNAUTHENTICATED"
+            ]
+          },
+          "500": {
+            "description": "Refused: INTERNAL.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "INTERNAL"
+            ]
+          },
+          "503": {
+            "description": "Refused: NOT_CONFIGURED. This deployment has no configuration yet and is serving the first-run setup flow instead of the application. Every operation outside that flow answers this until setup completes, so a client can send the operator to setup rather than interpret a bare 404.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "NOT_CONFIGURED"
+            ]
+          }
+        },
+        "x-destructive-gate": false,
+        "x-idempotency-key": "none",
+        "x-optimistic-concurrency": null,
+        "x-csrf-required": false,
         "x-authenticated": true
       }
     },
