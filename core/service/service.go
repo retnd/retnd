@@ -466,6 +466,7 @@ func New(cfg *config.Config, journal *state.Journal, tr transport.Transport, log
 	// a job somebody else is still doing and still billing for (EPIC E,
 	// FR-34). Its real state is re-derived by asking the provider; see
 	// internal/archive.Restorer.Derive.
+	interruptedRetentionApplies(journal, logger)
 	if _, err := journal.FailInterruptedOperations(context.Background(), now(), "interrupted by restart", externallyExecutedActions...); err != nil {
 		logger.Error(context.Background(), "sweep-interrupted-operations", err)
 	}

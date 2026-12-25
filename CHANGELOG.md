@@ -11,7 +11,12 @@
   deleted. `retnd retention apply` still waits. A restore point that also has a copy on a medium is
   now read from its local copy before an older copy is deleted, and one that only lives on a medium
   holds the deletes unless a full read of that copy is on record from the last scrub cadence. The
-  restore point sentence is now a proper sentence (#1831).
+  restore point sentence is now a proper sentence (#1831). A scrub that finds a copy good while the
+  restore point is read no longer makes the apply stale, only a change to what would be deleted or
+  kept does. When the newest copy turns out bad, the next restore point is read outside the cycle lock
+  too, and a copy that cannot be read holds the deletes without a second read. A failed apply says
+  what it knows: "no files were deleted" only when that is so, and after a restart in the middle of
+  the deletes it says some files may already be gone and names the ones the plan was deleting.
 
 - The retention preview now says, in one sentence, which backup is read in full before the first delete
   of an apply, and the apply result lists any backup that read turned up as changed or unreadable and
