@@ -45,7 +45,7 @@ export function ReadPlanFields({ draft, saved, onChange, readOnly, reads, scope 
             <FieldHelp label="Read rate limit" help={FIELD_HELP.assuranceReadRate}>
               {(helpId) => (
                 <input className="input input--mono" aria-label="Read rate limit" aria-describedby={helpId} value={draft.rate} disabled={readOnly}
-                  placeholder={draft.priority === "integrity" ? "no limit" : "40MB"} style={{ width: 100 }} onChange={(e) => onChange({ rate: e.target.value })} />
+                  placeholder={draft.priority === "integrity" ? "no limit" : "40MiB"} style={{ width: 100 }} onChange={(e) => onChange({ rate: e.target.value })} />
               )}
             </FieldHelp>
             <FieldHelp label="Daily read budget" help={FIELD_HELP.assuranceReadBudget}>

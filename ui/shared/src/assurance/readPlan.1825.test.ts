@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AssuranceReads } from "@shared/api/contracts";
-import { coverageWarning, parseByteSize, yearlyShare } from "./readPlan";
+import { coverageWarning, formatByteSize, parseByteSize, yearlyShare } from "./readPlan";
 
 const reads = (over: Partial<AssuranceReads> = {}, lifeUndetected = 7 * 86_400 + 5940): AssuranceReads => ({
   generatedAt: "2026-12-24T00:00:00Z", since: null, bytesToday: [], budget: { bytesPerDay: 100e9, remainingBytes: 50e9 }, readRateLimit: null,
@@ -36,8 +36,17 @@ describe("#1825 the warning when the budget cannot cover the cadence", () => {
 });
 
 describe("#1825 byte sizes the way the configuration spells them", () => {
-  it.each([["40MB", 40 * 1024 ** 2], ["1GB", 1024 ** 3], ["500 KB", 500 * 1024], ["0", 0], ["1.5GB", 1.5 * 1024 ** 3], ["2TB", 2 * 1024 ** 4]])("%s", (text, n) => {
+  it.each([["40MB", 40e6], ["1GB", 1e9], ["500 KB", 500e3], ["0", 0], ["1.5GB", 1.5e9], ["2TB", 2e12], ["40MiB", 40 * 1024 ** 2], ["1GiB", 1024 ** 3], ["500 KiB", 500 * 1024], ["2TiB", 2 * 1024 ** 4]])("%s", (text, n) => {
     expect(parseByteSize(text)).toBe(n);
+  });
+
+  it.each([["100GB"], ["40MB"], ["2TB"], ["500KB"], ["40MiB"], ["3GiB"], ["0"]])("%s is shown back as typed", (text) => {
+    expect(formatByteSize(parseByteSize(text)!)).toBe(text);
+  });
+
+  it("shows a size that is only exact in binary with the binary unit, and anything else as bytes", () => {
+    expect(formatByteSize(40 * 1024 ** 2)).toBe("40MiB");
+    expect(formatByteSize(1234567)).toBe("1234567");
   });
 
   it.each(["", "MB", "-4MB", "forty", "12 parsecs"])("refuses %j", (text) => {

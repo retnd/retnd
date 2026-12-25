@@ -3,12 +3,15 @@ import { decimalBytes, duration, percent } from "@shared/utilities/format";
 import { formatCadence } from "./duration";
 
 const DAY = 86_400;
-const SIZE_UNITS: Record<string, number> = { b: 1, kb: 1024, mb: 1024 ** 2, gb: 1024 ** 3, tb: 1024 ** 4 };
+const SIZE_UNITS: Record<string, number> = {
+  b: 1, kb: 1e3, mb: 1e6, gb: 1e9, tb: 1e12,
+  kib: 1024, mib: 1024 ** 2, gib: 1024 ** 3, tib: 1024 ** 4
+};
 
 export function parseByteSize(text: string): number | null {
   const m = /^\s*(\d+(?:\.\d+)?)\s*([a-z]*)\s*$/i.exec(text);
   if (!m) return null;
-  const spelled = m[2].toLowerCase().replace(/ib$/, "b");
+  const spelled = m[2].toLowerCase();
   const unit = spelled === "" ? "b" : spelled.length === 1 && spelled !== "b" ? spelled + "b" : spelled;
   const factor = SIZE_UNITS[unit];
   return factor === undefined ? null : Math.round(Number(m[1]) * factor);
@@ -34,7 +37,7 @@ export function daysOrHours(seconds: number): string {
 }
 
 export function formatByteSize(n: number): string {
-  for (const [unit, factor] of [["TB", 1024 ** 4], ["GB", 1024 ** 3], ["MB", 1024 ** 2], ["KB", 1024]] as const) {
+  for (const [unit, factor] of [["TB", 1e12], ["GB", 1e9], ["MB", 1e6], ["KB", 1e3], ["TiB", 1024 ** 4], ["GiB", 1024 ** 3], ["MiB", 1024 ** 2], ["KiB", 1024]] as const) {
     if (n >= factor && n % factor === 0) return n / factor + unit;
   }
   return String(n);
