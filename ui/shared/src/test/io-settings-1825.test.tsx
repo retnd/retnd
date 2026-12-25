@@ -94,7 +94,7 @@ describe("#1825 the settings card chooses priority, read rate and budget", () =>
     await user.type(screen.getByRole("textbox", { name: "Daily read budget" }), "100GB");
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(patch).toHaveBeenCalledTimes(1));
-    expect(patch).toHaveBeenCalledWith({ scrubMaxReadRate: 20 * 1024 ** 2, scrubReadBudgetPerDay: 100 * 1024 ** 3 });
+    expect(patch).toHaveBeenCalledWith({ scrubMaxReadRate: 20e6, scrubReadBudgetPerDay: 100e9 });
   });
 
   it("refuses a size it cannot read and keeps Save off", async () => {

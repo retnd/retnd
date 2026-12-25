@@ -914,6 +914,7 @@ assurance:
   the local copies, times 24 hours over the cadence). A set of 2 TB read every 7 days owes about
   290 GB a day and gets about 430 GB. `0` means no budget at all, which is how it behaved before.
   It is written in bytes, like every other size in the config (`200000000000` is 200 GB), and it is a deployment-wide setting, so a backup set cannot carry its own.
+  The file and the `retnd assurance` flags (`--scrub-read-budget-per-day`, `--scrub-max-read-rate`) take plain byte counts, no unit. The Settings fields for the budget and the read rate take a size with a unit instead: KB, MB, GB and TB are decimal (`100GB` is 100,000,000,000 bytes), KiB, MiB, GiB and TiB are binary, and the saved value is shown back in the field and on the cards in the same units.
 - **When it runs out,** the pass stops reading. A copy that was part way through keeps the digest
   it had computed and where it stopped, and the next pass picks up from that byte instead of
   starting over, so a 16 GB dump is not read from zero every day. That is not a failure of the

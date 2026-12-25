@@ -125,14 +125,14 @@ export const FIELD_HELP = {
     what: "The most bytes per second the verification reads may take together: reconcile, scrub, recovery tests and validators.",
     example: "40MB",
     effect:
-      "Saves the limit in bytes per second. Empty keeps the default, which is 40MB under drive life and no limit under integrity. 0 means no limit. Transfers and the check before a remote delete are counted but never slowed."
+      "Saves the limit in bytes per second. KB, MB, GB and TB are decimal (1MB is 1,000,000 bytes), KiB, MiB, GiB and TiB are binary. Empty keeps the default, which is 40MiB (41943040 bytes) under drive life and no limit under integrity. 0 means no limit. Transfers and the check before a remote delete are counted but never slowed."
   },
 
   assuranceReadBudget: {
     what: "The most bytes the scrub may read in one day. Empty uses the size of the enabled sets over the cadence, times 1.5.",
     example: "100GB",
     effect:
-      "Saves the budget in bytes. 0 means no budget. Under integrity there is no daily budget and this value is not used. Older releases refuse the key, so it is only written when you set it."
+      "Saves the budget in bytes. KB, MB, GB and TB are decimal (100GB is 100,000,000,000 bytes), KiB, MiB, GiB and TiB are binary. 0 means no budget. Under integrity there is no daily budget and this value is not used. Older releases refuse the key, so it is only written when you set it."
   },
 
   assuranceScrubStrategy: {
