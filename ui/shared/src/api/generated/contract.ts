@@ -16,7 +16,7 @@ export const API_BASE_PATH = "/api/v1";
  *  A contract edited without regenerating changes this value, so the
  *  change is visible in review as well as to
  *  scripts/api/check-contract-drift.sh. */
-export const CONTRACT_SHA256 = "66c8ebaa66c9a28c3088efab703b59d9a43904928eabceef9c01490c780e35eb";
+export const CONTRACT_SHA256 = "1ad3ebd6be90fd74df5eb008e73c2878be9511b11b3d386306b80f5f9ed5dee5";
 
 /** Codes a server may actually put on the wire. */
 export const WIRE_ERROR_CODES = [
@@ -3006,6 +3006,46 @@ export const API_OPERATIONS: readonly ContractOperation[] = [
     }
   },
   {
+    id: "getDrivesSettings",
+    method: "GET",
+    path: "/settings/drives",
+    authenticated: true,
+    csrfRequired: false,
+    idempotencyKey: "none",
+    destructiveGate: false,
+    insecureTransportAck: false,
+    concurrency: "",
+    requestSchema: "",
+    responseSchema: "DrivesSettings",
+    successStatus: 200,
+    errorCodes: {
+      401: ["UNAUTHENTICATED"],
+      500: ["INTERNAL"],
+      503: ["NOT_CONFIGURED"],
+    }
+  },
+  {
+    id: "updateDrivesSettings",
+    method: "PATCH",
+    path: "/settings/drives",
+    authenticated: true,
+    csrfRequired: true,
+    idempotencyKey: "none",
+    destructiveGate: false,
+    insecureTransportAck: false,
+    concurrency: "",
+    requestSchema: "UpdateDrivesSettingsRequest",
+    responseSchema: "DrivesSettings",
+    successStatus: 200,
+    errorCodes: {
+      400: ["INVALID_REQUEST"],
+      401: ["UNAUTHENTICATED"],
+      403: ["CSRF_TOKEN_MISSING", "CSRF_TOKEN_MISMATCH"],
+      500: ["INTERNAL"],
+      503: ["NOT_CONFIGURED"],
+    }
+  },
+  {
     id: "getObservabilitySettings",
     method: "GET",
     path: "/settings/observability",
@@ -4838,6 +4878,19 @@ export interface WireDrive {
   years_left_reason?: string | null;
 }
 
+/** One drive retnd may read, as written under drives.devices in the
+ *  configuration. */
+export interface WireDriveDeviceSetting {
+  bought?: string;
+  bought_for?: number | null;
+  currency?: string;
+  life_limit_months?: number | null;
+  path?: string;
+  rated_tbw?: number | null;
+  type?: string;
+  watts?: number | null;
+}
+
 /** Something that stops a number from being shown, and what to do
  *  about it. */
 export interface WireDriveMissing {
@@ -4890,6 +4943,17 @@ export interface WireDrivesResponse {
   missing?: WireDriveMissing[];
   read_at?: string | null;
   reader?: string;
+}
+
+/** The drives block as this process is running it. enabled is false
+ *  when the configuration has no drives block, and the rest is then
+ *  the defaults. */
+export interface WireDrivesSettings {
+  devices?: WireDriveDeviceSetting[];
+  enabled?: boolean;
+  read_every_seconds?: number;
+  report_file?: string;
+  smartctl?: string;
 }
 
 /** One plaintext copy and what a run would do with it. verdict is
@@ -7499,6 +7563,18 @@ export interface WireUpdateCustomValidatorRequest {
   pattern: string;
   script?: string;
   script_sha256?: string;
+}
+
+/** PATCH the drives block. Omitted fields are left alone. A body that
+ *  names nothing is refused. devices replaces the whole list. enabled
+ *  false removes the block, which turns the feature off and keeps
+ *  nothing. */
+export interface WireUpdateDrivesSettingsRequest {
+  devices?: WireDriveDeviceSetting[];
+  enabled?: boolean;
+  read_every_seconds?: number;
+  report_file?: string;
+  smartctl?: string;
 }
 
 /** PATCH the deployment-wide observability block. Every field is

@@ -759,10 +759,10 @@ describe("every request the shared client makes is a declared operation", () => 
     // out. They were never a standing permission — nothing in ui/shared
     // could call them without this list shrinking, which is the property
     // the exact assertion below enforces in both directions.
+    "getDrivesSettings",
     "getSession",
+    "getStorageCostSettings",
     "getStorageCosts",
-  "getStorageCostSettings",
-  "updateStorageCostSettings",
     "listAsideFiles",
     "listDrives",
     // The encrypt-existing pair (#1291) is API and CLI only in 0.8.0: no
@@ -773,6 +773,8 @@ describe("every request the shared client makes is a declared operation", () => 
     "postAgentMcp",
     "removeAsideFile",
     "startEncryptExisting",
+    "updateDrivesSettings",
+    "updateStorageCostSettings",
     //
     // EPIC T's suite listing (#1315) landed its route and verb before any
     // screen and was pinned here; the Settings suite choice (#1318) calls

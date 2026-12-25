@@ -353,6 +353,20 @@ func (c *Client) CompleteFirstRun(ctx context.Context, spec apicontract.BackupSe
 	return out, err
 }
 
+// DrivesSettings is GET /settings/drives.
+func (c *Client) DrivesSettings(ctx context.Context) (apicontract.DrivesSettings, error) {
+	var out apicontract.DrivesSettings
+	err := c.call(ctx, "getDrivesSettings", nil, nil, &out)
+	return out, err
+}
+
+// UpdateDrivesSettings is PATCH /settings/drives.
+func (c *Client) UpdateDrivesSettings(ctx context.Context, req apicontract.UpdateDrivesSettingsRequest) (apicontract.DrivesSettings, error) {
+	var out apicontract.DrivesSettings
+	err := c.call(ctx, "updateDrivesSettings", nil, req, &out)
+	return out, err
+}
+
 // ListDrives is GET /drives.
 func (c *Client) ListDrives(ctx context.Context) (apicontract.DrivesResponse, error) {
 	var out apicontract.DrivesResponse

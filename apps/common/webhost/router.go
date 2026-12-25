@@ -1068,6 +1068,8 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		r.With(requireCSRF, requireMintTransportAck(h.enforce, "mint a scrape token")).Post("/settings/observability/scrape-token", h.mintScrapeToken)
 		r.Get("/assurance/due", h.listAssuranceDue)
 		r.Get("/drives", h.listDrives)
+		r.Get("/settings/drives", h.getDrivesSettings)
+		r.With(requireCSRF).Patch("/settings/drives", h.updateDrivesSettings)
 		// Stop a running scrub or recovery test. Deliberately not under
 		// /operations: that is the destructive gate's, and stopping a read
 		// deletes nothing, so it has to answer on a deployment whose gate is

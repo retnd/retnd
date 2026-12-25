@@ -487,6 +487,7 @@ var destructiveGateExemptRoutes = map[string]bool{
 	// changes who may read the exposition and touches nothing else. Both are
 	// session-only: a bearer is refused AGENT_ROUTE_DENIED before the gate.
 	"PATCH /api/v1/settings/observability":                true,
+	"PATCH /api/v1/settings/drives":                       true,
 	"POST /api/v1/settings/observability/scrape-token":    true,
 	"PATCH /api/v1/backup-sets/{source}/{set}/assurance":  true,
 	"DELETE /api/v1/backup-sets/{source}/{set}/assurance": true,
