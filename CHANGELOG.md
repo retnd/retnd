@@ -122,6 +122,8 @@ Worth reading before you upgrade:
 
 ### Added
 
+- **A release is refused while EPIC V is open** (#1517). `require-epic-v-closed` in `release.yml` runs `scripts/release/check-epic-v-closed.sh` next to the EPIC N, T and U checks, and `publish` needs it. Nothing about a running deployment changes.
+
 - **A tree of the Settings panels in the side panel** (#1820). On Settings, the entry in the left
   panel opens a list of every panel on the page. A click or Enter scrolls to the panel and moves
   focus there, the entry for the panel in view follows the scroll, and the URL hash follows it, so
@@ -198,6 +200,11 @@ Worth reading before you upgrade:
   budget cannot cover the cadence. The keys are only written when you set them. To roll back to 0.8.1,
   take `priority`, `max_read_rate` and `read_budget_per_day` out of `assurance` by hand, because it
   refuses unknown keys.
+- **A release is refused while EPIC O is open** (#1615). `require-epic-o-closed` in `release.yml` runs
+  `scripts/release/check-epic-o-closed.sh` next to the EPIC N, T and U checks, and `publish` needs it. It
+  refuses a moved canonical deployment, a migration added between EPIC O's base and b800181c or an
+  edit to or removal of any migration, a BLOCKED row of the EPIC O matrix and an unticked box of its
+  Phase 1 exit gate. Nothing about a running deployment changes.
 
 - **The release e2e runs suite-w and suite-d** (#1707, #1517). `run-tests-repo-gate.sh --full`
   runs retnd-tests' `make suite-w` (EPIC W's incremental story and the 0.8.1 upgrade and
