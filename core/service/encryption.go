@@ -184,6 +184,7 @@ func encryptionPolicyOf(cfg *config.Config, lastKey func(secretref.Ref) string) 
 // EncryptionPolicy is GET /encryption/policy: the deployment's mode and key
 // provider, and what every backup set resolves to and why.
 func (b *BackupService) EncryptionPolicy(ctx context.Context) (apicontract.EncryptionPolicy, error) {
+	b.keys.recheckLocalReferences(ctx)
 	return b.policyAnswer(ctx, b.state.Load().inner.Config), nil
 }
 
@@ -193,9 +194,10 @@ func (b *BackupService) EncryptionPolicy(ctx context.Context) (apicontract.Encry
 // the active managed key's suite, or the build's default when there is no
 // active key. A managed provider reads the registry; an external one takes
 // the suite custody saw the last time it resolved the reference (the alert
-// tick's probe, a registration, a patch). A read never resolves a
-// reference itself: a command reference would run the operator's command
-// on every Settings load (the rule app/health.go states for health).
+// tick's probe, a registration, a patch). A read re-resolves file
+// and env references (recheckLocalReferences) and never a command reference,
+// which would run the operator's command on every Settings load (the rule
+// app/health.go states for health).
 func (b *BackupService) policyAnswer(ctx context.Context, cfg *config.Config) apicontract.EncryptionPolicy {
 	out := encryptionPolicyOf(cfg, b.keys.lastExternalKeyID)
 	out.Suite = b.effectiveSuite(ctx, cfg.RetainedCopyEncryption)
@@ -766,6 +768,7 @@ func (b *BackupService) keyStatus(ctx context.Context, store *keycustody.Store, 
 // never a recipient or a fingerprint: those are functions of the key.
 func (b *BackupService) ListEncryptionKeys(ctx context.Context) (apicontract.ListEncryptionKeysResponse, error) {
 	out := apicontract.ListEncryptionKeysResponse{Keys: []apicontract.EncryptionKeyStatus{}}
+	b.keys.recheckLocalReferences(ctx)
 	recs, err := b.keys.Keys(ctx)
 	if err != nil {
 		return out, fmt.Errorf("service: reading the key registry: %w", err)

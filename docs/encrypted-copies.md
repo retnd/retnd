@@ -436,8 +436,13 @@ nothing, rather than forgetting the next one).
    `--give-up-copies-of <key id>[,<key id>]` gives them up and lets the reference go; the Settings
    card asks for the same confirmation, naming the keys, in the Forget dialog. The reference is
    named, not numbered, so a repeat finds it already gone and changes nothing; a number is
-   accepted only when two kept references share a description. A forget waits while a backup
-   cycle is running, so a copy still being written under the reference is counted first.
+   accepted only when two kept references share a description. A forget is refused while a backup
+   cycle is running, so a copy still being written under the reference is counted first, and it is
+   refused too while a one-shot run (`retnd run`, `fetch`) in another process is writing copies,
+   which they announce with a lock beside the journal (`<state database>.copies-lock`). That lock
+   covers a one-shot verb and the engine; a long-lived process that read its configuration before
+   the forget is not held by it, and on a platform without file locks there is none. A forget or
+   reset run without an engine leaves an `api_action` line in the log, as one through the engine does.
    `retnd encryption policy reset` drops every kept reference and the current external provider
    at once, so it gets the same check, the same refusal and the same `--give-up-copies-of`.
 

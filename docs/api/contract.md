@@ -944,8 +944,8 @@ medium and the copies with no recorded size.
 in the same case for a kept reference or the current external provider, and a `forget_previous` that
 names a reference which does not resolve is refused while ACTIVE copies record a key that no reference
 still yielding a key opens, superseded or not. `give_up_keys`, on either, names the keys whose copies
-the caller gives up for good; the refusal names them. Both wait while a backup cycle holds the run lock
-(`OPERATION_ALREADY_RUNNING`). The dry run names a copy in a disabled set, in a set no longer in the
+the caller gives up for good; the refusal names them. Both are refused with `OPERATION_ALREADY_RUNNING` while a backup cycle holds the run lock, in this
+process or in a one-shot run that holds the copies lock beside the journal. The dry run names a copy in a disabled set, in a set no longer in the
 configuration, or in a backup that is not COMPLETE, as refused with `set_disabled`, `set_not_configured`
 or `backup_not_complete` and the reason, and a run does not touch it.
 

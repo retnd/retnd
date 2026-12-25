@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/retnd/retnd/core/apicontract"
 )
@@ -107,5 +108,30 @@ func TestAProcessStartingToWriteCopiesIsHeldOffWhileAResetWrites_1517(t *testing
 	}
 	if !errors.Is(err, ErrCopiesLockBusy) {
 		t.Fatalf("held off with %v, want ErrCopiesLockBusy", err)
+	}
+}
+
+func TestAKeyFileThatGoesAwayShowsAsUnreachableWithoutAnyCycle_1517(t *testing.T) {
+	f, k1, refA := keptWorld1517(t)
+	ctx := context.Background()
+	if err := os.Remove(strings.TrimPrefix(refA, "file ")); err != nil {
+		t.Fatal(err)
+	}
+	f.b.keys.localCheckAt = time.Time{}
+	keys, err := f.b.ListEncryptionKeys(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var seen bool
+	for _, k := range keys.Keys {
+		if k.ID == k1 {
+			seen = true
+			if k.Resolvability != "unreachable" || k.Resolvable {
+				t.Fatalf("key %s after its file went away reads %q (resolvable %v), want unreachable at once", k1, k.Resolvability, k.Resolvable)
+			}
+		}
+	}
+	if !seen {
+		t.Fatalf("key %s is not in the list", k1)
 	}
 }
