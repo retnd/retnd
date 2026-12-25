@@ -194,6 +194,8 @@ type BackupService struct {
 	retentionPlans map[string]retentionPlanRecord
 	retentionRuns  map[string]*retentionRun
 
+	snapshotRetentionRuns map[string]*snapshotRetentionRun
+
 	// progress is the in-memory registry of live transfer progress for
 	// the operations executing in this process (progress.go). Like
 	// retentionPlans above it is deliberately non-durable, and for a
@@ -366,10 +368,12 @@ func New(cfg *config.Config, journal *state.Journal, tr transport.Transport, log
 		cancel:         cancel,
 		retentionPlans: make(map[string]retentionPlanRecord),
 		retentionRuns:  make(map[string]*retentionRun),
-		configChanged:  make(chan struct{}, 1),
-		progress:       newLiveProgress(),
-		holds:          newEditHolds(),
-		cycleWatch:     newCycleWatch(),
+
+		snapshotRetentionRuns: make(map[string]*snapshotRetentionRun),
+		configChanged:         make(chan struct{}, 1),
+		progress:              newLiveProgress(),
+		holds:                 newEditHolds(),
+		cycleWatch:            newCycleWatch(),
 	}
 	// The feed is given this service's own view of what is configured
 	// rather than a copy of the config it was built with, so a hot reload

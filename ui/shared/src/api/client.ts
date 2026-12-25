@@ -1911,7 +1911,9 @@ function fromWireSnapshotRetention(r: WireSnapshotRetentionResponse): SnapshotRe
     expiresAt: r.expires_at,
     keepCount: r.keep_count,
     deleteCount: r.delete_count,
-    operationId: r.operation_id
+    operationId: r.operation_id,
+    restorePointRead: r.restore_point_read,
+    running: r.running
   };
 }
 
@@ -2501,6 +2503,7 @@ function fromWireOperation(op: WireOperation): Operation {
     ...(op.action ? { action: op.action } : {}),
     status: toOperationStatus(op.status),
     ...(op.error ? { error: op.error } : {}),
+    ...(op.result ? { result: op.result } : {}),
     progress: op.progress ? fromWireProgress(op.progress) : null,
     // A run cycle reads from every source and writes only to this
     // deployment's own storage; it releases a remote source only after a

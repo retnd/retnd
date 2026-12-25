@@ -150,6 +150,8 @@ export interface Operation {
   /** The durable record: queued, running, completed or failed. */
   status: OperationStatus;
   error?: string;
+  /** The recorded result of a finished operation, a JSON string whose shape belongs to its action. */
+  result?: string;
   /**
    * The live reading, or null when the service has none.
    *
