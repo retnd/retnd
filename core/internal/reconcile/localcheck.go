@@ -80,6 +80,12 @@ func invalid(reason string) localValidity {
 	return localValidity{Verdict: localInvalid, Reason: reason}
 }
 
+func readFailure(reason string, err error) localValidity {
+	v := invalid(reason)
+	v.Unreadable = !errors.Is(err, fs.ErrNotExist)
+	return v
+}
+
 // note renders a localValid verdict's Reason as a clause a handler can
 // append to its own sentence, or nothing when there is nothing to add.
 //
@@ -168,9 +174,7 @@ func (c localChecker) check(ctx context.Context, rec state.Record) (localValidit
 		if errors.Is(err, fs.ErrNotExist) {
 			return invalid(fmt.Sprintf("local final file %s is missing", localPath)), nil
 		}
-		v := invalid(fmt.Sprintf("stat %s: %v", localPath, err))
-		v.Unreadable = true
-		return v, nil
+		return readFailure(fmt.Sprintf("stat %s: %v", localPath, err), err), nil
 	}
 	if info.IsDir() {
 		return invalid(fmt.Sprintf("local final path %s is a directory, not a file", localPath)), nil
@@ -247,9 +251,7 @@ func (c localChecker) hashAgainstRecord(ctx context.Context, rec state.Record, l
 	}
 	sum, _, err := c.reads.SHA256(ctx, op, localPath)
 	if err != nil {
-		v := invalid(fmt.Sprintf("hashing %s: %v", localPath, err))
-		v.Unreadable = true
-		return v
+		return readFailure(fmt.Sprintf("hashing %s: %v", localPath, err), err)
 	}
 	if !strings.EqualFold(sum, rec.LocalHash) {
 		return invalid(fmt.Sprintf(
@@ -331,9 +333,9 @@ func settleRecordContradiction(ctx context.Context, reads *localread.Reader, rec
 	if onDisk != remote {
 		sum, _, err := reads.SHA256(ctx, localread.OpReconcile, localPath)
 		if err != nil {
-			return invalid(fmt.Sprintf(
+			return readFailure(fmt.Sprintf(
 				"this artifact's own records contradict each other (%v) and hashing %s to settle it failed: %v",
-				contradiction, localPath, err))
+				contradiction, localPath, err), err)
 		}
 		return invalid(fmt.Sprintf(
 			"local final file %s is %d bytes and hashes to %s, which is not the %d bytes the remote object was recorded as at discovery; "+

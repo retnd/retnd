@@ -54,6 +54,17 @@ func TestScrub_AStarvedSetRaisesTheShortfallWarningOnce_1833(t *testing.T) {
 	}
 }
 
+func TestScrub_TheShortfallWarningNamesTheCopyThatWaited_1833(t *testing.T) {
+	ctx := context.Background()
+	svc, _, logs := budgetedScrubService(t, 1<<30)
+	svc.Now = fixedNow(retentionTestNow.Add(10 * 24 * time.Hour))
+	svc.observeScrubBudget(ctx, svc.scrubBudget(svc.Journal.(scrubJournal)))
+	line := logs.String()
+	if !strings.Contains(line, "starved_copy") || !strings.Contains(line, ".dump") {
+		t.Errorf("the warning does not name the copy that waited:\n%s", line)
+	}
+}
+
 func TestScrub_AWellServedSetRaisesNoShortfallWarning_1833(t *testing.T) {
 	ctx := context.Background()
 	svc, _, logs := budgetedScrubService(t, 1<<30)

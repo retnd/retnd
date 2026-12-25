@@ -2,6 +2,7 @@ package revalidate
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"testing"
@@ -201,6 +202,57 @@ func TestScrub_AsManyChangedCopiesAsThePassTakesLeavePlacesForTheRest_1833(t *te
 	}
 }
 
+func TestSelectDueChangedFirst_KeepsPlacesInThePassForDueCopies_1833(t *testing.T) {
+	now := time.Date(2026, 3, 10, 0, 0, 0, 0, time.UTC)
+	changedAt := now.Add(-3 * time.Hour)
+	build := func(changedCount, otherCount int) ([]state.Record, map[model.ArtifactID]time.Time) {
+		var recs []state.Record
+		changed := map[model.ArtifactID]time.Time{}
+		for i := 0; i < changedCount; i++ {
+			r := copyDue(t, fmt.Sprintf("changed%d.dump", i), "COMPLETE", timePtr(now.Add(-72*time.Hour)), now)
+			recs = append(recs, r)
+			changed[r.Artifact] = changedAt.Add(time.Duration(i) * time.Minute)
+		}
+		for i := 0; i < otherCount; i++ {
+			recs = append(recs, copyDue(t, fmt.Sprintf("other%d.dump", i), "COMPLETE", timePtr(now.Add(-time.Duration(48+i)*time.Hour)), now))
+		}
+		return recs, changed
+	}
+	count := func(got []state.Record, changed map[model.ArtifactID]time.Time) (queued, others int) {
+		for _, r := range got {
+			if _, ok := changed[r.Artifact]; ok {
+				queued++
+			} else {
+				others++
+			}
+		}
+		return queued, others
+	}
+	cases := []struct {
+		name                 string
+		changed, others, max int
+		wantChanged, wantDue int
+	}{
+		{"as many changed as the pass takes, others due", 2, 3, 2, 1, 1},
+		{"more changed than the pass takes, many others due", 50, 40, 50, 25, 25},
+		{"more changed than the pass takes, few others due", 50, 3, 50, 47, 3},
+		{"nothing else due", 3, 0, 2, 2, 0},
+		{"fewer changed than the pass takes", 1, 5, 4, 1, 3},
+		{"a pass of one gives the turn to what waited longer", 1, 1, 1, 0, 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			recs, changed := build(tc.changed, tc.others)
+			cfg := scrubCfg
+			cfg.MaxPerCycle = tc.max
+			gotChanged, gotOthers := count(SelectDueChangedFirst(recs, cfg, now, changed), changed)
+			if gotChanged != tc.wantChanged || gotOthers != tc.wantDue {
+				t.Errorf("took %d changed and %d others, want %d and %d", gotChanged, gotOthers, tc.wantChanged, tc.wantDue)
+			}
+		})
+	}
+}
+
 func TestStarved_ATouchedBigCopyThatNeverFinishesIsWarnedAbout_1833(t *testing.T) {
 	ctx := context.Background()
 	j := openJournal(t)
@@ -241,6 +293,53 @@ func TestStarved_ATouchedBigCopyThatNeverFinishesIsWarnedAbout_1833(t *testing.T
 	rec, _ := j.Get(ctx, a)
 	p, _ := rec.LocalPlacement()
 	if p.AssuranceState != state.AssurancePassed && !short && !starved {
-		t.Error(fmt.Sprint("a copy that is never finished in 40 days raises no warning"))
+		t.Error("a copy that is never finished in 40 days raises no warning")
+	}
+}
+
+type brokenReadFS struct{ broken bool }
+
+func (f *brokenReadFS) Open(p string) (localread.File, error) {
+	if f.broken {
+		return nil, errors.New("input/output error")
+	}
+	return os.Open(p)
+}
+
+func (f *brokenReadFS) Stat(p string) (os.FileInfo, error) { return os.Stat(p) }
+
+func TestScrub_AReadErrorIsNotALostCopyAndTheCopyIsReadAgainWithBackoff_1831(t *testing.T) {
+	ctx := context.Background()
+	j := openJournal(t)
+	now := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
+	a, _, _ := commitSized(t, j, "disk.dump", 3, 2*mib, now.Add(-90*24*time.Hour))
+	fsys := &brokenReadFS{broken: true}
+	run := func(at time.Time) Report {
+		deps := budgetDeps(j, at, nil)
+		deps.Reads = localread.New(localread.Options{FS: fsys})
+		rep, err := Run(ctx, deps, a.Set, scrubCfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rep
+	}
+	first := run(now)
+	rec, _ := j.Get(ctx, a)
+	if quarantinedState(rec.State) {
+		t.Fatalf("one read error took a good copy to %s", rec.State)
+	}
+	if len(first.Errors) != 1 {
+		t.Errorf("nobody was told the copy could not be read: %+v", first)
+	}
+	run(now.Add(time.Minute))
+	rec, _ = j.Get(ctx, a)
+	if p, _ := rec.LocalPlacement(); p.ConsecutiveFailures != 1 {
+		t.Errorf("the copy was tried %d times in a minute, want once and then its backoff", p.ConsecutiveFailures)
+	}
+	fsys.broken = false
+	run(now.Add(48 * time.Hour))
+	rec, _ = j.Get(ctx, a)
+	if p, _ := rec.LocalPlacement(); quarantinedState(rec.State) || p.AssuranceState != state.AssurancePassed {
+		t.Errorf("after the disk reads again the copy is %s, %s", rec.State, p.AssuranceState)
 	}
 }

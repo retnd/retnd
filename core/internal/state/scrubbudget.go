@@ -16,7 +16,15 @@ func scrubBudgetBucketOf(t time.Time) int64 {
 }
 
 func (j *Journal) ReserveScrubBudget(ctx context.Context, now time.Time, window time.Duration, limit, want int64) (int64, error) {
-	if want < 0 || limit < 0 || window <= 0 {
+	return j.reserveScrubBudget(ctx, now, window, limit, 0, false, want)
+}
+
+func (j *Journal) ReserveChangedScrubBudget(ctx context.Context, now time.Time, window time.Duration, limit, changedLimit, want int64) (int64, error) {
+	return j.reserveScrubBudget(ctx, now, window, limit, changedLimit, true, want)
+}
+
+func (j *Journal) reserveScrubBudget(ctx context.Context, now time.Time, window time.Duration, limit, changedLimit int64, changed bool, want int64) (int64, error) {
+	if want < 0 || limit < 0 || changedLimit < 0 || window <= 0 {
 		return 0, errors.New("state: a scrub budget reservation needs a non-negative want and limit and a positive window")
 	}
 	if limit == 0 || want == 0 {
@@ -33,8 +41,8 @@ func (j *Journal) ReserveScrubBudget(ctx context.Context, now time.Time, window 
 	if _, err := tx.ExecContext(ctx, `DELETE FROM scrub_budget_ledger WHERE bucket <= ?`, cutoff); err != nil {
 		return 0, fmt.Errorf("state: reserve scrub budget: %w", err)
 	}
-	var ahead int64
-	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(bytes), 0) FROM scrub_budget_ledger WHERE bucket > ?`, current).Scan(&ahead); err != nil {
+	var ahead, aheadChanged int64
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(bytes), 0), COALESCE(SUM(changed_bytes), 0) FROM scrub_budget_ledger WHERE bucket > ?`, current).Scan(&ahead, &aheadChanged); err != nil {
 		return 0, fmt.Errorf("state: reserve scrub budget: %w", err)
 	}
 	if ahead > 0 {
@@ -42,20 +50,25 @@ func (j *Journal) ReserveScrubBudget(ctx context.Context, now time.Time, window 
 			return 0, fmt.Errorf("state: reserve scrub budget: %w", err)
 		}
 		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO scrub_budget_ledger (bucket, bytes) VALUES (?, ?)
-			ON CONFLICT(bucket) DO UPDATE SET bytes = bytes + excluded.bytes`, current, ahead); err != nil {
+			INSERT INTO scrub_budget_ledger (bucket, bytes, changed_bytes) VALUES (?, ?, ?)
+			ON CONFLICT(bucket) DO UPDATE SET bytes = bytes + excluded.bytes, changed_bytes = changed_bytes + excluded.changed_bytes`, current, ahead, aheadChanged); err != nil {
 			return 0, fmt.Errorf("state: reserve scrub budget: %w", err)
 		}
 	}
-	var spent int64
-	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(bytes), 0) FROM scrub_budget_ledger`).Scan(&spent); err != nil {
+	var spent, spentChanged int64
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(bytes), 0), COALESCE(SUM(changed_bytes), 0) FROM scrub_budget_ledger`).Scan(&spent, &spentChanged); err != nil {
 		return 0, fmt.Errorf("state: reserve scrub budget: %w", err)
 	}
 	granted := min(want, max(limit-spent, 0))
+	var grantedChanged int64
+	if changed {
+		granted = min(granted, max(changedLimit-spentChanged, 0))
+		grantedChanged = granted
+	}
 	if granted > 0 {
 		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO scrub_budget_ledger (bucket, bytes) VALUES (?, ?)
-			ON CONFLICT(bucket) DO UPDATE SET bytes = bytes + excluded.bytes`, current, granted); err != nil {
+			INSERT INTO scrub_budget_ledger (bucket, bytes, changed_bytes) VALUES (?, ?, ?)
+			ON CONFLICT(bucket) DO UPDATE SET bytes = bytes + excluded.bytes, changed_bytes = changed_bytes + excluded.changed_bytes`, current, granted, grantedChanged); err != nil {
 			return 0, fmt.Errorf("state: reserve scrub budget: %w", err)
 		}
 	}

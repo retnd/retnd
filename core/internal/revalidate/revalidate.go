@@ -463,12 +463,7 @@ func RunWith(ctx context.Context, deps Deps, set model.BackupSetID, cfg config.R
 			return Report{}, fmt.Errorf("revalidate: reading the copies queued for a content check in %s: %w", set, err)
 		}
 		due = SelectDueChangedFirst(records, cfg, now, changed)
-		for _, rec := range due {
-			if _, queued := changed[rec.Artifact]; !queued {
-				deps.capChanged = true
-				break
-			}
-		}
+		deps.capChanged = OthersDue(records, cfg, now, changed)
 	}
 	if opts.Only != nil {
 		kept := due[:0:0]

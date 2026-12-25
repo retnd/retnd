@@ -23,7 +23,7 @@ type scrubBudgetState struct {
 	need      int64
 	needAt    time.Time
 	needSig   string
-	starved   bool
+	starved   string
 	starvedAt time.Time
 	warnedAt  time.Time
 }
@@ -145,7 +145,7 @@ func (s *Service) setsByOldestDue(ctx context.Context, sets []config.BackupSet) 
 	return out
 }
 
-func (s *Service) scrubStarved(ctx context.Context) bool {
+func (s *Service) scrubStarved(ctx context.Context) string {
 	st := &s.scrub.budget
 	now := s.now()
 	st.mu.Lock()
@@ -156,21 +156,24 @@ func (s *Service) scrubStarved(ctx context.Context) bool {
 	journal, ok := s.Journal.(revalidate.Journal)
 	sized, hasSizes := s.Journal.(localCopySizes)
 	if !ok || !hasSizes || s.Config == nil {
-		return false
+		return ""
 	}
 	local, err := sized.LocalCopyBytesBySet(ctx)
 	if err != nil {
-		return false
+		return ""
 	}
-	starved := false
+	starved := ""
 	for _, src := range s.Config.Sources {
 		for _, bs := range src.BackupSets {
 			if local[bs.ID] == 0 || bs.Disabled || unrunnableEngine(bs.Engine) != nil || bs.Assurance.Priority == config.PriorityIntegrity {
 				continue
 			}
 			records, err := journal.ListByBackupSet(ctx, bs.ID)
-			if err == nil && revalidate.Starved(records, bs.Assurance.Revalidation(bs.Revalidation), now) {
-				starved = true
+			if err != nil || starved != "" {
+				continue
+			}
+			if copyID, found := revalidate.StarvedCopy(records, bs.Assurance.Revalidation(bs.Revalidation), now); found {
+				starved = copyID.String()
 			}
 		}
 	}
@@ -187,7 +190,8 @@ func (s *Service) observeScrubBudget(ctx context.Context, b *revalidate.Budget) 
 		s.logger().Error(ctx, "scrub-budget", err)
 		return
 	}
-	short = short || s.scrubStarved(ctx)
+	starvedCopy := s.scrubStarved(ctx)
+	short = short || starvedCopy != ""
 	now := s.now()
 	st := &s.scrub.budget
 	st.mu.Lock()
@@ -200,6 +204,6 @@ func (s *Service) observeScrubBudget(ctx context.Context, b *revalidate.Budget) 
 	}
 	st.mu.Unlock()
 	if warn {
-		s.logger().ScrubBudgetShort(ctx, need, limit)
+		s.logger().ScrubBudgetShort(ctx, need, limit, starvedCopy)
 	}
 }

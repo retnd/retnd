@@ -19,6 +19,7 @@ const (
 
 type BudgetLedger interface {
 	ReserveScrubBudget(ctx context.Context, now time.Time, window time.Duration, limit, want int64) (int64, error)
+	ReserveChangedScrubBudget(ctx context.Context, now time.Time, window time.Duration, limit, changedLimit, want int64) (int64, error)
 	ScrubBudgetSpent(ctx context.Context, now time.Time, window time.Duration) (int64, error)
 }
 
@@ -60,7 +61,7 @@ func (b *Budget) ReserveChanged(ctx context.Context, now time.Time, want int64) 
 	if err != nil || limit == 0 {
 		return want, err
 	}
-	return b.Ledger.ReserveScrubBudget(ctx, now, BudgetWindow, (limit+1)/2, want)
+	return b.Ledger.ReserveChangedScrubBudget(ctx, now, BudgetWindow, limit, (limit+1)/2, want)
 }
 
 func (b *Budget) Remaining(ctx context.Context, now time.Time) (limit, remaining int64, err error) {
