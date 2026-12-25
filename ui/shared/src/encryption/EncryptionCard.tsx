@@ -216,7 +216,7 @@ export function EncryptionCard({ readOnly }: { readOnly: boolean }) {
         ) : (
           <>
             <CellGrid min={220}>
-              <Cell label="Key holder" value={p.keyProvider.kind === "managed" ? "This deployment, in its state directory" : p.keyProvider.kind === "external" ? p.keyProvider.source ?? "An external reference" : "None"} />
+              <Cell label="Key holder" value={p.keyProvider.kind === "managed" ? "This deployment, in a folder beside config.yaml" : p.keyProvider.kind === "external" ? p.keyProvider.source ?? "An external reference" : "None"} />
               {holder ? <Cell label="Key" value={holder.resolved ? holder.id : holder.id + " (not resolved yet)"} mono /> : null}
               {holder ? <Cell label="Created" value={holder.key ? stamp(holder.key.createdAt) : "no copy written under it yet"} /> : null}
               {active && p.keyProvider.kind === "managed" ? (
@@ -580,7 +580,7 @@ function EnableDialog({
               <span>
                 <strong>A key this deployment manages</strong> (default)
                 <span style={{ display: "block", color: "var(--text-2)", fontSize: "var(--text-sm)" }}>
-                  Created now, kept as a file only this service can read, in its state directory. Anyone who can read that file can read the copies, so the recovery bundle you export next is what moves the key off this host.
+                  Created now, kept as a file only this service can read, in a retained_copy_keys folder beside config.yaml. Anyone who can read that file can read the copies, so the recovery bundle you export next is what moves the key off this host.
                 </span>
               </span>
             </label>

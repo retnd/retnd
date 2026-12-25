@@ -274,8 +274,8 @@ line, which shows the dry run before anything moves.
   it needs `--acknowledge-medium-disclosure`), or with `retnd backup-set retention` for a set
   with its own chain, and run the dry run again.
 - `--dry-run` lists the selected copies grouped by suite and by key, each with the medium a run
-  would use (`--to`, or the first other configured medium that would accept that copy when you
-  leave it out) or the refusal and its reason. It plans, reads and writes nothing. A copy in a
+  would use (`--to`, or when you leave it out the first configured medium other than the one the copy is on and the
+  local drive; a medium that refuses it is skipped for the next) or the refusal and its reason. It plans, reads and writes nothing. A copy in a
   disabled set, in a set no longer in the configuration, or in a backup that is not COMPLETE, is
   never moved, and the dry run names it all the same, as refused with `set_disabled`,
   `set_not_configured` or `backup_not_complete` and the reason, so after a leaked key the list is
@@ -347,7 +347,7 @@ has an id, a created time, a retired time (when retired) and a status of `active
 `superseded` or `retired`. Nothing returns an existing key to you: the one way key material
 leaves is the recovery bundle below.
 
-Be straight about what that file protects. Anyone who can read the state directory can read
+Be straight about what that file protects. Anyone who can read the retained_copy_keys folder beside config.yaml can read
 the key, so a managed key does **not** protect your copies from whoever owns this machine. It
 protects them from whoever owns the **bucket**. That is the whole claim.
 
