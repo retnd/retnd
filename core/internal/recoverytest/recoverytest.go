@@ -55,8 +55,6 @@ package recoverytest
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -67,7 +65,7 @@ import (
 
 	"github.com/retnd/retnd/core/internal/archive"
 	"github.com/retnd/retnd/core/internal/config"
-	"github.com/retnd/retnd/core/internal/fsopen"
+	"github.com/retnd/retnd/core/internal/localread"
 	"github.com/retnd/retnd/core/internal/model"
 	"github.com/retnd/retnd/core/internal/revalidate"
 	"github.com/retnd/retnd/core/internal/state"
@@ -190,7 +188,9 @@ type Deps struct {
 	Validator Validator
 	// Limits is the shared admission control for full reads. Nil is unbounded.
 	Limits *revalidate.Limits
-	Now    func() time.Time
+
+	Reads *localread.Reader
+	Now   func() time.Time
 
 	// Stage, when set, is told the id of each stage Run enters, using the
 	// names of obs.RecoveryStages and in their order. Complete is reported
@@ -453,7 +453,7 @@ func Run(ctx context.Context, deps Deps, set model.BackupSetID, cfg Config, req 
 	}
 
 	deps.stage("verifying")
-	sum, n, readErr := hashFile(ctx, staged.Path)
+	sum, n, readErr := hashFile(ctx, deps.Reads, staged.Path)
 	res.BytesRead = n
 	if readErr != nil {
 		cleanup()
@@ -698,20 +698,6 @@ func recordedDigest(rec state.Record, p state.Placement) (digest, alg string) {
 	return rec.LocalHash, rec.LocalHashAlg
 }
 
-func hashFile(ctx context.Context, path string) (sum string, n int64, err error) {
-	f, err := fsopen.OpenRegular(path)
-	if err != nil {
-		return "", 0, err
-	}
-	defer f.Close()
-	h := sha256.New()
-	n, err = io.Copy(h, &ctxReader{ctx: ctx, r: f})
-	if err != nil {
-		return "", n, err
-	}
-	return hex.EncodeToString(h.Sum(nil)), n, nil
-}
-
 type ctxReader struct {
 	ctx context.Context
 	r   io.Reader
@@ -722,6 +708,10 @@ func (c *ctxReader) Read(p []byte) (int, error) {
 		return 0, err
 	}
 	return c.r.Read(p)
+}
+
+func hashFile(ctx context.Context, reads *localread.Reader, path string) (sum string, n int64, err error) {
+	return reads.SHA256(ctx, localread.OpRecoveryTest, path)
 }
 
 // safeError renders an error for a field an operator reads: single line,

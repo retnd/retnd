@@ -11,6 +11,7 @@ import (
 
 	"github.com/retnd/retnd/core/internal/config"
 	"github.com/retnd/retnd/core/internal/lifecycle"
+	"github.com/retnd/retnd/core/internal/localread"
 	"github.com/retnd/retnd/core/internal/model"
 	"github.com/retnd/retnd/core/internal/state"
 	"github.com/retnd/retnd/core/internal/transport"
@@ -643,7 +644,7 @@ func (s *Service) completeIngestionInPlace(
 		return "", nil
 	}
 
-	localHash, err := sha256File(final)
+	localHash, _, err := s.Reads.SHA256(ctx, localread.OpTransfer, final)
 	if err != nil {
 		s.logger().Error(ctx, "retry-failed", fmt.Errorf("hashing %s's durable local copy at %s: %w", id, final, err))
 		return "", nil

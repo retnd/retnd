@@ -4,6 +4,7 @@ import (
 	"context"
 	"github.com/retnd/retnd/core/cliecho"
 	"log/slog"
+	"sort"
 	"strings"
 	"time"
 )
@@ -516,12 +517,24 @@ func (l *Logger) CycleStart(ctx context.Context, cycleID string) {
 // LevelInfo, since a cycle that ended in error is exactly the kind of line
 // an operator's alerting should be able to key off of by level alone,
 // without also having to know to check for an error field's presence.
-func (l *Logger) CycleEnd(ctx context.Context, cycleID string, duration time.Duration, err error) {
+func (l *Logger) CycleEnd(ctx context.Context, cycleID string, duration time.Duration, bytesRead map[string]int64, err error) {
 	result := ResultSuccess
 	msg := "cycle finished"
 	attrs := []slog.Attr{
 		slog.String("cycle_id", cycleID),
 		slog.Duration("duration", duration),
+	}
+	if len(bytesRead) > 0 {
+		ops := make([]string, 0, len(bytesRead))
+		for op := range bytesRead {
+			ops = append(ops, op)
+		}
+		sort.Strings(ops)
+		perOp := make([]any, 0, len(ops))
+		for _, op := range ops {
+			perOp = append(perOp, slog.Int64(op, bytesRead[op]))
+		}
+		attrs = append(attrs, slog.Group("bytes_read", perOp...))
 	}
 	if err != nil {
 		result = ResultError

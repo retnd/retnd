@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- Every read of a local backup file (reconcile, scrub, recovery tests, validators, transfers, the
+  pre-delete check) is counted: `retnd_bytes_read_total{op}`, `bytes_read` on `cycle_end`, and the
+  coverage gauges `retnd_last_full_coverage_timestamp_seconds` and
+  `retnd_scrub_coverage_age_seconds{backup_set}` (#1824). The verification reads share one paced
+  bucket, `assurance.scrub.max_read_rate` (default 40 MB/s, `0` is unlimited), so reconcile can no
+  longer saturate the disks it protects (#1823).
+
 Worth reading before you upgrade:
 
 - A config that carries the new `assurance.scrub.read_budget_per_day` key is refused by 0.8.1 and
@@ -9,6 +16,12 @@ Worth reading before you upgrade:
   never did is untouched; to roll back, delete the key by hand. This release also adds a
   migration (`0026_scrub_budget_ledger.sql`) that an older build does not know about, so roll back
   from a copy of the state directory, as you would for any migration.
+
+- A config that carries the new `assurance.scrub.max_read_rate` key is refused by 0.8.1 and older as an
+  unknown key. Nothing writes it unless you set it, so a deployment that never did is untouched; to
+  roll back, delete the key by hand. Reads are now paced at 40 MB/s by default even without the key
+  (`0` means unlimited, which is what the old releases did), so a first full pass over a large set
+  takes longer than it used to.
 
 - A config that carries the new `retained_copy_encryption.previous_external_keys` key is refused by
   0.8.1 and older as an unknown key. Only `--keep-previous` (or `keep_previous` on the API) writes

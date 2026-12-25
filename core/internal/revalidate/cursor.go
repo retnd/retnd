@@ -10,7 +10,7 @@ import (
 	"io"
 	"time"
 
-	"github.com/retnd/retnd/core/internal/fsopen"
+	"github.com/retnd/retnd/core/internal/localread"
 	"github.com/retnd/retnd/core/internal/model"
 )
 
@@ -69,22 +69,32 @@ func resumeHash(ctx context.Context, cursors ScrubCursors, a model.ArtifactID, p
 }
 
 type localHashResult struct {
-	sum      string
-	read     int64
-	complete bool
+	sum       string
+	read      int64
+	complete  bool
+	stoppedBy string
 }
 
+const (
+	stoppedByBudget = "the day's read budget ran out"
+	stoppedByLease  = "the copy's lease ran out at the paced read rate"
+)
+
 func hashLocalCopy(ctx context.Context, deps Deps, a model.ArtifactID, path string) (localHashResult, error) {
-	f, err := fsopen.OpenRegular(path)
-	if err != nil {
-		return localHashResult{}, err
-	}
-	defer f.Close()
-	info, err := f.Stat()
+	info, err := deps.Reads.Stat(path)
 	if err != nil {
 		return localHashResult{}, err
 	}
 	identity := fileIDOf(info)
+
+	readCtx, stopRead := context.WithTimeout(ctx, deps.Bounds.withDefaults().LeaseTTL)
+	defer stopRead()
+	f, err := deps.Reads.Open(readCtx, localread.OpScrub, path)
+	if err != nil {
+		return localHashResult{}, err
+	}
+	defer f.Close()
+
 	h, offset := resumeHash(ctx, deps.Cursors, a, path, identity)
 	if offset > 0 {
 		if _, err := f.Seek(offset, io.SeekStart); err != nil {
@@ -97,21 +107,28 @@ func hashLocalCopy(ctx context.Context, deps Deps, a model.ArtifactID, path stri
 		if deps.Cursors == nil {
 			return
 		}
-		state, merr := h.(encoding.BinaryMarshaler).MarshalBinary()
+		saved, merr := h.(encoding.BinaryMarshaler).MarshalBinary()
 		if merr != nil {
 			return
 		}
 		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 		defer cancel()
-		_ = deps.Cursors.SaveScrubCursor(sctx, a, path, ScrubCursor{Offset: offset + read, HashState: state, Identity: identity})
+		_ = deps.Cursors.SaveScrubCursor(sctx, a, path, ScrubCursor{Offset: offset + read, HashState: saved, Identity: identity})
+	}
+	stop := func(why string) (localHashResult, error) {
+		save()
+		return localHashResult{read: read, stoppedBy: why}, nil
 	}
 
 	buf := make([]byte, 256<<10)
 	endOfFile := false
 	for !endOfFile && offset+read < identity.Size {
-		if err := ctx.Err(); err != nil {
+		if ctx.Err() != nil {
 			save()
-			return localHashResult{read: read}, err
+			return localHashResult{read: read}, ctx.Err()
+		}
+		if readCtx.Err() != nil {
+			return stop(stoppedByLease)
 		}
 		granted, err := deps.Budget.Reserve(ctx, deps.now(), min(budgetChunk, identity.Size-offset-read))
 		if err != nil {
@@ -119,8 +136,7 @@ func hashLocalCopy(ctx context.Context, deps Deps, a model.ArtifactID, path stri
 			return localHashResult{read: read}, err
 		}
 		if granted == 0 {
-			save()
-			return localHashResult{read: read}, nil
+			return stop(stoppedByBudget)
 		}
 		for granted > 0 {
 			n, rerr := f.Read(buf[:min(int64(len(buf)), granted)])
@@ -128,14 +144,22 @@ func hashLocalCopy(ctx context.Context, deps Deps, a model.ArtifactID, path stri
 			read += int64(n)
 			sinceSave += int64(n)
 			granted -= int64(n)
-			if rerr != nil {
-				if errors.Is(rerr, io.EOF) {
-					endOfFile = true
-					break
-				}
+			if rerr == nil {
+				continue
+			}
+			switch {
+			case errors.Is(rerr, io.EOF):
+				endOfFile = true
+			case ctx.Err() != nil:
+				save()
+				return localHashResult{read: read}, ctx.Err()
+			case errors.Is(rerr, localread.ErrWouldOutlastDeadline), readCtx.Err() != nil:
+				return stop(stoppedByLease)
+			default:
 				save()
 				return localHashResult{read: read}, rerr
 			}
+			break
 		}
 		if sinceSave >= cursorSaveEvery {
 			save()

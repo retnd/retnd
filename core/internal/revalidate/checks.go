@@ -538,7 +538,7 @@ func checkLocalCopy(ctx context.Context, deps Deps, cfg config.Revalidation, rec
 			}
 			switch {
 			case readErr == nil && !hashed.complete:
-				why := fmt.Sprintf("the day's read budget ran out after %d bytes of %s; the next pass resumes from there", n, localPath)
+				why := fmt.Sprintf("%s after %d bytes of %s; the next pass resumes from there", hashed.stoppedBy, n, localPath)
 				return checkResult{
 					passed: true, reason: why,
 					copies: []copyOutcome{{medium: state.MediumLocal, deferred: true, reason: why, bytesRead: bytesRead}},

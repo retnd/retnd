@@ -47,7 +47,8 @@ func seedJournalBeforeMigration23(t *testing.T, dir string) string {
 	defer db.Close()
 	for _, stmt := range []string{
 		"DROP TABLE artifact_retirements",
-		"DELETE FROM schema_migrations WHERE version = 23",
+		"DROP TABLE scrub_budget_ledger",
+		"DELETE FROM schema_migrations WHERE version >= 23",
 		"PRAGMA wal_checkpoint(TRUNCATE)",
 	} {
 		if _, err := db.Exec(stmt); err != nil {
