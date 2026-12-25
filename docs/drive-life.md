@@ -35,6 +35,66 @@ drives:
 
 The file can be a JSON array of smartctl documents, an object with a `devices` array, or one document. A document matches a configured device by its `device.name` and, for a RAID controller, its type. The file's own modification time is the time of the reading.
 
+## A NAS where retnd runs in a container
+
+This is the whole setup, with nothing to add. The container never touches a drive: a job on the host reads the drives and writes one file, and the container reads that file.
+
+On the host, a script that writes the report (adjust the drive list; a disk behind a RAID controller gets `-d`):
+
+```sh
+#!/bin/sh
+set -eu
+out=/srv/retnd/smart/smart.json
+mkdir -p "$(dirname "$out")"
+tmp="$out.tmp"
+{
+  echo '['
+  smartctl --json --info --health --attributes --nocheck=standby /dev/nvme0
+  echo ','
+  smartctl --json --info --health --attributes --nocheck=standby /dev/sda
+  echo ','
+  smartctl --json --info --health --attributes --nocheck=standby -d sat+megaraid,0 /dev/sdb
+  echo ']'
+} > "$tmp" || true
+mv "$tmp" "$out"
+```
+
+`smartctl` exits non-zero for a drive with a past error or a failing health check even though it printed a full answer, which is why the script does not stop on its exit status. Run it daily from the host's scheduler, for example `/etc/cron.d/retnd-smart`:
+
+```
+17 3 * * * root /srv/retnd/smart-report.sh
+```
+
+In the compose file, mount the folder read-only and nothing else:
+
+```yaml
+services:
+  retnd:
+    volumes:
+      - /srv/retnd/smart:/var/lib/retnd/smart:ro
+```
+
+In `config.yaml`:
+
+```yaml
+drives:
+  report_file: /var/lib/retnd/smart/smart.json
+  devices:
+    - path: /dev/nvme0
+      rated_tbw: 600
+    - path: /dev/sda
+    - path: /dev/sdb
+      type: sat+megaraid,0
+```
+
+The `path` of each device is the one the script passed to `smartctl`, and `type` is the same `-d` value. retnd reads the kernel's `/proc/diskstats` and `/sys` for the rest, which every container can see, so no device, capability or `privileged` is needed on this route. The page shows the report's own modification time as the time of the reading, so a script that stops running shows up as an old reading rather than a fresh-looking one.
+
+## How much of a drive's use is retnd's own
+
+Every file retnd reads (a scrub, a recovery test, a validator, a transfer) and every backup it copies in is counted against the drive that holds the backup set's folder, by retnd itself. The counters start when retnd starts and are not kept across a restart: the page says since when (`retnd_counted_since`), and the rates (`retnd_read_bps`, `retnd_write_bps`) come from the last few minutes of the same counters. Reads that a person makes outside retnd are not retnd's, and show up only in the kernel's total.
+
+A figure is not shown, and the drive says so (`retnd_share` under `missing`), where the folder cannot be mapped to exactly one drive: a network share, a virtual disk, or a volume spread over several drives.
+
 ## How the years are worked out
 
 - The rating comes from `rated_tbw`, then from the table built into retnd (`core/internal/drives/ratings.json`, with the maker's source link and the day it was collected), then, once the drive reports more than 5% of its life used, from what it has written so far divided by that fraction.

@@ -2,9 +2,33 @@
 
 ## [Unreleased]
 
+- Every read of a local backup file (reconcile, scrub, recovery tests, validators, transfers, the
+  pre-delete check) is counted: `retnd_bytes_read_total{op}`, `bytes_read` on `cycle_end`, and the
+  coverage gauges `retnd_last_full_coverage_timestamp_seconds` and
+  `retnd_scrub_coverage_age_seconds{backup_set}` (#1824). The verification reads share one paced
+  bucket, `assurance.scrub.max_read_rate` (default 40 MB/s, `0` is unlimited), so reconcile can no
+  longer saturate the disks it protects (#1823).
+
 Worth reading before you upgrade:
 
 - A config that carries the new `drives:` block is refused by 0.8.1 and older as an unknown key. A deployment without the block is untouched and reads no drive. To roll back, delete the block by hand. The new journal table `drive_readings` (migration 0025) stays behind and older releases never read it. See `docs/drive-life.md`.
+
+- A config that carries the new `assurance.priority` key (global, or in a backup set's own `assurance`
+  block) is refused by 0.8.1 and older as an unknown key. The key is only written when somebody
+  chooses `integrity` (or pins `drive_life` on a set), so a deployment that never did is untouched
+  and stays on `drive_life`; to roll back, delete the key by hand.
+
+- A config that carries the new `assurance.scrub.read_budget_per_day` key is refused by 0.8.1 and
+  older as an unknown key. Only a config somebody wrote it into has it, so a deployment that
+  never did is untouched; to roll back, delete the key by hand. This release also adds a
+  migration (`0026_scrub_budget_ledger.sql`) that an older build does not know about, so roll back
+  from a copy of the state directory, as you would for any migration.
+
+- A config that carries the new `assurance.scrub.max_read_rate` key is refused by 0.8.1 and older as an
+  unknown key. Nothing writes it unless you set it, so a deployment that never did is untouched; to
+  roll back, delete the key by hand. Reads are now paced at 40 MB/s by default even without the key
+  (`0` means unlimited, which is what the old releases did), so a first full pass over a large set
+  takes longer than it used to.
 
 - A config that carries the new `retained_copy_encryption.previous_external_keys` key is refused by
   0.8.1 and older as an unknown key. Only `--keep-previous` (or `keep_previous` on the API) writes
@@ -50,8 +74,34 @@ Worth reading before you upgrade:
   the bucket, and an older build looks for it under the backup root and finds nothing. Roll back
   only a deployment whose domains don't name a medium, or copy the repository down first. A
   config that doesn't set it is untouched.
+- This release adds migration 0024 (`local_content_checks`, #1821), one additive table. A build
+  older than this one refuses a `state.db` that has been migrated past it, so to roll back put
+  back the `pre-migration-<UTC time>-schema23/` copy of the journal that the upgrade keeps beside
+  `state.db`. Nothing else is rewritten: no backup, hash or manifest changes.
 
 ### Added
+
+- **An integrity switch: `assurance.priority`** (#1825). `drive_life` is the default and what every
+  existing install keeps: file attributes every cycle, content on the scrub's cadence, under the
+  daily budget and the read rate limit. `integrity` reads and hashes every byte of every enabled
+  local copy every cycle, with no daily budget; the poll interval, the idle I/O priority and the
+  byte counting still apply, and `max_read_rate` counts only if you wrote one. It is set globally
+  and per backup set, a set's own choice wins, and a change counts from the next cycle with no
+  restart. `GET /api/v1/assurance/reads` and `retnd assurance reads` show the bytes read today, the
+  budget, and what each priority would cost your enabled sets in bytes a day and in how long a
+  flipped bit can go unnoticed, so the choice can be seen before it is saved. Hard disks are rated
+  for a yearly workload that counts reads and writes together, so integrity does use that rating
+  up; on flash, wear comes from writes and reads hardly count.
+
+- **A daily read budget for the scrub** (#1823). `assurance.scrub.read_budget_per_day` caps what
+  the scrub reads in any rolling 24 hours over all sets. Absent, it is 1.5 times what the sets owe
+  a day at their cadence, and `0` is no budget. When it runs out the pass stops and the copy it
+  was in keeps its place: the digest so far and the byte it reached are saved, so the next pass
+  resumes mid-file, and a file that was replaced since starts again from zero. The count lives in
+  the journal, so a container that restarts every hour does not read a budget an hour, and a clock
+  that jumps back does not hand out a second one. A copy flagged as changed goes first. If the
+  budget cannot cover the sets within their cadence there is one `scrub_budget_short` line a
+  day, and `retnd_scrub_budget_remaining_bytes` shows what is left.
 
 - **The release e2e runs suite-w and suite-d** (#1707, #1517). `run-tests-repo-gate.sh --full`
   runs retnd-tests' `make suite-w` (EPIC W's incremental story and the 0.8.1 upgrade and
@@ -401,6 +451,17 @@ Worth reading before you upgrade:
 
 ### Fixed
 
+- **A cycle that finds nothing new no longer reads every backup in full** (#1821). Reconciliation
+  hashed every local copy on every cycle: on a 678 GB set that never changed, that was 8.6 TB read
+  in 21 hours. It now checks each copy from a `stat` against the file identity (inode, size, mtime,
+  ctime) recorded for it, reads no content, and still quarantines a missing or resized file as
+  before. A copy whose identity moved without its size moving stays valid, is marked as changed
+  since it was verified, and goes to the front of the scrub's queue. The scrub is now the only
+  thing that reads local content, and it records the identity it read and what it found. The first
+  cycle after the upgrade takes a baseline from `stat` and does not claim the content was
+  verified. What this costs is stated in `docs/design/1821-reconcile-metadata.md`: rot that leaves
+  size, mtime, ctime and inode alone is found by the scrub within its cadence (7 days by default),
+  not within the poll interval. The check before a remote delete still hashes the whole file.
 - **Checking a backup set's hooks no longer fails as "could not reach the retnd service" when the check is slow** (#1446). The check reads and hashes every script and opens a connection to the Host Workflow Runner and to the source, and the engine gives it five minutes, but the UI host's proxy cut every route off at five seconds, so a slow check came back as a bare 502. That route gets 25 seconds to start answering now; every other route keeps five.
 - **An incremental set reads as restore points, never as artifacts** (#1707). A set on the
   incremental engine was judged from its artifact journal, which it never writes, so after

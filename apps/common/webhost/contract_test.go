@@ -265,9 +265,11 @@ var contractBindings = map[string]contractBinding{
 	"listDrives":               {nil, apicontract.DrivesResponse{}, "/api/v1/drives"},
 	"getDrivesSettings":        {nil, apicontract.DrivesSettings{}, "/api/v1/settings/drives"},
 	"updateDrivesSettings":     {apicontract.UpdateDrivesSettingsRequest{}, apicontract.DrivesSettings{}, "/api/v1/settings/drives"},
-	"listStagingDirectories":   {nil, stagingDirectoryResponse{}, "/api/v1/system/staging-directories"},
-	"startRecoveryTest":        {startRecoveryTestRequest{}, recoveryTestStartedResponse{}, "/api/v1/backup-sets/src/set-1/recovery-test"},
-	"startScrub":               {nil, scrubStartedResponse{}, "/api/v1/backup-sets/src/set-1/scrub"},
+
+	"getAssuranceReads":      {nil, assuranceReadsResponse{}, "/api/v1/assurance/reads"},
+	"listStagingDirectories": {nil, stagingDirectoryResponse{}, "/api/v1/system/staging-directories"},
+	"startRecoveryTest":      {startRecoveryTestRequest{}, recoveryTestStartedResponse{}, "/api/v1/backup-sets/src/set-1/recovery-test"},
+	"startScrub":             {nil, scrubStartedResponse{}, "/api/v1/backup-sets/src/set-1/scrub"},
 	// Issues #1191 and #1193.
 	"describeSourceHost":       {nil, sourceHostBody{}, "/api/v1/backup-sets/src/set-1/source-host"},
 	"checkSourceHostWrite":     {nil, sourceHostBody{}, "/api/v1/backup-sets/src/set-1/source-host/write-check"},

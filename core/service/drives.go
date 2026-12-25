@@ -36,6 +36,11 @@ func (b *BackupService) driveMonitor() *drives.Monitor {
 			Locate:    drives.LocateOnThisHost(sysfsRoot, mountInfoPath),
 			Diskstats: drives.DiskstatsOnThisHost(diskstatsPath),
 			Now:       time.Now,
+			Retnd: func() drives.Attributed {
+				a := b.state.Load().inner.Reads.Attributed()
+				return drives.Attributed{Since: a.Since, Read: a.Read, Written: a.Written}
+			},
+			SetPaths: b.driveSetPaths,
 		}
 	}
 	return b.drives.mon
@@ -55,6 +60,7 @@ func (b *BackupService) configureDriveSources() (*drives.Monitor, []drives.Setti
 		return nil, nil, 0, false
 	}
 	mon := b.driveMonitor()
+	b.state.Load().inner.Reads.Attribute(mon.KeyFor)
 	var sources []drives.Source
 	reader := "none"
 	if bin, ok := drives.FindSmartctl(cfg.Smartctl, exec.LookPath, os.Stat); ok {
@@ -76,17 +82,18 @@ func (b *BackupService) Drives(ctx context.Context) (apicontract.DrivesResponse,
 	if !ok {
 		return apicontract.DrivesResponse{Drives: []apicontract.Drive{}, Missing: []apicontract.DriveMissing{}}, nil
 	}
-	sets, err := b.ListBackupSets(ctx)
-	if err != nil {
-		return apicontract.DrivesResponse{}, err
-	}
+	return mon.Report(ctx, settings, b.driveSetPaths(), every)
+}
+
+func (b *BackupService) driveSetPaths() []drives.SetPath {
+	sets, _ := b.ListBackupSets(context.Background())
 	paths := make([]drives.SetPath, 0, len(sets))
 	for _, s := range sets {
 		if s.LocalPath != "" {
 			paths = append(paths, drives.SetPath{BackupSetID: s.ID, Path: s.LocalPath})
 		}
 	}
-	return mon.Report(ctx, settings, paths, every)
+	return paths
 }
 
 func (b *BackupService) DrivesMetrics(ctx context.Context) string {

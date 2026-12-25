@@ -1,0 +1,127 @@
+package app
+
+import (
+	"context"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sync"
+	"testing"
+
+	"github.com/retnd/retnd/core/internal/config"
+	"github.com/retnd/retnd/core/internal/localread"
+)
+
+type pathCountingFS struct {
+	mu    sync.Mutex
+	bytes map[string]int64
+}
+
+type pathCountingFile struct {
+	*os.File
+	fs   *pathCountingFS
+	path string
+}
+
+func (f *pathCountingFile) Read(p []byte) (int, error) {
+	n, err := f.File.Read(p)
+	f.fs.mu.Lock()
+	f.fs.bytes[f.path] += int64(n)
+	f.fs.mu.Unlock()
+	return n, err
+}
+
+func (c *pathCountingFS) Open(path string) (localread.File, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	return &pathCountingFile{File: f, fs: c, path: path}, nil
+}
+
+func (c *pathCountingFS) Stat(path string) (fs.FileInfo, error) { return os.Stat(path) }
+
+func (c *pathCountingFS) read(path string) int64 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.bytes[path]
+}
+
+func (c *pathCountingFS) reset() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.bytes = map[string]int64{}
+}
+
+func cycledService(t *testing.T, names []string, sets ...config.BackupSet) (*Service, *pathCountingFS) {
+	t.Helper()
+	tr := newFakeTransport()
+	for _, name := range names {
+		tr.put(name, "the bytes of "+name+" kept long enough to be worth a read", epoch.Unix())
+	}
+	cfg := testConfig(t, testSource("production", sets...))
+	if err := cfg.ResolveAssurance(); err != nil {
+		t.Fatalf("ResolveAssurance: %v", err)
+	}
+	svc := New(cfg, openJournal(t), tr, nil)
+	svc.Now = fixedNow(epoch)
+	counting := &pathCountingFS{bytes: map[string]int64{}}
+	svc.Reads = localread.New(localread.Options{FS: counting})
+	svc.RunCycle(context.Background())
+	return svc, counting
+}
+
+func TestIssue1825_IntegrityReadsEveryByteOfEveryEnabledCopyExactlyOncePerCycle(t *testing.T) {
+	integrity := testBackupSet(t, t.TempDir())
+	integrity.Name, integrity.ID = "integrity-set", mustSetID(t, "production", "integrity-set")
+	integrity.AssuranceConfig = &config.AssuranceOverride{Priority: config.PriorityIntegrity}
+	driveLife := testBackupSet(t, t.TempDir())
+	driveLife.Name, driveLife.ID = "drive-life-set", mustSetID(t, "production", "drive-life-set")
+	names := []string{"a.dump", "b.dump", "c.dump"}
+	svc, counting := cycledService(t, names, integrity, driveLife)
+
+	for cycle := 1; cycle <= 2; cycle++ {
+		counting.reset()
+		svc.ReconcileAll(context.Background())
+		for _, name := range names {
+			path := filepath.Join(integrity.LocalPath, name)
+			info, err := os.Stat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := counting.read(path); got != info.Size() {
+				t.Errorf("cycle %d: integrity read %d bytes of %s, want its %d once", cycle, got, name, info.Size())
+			}
+			if got := counting.read(filepath.Join(driveLife.LocalPath, name)); got != 0 {
+				t.Errorf("cycle %d: drive_life read %d bytes of %s on a cycle with no change", cycle, got, name)
+			}
+		}
+	}
+}
+
+func TestIssue1825_APriorityChangedBetweenCyclesCountsFromTheNextOne(t *testing.T) {
+	bs := testBackupSet(t, t.TempDir())
+	svc, counting := cycledService(t, []string{"a.dump"}, bs)
+	path := filepath.Join(bs.LocalPath, "a.dump")
+
+	svc.ReconcileAll(context.Background())
+	counting.reset()
+	svc.ReconcileAll(context.Background())
+	if got := counting.read(path); got != 0 {
+		t.Fatalf("drive_life re-read %d bytes of an unchanged copy", got)
+	}
+
+	svc.Config.AssuranceBlock = &config.AssuranceBlock{Priority: config.PriorityIntegrity}
+	if err := svc.Config.ResolveAssurance(); err != nil {
+		t.Fatal(err)
+	}
+	counting.reset()
+	svc.ReconcileAll(context.Background())
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := counting.read(path); got != info.Size() {
+		t.Fatalf("after the change the cycle read %d bytes, want %d", got, info.Size())
+	}
+}

@@ -37,7 +37,7 @@ const (
 // hashes api/v1/openapi.json and compares. The full byte-for-byte
 // comparison still lives in scripts/api/check-contract-drift.sh, which is
 // the only thing that can also catch a hand edit to the body of this file.
-const ContractSHA256 = "284da59018e911d8f3a82861cb637633ec263db2be3d72b19f678cf7392eec48"
+const ContractSHA256 = "6cd10f0dc2c20f05052406b47396f83032eb12b119d5a7f26ec6440edfabf3fc"
 
 // ErrorCode is a stable, machine-readable failure token. The human-readable
 // message beside it on the wire MAY change without notice; this may not.
@@ -749,6 +749,17 @@ var Endpoints = []Endpoint{
 			401: {ErrorCodeUnauthenticated},
 			403: {ErrorCodeCSRFTokenMissing, ErrorCodeCSRFTokenMismatch},
 			404: {ErrorCodeOperationNotFound},
+			500: {ErrorCodeInternal},
+			503: {ErrorCodeNotConfigured},
+		},
+	},
+	{
+		ID: "getAssuranceReads", Method: "GET", Path: "/assurance/reads",
+		Authenticated: true, CSRFRequired: false, IdempotencyKey: "none", DestructiveGate: false, InsecureTransportAck: false, Concurrency: "",
+		RequestSchema: "", ResponseSchema: "AssuranceReadsResponse", SuccessStatus: 200,
+		ErrorCodes: map[int][]ErrorCode{
+			401: {ErrorCodeUnauthenticated},
+			404: {ErrorCodeBackupSetNotFound},
 			500: {ErrorCodeInternal},
 			503: {ErrorCodeNotConfigured},
 		},
@@ -2822,6 +2833,49 @@ type AssuranceOperationRecord struct {
 	State       string              `json:"state"`
 }
 
+// AssuranceReadByOp is bytes the engine read from local copies for one kind of work.
+type AssuranceReadByOp struct {
+	Bytes int64  `json:"bytes"`
+	Op    string `json:"op"`
+}
+
+// AssuranceReadsMode is what one priority would cost the enabled backup sets, from their
+// current size and the current settings. Both modes are always
+// listed, so a screen can show the choice before it is saved.
+type AssuranceReadsMode struct {
+	BytesPerDay                      int64  `json:"bytes_per_day"`
+	BytesPerDayIsUpperBound          bool   `json:"bytes_per_day_is_upper_bound"`
+	LongestUndetectedIsLowerBound    bool   `json:"longest_undetected_is_lower_bound"`
+	LongestUndetectedSeconds         int64  `json:"longest_undetected_seconds"`
+	MetadataChangeFoundWithinSeconds int64  `json:"metadata_change_found_within_seconds"`
+	MostBytesPerDay                  int64  `json:"most_bytes_per_day"`
+	Priority                         string `json:"priority"`
+}
+
+// AssuranceReadsResponse is what the engine has read from local copies and what the settings
+// would have it read.
+type AssuranceReadsResponse struct {
+	BytesToday                  []AssuranceReadByOp  `json:"bytes_today"`
+	GeneratedAt                 string               `json:"generated_at"`
+	LastFullCoverageAt          string               `json:"last_full_coverage_at,omitempty"`
+	LocalBytes                  int64                `json:"local_bytes"`
+	Modes                       []AssuranceReadsMode `json:"modes"`
+	PollIntervalSeconds         int64                `json:"poll_interval_seconds"`
+	ReadBudgetPerDayBytes       int64                `json:"read_budget_per_day_bytes"`
+	ReadBudgetRemainingBytes    int64                `json:"read_budget_remaining_bytes,omitempty"`
+	ReadRateLimitBytesPerSecond int64                `json:"read_rate_limit_bytes_per_second"`
+	ScrubCadenceSeconds         int64                `json:"scrub_cadence_seconds"`
+	Sets                        []AssuranceReadsSet  `json:"sets"`
+}
+
+// AssuranceReadsSet is one backup set's place in the read plan.
+type AssuranceReadsSet struct {
+	BackupSetID        string `json:"backup_set_id"`
+	CoverageAgeSeconds int64  `json:"coverage_age_seconds,omitempty"`
+	LocalBytes         int64  `json:"local_bytes"`
+	Priority           string `json:"priority"`
+}
+
 // AssuranceRecoveryTestPolicy is A resolved recovery-test policy.
 type AssuranceRecoveryTestPolicy struct {
 	BuiltinCheck         string `json:"builtin_check"`
@@ -2836,8 +2890,12 @@ type AssuranceRecoveryTestPolicy struct {
 // AssuranceScrubPolicy is A resolved scrub policy: how often a copy is re-read and how much
 // of it is read.
 type AssuranceScrubPolicy struct {
-	CadenceSeconds int64  `json:"cadence_seconds"`
-	Strategy       string `json:"strategy"`
+	CadenceSeconds            int64  `json:"cadence_seconds"`
+	MaxReadRateBytesPerSecond int64  `json:"max_read_rate_bytes_per_second"`
+	MaxReadRateWritten        bool   `json:"max_read_rate_written"`
+	ReadBudgetPerDayBytes     int64  `json:"read_budget_per_day_bytes"`
+	ReadBudgetPerDayWritten   bool   `json:"read_budget_per_day_written"`
+	Strategy                  string `json:"strategy"`
 }
 
 // AssuranceSettingsResponse is the deployment-wide assurance policy, RESOLVED. A config that
@@ -2849,6 +2907,7 @@ type AssuranceSettingsResponse struct {
 	MaxConcurrentFullReads int64                       `json:"max_concurrent_full_reads"`
 	MaxDownloadStreams     int64                       `json:"max_download_streams"`
 	MaxPerDestination      int64                       `json:"max_per_destination"`
+	Priority               string                      `json:"priority"`
 	RecoveryTest           AssuranceRecoveryTestPolicy `json:"recovery_test"`
 	Scrub                  AssuranceScrubPolicy        `json:"scrub"`
 	StagingRoot            string                      `json:"staging_root"`
@@ -2968,6 +3027,7 @@ type BackupSet struct {
 type BackupSetAssurance struct {
 	BackupSetID  string                      `json:"backup_set_id"`
 	IsOverride   bool                        `json:"is_override"`
+	Priority     string                      `json:"priority"`
 	RecoveryTest AssuranceRecoveryTestPolicy `json:"recovery_test"`
 	Scrub        AssuranceScrubPolicy        `json:"scrub"`
 }
@@ -3456,29 +3516,32 @@ type DestructiveOperationsStatus struct {
 // Drive is one drive. Every number that the drive or the kernel did not give
 // is null, never zero, and missing says why.
 type Drive struct {
-	Health          string          `json:"health"`
-	ID              string          `json:"id"`
-	Kind            string          `json:"kind"`
-	Missing         []DriveMissing  `json:"missing"`
-	Model           string          `json:"model"`
-	Path            string          `json:"path"`
-	PowerOnDays     *float64        `json:"power_on_days"`
-	Rates           *DriveRates     `json:"rates,omitempty"`
-	RatingSource    *string         `json:"rating_source"`
-	RatingSourceURL *string         `json:"rating_source_url"`
-	RatingTbw       *float64        `json:"rating_tbw"`
-	ReadBytes       *int64          `json:"read_bytes"`
-	ReadOps         *int64          `json:"read_ops"`
-	Sets            []string        `json:"sets"`
-	SizeBytes       *int64          `json:"size_bytes"`
-	TemperatureC    *int64          `json:"temperature_c"`
-	Warnings        []DriveWarning  `json:"warnings"`
-	WearUsed        *int64          `json:"wear_used"`
-	Workload        *DriveWorkload  `json:"workload,omitempty"`
-	WriteOps        *int64          `json:"write_ops"`
-	WrittenBytes    *int64          `json:"written_bytes"`
-	YearsLeft       *DriveYearsLeft `json:"years_left,omitempty"`
-	YearsLeftReason *string         `json:"years_left_reason"`
+	Health            string          `json:"health"`
+	ID                string          `json:"id"`
+	Kind              string          `json:"kind"`
+	Missing           []DriveMissing  `json:"missing"`
+	Model             string          `json:"model"`
+	Path              string          `json:"path"`
+	PowerOnDays       *float64        `json:"power_on_days"`
+	Rates             *DriveRates     `json:"rates,omitempty"`
+	RatingSource      *string         `json:"rating_source"`
+	RatingSourceURL   *string         `json:"rating_source_url"`
+	RatingTbw         *float64        `json:"rating_tbw"`
+	ReadBytes         *int64          `json:"read_bytes"`
+	ReadOps           *int64          `json:"read_ops"`
+	RetndCountedSince *string         `json:"retnd_counted_since"`
+	RetndReadBytes    *int64          `json:"retnd_read_bytes"`
+	RetndWrittenBytes *int64          `json:"retnd_written_bytes"`
+	Sets              []string        `json:"sets"`
+	SizeBytes         *int64          `json:"size_bytes"`
+	TemperatureC      *int64          `json:"temperature_c"`
+	Warnings          []DriveWarning  `json:"warnings"`
+	WearUsed          *int64          `json:"wear_used"`
+	Workload          *DriveWorkload  `json:"workload,omitempty"`
+	WriteOps          *int64          `json:"write_ops"`
+	WrittenBytes      *int64          `json:"written_bytes"`
+	YearsLeft         *DriveYearsLeft `json:"years_left,omitempty"`
+	YearsLeftReason   *string         `json:"years_left_reason"`
 }
 
 // DriveDeviceSetting is one drive retnd may read, as written under drives.devices in the
@@ -5946,16 +6009,19 @@ type UnregisteredBackend struct {
 // zero or empty value clears it back to its default. A body that
 // names nothing is refused.
 type UpdateAssuranceSettingsRequest struct {
-	MaxConcurrentFullReads     *int64  `json:"max_concurrent_full_reads"`
-	MaxPerDestination          *int64  `json:"max_per_destination"`
-	RecoveryTestBuiltinCheck   *string `json:"recovery_test_builtin_check"`
-	RecoveryTestCadenceSeconds *int64  `json:"recovery_test_cadence_seconds"`
-	RecoveryTestMode           *string `json:"recovery_test_mode"`
-	RecoveryTestValidatorID    *string `json:"recovery_test_validator_id"`
-	ScrubCadenceSeconds        *int64  `json:"scrub_cadence_seconds"`
-	ScrubStrategy              *string `json:"scrub_strategy"`
-	StagingRoot                *string `json:"staging_root"`
-	StagingTtlSeconds          *int64  `json:"staging_ttl_seconds"`
+	MaxConcurrentFullReads         *int64  `json:"max_concurrent_full_reads"`
+	MaxPerDestination              *int64  `json:"max_per_destination"`
+	Priority                       *string `json:"priority"`
+	RecoveryTestBuiltinCheck       *string `json:"recovery_test_builtin_check"`
+	RecoveryTestCadenceSeconds     *int64  `json:"recovery_test_cadence_seconds"`
+	RecoveryTestMode               *string `json:"recovery_test_mode"`
+	RecoveryTestValidatorID        *string `json:"recovery_test_validator_id"`
+	ScrubCadenceSeconds            *int64  `json:"scrub_cadence_seconds"`
+	ScrubMaxReadRateBytesPerSecond *int64  `json:"scrub_max_read_rate_bytes_per_second"`
+	ScrubReadBudgetPerDayBytes     *int64  `json:"scrub_read_budget_per_day_bytes"`
+	ScrubStrategy                  *string `json:"scrub_strategy"`
+	StagingRoot                    *string `json:"staging_root"`
+	StagingTtlSeconds              *int64  `json:"staging_ttl_seconds"`
 }
 
 // UpdateBackupSetAssuranceRequest is PATCH one backup set's own assurance block. Omitted leaves a field
@@ -5963,6 +6029,7 @@ type UpdateAssuranceSettingsRequest struct {
 // again. Clearing every field is the same as a reset. A body that
 // names nothing is refused.
 type UpdateBackupSetAssuranceRequest struct {
+	Priority                   *string `json:"priority"`
 	RecoveryTestBuiltinCheck   *string `json:"recovery_test_builtin_check"`
 	RecoveryTestCadenceSeconds *int64  `json:"recovery_test_cadence_seconds"`
 	RecoveryTestMode           *string `json:"recovery_test_mode"`
@@ -6532,6 +6599,10 @@ var SchemaTypes = map[string]any{
 	"AssuranceHostKnob":                  AssuranceHostKnob{},
 	"AssuranceOperationCancelled":        AssuranceOperationCancelled{},
 	"AssuranceOperationRecord":           AssuranceOperationRecord{},
+	"AssuranceReadByOp":                  AssuranceReadByOp{},
+	"AssuranceReadsMode":                 AssuranceReadsMode{},
+	"AssuranceReadsResponse":             AssuranceReadsResponse{},
+	"AssuranceReadsSet":                  AssuranceReadsSet{},
 	"AssuranceRecoveryTestPolicy":        AssuranceRecoveryTestPolicy{},
 	"AssuranceScrubPolicy":               AssuranceScrubPolicy{},
 	"AssuranceSettingsResponse":          AssuranceSettingsResponse{},

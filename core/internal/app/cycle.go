@@ -9,6 +9,7 @@ import (
 
 	"github.com/retnd/retnd/core/internal/config"
 	"github.com/retnd/retnd/core/internal/discovery"
+	"github.com/retnd/retnd/core/internal/localread"
 	"github.com/retnd/retnd/core/internal/model"
 	"github.com/retnd/retnd/core/internal/obs"
 	"github.com/retnd/retnd/core/internal/placement"
@@ -206,6 +207,8 @@ type CycleReport struct {
 	Duration  time.Duration
 	Sets      []BackupSetCycleResult
 
+	BytesRead map[string]int64
+
 	// Moves is what FR-30's move engine did with the homes this cycle's
 	// retention passes worked out (EPIC E FR-27/FR-30, issue #239). It is
 	// one report for the whole cycle rather than one per backup set,
@@ -279,6 +282,7 @@ type CycleReport struct {
 func (s *Service) RunCycle(ctx context.Context) CycleReport {
 	start := s.now()
 	cycleID := start.Format(time.RFC3339Nano)
+	readsBefore := s.Reads.Totals()
 	s.logger().CycleStart(ctx, cycleID)
 	s.noteDefaultSuite(ctx, start)
 
@@ -424,7 +428,11 @@ sourcesLoop:
 	s.evaluateAlerts(ctx, report)
 
 	report.Duration = s.now().Sub(start)
-	s.logger().CycleEnd(ctx, cycleID, report.Duration, ctx.Err())
+	report.BytesRead = map[string]int64{}
+	for op, n := range localread.Delta(readsBefore, s.Reads.Totals()) {
+		report.BytesRead[string(op)] = n
+	}
+	s.logger().CycleEnd(ctx, cycleID, report.Duration, report.BytesRead, ctx.Err())
 	return report
 }
 

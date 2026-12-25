@@ -57,6 +57,11 @@ const (
 	ScrubStrategyContent   = "content"
 )
 
+const (
+	PriorityDriveLife = "drive_life"
+	PriorityIntegrity = "integrity"
+)
+
 // Defaults and floors. Named constants so a test can drive one over its line.
 const (
 	DefaultScrubCadence        = 7 * 24 * time.Hour
@@ -64,6 +69,7 @@ const (
 	DefaultRecoveryTestCadence = 30 * 24 * time.Hour
 	MinRecoveryTestCadence     = 24 * time.Hour
 	DefaultStagingTTL          = 24 * time.Hour
+	DefaultMaxReadRate         = int64(40 << 20)
 
 	// DefaultStagingDirName is the directory beside the state database that
 	// holds recovered copies when staging_root is not set.
@@ -76,6 +82,14 @@ const (
 type AssuranceScrub struct {
 	Cadence  Duration `yaml:"cadence,omitempty"`
 	Strategy string   `yaml:"strategy,omitempty"`
+
+	// ReadBudgetPerDay is the most bytes a day the scrub may read, over all
+	// sets, rolling. Nil is absent: the product works out 1.5 times what the
+	// sets owe at their cadence. Zero is written: no budget. It is
+	// deployment-wide, so a set may not carry one.
+	ReadBudgetPerDay *int64 `yaml:"read_budget_per_day,omitempty"`
+
+	MaxReadRate *int64 `yaml:"max_read_rate,omitempty"`
 }
 
 // AssuranceRecoveryTest is the recovery-test half of the policy.
@@ -132,6 +146,7 @@ func RecoveryTestScriptName(id string) (string, error) {
 // AssuranceBlock is the deployment-wide `assurance:` block. Nil on Config
 // means "write nothing", which resolves to the defaults.
 type AssuranceBlock struct {
+	Priority     string                `yaml:"priority,omitempty"`
 	Scrub        AssuranceScrub        `yaml:"scrub,omitempty"`
 	RecoveryTest AssuranceRecoveryTest `yaml:"recovery_test,omitempty"`
 
@@ -149,12 +164,14 @@ type AssuranceBlock struct {
 
 // AssuranceOverride is a backup set's own `assurance:` block.
 type AssuranceOverride struct {
+	Priority     string                `yaml:"priority,omitempty"`
 	Scrub        AssuranceScrub        `yaml:"scrub,omitempty"`
 	RecoveryTest AssuranceRecoveryTest `yaml:"recovery_test,omitempty"`
 }
 
 // Assurance is the fully resolved policy one backup set decides under.
 type Assurance struct {
+	Priority     string
 	Scrub        AssuranceScrub
 	RecoveryTest AssuranceRecoveryTest
 }
@@ -178,6 +195,13 @@ type AssuranceDefaults struct {
 	MaxConcurrentFullReadsWritten bool
 	MaxPerDestinationWritten      bool
 
+	// ReadBudgetPerDay is assurance.scrub.read_budget_per_day in bytes, valid
+	// only when ReadBudgetPerDayWritten says the operator wrote it. Written
+	// with zero is the operator's "no budget"; not written is the default
+	// the scrub works out from the sets' size and cadence.
+	ReadBudgetPerDay        int64
+	ReadBudgetPerDayWritten bool
+
 	// Validators are assurance.validators, validated and compiled, in the
 	// order they are written (#1203).
 	Validators []ResolvedCustomValidator
@@ -189,6 +213,7 @@ func (b BackupSet) AssuranceIsOverride() bool { return b.AssuranceConfig != nil 
 // ScrubStrategies and RecoveryTestModes spell the closed vocabularies in a
 // fixed order, for messages and for readers that render a chooser.
 var (
+	Priorities          = []string{PriorityDriveLife, PriorityIntegrity}
 	ScrubStrategies     = []string{ScrubStrategyAuto, ScrubStrategyExistence, ScrubStrategyContent}
 	GlobalRecoveryModes = []string{RecoveryTestOff, RecoveryTestBuiltin, RecoveryTestRequired}
 	SetRecoveryModes    = []string{RecoveryTestInherit, RecoveryTestOff, RecoveryTestBuiltin, RecoveryTestRequired, RecoveryTestCustom}
@@ -251,14 +276,35 @@ func (c *Config) resolveGlobalAssurance(v *validator) AssuranceDefaults {
 	const p = "assurance"
 	var out AssuranceDefaults
 
+	out.Priority = b.Priority
+	if out.Priority == "" {
+		out.Priority = PriorityDriveLife
+	}
+	if !containsString(Priorities, out.Priority) {
+		v.addf("%s.priority: %q is not one of %v", p, out.Priority, Priorities)
+	}
+
 	out.Scrub.Cadence = b.Scrub.Cadence
 	if out.Scrub.Cadence == 0 {
 		out.Scrub.Cadence = Duration(DefaultScrubCadence)
 	}
 	checkCadence(v, p+".scrub.cadence", out.Scrub.Cadence, MinScrubCadence)
+	if b.Scrub.ReadBudgetPerDay != nil {
+		out.ReadBudgetPerDayWritten = true
+		out.ReadBudgetPerDay = *b.Scrub.ReadBudgetPerDay
+		if out.ReadBudgetPerDay < 0 {
+			v.addf("%s.scrub.read_budget_per_day: %d must not be negative; 0 means no budget", p, out.ReadBudgetPerDay)
+		}
+	}
 	out.Scrub.Strategy = b.Scrub.Strategy
 	if out.Scrub.Strategy == "" {
 		out.Scrub.Strategy = ScrubStrategyAuto
+	}
+	if b.Scrub.MaxReadRate != nil {
+		if *b.Scrub.MaxReadRate < 0 {
+			v.addf("%s.scrub.max_read_rate: %d is negative; it is bytes per second, and 0 means unlimited", p, *b.Scrub.MaxReadRate)
+		}
+		out.Scrub.MaxReadRate = b.Scrub.MaxReadRate
 	}
 	if !containsString(ScrubStrategies, out.Scrub.Strategy) {
 		v.addf("%s.scrub.strategy: %q is not one of %v", p, out.Scrub.Strategy, ScrubStrategies)
@@ -355,9 +401,22 @@ func resolveSetAssurance(v *validator, path string, o *AssuranceOverride, global
 		v.addf("%s: names nothing; remove the block to inherit the deployment's policy, or name a field", path)
 		return out
 	}
+	if o.Priority != "" {
+		if !containsString(Priorities, o.Priority) {
+			v.addf("%s.priority: %q is not one of %v", path, o.Priority, Priorities)
+		} else {
+			out.Priority = o.Priority
+		}
+	}
 	if o.Scrub.Cadence != 0 {
 		checkCadence(v, path+".scrub.cadence", o.Scrub.Cadence, MinScrubCadence)
 		out.Scrub.Cadence = o.Scrub.Cadence
+	}
+	if o.Scrub.ReadBudgetPerDay != nil {
+		v.addf("%s.scrub.read_budget_per_day: the budget is shared by every set; set it under the deployment's assurance.scrub instead", path)
+	}
+	if o.Scrub.MaxReadRate != nil {
+		v.addf("%s.scrub.max_read_rate: the read rate is one bucket for the whole host, so it is set under the deployment's assurance block only", path)
 	}
 	if o.Scrub.Strategy != "" {
 		if !containsString(ScrubStrategies, o.Scrub.Strategy) {
@@ -507,4 +566,25 @@ func (a Assurance) RecoveryTestInterval() time.Duration {
 // operator requires a validator's pass.
 func (a Assurance) RecoveryTestScheduled() bool {
 	return a.RecoveryTestEnabled() || a.RecoveryTest.Mode == RecoveryTestBuiltin
+}
+
+func (c *Config) anySetOnIntegrity() bool {
+	for _, src := range c.Sources {
+		for _, bs := range src.BackupSets {
+			if bs.Assurance.Priority == PriorityIntegrity {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (c *Config) ScrubMaxReadRate() int64 {
+	if c.Assurance.Scrub.MaxReadRate == nil {
+		if c.anySetOnIntegrity() {
+			return 0
+		}
+		return DefaultMaxReadRate
+	}
+	return *c.Assurance.Scrub.MaxReadRate
 }

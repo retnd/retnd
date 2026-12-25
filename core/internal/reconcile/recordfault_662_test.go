@@ -118,7 +118,7 @@ func TestIssue662_ARecordDisagreementIsNotAVerdictAboutTheFile(t *testing.T) {
 	}
 
 	t.Run("the record disagreement is the only fault", func(t *testing.T) {
-		got := checkLocalFinal(record(0, ""))
+		got := checkLocalFinal(context.Background(), nil, record(0, ""))
 		if got.Verdict != localValid {
 			t.Errorf(
 				"#662 defect 2: reconciliation called a %d-byte file invalid without ever reading it.\n"+
@@ -135,7 +135,7 @@ func TestIssue662_ARecordDisagreementIsNotAVerdictAboutTheFile(t *testing.T) {
 	t.Run("control: the same file with the records agreeing", func(t *testing.T) {
 		// The instrument's own proof. If this does not pass, the case
 		// above is failing on the fixture rather than on the defect.
-		got := checkLocalFinal(record(diskSize, ""))
+		got := checkLocalFinal(context.Background(), nil, record(diskSize, ""))
 		if got.Verdict != localValid {
 			t.Fatalf("control: verdict = %s (%s), want %s; the fixture itself is wrong, not the product",
 				got.Verdict, got.Reason, localValid)
@@ -157,7 +157,7 @@ func TestIssue662_ARecordDisagreementIsNotAVerdictAboutTheFile(t *testing.T) {
 		// idiom for this: checkLocalFinal's hash branch says "local final
 		// file %s hash %s does not match the %s hash recorded at
 		// verification, %s". The control below is that branch firing.
-		got := checkLocalFinal(record(0, sha256OfNothing))
+		got := checkLocalFinal(context.Background(), nil, record(0, sha256OfNothing))
 		if got.Verdict == localValid {
 			return // trusting the file is one of the correct answers.
 		}
@@ -194,7 +194,7 @@ func TestIssue662_ARecordDisagreementIsNotAVerdictAboutTheFile(t *testing.T) {
 		rec := record(diskSize, diskHash)
 		rec.LocalPath = other
 
-		got := checkLocalFinal(rec)
+		got := checkLocalFinal(context.Background(), nil, rec)
 		if got.Verdict != localInvalid {
 			t.Fatalf("control: verdict = %s (%s), want %s", got.Verdict, got.Reason, localInvalid)
 		}
@@ -216,7 +216,7 @@ func TestIssue662_ARecordDisagreementIsNotAVerdictAboutTheFile(t *testing.T) {
 		rec := record(diskSize, "")
 		rec.LocalPath = short
 
-		got := checkLocalFinal(rec)
+		got := checkLocalFinal(context.Background(), nil, rec)
 		if got.Verdict != localInvalid {
 			t.Fatalf(
 				"FR-17: a 100-byte file under a record that says %d bytes was called %s (%s), want %s; "+
