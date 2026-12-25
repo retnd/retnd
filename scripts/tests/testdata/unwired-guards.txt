@@ -1,3 +1,2 @@
 # path<TAB>why, with an issue number. See scripts/tests/every-guard-is-a-gate-step.test.sh.
 scripts/release/check-epic-w-closed.sh	the EPIC W closing check, which joins release.yml as require-epic-w-closed once no row of docs/conformance/epic-w-matrix.md is BLOCKED; wired before that it would refuse every release, and its self-test is a gate step already: #1707
-scripts/release/check-epic-v-closed.sh	the EPIC V closing check, which joins release.yml as require-epic-v-closed (the way N, T, U and O did) once V-19 is signed; wired before that it would refuse every release on an exit-gate line nobody has been able to read yet, and its self-test is a gate step already: #1517
