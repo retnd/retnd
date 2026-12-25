@@ -16,7 +16,11 @@
   kept does. When the newest copy turns out bad, the next restore point is read outside the cycle lock
   too, and a copy that cannot be read holds the deletes without a second read. A failed apply says
   what it knows: "no files were deleted" only when that is so, and after a restart in the middle of
-  the deletes it says some files may already be gone and names the ones the plan was deleting.
+  the deletes it says some files may already be gone and names the ones the plan was deleting. A scrub
+  that finds the restore point unreadable or rotten while it is read, or while the apply waits for the
+  lock, stops the deletes again, and an earlier good read is not reused once a failure was recorded
+  after it started. An apply that cannot write down what it is about to delete deletes nothing, and
+  an apply with no such note after a restart says some files may have been deleted.
 
 - The retention preview now says, in one sentence, which backup is read in full before the first delete
   of an apply, and the apply result lists any backup that read turned up as changed or unreadable and

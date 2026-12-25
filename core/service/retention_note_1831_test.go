@@ -18,7 +18,7 @@ func TestIssue1831_AnApplyThatCannotNoteWhatItWillDeleteDeletesNothing(t *testin
 		t.Fatal(err)
 	}
 	r.gate.free()
-	awaitApply(t, done)
+	_ = awaitApply(t, done)
 	r.requireOldDump(t, true)
 	op, err := r.j.GetOperation(r.ctx, ops[0].OperationID)
 	if err != nil {

@@ -20,7 +20,7 @@ func columnsOf(v reflect.Value, path string, visit func(path string)) {
 		for i := 0; i < v.NumField(); i++ {
 			columnsOf(v.Field(i), path+"."+v.Type().Field(i).Name, visit)
 		}
-	case v.Kind() == reflect.Ptr && !v.IsNil() && v.Elem().Kind() == reflect.Struct && v.Elem().Type() != timeType:
+	case v.Kind() == reflect.Pointer && !v.IsNil() && v.Elem().Kind() == reflect.Struct && v.Elem().Type() != timeType:
 		columnsOf(v.Elem(), path, visit)
 	case v.Kind() == reflect.Slice:
 	default:
@@ -39,12 +39,12 @@ func bump(t *testing.T, v reflect.Value, path string) {
 		v.SetInt(v.Int() + 1)
 	case v.Kind() == reflect.Bool:
 		v.SetBool(!v.Bool())
-	case v.Kind() == reflect.Ptr && v.IsNil():
+	case v.Kind() == reflect.Pointer && v.IsNil():
 		v.Set(reflect.New(v.Type().Elem()))
 		if k := v.Elem().Kind(); k != reflect.Struct || v.Elem().Type() == timeType {
 			bump(t, v.Elem(), path)
 		}
-	case v.Kind() == reflect.Ptr:
+	case v.Kind() == reflect.Pointer:
 		bump(t, v.Elem(), path)
 	default:
 		t.Fatalf("%s: the test does not know how to change a %s, teach it and decide", path, v.Type())
@@ -89,7 +89,7 @@ func walkTo(v reflect.Value, prefix, path string) reflect.Value {
 			for i := 0; i < v.NumField(); i++ {
 				rec(v.Field(i), p+"."+v.Type().Field(i).Name)
 			}
-		case v.Kind() == reflect.Ptr && !v.IsNil() && v.Elem().Kind() == reflect.Struct && v.Elem().Type() != timeType:
+		case v.Kind() == reflect.Pointer && !v.IsNil() && v.Elem().Kind() == reflect.Struct && v.Elem().Type() != timeType:
 			rec(v.Elem(), p)
 		}
 	}

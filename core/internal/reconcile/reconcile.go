@@ -117,6 +117,11 @@ func (c *Confirmation) stillHolds(reads *localread.Reader, rec state.Record) boo
 	if path, ok := rec.ReadableLocalPath(); !ok || path != c.path {
 		return false
 	}
+	for _, p := range rec.Placements {
+		if p.LastFailureAt != nil && p.LastFailureAt.After(c.readAt) {
+			return false
+		}
+	}
 	info, err := reads.Stat(c.path)
 	if err != nil {
 		return false
