@@ -15,7 +15,7 @@
     },
     {
       "path": "ui/shared/src/encryption/encryptionCommands.ts",
-      "sha256": "2e566338a74ede6d3890937f92aaa0629d26120cdea54ef3760e0eeefb177ede"
+      "sha256": "b45a3f7771e18240e8187c0f26463eeda17d49534090322a08f6baa6c72f721e"
     },
     {
       "path": "ui/shared/src/hooks/runCommands.ts",
@@ -51,7 +51,7 @@
     },
     {
       "path": "ui/shared/src/test/cliTwins.test.ts",
-      "sha256": "85714c61a655e90897d8258599e4de76b96f6194aec0d441b372c6e8d9456eb2"
+      "sha256": "e2d35662fdf7bfd80dd5b2417f7763b800328d73e3d1cea050236ec0450e6e88"
     }
   ],
   "twins": [
@@ -503,7 +503,7 @@
       "module": "encryption/encryptionCommands",
       "fn": "policyPatchCommand",
       "case": "forgetting a kept reference",
-      "line": "retnd encryption policy patch --forget-previous 1"
+      "line": "retnd encryption policy patch --forget-previous 'file /etc/retnd/keys/age-2026.txt'"
     },
     {
       "module": "encryption/encryptionCommands",

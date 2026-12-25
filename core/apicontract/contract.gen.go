@@ -37,7 +37,7 @@ const (
 // hashes api/v1/openapi.json and compares. The full byte-for-byte
 // comparison still lives in scripts/api/check-contract-drift.sh, which is
 // the only thing that can also catch a hand edit to the body of this file.
-const ContractSHA256 = "ff5f8b7e04d81b20a3866ed3f92fdcf21729ca92f6dd61830d79d2d106aee0dd"
+const ContractSHA256 = "61f0c130fea70c1760cddcd346c54bf8f396903ca10c72e2b429ae2566623f6d"
 
 // ErrorCode is a stable, machine-readable failure token. The human-readable
 // message beside it on the wire MAY change without notice; this may not.
@@ -1757,6 +1757,7 @@ var Endpoints = []Endpoint{
 		ErrorCodes: map[int][]ErrorCode{
 			401: {ErrorCodeUnauthenticated},
 			403: {ErrorCodeCSRFTokenMissing, ErrorCodeCSRFTokenMismatch},
+			409: {ErrorCodeEncryptionKeyInUse},
 			500: {ErrorCodeInternal},
 			503: {ErrorCodeEncryptionUnavailable, ErrorCodeNotConfigured},
 		},
@@ -4889,11 +4890,12 @@ type RecoveryTestStarted struct {
 // reason code of a refusal (already_current, source_key_unavailable,
 // same_medium, no_destination, not_required, key_unavailable,
 // destination_unverifiable, no_room, source_unreadable,
-// local_copy_gone, tier_still_selects or not_eligible) and reason is
-// the sentence the run would refuse with. path is how a run would
-// write the new copy: move (read the old remote copy through its own
-// key) or upload_from_local (read the artifact's ACTIVE local copy,
-// only when from_local was asked for).
+// local_copy_gone, tier_still_selects, not_eligible, set_disabled or
+// backup_not_complete) and reason is the sentence the run would
+// refuse with. path is how a run would write the new copy: move
+// (read the old remote copy through its own key) or
+// upload_from_local (read the artifact's ACTIVE local copy, only
+// when from_local was asked for).
 type ReencryptCandidate struct {
 	ArtifactID        string `json:"artifact_id"`
 	DestinationMedium string `json:"destination_medium,omitempty"`

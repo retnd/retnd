@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -334,7 +335,7 @@ func (b *BackupService) PatchEncryptionPolicy(ctx context.Context, req apicontra
 			blk.Suite = req.Suite
 		}
 		if f := req.ForgetPrevious; f != nil {
-			kept, err := b.forgetPrevious(ctx, blk.PreviousExternalKeys, *f)
+			kept, err := b.forgetPrevious(ctx, cfg, blk.PreviousExternalKeys, *f)
 			if err != nil {
 				return err
 			}
@@ -371,8 +372,15 @@ func (b *BackupService) PatchEncryptionPolicy(ctx context.Context, req apicontra
 // ResetEncryptionPolicy is POST /encryption/policy/reset: the deployment's
 // block is removed, which resolves to off with no provider and writes the
 // bytes a configuration that never mentioned the key would have.
-func (b *BackupService) ResetEncryptionPolicy(ctx context.Context) (apicontract.EncryptionPolicy, error) {
+func (b *BackupService) ResetEncryptionPolicy(ctx context.Context) (_ apicontract.EncryptionPolicy, err error) {
+	defer func() { err = classifyEncryption(err) }()
+	ctx, end := keycustody.WithResolutionSession(ctx)
+	defer end()
 	cfg, err := b.writeEncryptionConfig(func(cfg *config.Config) error {
+		blk, _ := cfg.DeclaredRetainedCopyEncryption()
+		if err := b.refuseWhileCopiesRemain(ctx, cfg, blk.PreviousExternalKeys); err != nil {
+			return err
+		}
 		cfg.ClearDeclaredRetainedCopyEncryption()
 		return nil
 	})
@@ -453,7 +461,7 @@ func dropReference(kept []config.SecretSource, ref config.SecretSource) []config
 	return out
 }
 
-func (b *BackupService) forgetPrevious(ctx context.Context, kept []config.SecretSource, f apicontract.EncryptionForgetPrevious) ([]config.SecretSource, error) {
+func (b *BackupService) forgetPrevious(ctx context.Context, cfg *config.Config, kept []config.SecretSource, f apicontract.EncryptionForgetPrevious) ([]config.SecretSource, error) {
 	if f.Index < 0 || f.Index >= len(kept) {
 		return nil, fmt.Errorf("%w: there is no kept reference at index %d (%d are kept)", ErrInvalidRequest, f.Index, len(kept))
 	}
@@ -462,25 +470,87 @@ func (b *BackupService) forgetPrevious(ctx context.Context, kept []config.Secret
 	if ref.String() != f.Source {
 		return nil, fmt.Errorf("%w: the kept reference at index %d is %s, not %s; read the policy again", ErrInvalidRequest, f.Index, ref, f.Source)
 	}
-	store, err := b.keys.Store(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("service: opening key custody to count the copies the reference at index %d (%s) opens, so nothing was forgotten: %w", f.Index, ref, err)
-	}
-	if id, err := store.ExternalKeyID(ctx, ref); err == nil {
-		copies, err := b.journal.ActivePlacementsRecordingKey(ctx, id)
-		if err != nil {
-			return nil, fmt.Errorf("service: counting the copies that record key %s: %w", id, err)
-		}
-		if len(copies) > 0 {
-			return nil, fmt.Errorf("%w: the reference at index %d (%s) still opens %d ACTIVE copies under key %s; move them first with `retnd encryption reencrypt --key %s --dry-run`, or keep it",
-				placement.ErrKeyInUse, f.Index, ref, len(copies), id, id)
-		}
+	if err := b.refuseWhileCopiesRemain(ctx, cfg, []config.SecretSource{entry}); err != nil {
+		return nil, err
 	}
 	out := append(kept[:f.Index:f.Index], kept[f.Index+1:]...)
 	if len(out) == 0 {
 		return nil, nil
 	}
 	return out, nil
+}
+
+func (b *BackupService) refuseWhileCopiesRemain(ctx context.Context, cfg *config.Config, dropped []config.SecretSource) error {
+	if len(dropped) == 0 {
+		return nil
+	}
+	store, err := b.keys.Store(ctx)
+	if err != nil {
+		return fmt.Errorf("service: opening key custody to count the copies the kept references open, so nothing was forgotten: %w", err)
+	}
+	var unresolved []secretref.Ref
+	for _, entry := range dropped {
+		ref := secretref.Ref{File: entry.File, Env: entry.Env, Command: entry.Command}
+		id, err := store.ExternalKeyID(ctx, ref)
+		if err != nil {
+			unresolved = append(unresolved, ref)
+			continue
+		}
+		copies, err := b.journal.ActivePlacementsRecordingKey(ctx, id)
+		if err != nil {
+			return fmt.Errorf("service: counting the copies that record key %s: %w", id, err)
+		}
+		if len(copies) > 0 {
+			return fmt.Errorf("%w: the reference %s still opens %d ACTIVE copies under key %s; move them first with `retnd encryption reencrypt --key %s --dry-run`, or keep it",
+				placement.ErrKeyInUse, ref, len(copies), id, id)
+		}
+	}
+	if len(unresolved) == 0 {
+		return nil
+	}
+	reachable := map[string]bool{}
+	blk, _ := cfg.DeclaredRetainedCopyEncryption()
+	var configured []secretref.Ref
+	if blk.KeyProvider != nil {
+		configured = append(configured, blk.KeyProvider.ExternalRef())
+	}
+	for _, entry := range blk.PreviousExternalKeys {
+		configured = append(configured, secretref.Ref{File: entry.File, Env: entry.Env, Command: entry.Command})
+	}
+	for _, src := range cfg.Sources {
+		for _, bs := range src.BackupSets {
+			if o, declared := bs.DeclaredRetainedCopyEncryption(); declared && o.KeyProvider != nil {
+				configured = append(configured, o.KeyProvider.ExternalRef())
+			}
+		}
+	}
+	for _, ref := range configured {
+		if id, err := store.ExternalKeyID(ctx, ref); err == nil {
+			reachable[id] = true
+		}
+	}
+	keys, err := store.Keys(ctx)
+	if err != nil {
+		return fmt.Errorf("service: listing the keys to count the copies the kept references open: %w", err)
+	}
+	var stranded []string
+	for _, k := range keys {
+		if k.Provider != keycustody.ProviderExternal || k.Status == keycustody.StatusSuperseded || reachable[k.ID] {
+			continue
+		}
+		copies, err := b.journal.ActivePlacementsRecordingKey(ctx, k.ID)
+		if err != nil {
+			return fmt.Errorf("service: counting the copies that record key %s: %w", k.ID, err)
+		}
+		if len(copies) > 0 {
+			stranded = append(stranded, fmt.Sprintf("%s (%d)", k.ID, len(copies)))
+		}
+	}
+	if len(stranded) == 0 {
+		return nil
+	}
+	return fmt.Errorf("%w: %s does not resolve, so the copies it opens cannot be counted, and ACTIVE copies record keys that no reference yielding a key opens: %s; restore the reference so they can be counted, or, if those copies are lost for good, run `retnd encryption key supersede <id>` for each key first",
+		placement.ErrKeyInUse, unresolved[0], strings.Join(stranded, ", "))
 }
 
 // ClearBackupSetEncryption is DELETE /backup-sets/{source}/{set}/encryption:

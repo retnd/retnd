@@ -2104,7 +2104,7 @@ var routes = map[string]entry{
 				c = c.bare("keep-previous")
 			}
 			if f := req.ForgetPrevious; f != nil {
-				c = c.flag("forget-previous", strconv.Itoa(f.Index))
+				c = c.flag("forget-previous", f.Source)
 			}
 			return c
 		},

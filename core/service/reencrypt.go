@@ -58,6 +58,9 @@ type reencryptCopy struct {
 	size      *int64
 
 	candidates []string
+
+	skip       string
+	skipReason string
 }
 
 // reencryptStatusSelected is the --deprecated selector: a suite whose status
@@ -72,13 +75,6 @@ func reencryptStatusSelected(suiteID string) bool {
 	return st == copycrypt.StatusDeprecated || st == copycrypt.StatusRetired
 }
 
-// prepareReencrypt is every refusal a request has before anything is planned,
-// in the order it has them: not exactly one selector, a suite this build does
-// not know, a destination that is not a configured medium, a run with no
-// destination. It returns one entry per ACTIVE encrypted copy on a medium
-// that the selector matches, across every configured backup set the move
-// engine operates on. The engine says per copy whether a run would rewrite
-// it, and why not.
 func (b *BackupService) prepareReencrypt(ctx context.Context, req apicontract.StartReencryptRequest, run bool) ([]reencryptCopy, error) {
 	selectors := 0
 	for _, on := range []bool{req.SuiteID != "", req.KeyID != "", req.Deprecated} {
@@ -121,9 +117,7 @@ func (b *BackupService) prepareReencrypt(ctx context.Context, req apicontract.St
 	var out []reencryptCopy
 	for _, src := range inner.Config.Sources {
 		for _, bs := range src.BackupSets {
-			if bs.Engine == model.EngineKopia || bs.Disabled {
-				// Kopia keeps its own encrypted repository and a disabled
-				// set is left untouched; neither has copies this verb moves.
+			if bs.Engine == model.EngineKopia {
 				continue
 			}
 			recs, err := b.journal.ListByBackupSet(ctx, bs.ID)
@@ -131,8 +125,12 @@ func (b *BackupService) prepareReencrypt(ctx context.Context, req apicontract.St
 				return nil, fmt.Errorf("service: listing the backups of %s: %w", bs.ID, err)
 			}
 			for _, rec := range recs {
-				if rec.State != string(lifecycle.Complete) {
-					continue
+				skip, skipReason := "", ""
+				switch {
+				case bs.Disabled:
+					skip, skipReason = "set_disabled", fmt.Sprintf("%s is disabled, so the engine leaves its copies untouched; enable the set to move them", bs.ID)
+				case rec.State != string(lifecycle.Complete):
+					skip, skipReason = "backup_not_complete", fmt.Sprintf("%s is %s, not %s, so the engine does not move its copies", rec.Artifact, rec.State, lifecycle.Complete)
 				}
 				for _, p := range rec.Placements {
 					if p.Status != state.PlacementActive || p.Medium == state.MediumLocal {
@@ -174,6 +172,8 @@ func (b *BackupService) prepareReencrypt(ctx context.Context, req apicontract.St
 						fromLocal:  req.FromLocal && hasLocal,
 						size:       p.Size,
 						candidates: candidates,
+						skip:       skip,
+						skipReason: skipReason,
 					})
 				}
 			}
@@ -199,7 +199,7 @@ func (b *BackupService) PlanReencrypt(ctx context.Context, req apicontract.Start
 	tried := make([]int, len(copies))
 	var asked []int
 	for i, c := range copies {
-		if c.plan.DestinationMedium != "" {
+		if c.skip == "" && c.plan.DestinationMedium != "" {
 			asked = append(asked, i)
 		}
 	}
@@ -251,6 +251,9 @@ func (b *BackupService) PlanReencrypt(ctx context.Context, req apicontract.Start
 			cand.Path = "upload_from_local"
 		}
 		switch {
+		case c.skip != "":
+			cand.Verdict, cand.Refusal, cand.Reason = "refused", c.skip, c.skipReason
+			out.Refused++
 		case c.plan.DestinationMedium == "":
 			cand.Verdict, cand.Refusal = "refused", "no_destination"
 			cand.Reason = fmt.Sprintf("%s is on %q and re-encryption needs a second storage medium to write the new copy to: none other is configured, and local disk never takes a re-encrypted copy", cand.ArtifactID, c.source)
@@ -326,7 +329,9 @@ func (c reencryptCopy) addBytes(totals map[string]*apicontract.ReencryptMedium, 
 func reencryptPlans(copies []reencryptCopy) []placement.Plan {
 	plans := make([]placement.Plan, 0, len(copies))
 	for _, c := range copies {
-		plans = append(plans, c.plan)
+		if c.skip == "" {
+			plans = append(plans, c.plan)
+		}
 	}
 	return plans
 }

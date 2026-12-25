@@ -231,7 +231,7 @@ the dialog half way, the card and the Dashboard keep saying what is still owed.
 
 A new build that moves the default does **not** do this to you. With `suite: default` your copies
 keep following the active key's suite; the first cycle under the new build says once, in an
-`EncryptionDefaultSuiteChanged` event naming both suites, that the default moved, and nothing
+`encryption_default_suite_changed` event naming both suites, that the default moved, and nothing
 else happens until you choose to change.
 
 Copies already written stay under the suite and key they record, and keep opening through them.
@@ -244,8 +244,8 @@ Over HTTP, `encrypt-existing` and `reencrypt` (the dry runs too) sit behind the 
 retention apply: shut on a gateway profile until #92, open on a local-account profile. The terminal
 verbs below have no gate.
 
-`retnd encryption reencrypt` takes the encrypted copies you select, across every backup set,
-and writes them again under the active suite and key. It is the same journaled move
+`retnd encryption reencrypt` takes the encrypted copies you select, across every backup set (the ones it
+will not move are named, not left out, see `--dry-run` below), and writes them again under the active suite and key. It is the same journaled move
 `encrypt-existing` uses, with an encrypted source. You select by suite (`--suite ID`), by key
 (`--key ID`) or everything under a deprecated or retired suite (`--deprecated`), and it takes no
 other operand:
@@ -274,8 +274,11 @@ line, which shows the dry run before anything moves.
   it needs `--acknowledge-medium-disclosure`), or with `retnd backup-set retention` for a set
   with its own chain, and run the dry run again.
 - `--dry-run` lists the selected copies grouped by suite and by key, each with the medium a run
-  would use (`--to`, or the first other configured medium when you leave it out) or the refusal
-  and its reason. It plans, reads and writes nothing. A run needs `--to`, so a medium is never
+  would use (`--to`, or the first other configured medium that would accept that copy when you
+  leave it out) or the refusal and its reason. It plans, reads and writes nothing. A copy in a
+  disabled set, or in a backup that is not COMPLETE, is never moved, and the dry run names it all
+  the same, as refused with `set_disabled` or `backup_not_complete` and the reason, so after a
+  leaked key the list is the whole list. A run needs `--to`, so a medium is never
   chosen for you.
 - Beside a serving engine the run is that engine's operation, and `retnd assurance cancel` and
   the browser's Cancel stop it alike.
@@ -385,7 +388,8 @@ reference that now yields another key is refused and says so. There is no KMS or
 An external key stays `active` until you say otherwise, and nothing stops a reference from
 yielding it again, so retiring one is a sequence of steps. Each is refused when it is done out of
 order, the refusal says what stands in the way, nothing changes when it refuses, and each is safe
-to run twice.
+to run twice (step 5 names the reference, so a second run finds it already gone and changes
+nothing, rather than forgetting the next one).
 
 1. **Point the provider at the new key and keep the old reference for reading.**
    `retnd encryption policy patch --external-file /etc/retnd/keys/age-2027.txt --keep-previous`
@@ -422,11 +426,14 @@ to run twice.
    again to carry on.
 4. **Retire the key:** `retnd encryption key retire <id>`, refused naming the copies, and ending
    with the dry run to start from, while any ACTIVE copy still records it.
-5. **Forget the kept reference:** `retnd encryption policy patch --forget-previous <index>`,
-   refused (it names the key and the dry run) while the reference still opens ACTIVE copies. A
-   kept reference that no longer resolves can always go from the CLI. The Settings card keeps
-   Forget off for a reference that hasn't resolved, because it can't tell what that reference
-   still opens.
+5. **Forget the kept reference:** `retnd encryption policy patch --forget-previous 'file /etc/retnd/keys/age-2026.txt'`,
+   refused (it names the key and the dry run) while the reference still opens ACTIVE copies.
+   A reference that no longer resolves can't be counted, so it is refused too while ACTIVE copies
+   record a key that no reference still yielding a key opens, and the refusal names the keys. If
+   those copies are lost for good, `retnd encryption key supersede <id>` for each key lets the
+   reference go. The Settings card keeps Forget off for a reference that hasn't resolved, for the
+   same reason. `retnd encryption policy reset` drops every kept reference at once, so it gets
+   the same check and the same refusal.
 
 `previous_external_keys` holds at most 16 entries, each exactly one source, and none may be a
 reference a key provider already uses. It is deployment-wide on purpose: a reference kept for
@@ -441,13 +448,18 @@ Assume anyone who holds the key and can reach a copy can read it. What I do, in 
    2). For a managed key, `retnd encryption key rotate`, then export and confirm the new key's
    recovery bundle. Either way new backups are under the new key from here.
 2. **Re-encrypt what is already out there.** `retnd encryption reencrypt --key <old id> --dry-run`
-   first: it names every copy and the bytes it would read and write per medium. An artifact that
+   first: it names every copy, with the ones it will not move and why (a disabled set, a backup
+   that is not COMPLETE), and the bytes it would read and write per medium. An artifact that
    still has a local copy is refused unless the run says `--from-local`, which is what you want
    here, because it writes the new copy from the local file and reads nothing from the old remote
    copy, so the old key does not have to resolve and no egress is spent on it. Point the retention
    tier at the medium you are moving to first, as step 3 [above](#retiring-an-external-key) says:
    until you do, the dry run and the run both refuse those copies (`tier_still_selects`) before
-   anything is written. Then run it with `--to`.
+   anything is written. Then run it with `--to`. One run moves at most `max_moves_per_cycle` backups
+   (4 unless you set it), so after a leak expect to run it several times: it is done when
+   `retnd encryption key list` shows no ACTIVE copy under the old key and the dry run lists nothing
+   it would still move. Anything the dry run names as `set_disabled` or `backup_not_complete` stays
+   under the old key until you enable the set or the backup completes, so deal with those before step 3.
 3. **Retire the old key** once `key list` shows no ACTIVE copy under it, and forget its kept
    reference.
 4. **Purge what the provider still holds.** Re-encryption does not recall anything: bucket

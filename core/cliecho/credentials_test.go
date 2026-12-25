@@ -208,6 +208,7 @@ func TestNoRequestFieldReachesTheArgv_MutationANewRouteReusingAnExemptFlagIsCaug
 // secret can arrive in is not knowable, and the set of flags this package
 // prints is right here.
 var flagsThatEchoWhatTheRequestSaid = map[string]string{
+	"--forget-previous": "the description of a kept reference as the policy read lists it: a file path, a variable name or a command executable, never an argument",
 	// An agent token's scope and lifetime (#1345): one of three closed words
 	// and a duration. They are what the operator chose, and neither is
 	// material; the token itself is never in a request.
@@ -421,6 +422,7 @@ var flagsThatEchoWhatTheRequestSaid = map[string]string{
 // is added here, which is where a reviewer reads whether the reason still
 // holds for it.
 var flagRoutes = map[string][]string{
+	"--forget-previous":             {"PATCH /encryption/policy"},
 	"--scope":                       {"POST /agent/tokens"},
 	"--expires-in":                  {"POST /agent/tokens"},
 	"--logs-level":                  {"PATCH /settings/observability"},

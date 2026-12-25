@@ -123,6 +123,8 @@ Worth reading before you upgrade:
 ### Added
 
 - **A release is refused while EPIC V is open** (#1517). `require-epic-v-closed` in `release.yml` runs `scripts/release/check-epic-v-closed.sh` next to the EPIC N, T and U checks, and `publish` needs it. Nothing about a running deployment changes.
+- **Forgetting a kept key reference is safe to repeat, and `policy reset` checks the same thing** (#1517). `retnd encryption policy patch --forget-previous` now takes the reference as `encryption policy` lists it (`file /path`), so a second run finds it already gone and says so instead of dropping the next one; a number still works. A reference that does not resolve is refused while ACTIVE copies record a key no other reference opens, where it used to go without a count, and `encryption policy reset` drops the kept references only under that same check and with the same `ENCRYPTION_KEY_IN_USE` refusal. `key supersede` is the way out for copies that are lost for good.
+- **The re-encryption dry run after a compromise is the whole list** (#1517). A copy in a disabled set, or in a backup that is not COMPLETE, is named as refused (`set_disabled`, `backup_not_complete`) with the reason, in the terminal, the Re-encrypt dialog and `GET /api/v1/encryption/reencrypt`; a run still does not move it. The compromise procedure now says a run moves at most `max_moves_per_cycle` backups and how to tell it is finished.
 
 - **A tree of the Settings panels in the side panel** (#1820). On Settings, the entry in the left
   panel opens a list of every panel on the page. A click or Enter scrolls to the panel and moves

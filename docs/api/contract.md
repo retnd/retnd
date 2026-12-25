@@ -940,6 +940,11 @@ reference that could be parsed back. `EncryptionKeyStatus` gains `provider`, `ch
 `resolvability` value `not_checked`, which a key list answers for an external key that no operation has
 resolved yet, because the list runs no command. The re-encryption dry run states the bytes per
 medium and the copies with no recorded size.
+`POST /encryption/policy/reset` is refused with `ENCRYPTION_KEY_IN_USE` in the same case, and a
+`forget_previous` that names a reference which does not resolve is refused while ACTIVE copies record a
+key that no reference still yielding a key opens. The dry run names a copy in a disabled set, or in a
+backup that is not COMPLETE, as refused with `set_disabled` or `backup_not_complete` and the reason,
+and a run does not touch it.
 
 ### A kopia set says it is satisfied by the repository
 

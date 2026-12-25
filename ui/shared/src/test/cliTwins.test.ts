@@ -273,7 +273,7 @@ cases("encryption/encryptionCommands", [
   ["policyPatchCommand", "an external command, arguments never echoed", { keyProvider: { external: { command: ["vault", "kv", "get", "secret/offsite"] } } }],
   ["policyPatchCommand", "a hostile file path", { keyProvider: { external: { file: HOSTILE } } }],
   ["policyPatchCommand", "an external file, keeping the replaced reference", { keyProvider: { external: { file: "/etc/retnd/keys/age-2027.txt" } }, keepPrevious: true }],
-  ["policyPatchCommand", "forgetting a kept reference", { forgetPrevious: 1 }],
+  ["policyPatchCommand", "forgetting a kept reference", { forgetPrevious: "file /etc/retnd/keys/age-2026.txt" }],
   ["policyResetCommand", "the policy"],
   ["setEncryptionCommand", "a set, required, the managed key", SET, "required", { managed: true }],
   ["setEncryptionCommand", "a set, off", SET, "off"],

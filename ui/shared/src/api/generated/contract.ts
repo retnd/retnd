@@ -16,7 +16,7 @@ export const API_BASE_PATH = "/api/v1";
  *  A contract edited without regenerating changes this value, so the
  *  change is visible in review as well as to
  *  scripts/api/check-contract-drift.sh. */
-export const CONTRACT_SHA256 = "ff5f8b7e04d81b20a3866ed3f92fdcf21729ca92f6dd61830d79d2d106aee0dd";
+export const CONTRACT_SHA256 = "61f0c130fea70c1760cddcd346c54bf8f396903ca10c72e2b429ae2566623f6d";
 
 /** Codes a server may actually put on the wire. */
 export const WIRE_ERROR_CODES = [
@@ -2505,6 +2505,7 @@ export const API_OPERATIONS: readonly ContractOperation[] = [
     errorCodes: {
       401: ["UNAUTHENTICATED"],
       403: ["CSRF_TOKEN_MISSING", "CSRF_TOKEN_MISMATCH"],
+      409: ["ENCRYPTION_KEY_IN_USE"],
       500: ["INTERNAL"],
       503: ["ENCRYPTION_UNAVAILABLE", "NOT_CONFIGURED"],
     }
@@ -6262,11 +6263,12 @@ export interface WireRecoveryTestStarted {
  *  reason code of a refusal (already_current, source_key_unavailable,
  *  same_medium, no_destination, not_required, key_unavailable,
  *  destination_unverifiable, no_room, source_unreadable,
- *  local_copy_gone, tier_still_selects or not_eligible) and reason is
- *  the sentence the run would refuse with. path is how a run would
- *  write the new copy: move (read the old remote copy through its own
- *  key) or upload_from_local (read the artifact's ACTIVE local copy,
- *  only when from_local was asked for). */
+ *  local_copy_gone, tier_still_selects, not_eligible, set_disabled or
+ *  backup_not_complete) and reason is the sentence the run would
+ *  refuse with. path is how a run would write the new copy: move
+ *  (read the old remote copy through its own key) or
+ *  upload_from_local (read the artifact's ACTIVE local copy, only
+ *  when from_local was asked for). */
 export interface WireReencryptCandidate {
   artifact_id: string;
   destination_medium?: string;

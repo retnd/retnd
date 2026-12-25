@@ -126,8 +126,8 @@ CONTROLS = [
     Control(
         "V a kopia set reaches the re-encrypt selector",
         ("V-07",),
-        [(SERVICE_REENC_V, "\t\t\tif bs.Engine == model.EngineKopia || bs.Disabled {",
-          "\t\t\tif (bs.Engine == model.EngineKopia && false) || bs.Disabled { " + PLANT.strip()),
+        [(SERVICE_REENC_V, "\t\t\tif bs.Engine == model.EngineKopia {",
+          "\t\t\tif bs.Engine == model.EngineKopia && false { " + PLANT.strip()),
          (SERVICE_ENC_V, "\tif bs.Engine == model.EngineKopia {\n\t\tout.SatisfiedBy = SatisfiedByRepository\n\t}",
           "\tif bs.Engine == model.EngineKopia && false { " + PLANT.strip() + "\n\t\tout.SatisfiedBy = SatisfiedByRepository\n\t}")],
         "./service/",
@@ -225,8 +225,8 @@ CONTROLS += [
     Control(
         "V forget strands copies",
         ("V-13",),
-        [(SERVICE_ENC_V, "\t\tif len(copies) > 0 {\n\t\t\treturn nil, fmt.Errorf(\"%w: the reference at index",
-          "\t\tif false && len(copies) > 0 { " + PLANT.strip() + "\n\t\t\treturn nil, fmt.Errorf(\"%w: the reference at index")],
+        [(SERVICE_ENC_V, "\t\tif len(copies) > 0 {\n\t\t\treturn fmt.Errorf(\"%w: the reference %s still opens",
+          "\t\tif false && len(copies) > 0 { " + PLANT.strip() + "\n\t\t\treturn fmt.Errorf(\"%w: the reference %s still opens")],
         "./service/",
         ["TestForgettingAReferenceThatStillOpensCopiesIsRefused_1514"],
     ),
@@ -285,7 +285,7 @@ CONTROLS += [
     Control(
         "V the external key lifecycle flags missing from reference.html",
         ("V-18",),
-        [("docs/site/reference.html", "<code>policy patch --forget-previous N</code> drops one",
+        [("docs/site/reference.html", "<code>policy patch --forget-previous REFERENCE</code> drops one",
           "<code>policy patch --drop-previous N</code> drops one")],
         "./tests/encryptiongate/",
         ["TestTheSiteReferenceEncryptionRowNamesTheExternalKeyLifecycle_1517"],

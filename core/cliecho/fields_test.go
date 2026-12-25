@@ -393,7 +393,6 @@ var fieldsNotEchoed = map[string]map[string]string{
 	},
 	"PATCH /encryption/policy": {
 		"key_provider.external.command[0]": "a key reference's command is printed as a placeholder: its arguments routinely carry a vault path, a role or a token name, and the line is exportable. The file and the variable name are printed, because they are source descriptions",
-		"forget_previous.source":           "the terminal reads the kept list itself and sends the description at index N, so --forget-previous N is the whole of what an operator types (#1514)",
 	},
 	"PUT /backup-sets/{source}/{set}/encryption": {
 		"key_provider.external.command[0]": "a key reference's command is printed as a placeholder, for the reason PATCH /encryption/policy gives",
@@ -637,6 +636,9 @@ func TestEveryNonStringField_MutationADroppedNumberIsCaught(t *testing.T) {
 // nonStringFieldsNotEchoed is the boolean and number half of
 // fieldsNotEchoed, with the same rule.
 var nonStringFieldsNotEchoed = map[string]map[string]string{
+	"PATCH /encryption/policy": {
+		"forget_previous.index": "the terminal names the reference by its description, not by its position, so a repeat cannot forget the next one (#1517)",
+	},
 	"PATCH /settings": {
 		"retention.tiers[0].keep":        "part of the tier chain, which --policy-file carries",
 		"retention.tiers[0].period_days": "part of the tier chain, which --policy-file carries",

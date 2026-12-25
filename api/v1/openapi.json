@@ -11517,7 +11517,7 @@
       },
       "ReencryptCandidate": {
         "type": "object",
-        "description": "One encrypted copy and what a run would do with it. destination_medium is the medium a run would write the new copy to (the one asked for, or, when none was, the first other configured medium the engine accepts for that copy, never local disk); verdict is would_reencrypt or refused; refusal is the stable reason code of a refusal (already_current, source_key_unavailable, same_medium, no_destination, not_required, key_unavailable, destination_unverifiable, no_room, source_unreadable, local_copy_gone, tier_still_selects or not_eligible) and reason is the sentence the run would refuse with. path is how a run would write the new copy: move (read the old remote copy through its own key) or upload_from_local (read the artifact's ACTIVE local copy, only when from_local was asked for).",
+        "description": "One encrypted copy and what a run would do with it. destination_medium is the medium a run would write the new copy to (the one asked for, or, when none was, the first other configured medium the engine accepts for that copy, never local disk); verdict is would_reencrypt or refused; refusal is the stable reason code of a refusal (already_current, source_key_unavailable, same_medium, no_destination, not_required, key_unavailable, destination_unverifiable, no_room, source_unreadable, local_copy_gone, tier_still_selects, not_eligible, set_disabled or backup_not_complete) and reason is the sentence the run would refuse with. path is how a run would write the new copy: move (read the old remote copy through its own key) or upload_from_local (read the artifact's ACTIVE local copy, only when from_local was asked for).",
         "additionalProperties": false,
         "properties": {
           "artifact_id": {
@@ -28361,7 +28361,7 @@
             ]
           },
           "409": {
-            "description": "Refused: ENCRYPTION_KEY_IN_USE. forget_previous names an entry that still opens ACTIVE copies; the message names the key and the dry run that moves them.",
+            "description": "Refused: ENCRYPTION_KEY_IN_USE. forget_previous names an entry that still opens ACTIVE copies, or that does not resolve while ACTIVE copies record a key no resolvable reference opens; the message names the key and the dry run that moves them.",
             "content": {
               "application/json": {
                 "schema": {
@@ -28411,7 +28411,7 @@
     "/encryption/policy/reset": {
       "post": {
         "operationId": "resetEncryptionPolicy",
-        "summary": "Remove the deployment's retained-copy encryption block, which resolves to off with no key provider. Copies already written stay encrypted and stay readable through their recorded keys.",
+        "summary": "Remove the deployment's retained-copy encryption block, which resolves to off with no key provider. Copies already written stay encrypted and stay readable through their recorded keys. Refused while a reference kept for reading still opens ACTIVE copies, with the refusal forget_previous gives.",
         "tags": [
           "encryption"
         ],
@@ -28458,6 +28458,19 @@
             "x-error-codes": [
               "CSRF_TOKEN_MISSING",
               "CSRF_TOKEN_MISMATCH"
+            ]
+          },
+          "409": {
+            "description": "Refused: ENCRYPTION_KEY_IN_USE. A reference kept for reading still opens ACTIVE copies, or does not resolve while ACTIVE copies record a key no resolvable reference opens; the message names the key and the dry run that moves them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "ENCRYPTION_KEY_IN_USE"
             ]
           },
           "500": {

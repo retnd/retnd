@@ -63,12 +63,12 @@ function referenceFlags(r: ExternalKeyReference): string[] {
 
 export const policyShowCommand = () => "retnd encryption policy";
 
-export function policyPatchCommand(patch: { mode?: EncryptionMode; keyProvider?: KeyProviderInput; suite?: string; keepPrevious?: boolean; forgetPrevious?: number }): string {
+export function policyPatchCommand(patch: { mode?: EncryptionMode; keyProvider?: KeyProviderInput; suite?: string; keepPrevious?: boolean; forgetPrevious?: string }): string {
   const parts = ["retnd encryption policy patch"];
   if (patch.mode) parts.push("--mode " + patch.mode);
   parts.push(...providerFlags(patch.keyProvider));
   if (patch.keepPrevious) parts.push("--keep-previous");
-  if (patch.forgetPrevious !== undefined) parts.push("--forget-previous " + patch.forgetPrevious);
+  if (patch.forgetPrevious !== undefined) parts.push("--forget-previous " + shellQuote(patch.forgetPrevious));
   if (patch.suite) parts.push("--suite " + shellQuote(patch.suite));
   return parts.join(" ");
 }

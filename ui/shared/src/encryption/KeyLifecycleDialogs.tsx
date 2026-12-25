@@ -55,7 +55,7 @@ export function ForgetDialog({
       <p style={{ margin: 0 }}>
         {"Remove " + clipText(reference.source) + " from the references kept for reading? Copies under its key would stop opening."}
       </p>
-      <CommandEcho label="Equivalent command" commands={[policyPatchCommand({ forgetPrevious: reference.index })]} />
+      <CommandEcho label="Equivalent command" commands={[policyPatchCommand({ forgetPrevious: reference.source })]} />
       {failure ? <p role="alert" style={{ margin: 0, color: "var(--danger)", fontWeight: 600 }}>{failure}</p> : null}
     </ConfirmationDialog>
   );
