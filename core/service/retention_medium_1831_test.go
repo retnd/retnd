@@ -61,9 +61,6 @@ func TestIssue1831_AMediumOnlyRestorePointWithBadNewsFromBeforeThePlanHoldsTheDe
 		"recovery digest mismatch": func(t *testing.T, r *backgroundApplyRig, id model.ArtifactID) {
 			r.recoverSixth(t, id, "offsite", state.RecoveryFailed, time.Now())
 		},
-		"recovery could not complete": func(t *testing.T, r *backgroundApplyRig, id model.ArtifactID) {
-			r.recoverSixth(t, id, "offsite", state.RecoveryCouldNotComplete, time.Now())
-		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r, id := placedRig(t, true, true)

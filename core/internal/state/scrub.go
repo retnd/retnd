@@ -191,22 +191,20 @@ func (a Assurance) BadNews() (report string, bad bool) {
 }
 
 func (a Assurance) BadNewsAt() (at time.Time, bad bool) {
-	if _, bad := a.BadNews(); !bad {
-		return time.Time{}, false
+	digestWrong := a.RecoveryDigestMatched != nil && !*a.RecoveryDigestMatched
+	var times []*time.Time
+	if a.LastFailureAt != nil || a.AssuranceState == AssuranceFailed || a.AssuranceState == AssuranceCouldNotComplete {
+		times = append(times, a.LastFailureAt)
 	}
-	times := []*time.Time{a.LastFailureAt}
-	switch a.RecoveryState {
-	case RecoveryFailed:
+	if a.RecoveryState == RecoveryFailed || digestWrong {
 		times = append(times, a.RecoveryTestedAt)
-	case RecoveryCouldNotComplete:
-		times = append(times, a.RecoveryTestedAt, a.RecoveryNextDueAt)
 	}
 	for _, t := range times {
 		if t != nil && t.After(at) {
 			at = *t
 		}
 	}
-	return at, true
+	return at, len(times) > 0
 }
 
 func BadNewsSince(before, after []Placement) bool {
