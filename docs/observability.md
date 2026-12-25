@@ -1,6 +1,6 @@
 # Observability
 
-This is the one page to read for EPIC O: the scrape endpoint, the log stream, alert delivery to a webhook, and the example bundle. All of it is off (or exactly what it was) until you change something: `/metrics` answers `404`, the log stream is the one the engine always wrote, and alerts go where they always went. Everything here is set from the Observability card in Settings, from `retnd settings observability`, or from `PATCH /api/v1/settings/observability`; `docs/deployment.md` has the long form of the endpoint and the webhook, and ADR 0035 has the decisions behind them.
+This is the one page to read for EPIC O: the scrape endpoint, the log stream, alert delivery to a webhook, and the example bundle. All of it is off (or exactly what it was) until you change something: `/metrics` answers `404`, the log stream is the one the engine always wrote, and alerts go where they always went. Everything here is set from the Observability card in Settings, from `retnd settings observability`, or from `PATCH /api/v1/settings/observability`, except the webhook URL, which is named in `config.yaml` only; `docs/deployment.md` has the long form of the endpoint and the webhook, and ADR 0035 has the decisions behind them.
 
 ## The scrape endpoint
 
@@ -31,7 +31,7 @@ Verification reads (`reconcile`, `scrub`, `recovery_test`, `validator`, and `sna
 
 ## The log stream is a schema
 
-The engine writes newline-delimited JSON to stdout, one object per event, and the one-shot CLI verbs write the same stream to stderr. There is no other output mode and no toggle to switch to one: a switch whose off position does not exist would only be a control I could not explain.
+The engine writes newline-delimited JSON to stdout, one object per event, and the one-shot CLI verbs write the same stream to stdout too. A verb whose standard output is data, such as a `--json` form, `rotate-scrape-token`, `recover` or `storage`, writes it to stderr instead. There is no other output mode and no toggle to switch to one: a switch whose off position does not exist would only be a control I could not explain.
 
 What I added is a promise about the field names. A Loki pipeline, a `jq` filter or a dashboard is written against field names, and renaming one is exactly as breaking as renaming an event, so the eight reserved keys are a wire contract in the same sense `core/internal/obs/events.go` already claims for the 69 event names.
 
@@ -48,7 +48,7 @@ What I added is a promise about the field names. A Loki pipeline, a `jq` filter 
 
 Everything else on a line is a per-event attribute (`version` on `startup`, `duration` on an action's completion, and so on). Those can be added freely and are never reserved. `core/internal/obs/schema_test.go` holds the list against literals typed out again in the test, runs a golden line over the real output, and plants the three drift shapes (a ninth key, `action_id` renamed to `actionId`, `result` dropped from a marked line) to show each is refused and that the refusal names the key. A per-event attribute stays green on purpose.
 
-The version of the schema is `1`. It lives in two places and neither is a per-line field: the `log_schema` attribute on the `startup` event (every process emits it once, and it's written whatever the log level is, so a deployment set to `warn` still says which schema it writes), and the `schema` stream label the shipped pipelines set. A per-line version would cost bytes on every line of a high-volume stream to answer a question that changes once a year, and Loki already has a place for it.
+The version of the schema is `1`. It lives in two places and neither is a per-line field: the `log_schema` attribute on the `startup` event (`retnd run`, `retnd daemon` and `retnd-web serve`, the process the container runs, write it once; `status`, `version`, `encryption key create`, `encryption policy patch` and `catalog rebuild` do not; it's written whatever the log level is, so a deployment set to `warn` still says which schema it writes), and the `schema` stream label the shipped pipelines set. A per-line version would cost bytes on every line of a high-volume stream to answer a question that changes once a year, and Loki already has a place for it.
 
 ## The log level
 

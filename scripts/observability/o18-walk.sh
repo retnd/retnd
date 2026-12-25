@@ -47,7 +47,7 @@ start() {
     echo "o18-walk: $name is already there; run '$0 stop' first, or '$0 status'" >&2
     exit 1
   fi
-  trap 'echo "o18-walk: interrupted, removing what this start made" >&2; remove_all || true; exit 130' INT TERM
+  trap 'echo "o18-walk: interrupted, removing what this start made" >&2; sleep 2; remove_all || true; exit 130' INT TERM
   docker run -d --name "$name" --memory 3g --cpus 2 --pids-limit 2048 \
     -p "127.0.0.1:$port:5173" -v "$root:/src:ro" -v "$volume:/root/.npm" "$image" \
     bash -c 'set -e
