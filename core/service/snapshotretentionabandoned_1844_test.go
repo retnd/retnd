@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -14,9 +15,13 @@ func TestSnapshotRetention_AnApplyWhileAnAbandonedReadIsStillRunningSaysSo_1844(
 	ctx := context.Background()
 	svc.state.Load().inner.SnapshotReadIdleLimit = 30 * time.Millisecond
 	release := make(chan struct{})
-	reads := 0
+	defer func() {
+		close(release)
+		time.Sleep(50 * time.Millisecond)
+	}()
+	var reads atomic.Int32
 	engine.verifyHook = func(context.Context, backupengine.SnapshotID) (backupengine.VerifyReport, error) {
-		reads++
+		reads.Add(1)
 		<-release
 		return backupengine.VerifyReport{}, context.Canceled
 	}
@@ -43,19 +48,12 @@ func TestSnapshotRetention_AnApplyWhileAnAbandonedReadIsStillRunningSaysSo_1844(
 	}
 	req := snapshotApplyRequest(plan)
 	req.Detach = true
-	second, err := svc.ApplySnapshotRetentionPlan(ctx, req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	waitForOperation1844(t, svc, second.OperationID, "failed")
-	op, _ := svc.GetOperation(ctx, second.OperationID)
+	_, err = svc.ApplySnapshotRetentionPlan(ctx, req)
 
-	if !strings.Contains(op.Error, "still running") {
-		t.Errorf("the second apply failed with %q, want it to say an earlier read is still running", op.Error)
+	if err == nil || !strings.Contains(err.Error(), "still running") {
+		t.Errorf("the second apply returned %v, want it to say an earlier read is still running", err)
 	}
-	if reads != 1 {
-		t.Errorf("%d reads started, want one", reads)
+	if got := reads.Load(); got != 1 {
+		t.Errorf("%d reads started, want one", got)
 	}
-	close(release)
-	time.Sleep(50 * time.Millisecond)
 }
