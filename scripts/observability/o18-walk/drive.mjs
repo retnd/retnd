@@ -91,7 +91,7 @@ try {
   };
 
   const enabled = page.getByRole("checkbox", { name: "Serve the scrape endpoint" });
-  await step("metrics.enabled", () => enabled.check(), "retnd settings observability patch --metrics-enabled=false", () => enabled.isChecked());
+  await step("metrics.enabled", () => enabled.click(), "retnd settings observability patch --metrics-enabled=false", () => enabled.isChecked());
 
   await step(
     "metrics.min_rebuild_interval",
@@ -145,7 +145,7 @@ try {
   );
 
   const urlState = await card.getByTestId("alert-webhook-url-state").innerText();
-  const textFields = await card.locator("input[type=text], input:not([type]), input[type=url], input[type=password], textarea").count();
+  const textFields = await card.getByTestId("alert-delivery").locator("input:not([type=number]), textarea").count();
   row("alerts.webhook.url_ref", /url_ref/.test(urlState) && textFields === 0, "no control, the card says where the reference lives");
   const tokenInputs = await card.getByLabel(/token/i).count();
   row("metrics.token", tokenInputs === 0, "no field to paste a token into");
