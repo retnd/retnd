@@ -159,6 +159,26 @@ func TestOldestContentVerifiedAt_ACopyNobodyVerifiedIsTheOldest_1821(t *testing.
 	}
 }
 
+func TestOldestContentVerifiedAt_ACopyChangedAfterItsLastFullReadCountsAsNeverVerified_1821(t *testing.T) {
+	ctx := context.Background()
+	j, a := scrubFixture(t)
+	verified := identityAt.Add(-72 * time.Hour)
+	if err := j.RecordLocalContentCheck(ctx, LocalContentCheck{
+		Artifact: a, Path: scrubMeLocation, Identity: baseIdentity(), HashAlg: "sha256", Hash: "abc123", ContentVerifiedAt: verified,
+	}); err != nil {
+		t.Fatalf("record: %v", err)
+	}
+	changed := baseIdentity()
+	changed.MtimeNS += 5
+	if err := j.MarkLocalContentChanged(ctx, a, scrubMeLocation, changed, identityAt.Add(-time.Hour)); err != nil {
+		t.Fatalf("mark: %v", err)
+	}
+	oldest, found, err := j.OldestContentVerifiedAt(ctx, a.Set)
+	if err != nil || !found || !oldest.IsZero() {
+		t.Fatalf("oldest=%v found=%v err=%v, want the zero time for a copy changed since its last full read", oldest, found, err)
+	}
+}
+
 func TestChangedLocalCopies_OnlyTheActiveCopiesPathCounts_1821(t *testing.T) {
 	ctx := context.Background()
 	j, a := scrubFixture(t)

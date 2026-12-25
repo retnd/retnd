@@ -164,7 +164,7 @@ func (j *Journal) SaveScrubCursor(ctx context.Context, a model.ArtifactID, path 
 
 func (j *Journal) OldestContentVerifiedAt(ctx context.Context, set model.BackupSetID) (time.Time, bool, error) {
 	rows, err := j.db.QueryContext(ctx, `
-		SELECT c.content_verified_at
+		SELECT CASE WHEN c.changed_at IS NOT NULL THEN NULL ELSE c.content_verified_at END
 		  FROM artifacts a
 		  LEFT JOIN local_content_checks c ON c.artifact_id = a.id AND c.path = (`+activeLocalPath+`)
 		 WHERE a.source = ? AND a.backup_set = ?
