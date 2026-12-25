@@ -695,6 +695,11 @@ func (b *BackupService) executeRetentionApply(req ApplyRetentionRequest, run *re
 		}
 	}()
 
+	if err := b.noteRetentionDeletes(opID, nil); err != nil {
+		b.logger.Error(context.Background(), "note-retention-deletes", err)
+		b.failRetentionApply(run, opID, fmt.Errorf("service: apply retention: an internal error occurred"), "the progress of this apply could not be noted first, so no files were deleted")
+		return
+	}
 	records := current.Records
 	baseline := stored.decidingRevision
 	var setAside []model.ArtifactID
@@ -741,10 +746,16 @@ func (b *BackupService) applyAfterRead(run *retentionRun, st *configState, store
 		return nil, true
 	}
 
-	b.noteRetentionDeletes(opID, again)
+	if err := b.noteRetentionDeletes(opID, plannedDeletes(again)); err != nil {
+		b.logger.Error(context.Background(), "note-retention-deletes", err)
+		b.failRetentionApply(run, opID, fmt.Errorf("service: apply retention: an internal error occurred"), "the files this apply would delete could not be noted first, so no files were deleted")
+		return nil, true
+	}
 	applied, err := st.inner.PruneApplyAfterRead(b.ctx, stored.set, at, again.Records, reading)
 	if errors.Is(err, app.ErrReadFirst) {
-		b.noteNoRetentionDeletes(opID)
+		if err := b.noteRetentionDeletes(opID, nil); err != nil {
+			b.logger.Error(context.Background(), "note-retention-deletes", err)
+		}
 		*setAside = append(*setAside, applied.SetAside...)
 		return applied.Records, false
 	}
@@ -778,16 +789,10 @@ func interruptedRetentionApplies(journal *state.Journal, logger *obs.Logger) {
 	}
 }
 
-func (b *BackupService) noteNoRetentionDeletes(opID string) {
-	if err := b.journal.RecordOperationProgress(context.Background(), opID, ""); err != nil {
-		b.logger.Error(context.Background(), "note-retention-deletes", err)
-	}
-}
-
 func (b *BackupService) whatWasDeleted(opID string) string {
 	op, err := b.journal.GetOperation(context.Background(), opID)
 	if err != nil {
-		return "so some files may already have been deleted"
+		return "some files may have been deleted"
 	}
 	return deletedSentence(op.Result)
 }
@@ -796,7 +801,10 @@ func deletedSentence(progress string) string {
 	var noted struct {
 		Deleting []string `json:"deleting"`
 	}
-	if progress == "" || json.Unmarshal([]byte(progress), &noted) != nil || len(noted.Deleting) == 0 {
+	if json.Unmarshal([]byte(progress), &noted) != nil || noted.Deleting == nil {
+		return "some files may have been deleted"
+	}
+	if len(noted.Deleting) == 0 {
 		return "so no files were deleted"
 	}
 	return "some files may already have been deleted: " + strings.Join(noted.Deleting, ", ")
@@ -813,16 +821,17 @@ func plannedDeletes(plan app.PrunePlan) []string {
 	return names
 }
 
-func (b *BackupService) noteRetentionDeletes(opID string, plan app.PrunePlan) {
+func (b *BackupService) noteRetentionDeletes(opID string, names []string) error {
+	if names == nil {
+		names = []string{}
+	}
 	progress, err := json.Marshal(struct {
 		Deleting []string `json:"deleting"`
-	}{plannedDeletes(plan)})
-	if err == nil {
-		err = b.journal.RecordOperationProgress(context.Background(), opID, string(progress))
-	}
+	}{names})
 	if err != nil {
-		b.logger.Error(context.Background(), "note-retention-deletes", err)
+		return err
 	}
+	return b.journal.RecordOperationProgress(context.Background(), opID, string(progress))
 }
 
 func (b *BackupService) failRetentionApply(run *retentionRun, opID string, err error, reason string) {
@@ -1098,7 +1107,12 @@ func computeDecidingRevision(records []state.Record) string {
 	for i, rec := range records {
 		rec.Placements = append([]state.Placement(nil), rec.Placements...)
 		for j := range rec.Placements {
-			rec.Placements[j].Assurance = state.Assurance{}
+			failure := rec.Placements[j].Assurance
+			rec.Placements[j].Assurance = state.Assurance{
+				LastFailureAt:       failure.LastFailureAt,
+				LastFailureReason:   failure.LastFailureReason,
+				ConsecutiveFailures: failure.ConsecutiveFailures,
+			}
 			rec.Placements[j].VerificationClass = ""
 			rec.Placements[j].VerifiedAt = nil
 			rec.Placements[j].UpdatedAt = time.Time{}
