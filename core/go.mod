@@ -3,7 +3,7 @@ module github.com/retnd/retnd/core
 go 1.27.0
 
 require (
-	filippo.io/age v1.3.2
+	filippo.io/age v1.4.0
 	github.com/aws/aws-sdk-go-v2 v1.50.0
 	github.com/aws/aws-sdk-go-v2/credentials v1.21.3
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.119.0
