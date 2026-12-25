@@ -194,7 +194,14 @@ func (a Assurance) BadNewsAt() (at time.Time, bad bool) {
 	if _, bad := a.BadNews(); !bad {
 		return time.Time{}, false
 	}
-	for _, t := range []*time.Time{a.LastFailureAt, a.RecoveryTestedAt, a.RecoveryNextDueAt} {
+	times := []*time.Time{a.LastFailureAt}
+	switch a.RecoveryState {
+	case RecoveryFailed:
+		times = append(times, a.RecoveryTestedAt)
+	case RecoveryCouldNotComplete:
+		times = append(times, a.RecoveryTestedAt, a.RecoveryNextDueAt)
+	}
+	for _, t := range times {
 		if t != nil && t.After(at) {
 			at = *t
 		}
