@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/retnd/retnd/apps/common/platform/capabilities"
+	"github.com/retnd/retnd/core/apicontract"
 	"github.com/retnd/retnd/core/service"
 )
 
@@ -155,7 +156,9 @@ type syncFakeBackend struct {
 	// only see the 202 could not tell a handler that passed
 	// skip_workflow_scripts through from one that dropped it, which is
 	// exactly the kind of quiet omission this field exists to catch.
-	lastRunBackupSet service.RunBackupSetRequest
+	lastRunBackupSet  service.RunBackupSetRequest
+	lastApply         service.ApplyRetentionRequest
+	applyStillRunning bool
 
 	// The G2.2 storage-destination surface's own state (#594): what has
 	// been declared, what the next write should refuse with, and what the
@@ -353,6 +356,9 @@ func (f *syncFakeBackend) PreviewRetention(_ context.Context, source, set string
 // or reports service.ErrRetentionPlanNotFound for any plan_id it does not
 // hold.
 func (f *syncFakeBackend) ApplyRetentionPlan(_ context.Context, req service.ApplyRetentionRequest) (service.RetentionPlan, error) {
+	f.mu.Lock()
+	f.lastApply = req
+	f.mu.Unlock()
 	if f.errOnApply != nil {
 		return service.RetentionPlan{}, f.errOnApply
 	}
@@ -373,6 +379,7 @@ func (f *syncFakeBackend) ApplyRetentionPlan(_ context.Context, req service.Appl
 	}
 	delete(f.plans, req.PlanID)
 	plan.OperationID = "op_test_retention_apply"
+	plan.Running = f.applyStillRunning
 	return plan, nil
 }
 
@@ -568,6 +575,18 @@ func (f *syncFakeBackend) ProbeHostKey(context.Context, string, int) (service.Ho
 
 func (f *syncFakeBackend) TestConnection(context.Context, service.ConnectionTestRequest) (service.ConnectionTestResult, error) {
 	return service.ConnectionTestResult{}, errors.New("syncFakeBackend: TestConnection not implemented")
+}
+
+func (f *syncFakeBackend) StorageCosts(context.Context, string) (apicontract.StorageCostsResponse, error) {
+	return apicontract.StorageCostsResponse{}, nil
+}
+
+func (f *syncFakeBackend) StorageCostSettings(context.Context) (apicontract.StorageCostSettings, error) {
+	return apicontract.StorageCostSettings{}, nil
+}
+
+func (f *syncFakeBackend) UpdateStorageCostSettings(context.Context, apicontract.UpdateStorageCostSettingsRequest) (apicontract.StorageCostSettings, error) {
+	return apicontract.StorageCostSettings{}, nil
 }
 
 func (f *syncFakeBackend) ListStorageStatus(context.Context) ([]service.StorageStatus, error) {
@@ -1332,6 +1351,18 @@ func (f *asyncFakeBackend) ManagerStorage(context.Context) (service.ManagerStora
 		UnknownReason: service.StorageUnknownNoBackupRoot,
 		Denominator:   service.DenominatorDisk,
 	}, nil
+}
+
+func (f *asyncFakeBackend) StorageCosts(context.Context, string) (apicontract.StorageCostsResponse, error) {
+	return apicontract.StorageCostsResponse{}, nil
+}
+
+func (f *asyncFakeBackend) StorageCostSettings(context.Context) (apicontract.StorageCostSettings, error) {
+	return apicontract.StorageCostSettings{}, nil
+}
+
+func (f *asyncFakeBackend) UpdateStorageCostSettings(context.Context, apicontract.UpdateStorageCostSettingsRequest) (apicontract.StorageCostSettings, error) {
+	return apicontract.StorageCostSettings{}, nil
 }
 
 func (f *asyncFakeBackend) ListStorageStatus(context.Context) ([]service.StorageStatus, error) {

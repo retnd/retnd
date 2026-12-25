@@ -149,6 +149,7 @@ export interface Operation {
   label: string;
   /** The durable record: queued, running, completed or failed. */
   status: OperationStatus;
+  error?: string;
   /**
    * The live reading, or null when the service has none.
    *

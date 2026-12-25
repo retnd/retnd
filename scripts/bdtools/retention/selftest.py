@@ -231,7 +231,7 @@ LAST_KNOWN_GOOD_COPY_NOT_CONFIRMED_NEW = (
 # plan's own confirmation into the delete loop instead of re-taking it.
 APPLY_TIME_LAST_KNOWN_GOOD_NOT_RECONFIRMED_OLD = (
     '\t\tif why := pruneLastKnownGoodUnconfirmed(bs, recByArtifact, lkg, where); why != "" {\n'
-    "\t\t\tpruneHoldEveryDelete(verdicts[i:], why)\n"
+    "\t\t\tHoldEveryDelete(verdicts[i:], why)\n"
     "\t\t\tcontinue\n"
     "\t\t}"
 )

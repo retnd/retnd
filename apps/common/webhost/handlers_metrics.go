@@ -56,6 +56,7 @@ type ScrapeAccess interface {
 	VerifyScrapeToken(presented string) bool
 	HealthExposition(ctx context.Context, binaryVersion, commit string) (string, error)
 	WorkflowMetrics() string
+	CycleMetrics() string
 	ObserveScrapeRejected(reason string)
 	ScrapeRejectedMetrics() string
 	MintScrapeToken(ctx context.Context) (service.MintedScrapeToken, error)
@@ -178,6 +179,14 @@ func (h *handlers) metrics(w http.ResponseWriter, r *http.Request) {
 	// different statements and a dashboard cannot tell them apart from numbers.
 	if workflow := scrape.WorkflowMetrics(); workflow != "" {
 		body.WriteString("\n" + workflow)
+	}
+	if cycles := scrape.CycleMetrics(); cycles != "" {
+		body.WriteString("\n" + cycles)
+	}
+	if source, ok := scrape.(drivesMetricsSource); ok {
+		if drives := source.DrivesMetrics(r.Context()); drives != "" {
+			body.WriteString("\n" + drives)
+		}
 	}
 	body.WriteString("\n" + scrape.ScrapeRejectedMetrics())
 

@@ -442,6 +442,9 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		// Issue #104 (B3.4): FR-21's existing capacity refusal, surfaced
 		// honestly. Read-only, same as the two routes above.
 		r.Get("/system/storage", h.systemStorage)
+		r.Get("/storage-costs", h.getStorageCosts)
+		r.Get("/settings/storage-costs", h.getStorageCostSettings)
+		r.With(requireCSRF).Patch("/settings/storage-costs", h.updateStorageCostSettings)
 		// Issue #1179: the folders below the recovery staging root, for the
 		// staging folder browser. A read of the host's file system, so read-only by registration (no other verb
 		// exists), confined to that one root by the service, and outside
@@ -1064,6 +1067,11 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		r.With(requireCSRF).Patch("/settings/observability", h.updateObservabilitySettings)
 		r.With(requireCSRF, requireMintTransportAck(h.enforce, "mint a scrape token")).Post("/settings/observability/scrape-token", h.mintScrapeToken)
 		r.Get("/assurance/due", h.listAssuranceDue)
+		r.Get("/drives", h.listDrives)
+		r.Get("/settings/drives", h.getDrivesSettings)
+		r.With(requireCSRF).Patch("/settings/drives", h.updateDrivesSettings)
+
+		r.Get("/assurance/reads", h.getAssuranceReads)
 		// Stop a running scrub or recovery test. Deliberately not under
 		// /operations: that is the destructive gate's, and stopping a read
 		// deletes nothing, so it has to answer on a deployment whose gate is

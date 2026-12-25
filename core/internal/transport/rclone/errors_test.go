@@ -244,13 +244,6 @@ const (
 func TestClassify_ConnectTimeoutRcloneImposedIsTransient(t *testing.T) {
 	cases := []struct {
 		name string
-		// run performs one or more real operations, returns the caller
-		// context they were given and every error they produced, and fails
-		// the test itself if its own preconditions did not hold (see each
-		// one: an assertion about the category is worthless if the scenario
-		// it names never happened). Row 1 returns several errors on purpose,
-		// because one dial only samples one side of the race described
-		// above; every one of them has to land in the same category.
 		run  func(t *testing.T) (context.Context, []error)
 		want transport.Category
 	}{
@@ -260,8 +253,6 @@ func TestClassify_ConnectTimeoutRcloneImposedIsTransient(t *testing.T) {
 			want: transport.Transient,
 		},
 		{
-			// Row 1's discriminating shape, with the network's coin
-			// toss taken out of it. See the function's own doc.
 			name: "an error that carries a deadline nobody in this process set",
 			run:  connectTimeoutShapeThatUsedToBeCancelled,
 			want: transport.Transient,
@@ -273,7 +264,16 @@ func TestClassify_ConnectTimeoutRcloneImposedIsTransient(t *testing.T) {
 		},
 		{
 			name: "caller deadline that genuinely fires mid-copy",
-			run:  callerDeadlineFiresMidCopy,
+			run: func(t *testing.T) (context.Context, []error) {
+				return callerDeadlineFiresMidCopy(t, 0)
+			},
+			want: transport.Cancelled,
+		},
+		{
+			name: "caller deadline that fires mid-copy after a slow start",
+			run: func(t *testing.T) (context.Context, []error) {
+				return callerDeadlineFiresMidCopy(t, 500*time.Millisecond)
+			},
 			want: transport.Cancelled,
 		},
 	}
@@ -504,34 +504,31 @@ func callerCancelledBeforeTheCall(t *testing.T) (context.Context, []error) {
 	return ctx, []error{err}
 }
 
-// callerDeadlineFiresMidCopy is the row that separates a real fix from a
-// lazy one. Dropping the context.DeadlineExceeded check and stopping there
-// makes row 1 pass, and makes this row fail: a caller's own deadline
-// expiring during a transfer arrives as a bare context.DeadlineExceeded and
-// is a cancellation, whatever the classifier can see of the error alone.
-//
-// The copy is throttled rather than made huge, which is gate_test.go's
-// MidTransferCancellation technique: rclone's accounting layer checks
-// ctx.Err() before every chunk read (fs/accounting's checkReadBefore), so a
-// slow small transfer proves an interruption as well as a fast big one, and
-// the accounting group below is what proves bytes had actually started
-// moving rather than the deadline having fired before the copy began.
-func callerDeadlineFiresMidCopy(t *testing.T) (context.Context, []error) {
+type deadlineAtFirstByte struct {
+	context.Context
+	expired chan struct{}
+}
+
+func (c *deadlineAtFirstByte) Done() <-chan struct{} { return c.expired }
+
+func (c *deadlineAtFirstByte) Err() error {
+	select {
+	case <-c.expired:
+		return context.DeadlineExceeded
+	default:
+		return nil
+	}
+}
+
+func callerDeadlineFiresMidCopy(t *testing.T, slowStart time.Duration) (context.Context, []error) {
 	t.Helper()
 
 	const (
-		payload  = 1 << 20 // 1 MiB
-		bwLimit  = "64Ki"  // bytes/sec, so ~16s for the whole payload
-		deadline = 400 * time.Millisecond
+		payload = 1 << 20
+		bwLimit = "64Ki"
 	)
 	estimatedFullDuration := payload / (64 * 1024) * time.Second
 
-	// --bwlimit is process-global in rclone, so it gets put back afterwards,
-	// which is what tests/bwlimit is for: the obvious way of putting it back
-	// does not work, and every test that tried it was leaking its limit into
-	// the next one. The unit suffix is that package's other reason to exist,
-	// and it is load-bearing here: a bare 65536 is 64Mi, which at this
-	// payload throttles nothing at all (#414).
 	bwlimit.Throttle(t, context.Background(), bwLimit)
 
 	root := t.TempDir()
@@ -540,8 +537,23 @@ func callerDeadlineFiresMidCopy(t *testing.T) (context.Context, []error) {
 	}
 
 	group := fmt.Sprintf("cls-388-mid-copy-%d", time.Now().UnixNano())
-	ctx, cancel := context.WithTimeout(accounting.WithStatsGroup(context.Background(), group), deadline)
-	t.Cleanup(cancel)
+	stats := accounting.WithStatsGroup(context.Background(), group)
+	ctx := &deadlineAtFirstByte{Context: stats, expired: make(chan struct{})}
+	stopWatching := make(chan struct{})
+	t.Cleanup(func() { close(stopWatching) })
+	go func() {
+		tick := time.NewTicker(time.Millisecond)
+		defer tick.Stop()
+		for accounting.StatsGroup(stats, group).GetBytes() <= 0 {
+			select {
+			case <-stopWatching:
+				return
+			case <-tick.C:
+			}
+		}
+		close(ctx.expired)
+	}()
+	time.Sleep(slowStart)
 
 	start := time.Now()
 	_, err := New().CopyToLocal(ctx,
@@ -550,13 +562,14 @@ func callerDeadlineFiresMidCopy(t *testing.T) (context.Context, []error) {
 	elapsed := time.Since(start)
 
 	if err == nil {
-		t.Fatalf("a %s deadline did not interrupt a copy estimated to need ~%s; this environment is not throttled", deadline, estimatedFullDuration)
+		t.Fatalf("a deadline that fires on the first byte did not interrupt a copy estimated to need ~%s; this environment is not throttled", estimatedFullDuration)
+	}
+	if ctx.Err() == nil {
+		t.Fatalf("the copy failed before its first byte moved, so the deadline never fired and this is not a mid-copy interruption: %v", err)
 	}
 	if elapsed >= estimatedFullDuration {
 		t.Fatalf("the copy ran for %s, at or past the ~%s an uninterrupted one needs, so nothing was interrupted mid-flight", elapsed, estimatedFullDuration)
 	}
-	// The precondition that makes this "mid-copy" rather than "before the
-	// copy": bytes actually moved before the deadline landed.
 	if moved := accounting.StatsGroup(ctx, group).GetBytes(); moved <= 0 {
 		t.Fatalf("no bytes were transferred before the deadline fired, so this is a preflight refusal, not a mid-copy interruption")
 	} else if moved >= payload {

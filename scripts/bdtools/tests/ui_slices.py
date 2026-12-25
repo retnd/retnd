@@ -6,6 +6,8 @@ import random
 import re
 import sys
 import tempfile
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +21,9 @@ TOOL = SCRIPTS / "bdtools" / "e2e" / "ui_slices.py"
 E2E_DIR = REPO / "ui" / "shared" / "e2e"
 MANIFEST = SCRIPTS / "release" / "gate-shards.txt"
 EXPECTED_SLICES = 4
+SLICE_LIMIT_S = 25 * 60
+TIMINGS = "MARS_SPEC_SECONDS_2026_12_19"
+OUTSIDE_PLAYWRIGHT_S = 90
 
 
 def tool(*args: str) -> tuple[str, int]:
@@ -53,6 +58,67 @@ def make_dir(root: Path, names: list[str]) -> Path:
     return e2e
 
 
+@contextmanager
+def timed(namespace: dict[str, Any], table: dict[str, int]) -> Iterator[None]:
+    saved = namespace.get(TIMINGS)
+    namespace[TIMINGS] = table
+    try:
+        yield
+    finally:
+        if saved is None:
+            del namespace[TIMINGS]
+        else:
+            namespace[TIMINGS] = saved
+
+
+def weighted_cases(suite: testkit.Suite) -> None:
+    from bdtools.e2e import ui_slices
+
+    live = vars(ui_slices)
+    rng = random.Random(1672)
+    broken: list[str] = []
+    for count in range(1, 9):
+        for total in range(0, 41):
+            names = [f"{2000 + k}-timed-{k}.spec.ts" for k in range(total)]
+            table = {name: rng.randint(1, 240) for name in names}
+            shuffled = names[:]
+            rng.shuffle(shuffled)
+            with timed(live, table):
+                slices = [ui_slices.partition(names, i, count) for i in range(1, count + 1)]
+                again = [ui_slices.partition(shuffled, i, count) for i in range(1, count + 1)]
+            flat = [name for part in slices for name in part]
+            if sorted(flat) != sorted(names) or len(set(flat)) != len(flat):
+                broken.append(f"n={count} files={total}: a file is missing or in two slices")
+            if slices != again:
+                broken.append(f"n={count} files={total}: the slices depend on the order the files came in")
+            loads = [sum(table[name] for name in part) for part in slices]
+            if total and max(loads) - min(loads) > max(table.values()):
+                broken.append(f"n={count} files={total}: slice seconds {loads} spread wider than the heaviest file")
+    suite.check(
+        not broken,
+        "W1 with timings, every file is in one slice, the order the files come in changes nothing, "
+        "and no slice is more than the heaviest file over the lightest",
+        "W1 the timed partition is wrong",
+        "\n".join(broken[:10]),
+    )
+    heavy = {"a.spec.ts": 600, **{f"{c}.spec.ts": 10 for c in "bcdefg"}}
+    with timed(live, heavy):
+        alone = [ui_slices.partition(sorted(heavy), i, 2) for i in (1, 2)]
+    suite.assert_eq(
+        "W2 a file heavier than all the others together sits in a slice of its own",
+        "a.spec.ts | b.spec.ts c.spec.ts d.spec.ts e.spec.ts f.spec.ts g.spec.ts",
+        " | ".join(" ".join(part) for part in alone),
+    )
+    mixed = {"x.spec.ts": 100, "y.spec.ts": 300, "z.spec.ts": 0}
+    with timed(live, mixed):
+        parts = [ui_slices.partition(["u.spec.ts", *mixed], i, 2) for i in (1, 2)]
+    suite.assert_eq(
+        "W3 a file with no timing costs the mean of the timed files that ran a test, and a timed 0 costs nothing",
+        "y.spec.ts z.spec.ts | u.spec.ts x.spec.ts",
+        " | ".join(" ".join(part) for part in parts),
+    )
+
+
 def partition_cases(suite: testkit.Suite) -> None:
     try:
         from bdtools.e2e import ui_slices
@@ -78,18 +144,19 @@ def partition_cases(suite: testkit.Suite) -> None:
                 broken.append(f"n={count} files={total}: a slice is not in name order")
     suite.check(
         not broken,
-        "P1 for every n from 1 to 8 and 0 to 40 files each file is in exactly one slice",
+        "P1 for every n from 1 to 8 and 0 to 40 untimed files each file is in exactly one slice",
         "P1 partition is wrong",
         "\n".join(broken[:10]),
     )
+    weighted_cases(suite)
     names = ["b.spec.ts", "a.spec.ts", "c.spec.ts", "d.spec.ts", "e.spec.ts"]
     suite.assert_eq(
-        "P2 slice 1 of 2 takes the 1st, 3rd and 5th by name",
+        "P2 untimed files go round in name order: slice 1 of 2 takes the 1st, 3rd and 5th",
         "a.spec.ts c.spec.ts e.spec.ts",
         " ".join(ui_slices.partition(names, 1, 2)),
     )
     suite.assert_eq(
-        "P2 slice 2 of 2 takes the 2nd and 4th by name",
+        "P2 and slice 2 of 2 takes the 2nd and 4th",
         "b.spec.ts d.spec.ts",
         " ".join(ui_slices.partition(names, 2, 2)),
     )
@@ -164,6 +231,7 @@ def real_tree_cases(suite: testkit.Suite) -> None:
         )
         for name in files:
             seen[name] = seen.get(name, 0) + 1
+    budget_cases(suite, seen)
     twice = sorted(name for name, n in seen.items() if n != 1)
     suite.check(not twice, "R5 no spec file is in two slices", "R5 a spec file is in two slices", "\n".join(twice[:10]))
     suite.assert_eq("R5 the slices together are every spec file on disk", "\n".join(on_disk), "\n".join(sorted(seen)))
@@ -196,6 +264,30 @@ def real_tree_cases(suite: testkit.Suite) -> None:
     )
     out, status = tool("files", str(E2E_DIR), str(EXPECTED_SLICES + 1))
     suite.check(status != 0, "R7 a slice the manifest does not have is refused", "R7 slice 5 of 4 was accepted", out)
+
+
+def budget_cases(suite: testkit.Suite, seen: dict[str, int]) -> None:
+    from bdtools.e2e import ui_slices
+
+    table = vars(ui_slices).get(TIMINGS)
+    if not isinstance(table, dict) or not table:
+        suite.bad(f"R9 ui_slices.py carries the 2026-12-19 MARS timings as {TIMINGS}", "it has no such table")
+        return
+    ran = [s for s in table.values() if s > 0]
+    fallback = sum(ran) / len(ran)
+    untimed = sorted(name for name in seen if name not in table)
+    predicted: list[float] = []
+    for i in range(1, EXPECTED_SLICES + 1):
+        out, _ = tool("files", str(E2E_DIR), str(i))
+        predicted.append(sum(table.get(name, fallback) for name in out.split()) + OUTSIDE_PLAYWRIGHT_S)
+    minutes = " ".join(f"{s / 60:.1f}" for s in predicted)
+    suite.check(
+        max(predicted) < SLICE_LIMIT_S,
+        f"R9 on the 2026-12-19 MARS timings every slice is predicted under 25 minutes: {minutes} "
+        f"({len(untimed)} untimed files at {fallback:.0f} s each)",
+        f"R9 a slice is predicted over 25 minutes on the 2026-12-19 MARS timings: {minutes}",
+        "\n".join(untimed),
+    )
 
 
 def check_cases(suite: testkit.Suite) -> None:

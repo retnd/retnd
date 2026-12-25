@@ -10,6 +10,7 @@ import (
 	"github.com/retnd/retnd/core/internal/config"
 	"github.com/retnd/retnd/core/internal/health"
 	"github.com/retnd/retnd/core/internal/lifecycle"
+	"github.com/retnd/retnd/core/internal/localread"
 	"github.com/retnd/retnd/core/internal/model"
 	"github.com/retnd/retnd/core/internal/placement"
 	"github.com/retnd/retnd/core/internal/retention"
@@ -126,6 +127,8 @@ func (s *Service) BuildHealthReport(ctx context.Context, versionInfo VersionInfo
 	unfinishedSnapshots := s.unfinishedSnapshotRuns(ctx)
 
 	var sets []health.BackupSetHealth
+	var oldestCovered *time.Time
+	anyUncovered := false
 	for _, src := range s.Config.Sources {
 		for _, bs := range src.BackupSets {
 			records, err := s.Journal.ListByBackupSet(ctx, bs.ID)
@@ -199,7 +202,26 @@ func (s *Service) BuildHealthReport(ctx context.Context, versionInfo VersionInfo
 				in.FreeBytes = &free
 			}
 
-			sets = append(sets, health.ComputeBackupSetHealth(bs.ID, records, reinstated, evidence, bs.StaleAfter.Duration(), in, now))
+			setHealth := health.ComputeBackupSetHealth(bs.ID, records, reinstated, evidence, bs.StaleAfter.Duration(), in, now)
+			if oldest, ok := s.Journal.(interface {
+				OldestContentVerifiedAt(context.Context, model.BackupSetID) (time.Time, bool, error)
+			}); ok && !bs.Disabled {
+				at, found, err := oldest.OldestContentVerifiedAt(ctx, bs.ID)
+				if err != nil {
+					return health.Report{}, fmt.Errorf("app: health: when %s was last verified: %w", bs.ID, err)
+				}
+				switch {
+				case found && !at.IsZero():
+					age := now.Sub(at)
+					setHealth.ScrubCoverageAge = &age
+					if oldestCovered == nil || at.Before(*oldestCovered) {
+						oldestCovered = &at
+					}
+				case found:
+					anyUncovered = true
+				}
+			}
+			sets = append(sets, setHealth)
 		}
 	}
 	report := health.NewReport(process, sets, now)
@@ -210,6 +232,13 @@ func (s *Service) BuildHealthReport(ctx context.Context, versionInfo VersionInfo
 	report.RetainedCount = retained
 	kc := s.keyCustodyHealth(ctx)
 	report.KeyCustody = kc
+	report.Reads = s.readsHealth()
+	if !anyUncovered {
+		report.Reads.LastFullCoverage = oldestCovered
+	}
+	if reading, ok := s.ScrubBudgetReading(ctx); ok {
+		report.ScrubBudget = &health.ScrubBudgetHealth{RemainingBytes: reading.RemainingBytes, CoversCadence: !reading.Short}
+	}
 	for i := range s.Config.RepositoryDomains {
 		state := s.maintenanceState(ctx, s.Config.RepositoryDomains[i])
 		report.RepositoryMaintenance = append(report.RepositoryMaintenance, health.RepositoryMaintenanceHealth{
@@ -475,4 +504,17 @@ func placementQuestionApplies(bs config.BackupSet, records []state.Record) bool 
 		}
 	}
 	return false
+}
+
+func (s *Service) readsHealth() health.ReadsHealth {
+	if s.Reads == nil {
+		return health.ReadsHealth{}
+	}
+	totals := s.Reads.Totals()
+	bytesRead := make(map[string]int64, len(localread.AllOps()))
+	for _, op := range localread.AllOps() {
+		bytesRead[string(op)] = totals[op]
+	}
+	rate := s.Reads.Rate()
+	return health.ReadsHealth{BytesRead: bytesRead, RateLimit: &rate}
 }

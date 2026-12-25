@@ -3,6 +3,7 @@ package webhost
 import (
 	"context"
 
+	"github.com/retnd/retnd/core/apicontract"
 	"github.com/retnd/retnd/core/service"
 )
 
@@ -185,6 +186,10 @@ type BackupServiceClient interface {
 	// from here can turn a "critical" result into a deletion or a call
 	// into internal/retention's apply path.
 	ListStorageStatus(ctx context.Context) ([]service.StorageStatus, error)
+
+	StorageCosts(ctx context.Context, set string) (apicontract.StorageCostsResponse, error)
+	StorageCostSettings(ctx context.Context) (apicontract.StorageCostSettings, error)
+	UpdateStorageCostSettings(ctx context.Context, req apicontract.UpdateStorageCostSettingsRequest) (apicontract.StorageCostSettings, error)
 
 	// ManagerStorage backs the other half of GET /api/v1/system/storage
 	// (issue #286): the ONE manager-wide reading, taken from the
@@ -522,6 +527,7 @@ type BackupServiceClient interface {
 	UpdateBackupSetAssurance(ctx context.Context, id string, req service.UpdateBackupSetAssuranceRequest) (service.BackupSetAssurance, error)
 	ResetBackupSetAssurance(ctx context.Context, id string) (service.BackupSetAssurance, error)
 	AssuranceDue(ctx context.Context, filter service.AssuranceDueFilter) ([]service.AssuranceDueItem, error)
+	AssuranceReads(ctx context.Context, backupSetID string) (service.AssuranceReads, error)
 
 	// StartRecoveryTest begins a recovery test of one backup set in the
 	// background and returns the operation id it can be followed by. One at

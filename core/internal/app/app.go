@@ -53,6 +53,7 @@ import (
 	"github.com/retnd/retnd/core/internal/capacity"
 	"github.com/retnd/retnd/core/internal/config"
 	"github.com/retnd/retnd/core/internal/lifecycle"
+	"github.com/retnd/retnd/core/internal/localread"
 	"github.com/retnd/retnd/core/internal/model"
 	"github.com/retnd/retnd/core/internal/obs"
 	"github.com/retnd/retnd/core/internal/recoverytest"
@@ -257,6 +258,10 @@ type Service struct {
 	// the host-runner client, the remote-exec dialer and the
 	// deployment-wide lock table the real lifecycle needs.
 	Workflow WorkflowLifecycle
+
+	// Reads counts and paces every read of a local backup file. Nil is the
+	// plain reader: counted nowhere and paced by nothing.
+	Reads *localread.Reader
 
 	// Now is injectable so a test can control every clock reading this
 	// package makes (cycle timestamps, retention's "as of" instant, health's
@@ -584,7 +589,7 @@ func (s *Service) retryPolicy() retry.Policy {
 // lifecycleDeps adapts Service into the lifecycle.Deps shape every
 // lifecycle.Advance/Transfer/Verify/Commit/DeleteRemote call needs.
 func (s *Service) lifecycleDeps() lifecycle.Deps {
-	return lifecycle.Deps{Journal: s.Journal, Transport: s.Transport, Now: s.Now}
+	return lifecycle.Deps{Journal: s.Journal, Transport: s.Transport, Now: s.Now, Reads: s.Reads}
 }
 
 // SourceFor is sourceFor for the service layer: the source-host recovery

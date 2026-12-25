@@ -820,7 +820,7 @@ case "${1:-}" in
     shift
     say "a shell in $image ($platform)"
     ensure_image
-    launch_tty docker run --rm ${cname[@]+"${cname[@]}"} -it --platform "$platform" "${mounts[@]}" "${fence[@]}" "${as_user[@]}" -w "$run_repo" "$image" bash
+    launch_tty docker run --rm ${cname[@]+"${cname[@]}"} -it --platform "$platform" "${mounts[@]}" "${fence[@]}" "${as_user[@]}" -w "$run_repo" "$image" ${xdg_env[@]+"${xdg_env[@]}"} bash
     ;;
   --exec|--deps|--shell)
     ensure_image

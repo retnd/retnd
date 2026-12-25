@@ -33,6 +33,12 @@ describe("sectionForHash (#1188)", () => {
     expect(settingsLink("encryption")).toBe("/settings#encryption");
   });
 
+  it("lists Assurance, Reads, Drives and Storage prices one after another (#1820, #1825, #1827)", () => {
+    const order = Object.keys(SETTINGS_SECTIONS);
+    expect(order.slice(order.indexOf("assurance"), order.indexOf("assurance") + 4)).toEqual(["assurance", "reads", "drives", "storagePrices"]);
+    expect(sectionForHash("#reads")).toBe("reads");
+  });
+
   it("knows the Agents card (#1351), directly after encryption", () => {
     expect(sectionForHash("#agents")).toBe("agents");
     expect(settingsLink("agents")).toBe("/settings#agents");
