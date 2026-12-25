@@ -51,6 +51,14 @@ Worth reading before you upgrade:
 
 ### Added
 
+- **A tree of the Settings panels in the side panel** (#1820). On Settings, the entry in the left
+  panel opens a list of every panel on the page. A click or Enter scrolls to the panel and moves
+  focus there, the entry for the panel in view follows the scroll, and the URL hash follows it, so
+  a panel can be linked to. The panel list comes from the anchors on the page itself, so a new
+  panel appears without anything else being edited. The side panel stays in place while the page
+  scrolls, scrolls on its own when it is taller than the window, and its right border can be
+  dragged (or moved with the arrow keys, Home and End) between 160 and 420 px. The width is kept
+  in the browser. Nothing changes in the config or the API.
 - **The release e2e runs suite-w and suite-d** (#1707, #1517). `run-tests-repo-gate.sh --full`
   runs retnd-tests' `make suite-w` (EPIC W's incremental story and the 0.8.1 upgrade and
   rollback) and `make suite-d` (the encrypted-copy key lifecycle against two S3 servers) after
