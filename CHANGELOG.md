@@ -203,7 +203,6 @@ Worth reading before you upgrade:
   refuses a moved canonical deployment, a migration added between EPIC O's base and b800181c or an
   edit to or removal of any migration, a BLOCKED row of the EPIC O matrix and an unticked box of its
   Phase 1 exit gate. Nothing about a running deployment changes.
-  Hold: this entry sits under the section the 0.9.0 cut turns into `[0.9.0]`, so when this merges after that publish it moves under the new `[Unreleased]`, and by then it reads "EPIC N, O, T, U and V" once #1774 is in.
 
 - **The release e2e runs suite-w and suite-d** (#1707, #1517). `run-tests-repo-gate.sh --full`
   runs retnd-tests' `make suite-w` (EPIC W's incremental story and the 0.8.1 upgrade and
