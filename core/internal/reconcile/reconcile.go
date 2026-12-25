@@ -266,7 +266,7 @@ func leftOnMedium(rec state.Record, st lifecycle.State, local localValidity) Fin
 // REMOTE_RETAINED specifically for this lineage, never to COMMITTED; see
 // quarantine.go's quarantineOrigins).
 func reconcileRemoteRetained(ctx context.Context, deps Deps, rec state.Record) (Finding, error) {
-	local, err := deps.checker().check(ctx, rec)
+	local, err := deps.checkLocal(ctx, rec)
 	if err != nil {
 		return Finding{}, fmt.Errorf("checking the local copy of %s: %w", rec.Artifact, err)
 	}
@@ -307,7 +307,7 @@ func reconcileRemoteRetained(ctx context.Context, deps Deps, rec state.Record) (
 // remote, which stays whatever normal processing's own DeleteRemote step
 // finds when it eventually runs.
 func reconcileCommitted(ctx context.Context, deps Deps, rec state.Record) (Finding, error) {
-	local, err := deps.checker().check(ctx, rec)
+	local, err := deps.checkLocal(ctx, rec)
 	if err != nil {
 		return Finding{}, fmt.Errorf("checking the local copy of %s: %w", rec.Artifact, err)
 	}
@@ -343,7 +343,7 @@ func reconcileCommitted(ctx context.Context, deps Deps, rec state.Record) (Findi
 // this package adds ("absent, invalid final"), and the "changed identity"
 // row.
 func reconcileDeletePending(ctx context.Context, deps Deps, source transport.Source, rec state.Record) (Finding, error) {
-	local, err := deps.checker().check(ctx, rec)
+	local, err := deps.checkLocal(ctx, rec)
 	if err != nil {
 		return Finding{}, fmt.Errorf("checking the local copy of %s: %w", rec.Artifact, err)
 	}
@@ -427,7 +427,7 @@ func reconcileDeletePending(ctx context.Context, deps Deps, source transport.Sou
 // from COMPLETE, to QUARANTINED_LOST, depends solely on the local copy's
 // validity.
 func reconcileComplete(ctx context.Context, deps Deps, rec state.Record) (Finding, error) {
-	local, err := deps.checker().check(ctx, rec)
+	local, err := deps.checkLocal(ctx, rec)
 	if err != nil {
 		return Finding{}, fmt.Errorf("checking the local copy of %s: %w", rec.Artifact, err)
 	}

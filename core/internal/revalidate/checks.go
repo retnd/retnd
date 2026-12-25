@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"strconv"
 	"strings"
 	"time"
@@ -494,8 +495,6 @@ func mediumIDs(ps []state.Placement) string {
 	return strings.Join(ids, ", ")
 }
 
-// checkLocalCopy is exactly the check this package always did, against the
-// artifact's local copy, reported as the class it has always achieved.
 func checkLocalCopy(ctx context.Context, deps Deps, cfg config.Revalidation, rec state.Record) (checkResult, error) {
 	var (
 		reasons   []string
@@ -508,11 +507,6 @@ func checkLocalCopy(ctx context.Context, deps Deps, cfg config.Revalidation, rec
 
 	localPath, hasLocal := rec.ReadableLocalPath()
 
-	// The baseline is the hash recorded for THIS copy when the copy has a
-	// placement row that carries one, and the artifact row's own otherwise.
-	// They are the same value for anything ingestion wrote; they differ for
-	// a copy a rebuild or a move wrote a row for, where the placement is
-	// the record that is about the bytes on the disk being read.
 	baseHash, baseAlg := rec.LocalHash, rec.LocalHashAlg
 	if lp, ok := rec.LocalPlacement(); ok && lp.Hash != "" && lp.HashAlg != "" {
 		baseHash, baseAlg = lp.Hash, lp.HashAlg
@@ -544,11 +538,13 @@ func checkLocalCopy(ctx context.Context, deps Deps, cfg config.Revalidation, rec
 				}
 			}
 			obs, readErr := observeLocalHash(ctx, deps, rec.Artifact, localPath, row, hadRow, baseAlg, baseHash)
-			if checks, ok := deps.Journal.(localChecks); ok && readErr == nil && obs.complete && obs.resumedAt > 0 && !strings.EqualFold(obs.sum, baseHash) {
-				if err := checks.SaveScrubCursor(ctx, rec.Artifact, localPath, 0, nil, obs.before); err != nil {
+			if checks, ok := deps.Journal.(localChecks); ok && readErr == nil && obs.complete && obs.resumedAt > 0 && !strings.EqualFold(obs.sum, baseHash) && !mismatchSeen(row, hadRow, obs.before) {
+				marked := packCursor(time.Time{}, true, nil)
+				if err := checks.SaveScrubCursor(ctx, rec.Artifact, localPath, 0, marked, obs.before); err != nil {
 					return checkResult{}, fmt.Errorf("dropping the scrub cursor of %s: %w", localPath, err)
 				}
-				row.CursorOffset, row.CursorState, row.CursorIdentity = 0, nil, nil
+				seenAt := obs.before
+				row.CursorOffset, row.CursorState, row.CursorIdentity = 0, marked, &seenAt
 				readAgain, againErr := observeLocalHash(ctx, deps, rec.Artifact, localPath, row, hadRow, baseAlg, baseHash)
 				readAgain.n += obs.n
 				obs, readErr = readAgain, againErr
@@ -569,6 +565,11 @@ func checkLocalCopy(ctx context.Context, deps Deps, cfg config.Revalidation, rec
 				}, nil
 			case readErr != nil && isCancelled(readErr):
 				return checkResult{}, readErr
+			case readErr != nil && !errors.Is(readErr, fs.ErrNotExist):
+				why := fmt.Sprintf("local final file %s could not be read, so it was not judged: %v", localPath, readErr)
+				return checkResult{
+					copies: []copyOutcome{{medium: state.MediumLocal, verdict: state.ScrubCouldNotComplete, reason: why, bytesRead: bytesRead}},
+				}, errors.New(why)
 			case readErr != nil:
 				passed = false
 				reasons = append(reasons, fmt.Sprintf("local final file %s could not be read: %v", localPath, readErr))
@@ -607,10 +608,6 @@ func checkLocalCopy(ctx context.Context, deps Deps, cfg config.Revalidation, rec
 			return checkResult{}, fmt.Errorf("restore-test hook: %w", hookErr)
 		}
 		checked = true
-		// A restore-test hook opens the artifact and proves it restores,
-		// which is at least as strong a statement about the bytes as
-		// re-hashing them. It does not upgrade a class it did not reach,
-		// so it only sets one where the hash tier did not already.
 		if class == "" {
 			class = placement.Content
 		}
@@ -635,13 +632,6 @@ func checkLocalCopy(ctx context.Context, deps Deps, cfg config.Revalidation, rec
 
 	reason := strings.Join(reasons, "; ")
 	if passed && !hashRan {
-		// The hook accepted the copy, and nothing re-read and hashed its
-		// bytes: there was no baseline to compare against. An executable the
-		// operator wrote may have opened the file or may have exited 0
-		// without looking, and a content claim is only ever made by a check
-		// that read the bytes and compared them. So the pass is reported and
-		// the copy is left unknown; the recovery test is where "a validator
-		// accepted these bytes" is a claim, and it is gated on the digest.
 		note := reason + "; no hash baseline was available, so the bytes were not re-hashed and no content claim is made for this copy"
 		return checkResult{
 			checked: true, passed: true, reason: note,

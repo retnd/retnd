@@ -2,6 +2,7 @@ package reconcile
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/retnd/retnd/core/internal/lifecycle"
@@ -70,6 +71,14 @@ type LocalChecks interface {
 func (d Deps) checker() localChecker {
 	checks, _ := d.Journal.(LocalChecks)
 	return localChecker{checks: checks, reads: d.Reads, now: d.now, full: d.FullContent, scrubInterval: d.ScrubInterval, settled: d.settled}
+}
+
+func (d Deps) checkLocal(ctx context.Context, rec state.Record) (localValidity, error) {
+	local, err := d.checker().check(ctx, rec)
+	if err == nil && local.Unreadable {
+		return local, fmt.Errorf("the copy could not be read, so it was left as it is and is read again next cycle: %s", local.Reason)
+	}
+	return local, err
 }
 
 func (d Deps) now() time.Time {

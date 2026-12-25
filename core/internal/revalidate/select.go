@@ -195,16 +195,31 @@ func SelectDueChangedFirst(records []state.Record, cfg config.Revalidation, now 
 		return front[i].Artifact.String() < front[j].Artifact.String()
 	})
 
-	out := front
-	if len(out) < cfg.MaxPerCycle {
-		remaining := cfg
-		remaining.MaxPerCycle = cfg.MaxPerCycle - len(out)
-		out = append(out, SelectDue(rest, remaining, now)...)
+	others := SelectDue(rest, cfg, now)
+	if len(others) == 0 {
+		return front[:min(len(front), cfg.MaxPerCycle)]
 	}
-	if len(out) > cfg.MaxPerCycle {
-		out = out[:cfg.MaxPerCycle]
+	if cfg.MaxPerCycle == 1 {
+		if oldest, _ := dueKey(others[0], cfg.Interval.Duration(), now); oldest.Before(changed[front[0].Artifact]) {
+			return others[:1]
+		}
+		return front[:1]
 	}
-	return out
+	reserved := min(len(others), max(1, cfg.MaxPerCycle/2))
+	out := front[:min(len(front), cfg.MaxPerCycle-reserved)]
+	return append(out[:len(out):len(out)], others[:min(len(others), cfg.MaxPerCycle-len(out))]...)
+}
+
+func OthersDue(records []state.Record, cfg config.Revalidation, now time.Time, changed map[model.ArtifactID]time.Time) bool {
+	for _, rec := range records {
+		if _, queued := changed[rec.Artifact]; queued || !eligibleStates[lifecycle.State(rec.State)] {
+			continue
+		}
+		if _, due := dueKey(rec, cfg.Interval.Duration(), now); due {
+			return true
+		}
+	}
+	return false
 }
 
 // SelectEligible returns every record a scrub may look at regardless of

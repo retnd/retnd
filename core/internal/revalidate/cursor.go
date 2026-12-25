@@ -23,7 +23,7 @@ const (
 	stoppedByLease  = "the copy's lease ran out at the paced read rate"
 )
 
-const cursorStartTag = "ts1"
+const cursorStartTag = "ts2"
 
 type localHashResult struct {
 	sum        string
@@ -35,18 +35,36 @@ type localHashResult struct {
 	createdGen int64
 }
 
-func packCursor(startedAt time.Time, hashState []byte) []byte {
-	out := append([]byte(cursorStartTag), make([]byte, 8)...)
-	binary.BigEndian.PutUint64(out[len(cursorStartTag):], uint64(startedAt.UnixNano()))
+func packCursor(startedAt time.Time, mismatchSeen bool, hashState []byte) []byte {
+	out := append([]byte(cursorStartTag), make([]byte, 9)...)
+	var nanos uint64
+	if !startedAt.IsZero() {
+		nanos = uint64(startedAt.UnixNano())
+	}
+	binary.BigEndian.PutUint64(out[len(cursorStartTag):], nanos)
+	if mismatchSeen {
+		out[len(out)-1] = 1
+	}
 	return append(out, hashState...)
 }
 
-func unpackCursor(saved []byte) (time.Time, []byte) {
-	head := len(cursorStartTag) + 8
+func unpackCursor(saved []byte) (startedAt time.Time, mismatchSeen bool, hashState []byte) {
+	head := len(cursorStartTag) + 9
 	if len(saved) < head || string(saved[:len(cursorStartTag)]) != cursorStartTag {
-		return time.Time{}, saved
+		return time.Time{}, false, saved
 	}
-	return time.Unix(0, int64(binary.BigEndian.Uint64(saved[len(cursorStartTag):head]))).UTC(), saved[head:]
+	if nanos := binary.BigEndian.Uint64(saved[len(cursorStartTag) : head-1]); nanos != 0 {
+		startedAt = time.Unix(0, int64(nanos)).UTC()
+	}
+	return startedAt, saved[head-1] == 1, saved[head:]
+}
+
+func mismatchSeen(row state.LocalContentCheck, hadRow bool, current state.FileIdentity) bool {
+	if !hadRow || row.CursorIdentity == nil || !row.CursorIdentity.Same(current) {
+		return false
+	}
+	_, seen, _ := unpackCursor(row.CursorState)
+	return seen
 }
 
 func resumeHash(row state.LocalContentCheck, hadRow bool, current state.FileIdentity) (hash.Hash, int64, time.Time) {
@@ -54,7 +72,7 @@ func resumeHash(row state.LocalContentCheck, hadRow bool, current state.FileIden
 	if !hadRow || row.CursorOffset <= 0 || row.CursorIdentity == nil || !row.CursorIdentity.Same(current) || row.CursorOffset > current.Size {
 		return fresh, 0, time.Time{}
 	}
-	startedAt, hashState := unpackCursor(row.CursorState)
+	startedAt, _, hashState := unpackCursor(row.CursorState)
 	restored := sha256.New()
 	if err := restored.(encoding.BinaryUnmarshaler).UnmarshalBinary(hashState); err != nil {
 		return fresh, 0, time.Time{}
@@ -73,6 +91,7 @@ func hashLocalCopy(ctx context.Context, deps Deps, a model.ArtifactID, path stri
 
 	h, offset, startedAt := resumeHash(row, hadRow, identity)
 	resumedAt := offset
+	suspect := mismatchSeen(row, hadRow, identity)
 	if startedAt.IsZero() {
 		startedAt = deps.now()
 	}
@@ -110,7 +129,7 @@ func hashLocalCopy(ctx context.Context, deps Deps, a model.ArtifactID, path stri
 				createdGen = fresh.Generation
 			}
 		}
-		_ = checks.SaveScrubCursor(sctx, a, path, offset+read, packCursor(startedAt, saved), identity)
+		_ = checks.SaveScrubCursor(sctx, a, path, offset+read, packCursor(startedAt, suspect, saved), identity)
 	}
 	stop := func(why string) (localHashResult, error) {
 		save()

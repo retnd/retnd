@@ -1327,11 +1327,15 @@ func (l *Logger) ScrubUnlisted(ctx context.Context, set, medium, reason string) 
 
 // ScrubBudgetShort logs EventScrubBudgetShort with what the sets owe a day and
 // what the budget allows.
-func (l *Logger) ScrubBudgetShort(ctx context.Context, needBytesPerDay, budgetBytesPerDay int64) {
-	l.emitMarked(ctx, ResultWarn.Level(), mark{result: ResultWarn}, EventScrubBudgetShort, "the scrub read budget cannot cover the sets within their cadence",
+func (l *Logger) ScrubBudgetShort(ctx context.Context, needBytesPerDay, budgetBytesPerDay int64, starvedCopy string) {
+	attrs := []slog.Attr{
 		slog.Int64("need_bytes_per_day", needBytesPerDay),
 		slog.Int64("budget_bytes_per_day", budgetBytesPerDay),
-	)
+	}
+	if starvedCopy != "" {
+		attrs = append(attrs, slog.String("starved_copy", scrubText(starvedCopy)))
+	}
+	l.emitMarked(ctx, ResultWarn.Level(), mark{result: ResultWarn}, EventScrubBudgetShort, "the scrub read budget cannot cover the sets within their cadence", attrs...)
 }
 
 // scrubText makes free text safe for a structured field: control bytes

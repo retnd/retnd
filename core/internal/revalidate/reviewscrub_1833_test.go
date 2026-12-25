@@ -70,8 +70,11 @@ func TestStarved_ASetWithNothingCompletedForACadenceWhileCopiesAreDue_1833(t *te
 	verified := alsoOverdue
 	verified.Placements = []state.Placement{verified.Placements[0]}
 	verified.Placements[0].ContentVerifiedAt = timePtr(now.Add(-time.Hour))
-	if Starved([]state.Record{overdue, verified}, scrubCfg, now) {
+	if Starved([]state.Record{verified}, scrubCfg, now) {
 		t.Error("a set with a copy completed an hour ago reads as starved")
+	}
+	if copyID, starved := StarvedCopy([]state.Record{overdue, verified}, scrubCfg, now); !starved || copyID != overdue.Artifact {
+		t.Errorf("an overdue copy beside a verified one: starved %v naming %s, want it to name %s", starved, copyID, overdue.Artifact)
 	}
 	justDue := copyDue(t, "c.dump", "COMPLETE", timePtr(now.Add(-time.Hour)), now)
 	if Starved([]state.Record{justDue}, scrubCfg, now) {

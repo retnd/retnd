@@ -33,8 +33,8 @@ Worth reading before you upgrade:
 
 - A config that carries the new `assurance.scrub.read_budget_per_day` key is refused by 0.8.1 and
   older as an unknown key. Only a config somebody wrote it into has it, so a deployment that
-  never did is untouched; to roll back, delete the key by hand. This release also adds a
-  migration (`0026_scrub_budget_ledger.sql`) that an older build does not know about, so roll back
+  never did is untouched; to roll back, delete the key by hand. This release also adds
+  migrations (`0026_scrub_budget_ledger.sql`, `0027_scrub_budget_changed_bytes.sql`) that an older build does not know about, so roll back
   from a copy of the state directory, as you would for any migration.
 
 - A config that carries the new `assurance.scrub.max_read_rate` key is refused by 0.8.1 and older as an
@@ -151,11 +151,17 @@ Worth reading before you upgrade:
   resumes mid-file, and a file that was replaced since starts again from zero. The count lives in
   the journal, so a container that restarts every hour does not read a budget an hour, and a clock
   that jumps back does not hand out a second one. A copy flagged as changed goes first, but takes
-  at most half of a day's budget while other copies are due, so a file that is touched every night
-  cannot keep the rest of its set from ever being read. The existence checks on storage mediums
+  at most half of a day's budget (counted on its own, not against what the others spent) and at
+  most half the places in a pass while other copies are due, so a file that is touched every night
+  cannot keep the rest of its set from ever being read. A copy bigger than a day's budget that
+  hashes wrong twice over a whole read, resumed or not, is called bad, instead of being read from
+  zero for ever. A read error (a failing disk) no longer quarantines a copy: it is reported,
+  retried with a backoff by the scrub and at the next cycle by reconcile, and recovers on its own
+  when the disk reads again. The existence checks on storage mediums
   read no local byte and still run when the budget is spent. If the budget cannot cover the sets
-  within their cadence, or a set has had no copy completed for a whole cadence while copies are
-  due, there is one `scrub_budget_short` line a day, and `retnd_scrub_budget_remaining_bytes`
+  within their cadence, or any copy has been due for a whole cadence without a full read (a big file that
+  is touched every day never finishes), there is one `scrub_budget_short` line a day, naming that
+  copy in `starved_copy`, and `retnd_scrub_budget_remaining_bytes`
   shows what is left.
 - **Settings chooses priority, read rate and budget, and the Assurance page shows what was read**
   (#1825). The Assurance card, and a backup set's own policy, get a priority (`drive_life` or
