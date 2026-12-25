@@ -190,6 +190,18 @@ func (a Assurance) BadNews() (report string, bad bool) {
 	return strings.Join(parts, "; "), len(parts) > 0
 }
 
+func (a Assurance) BadNewsAt() (at time.Time, bad bool) {
+	if _, bad := a.BadNews(); !bad {
+		return time.Time{}, false
+	}
+	for _, t := range []*time.Time{a.LastFailureAt, a.RecoveryTestedAt, a.RecoveryNextDueAt} {
+		if t != nil && t.After(at) {
+			at = *t
+		}
+	}
+	return at, true
+}
+
 func BadNewsSince(before, after []Placement) bool {
 	earlier := make(map[string]string, len(before))
 	for _, p := range before {

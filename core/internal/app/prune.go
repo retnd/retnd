@@ -405,7 +405,8 @@ func readInFullSince(p state.Placement, since time.Time) bool {
 	if verified == nil || verified.Before(since) {
 		return false
 	}
-	return p.LastFailureAt == nil || !p.LastFailureAt.After(*verified)
+	badAt, bad := p.BadNewsAt()
+	return !bad || (!badAt.IsZero() && !badAt.After(*verified))
 }
 
 func describeWindow(d time.Duration) string {
