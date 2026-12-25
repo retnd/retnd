@@ -360,7 +360,7 @@ func snapshotRetentionApply(cfgPath string, operands []string, acknowledge, asJS
 		return failRetentionApply(err)
 	}
 
-	fmt.Printf("%s: applied plan %s\n", operands[2], applied.PlanID)
+	fmt.Println(snapshotApplyHeadline(operands[2], applied))
 	printSnapshotRetention(applied)
 	fmt.Printf("operation: %s\n", applied.OperationID)
 

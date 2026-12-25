@@ -188,6 +188,8 @@ const (
 
 	EventSnapshotRetentionApply = "snapshot_retention_apply"
 
+	EventSnapshotRestorePointUnfinished = "snapshot_restore_point_unfinished"
+
 	EventRepositoryMaintenance = "repository_maintenance"
 
 	// EventRetry records one FR-22 bounded-backoff retry attempt.
@@ -871,6 +873,15 @@ const (
 	SnapshotRetentionPartial = "partial"
 	SnapshotRetentionRefused = "refused"
 )
+
+func (l *Logger) SnapshotRestorePointUnfinished(ctx context.Context, backupSet, snapshot string, attempts int, reason string) {
+	l.emitMarked(ctx, LevelWarn, mark{result: ResultWarn}, EventSnapshotRestorePointUnfinished, "the restore point could not be read in full, so nothing in this backup set is deleted",
+		slog.String("backup_set", backupSet),
+		slog.String("snapshot", snapshot),
+		slog.Int("attempts", attempts),
+		slog.String("reason", reason),
+	)
+}
 
 func (l *Logger) SnapshotRetentionApply(ctx context.Context, backupSet, planID, operationID, actor, outcome string, deleted, refused int, reason string) {
 	level, result := LevelWarn, ResultWarn

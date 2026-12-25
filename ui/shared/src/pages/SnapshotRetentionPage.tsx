@@ -21,7 +21,8 @@ import { useSnapshotOperation } from "@shared/hooks/useSnapshotOperation";
 import { CommandEcho } from "@shared/pages/CommandEcho";
 import { snapshotRetentionApplyCommand } from "@shared/pages/snapshotCommands";
 import { followRetentionApply } from "@shared/pages/followRetentionApply";
-import type { SnapshotHold, SnapshotRetentionVerdict } from "@shared/types/snapshot";
+import { snapshotApplyOutcome } from "@shared/pages/snapshotApplyOutcome";
+import type { SnapshotHold, SnapshotRetentionPreview, SnapshotRetentionVerdict } from "@shared/types/snapshot";
 import { InfoTooltip } from "@shared/tooltips/InfoTooltip";
 import { relativeAge, stamp } from "@shared/utilities/format";
 import { backupSetPath, snapshotsPath } from "@shared/utilities/routes";
@@ -45,6 +46,10 @@ function StorageSentence() {
       {" reclaims it over several daily windows, so the space does not free at once."}
     </span>
   );
+}
+
+function heldOf(result: SnapshotRetentionPreview): number {
+  return result.heldCount ?? result.verdicts.filter((v) => v.action === "REFUSE" && v.holdReason).length;
 }
 
 export function SnapshotRetentionPage({ readOnly }: { readOnly: boolean }) {
@@ -75,7 +80,7 @@ export function SnapshotRetentionPage({ readOnly }: { readOnly: boolean }) {
   const [applyAcknowledged, setApplyAcknowledged] = useState(false);
   const [applyBusy, setApplyBusy] = useState(false);
   const [applyOutcome, setApplyOutcome] = useState<ApplyOutcome>(null);
-  const [applied, setApplied] = useState<{ planId: string; deleted: number; operationId: string } | null>(null);
+  const [applied, setApplied] = useState<{ planId: string; deleted: number; held: number; sentence: string; operationId: string } | null>(null);
   const [spent, setSpent] = useState<{ planId: string; why: "applied" | "refused" } | null>(null);
   const [reading, setReading] = useState<string | null>(null);
   const [held, setHeld] = useState<string | null>(null);
@@ -193,7 +198,9 @@ export function SnapshotRetentionPage({ readOnly }: { readOnly: boolean }) {
             closeApply();
             setReading(result.restorePointRead ?? "");
           }
-          await followRetentionApply(api, result.operationId, () => mountedRef.current);
+          const finished = await followRetentionApply(api, result.operationId, () => mountedRef.current);
+          const outcome = snapshotApplyOutcome(finished?.result);
+          if (outcome !== null) return { ...result, deleteCount: outcome.deleted, heldCount: outcome.held, restorePointRead: outcome.restorePointRead ?? result.restorePointRead };
         }
         return result;
       })
@@ -210,6 +217,8 @@ export function SnapshotRetentionPage({ readOnly }: { readOnly: boolean }) {
           setApplied({
             planId: result.planId ?? planId,
             deleted: result.deleteCount ?? doomed.length,
+            held: heldOf(result),
+            sentence: heldOf(result) > 0 ? result.restorePointRead ?? "" : "",
             operationId: result.operationId ?? ""
           });
         }
@@ -271,8 +280,9 @@ export function SnapshotRetentionPage({ readOnly }: { readOnly: boolean }) {
         <div data-testid="apply-result" style={{ marginBottom: 14 }}>
           <Banner tone="ok" role="status" dismissible={false} style={{ flexDirection: "column", alignItems: "stretch", gap: 6 }}>
             <div style={{ fontWeight: 600, fontSize: 13.5 }}>
-              {"Plan " + applied.planId + " applied: " + plural(applied.deleted, "snapshot") + " deleted"}
+              {"Plan " + applied.planId + " applied: " + plural(applied.deleted, "snapshot") + " deleted" + (applied.held > 0 ? ", " + applied.held + " held" : "")}
             </div>
+            {applied.sentence ? <div style={{ fontSize: "var(--text-sm)" }}>{applied.sentence}</div> : null}
             <div style={{ fontSize: "var(--text-sm)" }}>
               {"Recorded as operation "}
               <Link to="/activity" className="mono">{applied.operationId}</Link>

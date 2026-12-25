@@ -359,8 +359,8 @@ func TestEveryEventConstantIsPinnedByName(t *testing.T) {
 			return true
 		})
 	}
-	if len(declared) != 68 {
-		t.Errorf("events.go and assurance_events.go declare %d Event* constants, docs/observability.md says 68; update both together", len(declared))
+	if len(declared) != 69 {
+		t.Errorf("events.go and assurance_events.go declare %d Event* constants, docs/observability.md says 69; update both together", len(declared))
 	}
 	doc, err := os.ReadFile(observabilityDoc)
 	if err != nil {

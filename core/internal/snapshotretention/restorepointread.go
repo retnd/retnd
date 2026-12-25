@@ -31,6 +31,7 @@ type Reading struct {
 	BytesRead  int64
 	FilesRead  int64
 	Why        string
+	Attempts   int
 }
 
 var ErrReadFirst = errors.New("snapshotretention: the restore point has to be read before anything is deleted")
@@ -198,6 +199,13 @@ func (p Pruner) ReadRestorePoint(ctx context.Context, now time.Time, bs config.B
 	}
 	if err := p.Catalog.RecordSnapshotRead(context.WithoutCancel(ctx), recorded); err != nil {
 		return Reading{}, fmt.Errorf("snapshotretention: recording the read of run %s: %w", run.RunID, err)
+	}
+	if reading.Outcome == ReadIncomplete {
+		summary, err := p.Catalog.SnapshotReadSummary(ctx, run.RunID)
+		if err != nil {
+			return Reading{}, fmt.Errorf("snapshotretention: reading the record of reads of run %s: %w", run.RunID, err)
+		}
+		reading.Attempts = summary.IncompleteSinceGood
 	}
 	return reading, nil
 }

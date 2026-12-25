@@ -102,6 +102,9 @@ type snapshotRetentionApplySummary struct {
 	DeleteCount int      `json:"delete_count"`
 	DeletedRuns []string `json:"deleted_runs"`
 	RefusedRuns []string `json:"refused_runs"`
+
+	HeldCount        int    `json:"held_count"`
+	RestorePointRead string `json:"restore_point_read,omitempty"`
 }
 
 type snapshotRetentionRun struct {
@@ -313,6 +316,9 @@ func (b *BackupService) executeSnapshotRetentionApply(req ApplyRetentionRequest,
 			b.failSnapshotRetentionApply(run, fmt.Errorf("service: apply snapshot retention: an internal error occurred"), "an internal error occurred while reading the restore point, so no snapshots were deleted")
 			return
 		}
+		if reading.Outcome == snapshotretention.ReadIncomplete {
+			b.logger.SnapshotRestorePointUnfinished(context.Background(), stored.set.String(), string(reading.Snapshot), reading.Attempts, reading.Why)
+		}
 		if done := b.applySnapshotAfterRead(req, run, st, stored, at, current, reading); done {
 			return
 		}
@@ -396,6 +402,9 @@ func (b *BackupService) applySnapshotAfterRead(req ApplyRetentionRequest, run *s
 		}
 		run.refused++
 	}
+
+	summary.HeldCount = len(summary.RefusedRuns)
+	summary.RestorePointRead = result.RestorePointRead
 
 	encoded, err := json.Marshal(summary)
 	if err != nil {

@@ -2503,6 +2503,7 @@ function fromWireOperation(op: WireOperation): Operation {
     ...(op.action ? { action: op.action } : {}),
     status: toOperationStatus(op.status),
     ...(op.error ? { error: op.error } : {}),
+    ...(op.result ? { result: op.result } : {}),
     progress: op.progress ? fromWireProgress(op.progress) : null,
     // A run cycle reads from every source and writes only to this
     // deployment's own storage; it releases a remote source only after a

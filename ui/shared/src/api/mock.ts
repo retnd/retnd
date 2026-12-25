@@ -373,6 +373,7 @@ export const SCENARIOS = [
   "retention-additional",
   "engine-off",
   "retention-apply-stale",
+  "snapshot-read-held",
   "retention-apply-busy",
   "retention-apply-nothing",
   "retention-apply-expired",
@@ -4718,7 +4719,8 @@ export function createMockApi(
       planId: "snapplan_" + snapshotPlanTick,
       expiresAt: new Date(Date.now() + (scenario === "retention-apply-expired" ? -60_000 : 15 * 60_000)).toISOString(),
       keepCount: verdicts.filter((v) => v.action === "KEEP").length,
-      deleteCount: verdicts.filter((v) => v.action === "DELETE").length
+      deleteCount: verdicts.filter((v) => v.action === "DELETE").length,
+      ...(scenario === "snapshot-read-held" && !nothing ? { restorePointRead: "The last read of the restore point that stays found damage on 2026-12-25 10:00 UTC: pack p9 is missing. It is read in full again before the first delete, and nothing in this backup set is deleted unless it reads clean." } : {})
     };
   };
   // Issue #333: which sets declare a policy of their own, per mock
@@ -5752,6 +5754,8 @@ export function createMockApi(
       if (scenario === "retention-apply-stale" || planId !== "snapplan_" + snapshotPlanTick)
         return mockRefusal("RETENTION_PLAN_STALE", "the snapshots, a hold, the selection, the configuration or the clock moved since the preview", "cid_mockstale");
       const plan = snapshotRetentionPlan(source, set, false);
+      if (scenario === "snapshot-read-held")
+        return delay({ ...plan, running: true, operationId: "op_snapret_held_" + snapshotPlanTick });
       const doomed = plan.verdicts.filter((v) => v.action === "DELETE");
       for (const verdict of doomed) deletedRuns.add(verdict.runId);
       return delay({ ...plan, deleteCount: doomed.length, operationId: "op_snapret_" + snapshotPlanTick });
@@ -5994,6 +5998,34 @@ export function createMockApi(
     },
 
     getOperation: (id) => {
+      if (id.startsWith("op_snapret_held_")) {
+        const polls = (pruneOperationPolls.get(id) ?? 0) + 1;
+        pruneOperationPolls.set(id, polls);
+        return delay({
+          id,
+          setId: "production/postgres-primary",
+          setName: "production/postgres-primary",
+          kind: "transfer",
+          label: "snapshot retention apply",
+          status: polls >= 2 ? "completed" : "running",
+          ...(polls >= 2
+            ? {
+                result: JSON.stringify({
+                  keep_count: 3,
+                  delete_count: 0,
+                  deleted_runs: [],
+                  refused_runs: ["run-old"],
+                  held_count: 1,
+                  restore_point_read: "The last read of the restore point that stays found damage on 2026-12-25 10:00 UTC: pack p9 is missing. It is read in full again before the first delete, and nothing in this backup set is deleted unless it reads clean."
+                })
+              }
+            : {}),
+          progress: null,
+          cycle: null,
+          nonDestructive: false,
+          startedAt: new Date().toISOString()
+        });
+      }
       if (id.startsWith("op_mock_prune_")) {
         const polls = (pruneOperationPolls.get(id) ?? 0) + 1;
         pruneOperationPolls.set(id, polls);
