@@ -57,6 +57,11 @@ const (
 	ScrubStrategyContent   = "content"
 )
 
+const (
+	PriorityDriveLife = "drive_life"
+	PriorityIntegrity = "integrity"
+)
+
 // Defaults and floors. Named constants so a test can drive one over its line.
 const (
 	DefaultScrubCadence        = 7 * 24 * time.Hour
@@ -132,6 +137,7 @@ func RecoveryTestScriptName(id string) (string, error) {
 // AssuranceBlock is the deployment-wide `assurance:` block. Nil on Config
 // means "write nothing", which resolves to the defaults.
 type AssuranceBlock struct {
+	Priority     string                `yaml:"priority,omitempty"`
 	Scrub        AssuranceScrub        `yaml:"scrub,omitempty"`
 	RecoveryTest AssuranceRecoveryTest `yaml:"recovery_test,omitempty"`
 
@@ -149,12 +155,14 @@ type AssuranceBlock struct {
 
 // AssuranceOverride is a backup set's own `assurance:` block.
 type AssuranceOverride struct {
+	Priority     string                `yaml:"priority,omitempty"`
 	Scrub        AssuranceScrub        `yaml:"scrub,omitempty"`
 	RecoveryTest AssuranceRecoveryTest `yaml:"recovery_test,omitempty"`
 }
 
 // Assurance is the fully resolved policy one backup set decides under.
 type Assurance struct {
+	Priority     string
 	Scrub        AssuranceScrub
 	RecoveryTest AssuranceRecoveryTest
 }
@@ -189,6 +197,7 @@ func (b BackupSet) AssuranceIsOverride() bool { return b.AssuranceConfig != nil 
 // ScrubStrategies and RecoveryTestModes spell the closed vocabularies in a
 // fixed order, for messages and for readers that render a chooser.
 var (
+	Priorities          = []string{PriorityDriveLife, PriorityIntegrity}
 	ScrubStrategies     = []string{ScrubStrategyAuto, ScrubStrategyExistence, ScrubStrategyContent}
 	GlobalRecoveryModes = []string{RecoveryTestOff, RecoveryTestBuiltin, RecoveryTestRequired}
 	SetRecoveryModes    = []string{RecoveryTestInherit, RecoveryTestOff, RecoveryTestBuiltin, RecoveryTestRequired, RecoveryTestCustom}
@@ -250,6 +259,14 @@ func (c *Config) resolveGlobalAssurance(v *validator) AssuranceDefaults {
 	}
 	const p = "assurance"
 	var out AssuranceDefaults
+
+	out.Priority = b.Priority
+	if out.Priority == "" {
+		out.Priority = PriorityDriveLife
+	}
+	if !containsString(Priorities, out.Priority) {
+		v.addf("%s.priority: %q is not one of %v", p, out.Priority, Priorities)
+	}
 
 	out.Scrub.Cadence = b.Scrub.Cadence
 	if out.Scrub.Cadence == 0 {
@@ -354,6 +371,13 @@ func resolveSetAssurance(v *validator, path string, o *AssuranceOverride, global
 	if *o == (AssuranceOverride{}) {
 		v.addf("%s: names nothing; remove the block to inherit the deployment's policy, or name a field", path)
 		return out
+	}
+	if o.Priority != "" {
+		if !containsString(Priorities, o.Priority) {
+			v.addf("%s.priority: %q is not one of %v", path, o.Priority, Priorities)
+		} else {
+			out.Priority = o.Priority
+		}
 	}
 	if o.Scrub.Cadence != 0 {
 		checkCadence(v, path+".scrub.cadence", o.Scrub.Cadence, MinScrubCadence)

@@ -16,7 +16,7 @@ export const API_BASE_PATH = "/api/v1";
  *  A contract edited without regenerating changes this value, so the
  *  change is visible in review as well as to
  *  scripts/api/check-contract-drift.sh. */
-export const CONTRACT_SHA256 = "1b145678a5033acb5719e13d7a4c1ae2a424c6982ce5cf6340749da8f6656aca";
+export const CONTRACT_SHA256 = "6ea3ee4534c9cecaba75cbd38cb563bf8b6e60facfa8239c509d64305ad98d3e";
 
 /** Codes a server may actually put on the wire. */
 export const WIRE_ERROR_CODES = [
@@ -741,6 +741,26 @@ export const API_OPERATIONS: readonly ContractOperation[] = [
       401: ["UNAUTHENTICATED"],
       403: ["CSRF_TOKEN_MISSING", "CSRF_TOKEN_MISMATCH"],
       404: ["OPERATION_NOT_FOUND"],
+      500: ["INTERNAL"],
+      503: ["NOT_CONFIGURED"],
+    }
+  },
+  {
+    id: "getAssuranceReads",
+    method: "GET",
+    path: "/assurance/reads",
+    authenticated: true,
+    csrfRequired: false,
+    idempotencyKey: "none",
+    destructiveGate: false,
+    insecureTransportAck: false,
+    concurrency: "",
+    requestSchema: "",
+    responseSchema: "AssuranceReadsResponse",
+    successStatus: 200,
+    errorCodes: {
+      401: ["UNAUTHENTICATED"],
+      404: ["BACKUP_SET_NOT_FOUND"],
       500: ["INTERNAL"],
       503: ["NOT_CONFIGURED"],
     }
@@ -4102,6 +4122,49 @@ export interface WireAssuranceOperationRecord {
   state: "running" | "passed" | "failed" | "did_not_complete" | "cancelled" | "unfinished";
 }
 
+/** Bytes the engine read from local copies for one kind of work. */
+export interface WireAssuranceReadByOp {
+  bytes?: number;
+  op?: "reconcile" | "scrub" | "recovery_test" | "validator" | "transfer" | "delete_gate";
+}
+
+/** What one priority would cost the enabled backup sets, from their
+ *  current size and the current settings. Both modes are always
+ *  listed, so a screen can show the choice before it is saved. */
+export interface WireAssuranceReadsMode {
+  bytes_per_day?: number;
+  bytes_per_day_is_upper_bound?: boolean;
+  longest_undetected_is_lower_bound?: boolean;
+  longest_undetected_seconds?: number;
+  metadata_change_found_within_seconds?: number;
+  most_bytes_per_day?: number;
+  priority?: "drive_life" | "integrity";
+}
+
+/** What the engine has read from local copies and what the settings
+ *  would have it read. */
+export interface WireAssuranceReadsResponse {
+  bytes_today?: WireAssuranceReadByOp[];
+  generated_at?: string;
+  last_full_coverage_at?: string;
+  local_bytes?: number;
+  modes?: WireAssuranceReadsMode[];
+  poll_interval_seconds?: number;
+  read_budget_per_day_bytes?: number;
+  read_budget_remaining_bytes?: number;
+  read_rate_limit_bytes_per_second?: number;
+  scrub_cadence_seconds?: number;
+  sets?: WireAssuranceReadsSet[];
+}
+
+/** One backup set's place in the read plan. */
+export interface WireAssuranceReadsSet {
+  backup_set_id?: string;
+  coverage_age_seconds?: number;
+  local_bytes?: number;
+  priority?: "drive_life" | "integrity";
+}
+
 /** A resolved recovery-test policy. */
 export interface WireAssuranceRecoveryTestPolicy {
   builtin_check?: "structure" | "off";
@@ -4117,6 +4180,10 @@ export interface WireAssuranceRecoveryTestPolicy {
  *  of it is read. */
 export interface WireAssuranceScrubPolicy {
   cadence_seconds?: number;
+  max_read_rate_bytes_per_second?: number;
+  max_read_rate_written?: boolean;
+  read_budget_per_day_bytes?: number;
+  read_budget_per_day_written?: boolean;
   strategy?: string;
 }
 
@@ -4129,6 +4196,7 @@ export interface WireAssuranceSettingsResponse {
   max_concurrent_full_reads?: number;
   max_download_streams?: number;
   max_per_destination?: number;
+  priority?: "drive_life" | "integrity";
   recovery_test?: WireAssuranceRecoveryTestPolicy;
   scrub?: WireAssuranceScrubPolicy;
   staging_root?: string;
@@ -4248,6 +4316,7 @@ export interface WireBackupSet {
 export interface WireBackupSetAssurance {
   backup_set_id: string;
   is_override: boolean;
+  priority: "drive_life" | "integrity";
   recovery_test: WireAssuranceRecoveryTestPolicy;
   scrub: WireAssuranceScrubPolicy;
 }
@@ -7120,11 +7189,14 @@ export interface WireUnregisteredBackend {
 export interface WireUpdateAssuranceSettingsRequest {
   max_concurrent_full_reads?: number;
   max_per_destination?: number;
+  priority?: string;
   recovery_test_builtin_check?: string;
   recovery_test_cadence_seconds?: number;
   recovery_test_mode?: string;
   recovery_test_validator_id?: string;
   scrub_cadence_seconds?: number;
+  scrub_max_read_rate_bytes_per_second?: number;
+  scrub_read_budget_per_day_bytes?: number;
   scrub_strategy?: string;
   staging_root?: string;
   staging_ttl_seconds?: number;
@@ -7135,6 +7207,7 @@ export interface WireUpdateAssuranceSettingsRequest {
  *  again. Clearing every field is the same as a reset. A body that
  *  names nothing is refused. */
 export interface WireUpdateBackupSetAssuranceRequest {
+  priority?: string;
   recovery_test_builtin_check?: string;
   recovery_test_cadence_seconds?: number;
   recovery_test_mode?: string;

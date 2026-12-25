@@ -749,6 +749,7 @@ var exemptFromIsolationFixture = map[string]string{
 	"RetainedCopyEncryption.Suite":                "the RESOLVED suite (#1315), filled in by Validate from the deployment's retained_copy_encryption.suite, which a set inherits and cannot override, so it is never on a set's disk block to compare",
 	"RetainedCopyEncryption.SuiteDeprecated":      "a bool resolved alongside the suite from the registry (#1316), never on disk, and whose zero value is its ordinary state",
 	"RetainedCopyEncryption.PreviousExternalKeys": "resolved on the deployment's policy only (#1514): a reference kept for reading belongs to a key, not a set, so a set's is always empty",
+	"Assurance.Priority":                          "the RESOLVED assurance priority (#1825), same footing as the cadence",
 	"Assurance.Scrub.Cadence":                     "the RESOLVED scrub cadence, filled in by Validate from AssuranceConfig and the deployment's block and carrying yaml:\"-\", so it is never on disk to compare",
 	"Assurance.Scrub.Strategy":                    "the RESOLVED scrub strategy, same footing as the cadence",
 	"Assurance.RecoveryTest.Mode":                 "the RESOLVED recovery-test mode, same footing",
