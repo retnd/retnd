@@ -199,6 +199,9 @@ func SelectDueChangedFirst(records []state.Record, cfg config.Revalidation, now 
 	if len(others) == 0 {
 		return front[:min(len(front), cfg.MaxPerCycle)]
 	}
+	if len(front) == 0 {
+		return others
+	}
 	if cfg.MaxPerCycle == 1 {
 		if oldest, _ := dueKey(others[0], cfg.Interval.Duration(), now); oldest.Before(changed[front[0].Artifact]) {
 			return others[:1]

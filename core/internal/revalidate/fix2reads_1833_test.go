@@ -343,3 +343,18 @@ func TestScrub_AReadErrorIsNotALostCopyAndTheCopyIsReadAgainWithBackoff_1831(t *
 		t.Errorf("after the disk reads again the copy is %s, %s", rec.State, p.AssuranceState)
 	}
 }
+
+func TestSelectDueChangedFirst_AChangedMarkOnACopyThatIsNoLongerEligibleTakesNoPlace_1833(t *testing.T) {
+	now := time.Date(2026, 3, 10, 0, 0, 0, 0, time.UTC)
+	gone := copyDue(t, "gone.dump", "QUARANTINED_LOST", timePtr(now.Add(-72*time.Hour)), now)
+	due := copyDue(t, "due.dump", "COMPLETE", timePtr(now.Add(-48*time.Hour)), now)
+	changed := map[model.ArtifactID]time.Time{gone.Artifact: now.Add(-3 * time.Hour)}
+	for _, max := range []int{1, 2, 50} {
+		cfg := scrubCfg
+		cfg.MaxPerCycle = max
+		got := SelectDueChangedFirst([]state.Record{gone, due}, cfg, now, changed)
+		if len(got) != 1 || got[0].Artifact != due.Artifact {
+			t.Errorf("max_per_cycle %d took %d copies, want just the due one", max, len(got))
+		}
+	}
+}
