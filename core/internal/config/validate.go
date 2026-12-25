@@ -185,6 +185,7 @@ func (c *Config) Validate() error {
 	c.resolveRetainedCopyEncryption(v)
 	c.resolveAgents(v)
 	c.resolveObservability(v)
+	c.resolveDrives(v)
 
 	// Phase 2 as well, and for a related reason: resolving a tier's medium
 	// needs BOTH halves finished, the declared list and every chain that
