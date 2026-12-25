@@ -52,6 +52,7 @@ var eventNameCases = []struct {
 	{"EventSnapshotRetentionApply", EventSnapshotRetentionApply, "snapshot_retention_apply"},
 	{"EventRepositoryMaintenance", EventRepositoryMaintenance, "repository_maintenance"},
 	{"EventRetry", EventRetry, "retry"},
+	{"EventCycleOverran", EventCycleOverran, "cycle_overran"},
 	{"EventStaleBackup", EventStaleBackup, "stale_backup"},
 	{"EventDiskPressure", EventDiskPressure, "disk_pressure"},
 	{"EventAlert", EventAlert, "alert"},

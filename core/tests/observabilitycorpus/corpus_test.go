@@ -305,6 +305,9 @@ func newWorld(t *testing.T) *world {
 	if wf := svc.WorkflowMetrics(); wf != "" {
 		expo += "\n" + wf
 	}
+	if cycles := svc.CycleMetrics(); cycles != "" {
+		expo += "\n" + cycles
+	}
 	expo += "\n" + svc.ScrapeRejectedMetrics()
 
 	return &world{

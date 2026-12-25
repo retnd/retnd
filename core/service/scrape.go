@@ -218,6 +218,12 @@ func (b *BackupService) ObserveScrapeRejected(reason string) {
 	b.scrape.counters.ObserveRejected(reason)
 }
 
+// CycleMetrics renders retnd_cycle_duration_seconds and
+// retnd_cycle_overrun_total, or "" before any cycle has visited a backup set.
+func (b *BackupService) CycleMetrics() string {
+	return b.state.Load().inner.CycleMetrics()
+}
+
 // ScrapeRejectedMetrics renders retnd_scrape_rejected_total.
 func (b *BackupService) ScrapeRejectedMetrics() string {
 	return b.scrape.counters.RenderRejected()

@@ -13,8 +13,8 @@ import (
 	"time"
 
 	"github.com/retnd/retnd/core/internal/config"
-	"github.com/retnd/retnd/core/internal/model"
 	"github.com/retnd/retnd/core/internal/lifecycle"
+	"github.com/retnd/retnd/core/internal/model"
 	"github.com/retnd/retnd/core/internal/obs"
 	"github.com/retnd/retnd/core/internal/state"
 )
@@ -88,6 +88,29 @@ func TestScheduledCycle_OverrunIsLogged(t *testing.T) {
 	}
 	if got, want := events[0]["poll_interval"], float64(time.Hour.Nanoseconds()); got != want {
 		t.Errorf("cycle_overran poll_interval = %v, want %v", got, want)
+	}
+}
+
+func TestScheduledCycle_OverrunIsCountedAndTimedInTheExposition(t *testing.T) {
+	f := newOverrunFixture1822(t)
+
+	if got := f.svc.CycleMetrics(); got != "" {
+		t.Fatalf("CycleMetrics before any cycle visited a set = %q, want nothing", got)
+	}
+
+	f.cycleTaking(2 * time.Minute)
+	f.clock.advance(time.Hour)
+	f.cycleTaking(90 * time.Minute)
+
+	got := f.svc.CycleMetrics()
+	for _, want := range []string{
+		"retnd_cycle_duration_seconds_count 2\n",
+		"retnd_cycle_duration_seconds_sum 5520\n",
+		"retnd_cycle_overrun_total 1\n",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("CycleMetrics lacks %q:\n%s", want, got)
+		}
 	}
 }
 

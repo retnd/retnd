@@ -51,6 +51,8 @@ Worth reading before you upgrade:
 
 ### Added
 
+- **A cycle that outruns its poll interval says so** (#1822). The poll clock of a backup set now starts when its pass ends, not when it begins, so `poll_interval` is the rest between passes. Before, a pass longer than the interval left the next one 5 seconds away, and a deployment with an hour-long interval and a 99 minute pass ran back to back. A cycle that takes longer than the shortest interval among the sets it visited writes one `cycle_overran` warning, and `/metrics` gets `retnd_cycle_duration_seconds` and `retnd_cycle_overrun_total`. The cost is drift: a set with a short pass now starts about every interval plus that pass, so an hourly set with a 2 minute pass runs every 62 minutes. Nothing is written to the config or the journal, so rolling back needs nothing.
+
 - **The release e2e runs suite-w and suite-d** (#1707, #1517). `run-tests-repo-gate.sh --full`
   runs retnd-tests' `make suite-w` (EPIC W's incremental story and the 0.8.1 upgrade and
   rollback) and `make suite-d` (the encrypted-copy key lifecycle against two S3 servers) after
