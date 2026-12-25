@@ -614,6 +614,8 @@ func cmdServe(args []string) int {
 	// writes names exactly that path, and the CLI's own --state-database
 	// carries the same packaged default, which is what makes the
 	// announcement something a `backup-set create` on this host can find.
+	service.LogStartup(ctx, os.Stdout, version, commit)
+
 	serving, err := service.AnnounceServingFirstRun(*configPath, *stateDatabase)
 	if err != nil {
 		return failServing(err)
