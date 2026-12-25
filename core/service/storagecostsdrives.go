@@ -1,0 +1,61 @@
+package service
+
+import (
+	"context"
+	"math/big"
+
+	"github.com/retnd/retnd/core/apicontract"
+	"github.com/retnd/retnd/core/internal/config"
+	"github.com/retnd/retnd/core/internal/storagecost"
+)
+
+const bytesPerTerabyte = 1e12
+
+func (b *BackupService) driveRows(context.Context) []apicontract.Drive { return nil }
+
+func ownedDrives(rows []apicontract.Drive, cfg *config.Config, resolved config.ResolvedStorageCosts) []storagecost.DriveSpec {
+	settings := map[string]config.DriveDevice{}
+	for _, d := range cfg.Drives.Devices {
+		settings[d.Path] = d
+	}
+	var out []storagecost.DriveSpec
+	for _, row := range rows {
+		kind := map[string]string{"nvme": "ssd", "ssd": "ssd", "hdd": "hdd"}[row.Kind]
+		if kind == "" || row.SizeBytes == nil {
+			continue
+		}
+		device := settings[row.Path]
+		spec := storagecost.DriveSpec{
+			ID: row.ID, Label: "Own " + row.Model, Kind: kind, Currency: resolved.Currency, Count: 1, Copies: 1,
+			CapacityBytes: *row.SizeBytes, PowerPricePerKWh: resolved.PowerPricePerKWh, HostSharePerMonth: resolved.HostSharePerMonth,
+			LimitMonths: device.LifeLimitMonths, Watts: decimalFloat(device.Watts),
+			PricePerDrive: decimalFloat(device.Price),
+		}
+		if device.Currency != "" {
+			spec.Currency = device.Currency
+		}
+		if row.Model == "" {
+			spec.Label = "Own " + row.Path
+		}
+		if row.RatingTbw != nil && kind == "ssd" {
+			rated := int64(*row.RatingTbw * bytesPerTerabyte)
+			spec.RatedWriteBytes = &rated
+		}
+		if row.Workload != nil && row.Workload.RatedTbPerYear != nil && kind == "hdd" {
+			rated := int64(*row.Workload.RatedTbPerYear * bytesPerTerabyte)
+			spec.RatedWorkloadBytesPerYear = &rated
+		}
+		if row.YearsLeft != nil {
+			spec.LifeEstimateMonths = new(big.Rat).SetFloat64(row.YearsLeft.Mean * 12)
+		}
+		out = append(out, spec)
+	}
+	return out
+}
+
+func decimalFloat(f *float64) *big.Rat {
+	if f == nil {
+		return nil
+	}
+	return new(big.Rat).SetFloat64(*f)
+}

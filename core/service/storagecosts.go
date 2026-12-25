@@ -23,7 +23,7 @@ func (b *BackupService) StorageCosts(ctx context.Context, set string) (apicontra
 	resolved := cfg.StorageCostsResolved()
 	file, problem := openPriceFile(resolved.PriceFile)
 	now := time.Now().UTC()
-	return storageCostsResponse(set, resolved, file, problem, artifactUsage(artifacts, now), ownedDrives(cfg, resolved), now), nil
+	return storageCostsResponse(set, resolved, file, problem, artifactUsage(artifacts, now), ownedDrives(b.driveRows(ctx), cfg, resolved), now), nil
 }
 
 func openPriceFile(path string) (storagecost.File, string) {
@@ -163,8 +163,4 @@ func microText(micro int64) string {
 		text = strings.ReplaceAll(text, " ", "0")
 	}
 	return whole.String() + "." + text
-}
-
-func ownedDrives(_ *config.Config, _ config.ResolvedStorageCosts) []storagecost.DriveSpec {
-	return nil
 }
