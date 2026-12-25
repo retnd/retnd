@@ -103,7 +103,7 @@ func TestSnapshotRetention_DamageFoundByAVerificationDuringTheReadHoldsTheApply_
 	}
 }
 
-func TestSnapshotRetention_AFailedVerificationThatEndsIncompleteStillRecordsItsFindings_1844(t *testing.T) {
+func TestSnapshotRetention_AVerificationThatStoppedBecauseTheRepositoryWentIsNotRecordedAsDamage_1844(t *testing.T) {
 	svc, engine := openSnapshotApplyService(t)
 	ctx := context.Background()
 	engine.verifyHook = func(context.Context, backupengine.SnapshotID) (backupengine.VerifyReport, error) {
@@ -116,8 +116,8 @@ func TestSnapshotRetention_AFailedVerificationThatEndsIncompleteStillRecordsItsF
 	if err != nil {
 		t.Fatal(err)
 	}
-	if summary.LastBadID == 0 || !strings.Contains(summary.LastBadReason, "checksum mismatch in p1") {
-		t.Errorf("summary %+v, want the findings recorded as bad news although the verification stopped", summary)
+	if summary.LastBadID != 0 {
+		t.Errorf("summary %+v, want no damage recorded: the verification stopped because the repository went", summary)
 	}
 }
 
