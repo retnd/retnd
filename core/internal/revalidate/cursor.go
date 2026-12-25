@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding"
+	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"hash"
@@ -22,26 +23,46 @@ const (
 	stoppedByLease  = "the copy's lease ran out at the paced read rate"
 )
 
+const cursorStartTag = "ts1"
+
 type localHashResult struct {
-	sum       string
-	read      int64
-	complete  bool
-	stoppedBy string
+	sum        string
+	read       int64
+	complete   bool
+	stoppedBy  string
+	resumedAt  int64
+	startedAt  time.Time
+	createdGen int64
 }
 
-func resumeHash(row state.LocalContentCheck, hadRow bool, current state.FileIdentity) (hash.Hash, int64) {
+func packCursor(startedAt time.Time, hashState []byte) []byte {
+	out := append([]byte(cursorStartTag), make([]byte, 8)...)
+	binary.BigEndian.PutUint64(out[len(cursorStartTag):], uint64(startedAt.UnixNano()))
+	return append(out, hashState...)
+}
+
+func unpackCursor(saved []byte) (time.Time, []byte) {
+	head := len(cursorStartTag) + 8
+	if len(saved) < head || string(saved[:len(cursorStartTag)]) != cursorStartTag {
+		return time.Time{}, saved
+	}
+	return time.Unix(0, int64(binary.BigEndian.Uint64(saved[len(cursorStartTag):head]))).UTC(), saved[head:]
+}
+
+func resumeHash(row state.LocalContentCheck, hadRow bool, current state.FileIdentity) (hash.Hash, int64, time.Time) {
 	fresh := sha256.New()
 	if !hadRow || row.CursorOffset <= 0 || row.CursorIdentity == nil || !row.CursorIdentity.Same(current) || row.CursorOffset > current.Size {
-		return fresh, 0
+		return fresh, 0, time.Time{}
 	}
+	startedAt, hashState := unpackCursor(row.CursorState)
 	restored := sha256.New()
-	if err := restored.(encoding.BinaryUnmarshaler).UnmarshalBinary(row.CursorState); err != nil {
-		return fresh, 0
+	if err := restored.(encoding.BinaryUnmarshaler).UnmarshalBinary(hashState); err != nil {
+		return fresh, 0, time.Time{}
 	}
-	return restored, row.CursorOffset
+	return restored, row.CursorOffset, startedAt
 }
 
-func hashLocalCopy(ctx context.Context, deps Deps, a model.ArtifactID, path string, identity state.FileIdentity, row state.LocalContentCheck, hadRow bool, baseAlg, baseHash string) (localHashResult, error) {
+func hashLocalCopy(ctx context.Context, deps Deps, a model.ArtifactID, path string, identity state.FileIdentity, row state.LocalContentCheck, hadRow bool, baseAlg, baseHash string) (result localHashResult, err error) {
 	readCtx, stopRead := context.WithTimeout(ctx, deps.Bounds.withDefaults().LeaseTTL)
 	defer stopRead()
 	f, err := deps.Reads.Open(readCtx, localread.OpScrub, path)
@@ -50,7 +71,15 @@ func hashLocalCopy(ctx context.Context, deps Deps, a model.ArtifactID, path stri
 	}
 	defer f.Close()
 
-	h, offset := resumeHash(row, hadRow, identity)
+	h, offset, startedAt := resumeHash(row, hadRow, identity)
+	resumedAt := offset
+	if startedAt.IsZero() {
+		startedAt = deps.now()
+	}
+	var createdGen int64
+	defer func() {
+		result.resumedAt, result.startedAt, result.createdGen = resumedAt, startedAt, createdGen
+	}()
 	if offset > 0 {
 		if _, err := f.Seek(offset, io.SeekStart); err != nil {
 			return localHashResult{}, err
@@ -77,14 +106,21 @@ func hashLocalCopy(ctx context.Context, deps Deps, a model.ArtifactID, path stri
 				return
 			}
 			hadRow = true
+			if fresh, found, rerr := checks.LocalContentCheck(sctx, a, path); rerr == nil && found && err == nil {
+				createdGen = fresh.Generation
+			}
 		}
-		_ = checks.SaveScrubCursor(sctx, a, path, offset+read, saved, identity)
+		_ = checks.SaveScrubCursor(sctx, a, path, offset+read, packCursor(startedAt, saved), identity)
 	}
 	stop := func(why string) (localHashResult, error) {
 		save()
 		return localHashResult{read: read, stoppedBy: why}, nil
 	}
 
+	reserve := deps.Budget.Reserve
+	if deps.capChanged && row.ChangedAt != nil {
+		reserve = deps.Budget.ReserveChanged
+	}
 	buf := make([]byte, 256<<10)
 	endOfFile := false
 	for !endOfFile && offset+read < identity.Size {
@@ -95,7 +131,7 @@ func hashLocalCopy(ctx context.Context, deps Deps, a model.ArtifactID, path stri
 		if readCtx.Err() != nil {
 			return stop(stoppedByLease)
 		}
-		granted, err := deps.Budget.Reserve(ctx, deps.now(), min(budgetChunk, identity.Size-offset-read))
+		granted, err := reserve(ctx, deps.now(), min(budgetChunk, identity.Size-offset-read))
 		if err != nil {
 			save()
 			return localHashResult{read: read}, err

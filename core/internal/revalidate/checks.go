@@ -11,6 +11,7 @@ import (
 	"github.com/retnd/retnd/core/internal/archive"
 	"github.com/retnd/retnd/core/internal/config"
 	"github.com/retnd/retnd/core/internal/lifecycle"
+	"github.com/retnd/retnd/core/internal/localread"
 	"github.com/retnd/retnd/core/internal/model"
 	"github.com/retnd/retnd/core/internal/placement"
 	"github.com/retnd/retnd/core/internal/state"
@@ -543,6 +544,18 @@ func checkLocalCopy(ctx context.Context, deps Deps, cfg config.Revalidation, rec
 				}
 			}
 			obs, readErr := observeLocalHash(ctx, deps, rec.Artifact, localPath, row, hadRow, baseAlg, baseHash)
+			if checks, ok := deps.Journal.(localChecks); ok && readErr == nil && obs.complete && obs.resumedAt > 0 && !strings.EqualFold(obs.sum, baseHash) {
+				if err := checks.SaveScrubCursor(ctx, rec.Artifact, localPath, 0, nil, obs.before); err != nil {
+					return checkResult{}, fmt.Errorf("dropping the scrub cursor of %s: %w", localPath, err)
+				}
+				row.CursorOffset, row.CursorState, row.CursorIdentity = 0, nil, nil
+				readAgain, againErr := observeLocalHash(ctx, deps, rec.Artifact, localPath, row, hadRow, baseAlg, baseHash)
+				readAgain.n += obs.n
+				obs, readErr = readAgain, againErr
+			}
+			if obs.createdGen > 0 {
+				row.Generation, hadRow = obs.createdGen, true
+			}
 			sum, n := obs.sum, obs.n
 			if n > 0 || readErr == nil {
 				bytesRead = int64p(n)
@@ -565,6 +578,9 @@ func checkLocalCopy(ctx context.Context, deps Deps, cfg config.Revalidation, rec
 					"local final file %s now hashes to %s, but the %s hash recorded at verification was %s",
 					localPath, sum, baseAlg, baseHash,
 				))
+				if err := settleFailedRead(ctx, deps, rec, localPath, row, hadRow, obs, baseAlg, baseHash); err != nil {
+					return checkResult{}, fmt.Errorf("recording the failed content check of %s: %w", localPath, err)
+				}
 			default:
 				verified, recordErr := recordLocalObservation(ctx, deps, rec, localPath, row, hadRow, obs, baseAlg, baseHash)
 				if recordErr != nil {
@@ -643,13 +659,16 @@ func checkLocalCopy(ctx context.Context, deps Deps, cfg config.Revalidation, rec
 }
 
 type localObservation struct {
-	sum       string
-	n         int64
-	complete  bool
-	stoppedBy string
-	before    state.FileIdentity
-	after     state.FileIdentity
-	statErr   error
+	sum        string
+	n          int64
+	complete   bool
+	stoppedBy  string
+	resumedAt  int64
+	startedAt  time.Time
+	createdGen int64
+	before     state.FileIdentity
+	after      state.FileIdentity
+	statErr    error
 }
 
 func (o localObservation) stable() bool {
@@ -666,8 +685,15 @@ func observeLocalHash(ctx context.Context, deps Deps, a model.ArtifactID, path s
 	if obs.statErr != nil {
 		return obs, obs.statErr
 	}
-	hashed, err := hashLocalCopy(ctx, deps, a, path, obs.before, row, hadRow, hashAlg, hash)
+	var (
+		hashed localHashResult
+		err    error
+	)
+	deps.Reads.OnIdleThread(localread.OpScrub, func() {
+		hashed, err = hashLocalCopy(ctx, deps, a, path, obs.before, row, hadRow, hashAlg, hash)
+	})
 	obs.sum, obs.n, obs.complete, obs.stoppedBy = hashed.sum, hashed.read, hashed.complete, hashed.stoppedBy
+	obs.resumedAt, obs.startedAt, obs.createdGen = hashed.resumedAt, hashed.startedAt, hashed.createdGen
 	if err != nil || !hashed.complete {
 		return obs, err
 	}
@@ -685,6 +711,20 @@ type localChecks interface {
 	RecordLocalContentCheck(ctx context.Context, check state.LocalContentCheck) error
 	MarkLocalContentChanged(ctx context.Context, artifact model.ArtifactID, path string, identity state.FileIdentity, at time.Time) error
 	SaveScrubCursor(ctx context.Context, artifact model.ArtifactID, path string, offset int64, hashState []byte, identity state.FileIdentity) error
+}
+
+func settleFailedRead(ctx context.Context, deps Deps, rec state.Record, path string, row state.LocalContentCheck, hadRow bool, obs localObservation, hashAlg, hash string) error {
+	checks, ok := deps.Journal.(localChecks)
+	if !ok || !hadRow || !obs.stable() {
+		return nil
+	}
+	err := checks.RecordLocalContentCheck(ctx, state.LocalContentCheck{
+		Artifact: rec.Artifact, Path: path, Identity: obs.after, HashAlg: hashAlg, Hash: hash, Generation: row.Generation,
+	})
+	if errors.Is(err, state.ErrLocalCheckSuperseded) {
+		return nil
+	}
+	return err
 }
 
 func recordLocalObservation(ctx context.Context, deps Deps, rec state.Record, path string, row state.LocalContentCheck, hadRow bool, obs localObservation, hashAlg, hash string) (verified bool, err error) {
@@ -709,9 +749,13 @@ func recordLocalObservation(ctx context.Context, deps Deps, rec state.Record, pa
 		}
 		return false, err
 	}
+	verifiedAt := now
+	if obs.resumedAt > 0 && !obs.startedAt.IsZero() {
+		verifiedAt = obs.startedAt
+	}
 	err = checks.RecordLocalContentCheck(ctx, state.LocalContentCheck{
 		Artifact: rec.Artifact, Path: path, Identity: obs.after, HashAlg: hashAlg, Hash: hash,
-		ContentVerifiedAt: now, Generation: row.Generation,
+		ContentVerifiedAt: verifiedAt, Generation: row.Generation,
 	})
 	if errors.Is(err, state.ErrLocalCheckSuperseded) {
 		return false, nil

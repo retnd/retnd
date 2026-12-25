@@ -30,7 +30,15 @@ within `max_per_cycle`. When it hashes a local copy it stats the path before and
 If the two disagree, or the path is gone, the hash it computed is not a claim about the file now
 at that path, so the pass is recorded as "could not complete", the copy is marked changed again,
 and it is read again soon. This covers a file replaced by a rename while it is being read. A
-passing read records the identity it read, the time, and clears the change mark.
+passing read records the identity it read and clears the change mark. A read that resumed from a
+saved position is stamped with the time its first part was read, not the time it finished. A read
+that finishes and does not match clears the change mark too, so the copy waits for its backoff
+instead of being picked first on every pass; and when it had resumed from a saved position, the
+copy is read again from the start before anything is concluded, so one bad read days ago cannot
+quarantine a good file.
+
+While other copies are due, the changed ones may take at most half of a day's read budget, so a
+large file whose ctime moves every night still leaves the rest of its set a share.
 
 ## What stays a full read, and why
 

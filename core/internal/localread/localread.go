@@ -153,28 +153,26 @@ func (r *Reader) Stat(path string) (fs.FileInfo, error) {
 
 func (o Op) idleIO() bool { return o == OpReconcile || o == OpScrub }
 
-type hashed struct {
-	sum string
-	n   int64
-	err error
-}
-
-func (r *Reader) SHA256(ctx context.Context, op Op, path string) (sum string, n int64, err error) {
+func (r *Reader) OnIdleThread(op Op, fn func()) {
 	if !idleIOSupported || !op.idleIO() {
-		return r.sha256(ctx, op, path)
+		fn()
+		return
 	}
-	done := make(chan hashed, 1)
+	done := make(chan struct{})
 	go func() {
+		defer close(done)
 		runtime.LockOSThread()
 		if !setIdleIOPriority() {
 			runtime.UnlockOSThread()
 		}
-		var h hashed
-		h.sum, h.n, h.err = r.sha256(ctx, op, path)
-		done <- h
+		fn()
 	}()
-	h := <-done
-	return h.sum, h.n, h.err
+	<-done
+}
+
+func (r *Reader) SHA256(ctx context.Context, op Op, path string) (sum string, n int64, err error) {
+	r.OnIdleThread(op, func() { sum, n, err = r.sha256(ctx, op, path) })
+	return sum, n, err
 }
 
 func (r *Reader) sha256(ctx context.Context, op Op, path string) (sum string, n int64, err error) {
