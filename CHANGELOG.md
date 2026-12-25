@@ -7,7 +7,10 @@
   coverage gauges `retnd_last_full_coverage_timestamp_seconds` and
   `retnd_scrub_coverage_age_seconds{backup_set}` (#1824). The verification reads share one paced
   bucket, `assurance.scrub.max_read_rate` (default 40 MB/s, `0` is unlimited), so reconcile can no
-  longer saturate the disks it protects (#1823).
+  longer saturate the disks it protects (#1823). A copy that was never read in full no longer shows up
+  as checked in the year 1; the coverage gauges are filled in on `/metrics` and in the health report,
+  the Drives card shows how old the reading it came from is, `docs/deployment.md` counts the metric families again, and a spent read budget is reported as
+  `read_budget_remaining_bytes: 0` instead of being left out (#1825).
 
 Worth reading before you upgrade:
 

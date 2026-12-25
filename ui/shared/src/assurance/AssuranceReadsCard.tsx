@@ -27,7 +27,9 @@ export function AssuranceReadsCard() {
   }, [api]);
 
   const total = reads ? reads.bytesToday.reduce((n, r) => n + r.bytes, 0) : 0;
-  const yearlyLine = reads ? yearlyRatingLine(reads.drive, total) : null;
+  const counted = reads ? Math.max(new Date(reads.since || reads.generatedAt).getTime(), new Date(reads.generatedAt).setHours(0, 0, 0, 0)) : 0;
+  const hoursCounted = reads ? (new Date(reads.generatedAt).getTime() - counted) / 3_600_000 : 24;
+  const yearlyLine = reads ? yearlyRatingLine(reads.drive, total, hoursCounted) : null;
   const warning = reads ? coverageWarning(reads) : null;
   const midnight = reads ? new Date(reads.generatedAt).setHours(0, 0, 0, 0) : 0;
   const since = reads?.since && new Date(reads.since).getTime() > midnight ? reads.since : null;
@@ -51,7 +53,7 @@ export function AssuranceReadsCard() {
             {yearlyLine ? <div data-testid="reads-yearly-rating">{yearlyLine}</div> : null}
             <div data-testid="reads-budget">
               {reads.budget.bytesPerDay
-                ? "Daily budget " + bytes(reads.budget.bytesPerDay) + ", " + bytes(reads.budget.remainingBytes ?? 0) + " left today."
+                ? "Daily budget " + bytes(reads.budget.bytesPerDay) + ", " + bytes(reads.budget.remainingBytes ?? 0) + " left in the last 24 hours."
                 : "No daily budget is set, so the scrub is paced only by its cadence."}
               {reads.readRateLimit ? " Reads are limited to " + bytes(reads.readRateLimit) + " a second." : ""}
             </div>

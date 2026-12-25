@@ -3,10 +3,11 @@ import type { DrivesReport } from "./types";
 
 export function driveForReads(report: DrivesReport | null): AssuranceReads["drive"] {
   if (report === null || !report.enabled) return undefined;
-  const hdd = report.drives.find((d) => d.kind === "hdd");
-  if (hdd) {
-    const rated = hdd.workload?.ratedTbPerYear ?? null;
-    return rated !== null && rated > 0 ? { kind: "hdd", ratedWorkloadTbPerYear: rated } : { kind: "hdd" };
+  const disks = report.drives.filter((d) => d.kind === "hdd");
+  if (disks.length > 0) {
+    const rates = disks.map((d) => d.workload?.ratedTbPerYear ?? null);
+    if (rates.some((r) => r === null || r <= 0)) return { kind: "hdd" };
+    return { kind: "hdd", ratedWorkloadTbPerYear: Math.min(...(rates as number[])) };
   }
   if (report.drives.some((d) => d.kind === "nvme" || d.kind === "ssd")) return { kind: "ssd" };
   const why = report.missing[0]?.why ?? report.drives.find((d) => d.missing.length > 0)?.missing[0]?.why ?? null;

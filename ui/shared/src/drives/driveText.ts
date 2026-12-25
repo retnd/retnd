@@ -1,5 +1,5 @@
 import type { DriveKind, DriveRates, DriveWorkload, DriveYearsLeft, RatingSource, DriveReading } from "./types";
-import { bytes } from "@shared/utilities/format";
+import { bytes, relativeAge } from "@shared/utilities/format";
 
 export const MISSING = "missing";
 
@@ -113,4 +113,15 @@ export function retndTotalsLine(d: Pick<DriveReading, "readBytes" | "writtenByte
     "Since " + d.retndCountedSince.slice(0, 10) + " retnd itself read " + part(d.retndReadBytes, d.readBytes) +
     " and wrote " + part(d.retndWrittenBytes, d.writtenBytes) + " on this drive."
   );
+}
+
+export function readingAgeLine(readAt: string | null, lastGoodReadAt: string | null, now = Date.now()): { text: string; failed: boolean } | null {
+  if (!readAt && !lastGoodReadAt) return null;
+  if (!lastGoodReadAt) return { text: "No reading has worked yet, so these figures are missing.", failed: true };
+  const failed = readAt !== null && new Date(readAt).getTime() > new Date(lastGoodReadAt).getTime();
+  if (!failed) return { text: "Reading taken " + relativeAge(lastGoodReadAt, now) + ".", failed: false };
+  return {
+    text: "The last attempt, " + relativeAge(readAt, now) + ", did not give a reading, so these figures are from " + relativeAge(lastGoodReadAt, now) + ".",
+    failed: true
+  };
 }

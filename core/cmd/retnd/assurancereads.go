@@ -42,6 +42,17 @@ func assuranceReadsWire(a service.AssuranceReads) apicontract.AssuranceReadsResp
 	return out
 }
 
+func assuranceReadsJSON(a service.AssuranceReads) any {
+	wire := assuranceReadsWire(a)
+	if a.ReadBudgetRemaining == nil || *a.ReadBudgetRemaining != 0 {
+		return wire
+	}
+	return struct {
+		apicontract.AssuranceReadsResponse
+		ReadBudgetRemainingBytes int64 `json:"read_budget_remaining_bytes"`
+	}{AssuranceReadsResponse: wire}
+}
+
 func cmdAssuranceReads(args []string) int {
 	fs, cfgPath := newFlagSet("assurance reads")
 	asJSON := fs.Bool("json", false, "print the read plan as JSON, the same object GET /api/v1/assurance/reads serves")
@@ -63,7 +74,7 @@ func cmdAssuranceReads(args []string) int {
 		return fail(err)
 	}
 	if *asJSON {
-		return printWorkflowJSON(assuranceReadsWire(reads))
+		return printWorkflowJSON(assuranceReadsJSON(reads))
 	}
 	printAssuranceReads(reads)
 	return 0
@@ -74,6 +85,7 @@ func printAssuranceReads(a service.AssuranceReads) {
 	for _, s := range a.Sets {
 		fmt.Printf("  %s  %s  %d bytes\n", s.BackupSetID, s.Priority, s.LocalBytes)
 	}
+	fmt.Println("the read counts below are this command's own process, not the running daemon's: ask GET /api/v1/assurance/reads for those")
 	if len(a.BytesToday) == 0 {
 		fmt.Printf("read since %s: nothing counted yet\n", a.Since.Local().Format(time.RFC3339))
 	}
