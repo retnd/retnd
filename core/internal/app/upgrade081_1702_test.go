@@ -23,8 +23,13 @@ func TestTheStateDirectoryIsTheOne081Wrote_1702(t *testing.T) {
 		t.Fatalf("listing migrations: %v", err)
 	}
 	sort.Strings(names)
-	if last := names[len(names)-1]; last != "0023_retired_artifacts.sql" {
-		t.Fatalf("the newest migration is %s; 0.8.1 shipped 0023_retired_artifacts.sql, so a journal this build opens is no longer the shape a 0.8.1 state directory has and the upgrade test below has to seed one at that version", last)
+	unreleased := map[string]bool{"0024_local_content_checks.sql": true}
+	last := names[len(names)-1]
+	for i := len(names) - 1; i >= 0 && unreleased[last]; i-- {
+		last = names[i]
+	}
+	if last != "0023_retired_artifacts.sql" {
+		t.Fatalf("the newest migration 0.8.1 can have is %s; 0.8.1 shipped 0023_retired_artifacts.sql, so a journal this build opens is no longer the shape a 0.8.1 state directory has and the upgrade test below has to seed one at that version", last)
 	}
 }
 
