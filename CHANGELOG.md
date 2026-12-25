@@ -122,7 +122,7 @@ Worth reading before you upgrade:
 
 ### Added
 
-- **A release is refused while EPIC V is open** (#1517). `require-epic-v-closed` in `release.yml` runs `scripts/release/check-epic-v-closed.sh` next to the EPIC N, T and U checks, and `publish` needs it. Nothing about a running deployment changes. This PR is held until after the 0.9.0 publish: when it merges, this entry moves under the new [Unreleased], and it reads "N, O, T and U" once #1739 is in.
+- **A release is refused while EPIC V is open** (#1517). `require-epic-v-closed` in `release.yml` runs `scripts/release/check-epic-v-closed.sh` next to the EPIC N, T and U checks, and `publish` needs it. Nothing about a running deployment changes.
 
 - **A tree of the Settings panels in the side panel** (#1820). On Settings, the entry in the left
   panel opens a list of every panel on the page. A click or Enter scrolls to the panel and moves
