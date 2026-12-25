@@ -25,6 +25,10 @@ type LocalContentCheck struct {
 	CursorIdentity    *FileIdentity
 }
 
+const activeLocalPath = `CASE WHEN EXISTS (SELECT 1 FROM placements lp WHERE lp.artifact_id = a.id AND lp.medium = 'local')
+	THEN (SELECT lp.location FROM placements lp WHERE lp.artifact_id = a.id AND lp.medium = 'local' AND lp.status = 'ACTIVE' LIMIT 1)
+	ELSE NULLIF(a.local_path, '') END`
+
 const artifactIDByName = "(SELECT id FROM artifacts WHERE source = ? AND backup_set = ? AND artifact_name = ?)"
 
 func asInt64(v uint64) int64 { return int64(v) }
@@ -76,16 +80,11 @@ func (j *Journal) RecordLocalContentCheck(ctx context.Context, c LocalContentChe
 	if c.Artifact.Set.IsZero() || c.Artifact.Name == "" || c.Path == "" {
 		return errors.New("state: a local content check needs an artifact and a path")
 	}
-	changed := c.ChangedAt
-	if !c.ContentVerifiedAt.IsZero() && changed == nil && c.Identity.Racy(c.ContentVerifiedAt) {
-		at := c.ContentVerifiedAt
-		changed = &at
-	}
-	var verified, changedAt any
+	var verified any
 	if !c.ContentVerifiedAt.IsZero() {
 		verified = formatTime(c.ContentVerifiedAt)
 	}
-	changedAt = formatTimePtr(changed)
+	changedAt := formatTimePtr(c.ChangedAt)
 
 	tx, err := j.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -167,11 +166,11 @@ func (j *Journal) OldestContentVerifiedAt(ctx context.Context, set model.BackupS
 	rows, err := j.db.QueryContext(ctx, `
 		SELECT c.content_verified_at
 		  FROM artifacts a
-		  JOIN placements p ON p.artifact_id = a.id AND p.medium = ? AND p.status = ?
-		  LEFT JOIN local_content_checks c ON c.artifact_id = a.id AND c.path = p.location
+		  LEFT JOIN local_content_checks c ON c.artifact_id = a.id AND c.path = (`+activeLocalPath+`)
 		 WHERE a.source = ? AND a.backup_set = ?
-		   AND a.state IN ('COMMITTED', 'REMOTE_DELETE_PENDING', 'REMOTE_RETAINED', 'COMPLETE')`,
-		MediumLocal, PlacementActive, set.Source, set.Set)
+		   AND a.state IN ('COMMITTED', 'REMOTE_DELETE_PENDING', 'REMOTE_RETAINED', 'COMPLETE')
+		   AND (`+activeLocalPath+`) IS NOT NULL`,
+		set.Source, set.Set)
 	if err != nil {
 		return time.Time{}, false, fmt.Errorf("state: oldest content verification of %s: %w", set, err)
 	}
@@ -204,10 +203,9 @@ func (j *Journal) ChangedLocalCopies(ctx context.Context, set model.BackupSetID)
 	rows, err := j.db.QueryContext(ctx, `
 		SELECT a.artifact_name, c.changed_at
 		  FROM artifacts a
-		  JOIN placements p ON p.artifact_id = a.id AND p.medium = ? AND p.status = ?
-		  JOIN local_content_checks c ON c.artifact_id = a.id AND c.path = p.location
+		  JOIN local_content_checks c ON c.artifact_id = a.id AND c.path = (`+activeLocalPath+`)
 		 WHERE a.source = ? AND a.backup_set = ? AND c.changed_at IS NOT NULL`,
-		MediumLocal, PlacementActive, set.Source, set.Set)
+		set.Source, set.Set)
 	if err != nil {
 		return nil, fmt.Errorf("state: changed local copies of %s: %w", set, err)
 	}

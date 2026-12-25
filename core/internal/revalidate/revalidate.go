@@ -56,6 +56,7 @@ import (
 
 	"github.com/retnd/retnd/core/internal/config"
 	"github.com/retnd/retnd/core/internal/lifecycle"
+	"github.com/retnd/retnd/core/internal/localread"
 	"github.com/retnd/retnd/core/internal/model"
 	"github.com/retnd/retnd/core/internal/placement"
 	"github.com/retnd/retnd/core/internal/state"
@@ -137,6 +138,8 @@ type Deps struct {
 	// (core/service/edithold.go). A held set is not scrubbed, and the skip
 	// is reported rather than silent. Nil means nothing is ever held.
 	Held func(set model.BackupSetID) bool
+
+	Reads *localread.Reader
 
 	// Bounds are the pacing knobs (jitter, backoff, lease length). The zero
 	// value means the documented defaults.
@@ -423,7 +426,11 @@ func RunWith(ctx context.Context, deps Deps, set model.BackupSetID, cfg config.R
 	if opts.Force {
 		due = SelectEligible(records)
 	} else {
-		due = SelectDue(records, cfg, now)
+		changed, err := changedLocalCopies(ctx, deps, set)
+		if err != nil {
+			return Report{}, fmt.Errorf("revalidate: reading the copies queued for a content check in %s: %w", set, err)
+		}
+		due = SelectDueChangedFirst(records, cfg, now, changed)
 	}
 	if opts.Only != nil {
 		kept := due[:0:0]
@@ -505,6 +512,16 @@ feed:
 		report.Unknown, report.Unlisted = listDestinations(ctx, deps, set, records, opts, report.Selected)
 	}
 	return report, stopErr
+}
+
+func changedLocalCopies(ctx context.Context, deps Deps, set model.BackupSetID) (map[model.ArtifactID]time.Time, error) {
+	source, ok := deps.Journal.(interface {
+		ChangedLocalCopies(ctx context.Context, set model.BackupSetID) (map[model.ArtifactID]time.Time, error)
+	})
+	if !ok {
+		return nil, nil
+	}
+	return source.ChangedLocalCopies(ctx, set)
 }
 
 // scrubArtifact is one artifact's whole scrub: adopt a legacy row, take the

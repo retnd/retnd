@@ -1,11 +1,6 @@
 package state
 
-import (
-	"io/fs"
-	"time"
-)
-
-const RacyWindow = 2 * time.Second
+import "io/fs"
 
 type FileIdentity struct {
 	Dev, Inode uint64
@@ -36,12 +31,4 @@ func (a FileIdentity) Same(b FileIdentity) bool {
 		return false
 	}
 	return true
-}
-
-func (a FileIdentity) Racy(at time.Time) bool {
-	newest := a.MtimeNS
-	if a.CtimeNS > newest {
-		newest = a.CtimeNS
-	}
-	return at.UnixNano()-newest < int64(RacyWindow)
 }

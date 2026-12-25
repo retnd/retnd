@@ -2,18 +2,16 @@ package revalidate
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/retnd/retnd/core/internal/archive"
 	"github.com/retnd/retnd/core/internal/config"
-	"github.com/retnd/retnd/core/internal/fsopen"
 	"github.com/retnd/retnd/core/internal/lifecycle"
+	"github.com/retnd/retnd/core/internal/localread"
 	"github.com/retnd/retnd/core/internal/model"
 	"github.com/retnd/retnd/core/internal/placement"
 	"github.com/retnd/retnd/core/internal/state"
@@ -531,7 +529,18 @@ func checkLocalCopy(ctx context.Context, deps Deps, cfg config.Revalidation, rec
 			passed = false
 			reasons = append(reasons, "no local copy of this artifact is recorded, so its content cannot be re-read")
 		default:
-			sum, n, readErr := recomputeLocalHash(ctx, localPath)
+			var (
+				row    state.LocalContentCheck
+				hadRow bool
+			)
+			if checks, ok := deps.Journal.(localChecks); ok {
+				var rowErr error
+				if row, hadRow, rowErr = checks.LocalContentCheck(ctx, rec.Artifact, localPath); rowErr != nil {
+					return checkResult{}, fmt.Errorf("reading the identity recorded for %s: %w", localPath, rowErr)
+				}
+			}
+			obs, readErr := observeLocalHash(ctx, scrubReader(deps), localPath)
+			sum, n := obs.sum, obs.n
 			if n > 0 || readErr == nil {
 				bytesRead = int64p(n)
 			}
@@ -548,6 +557,17 @@ func checkLocalCopy(ctx context.Context, deps Deps, cfg config.Revalidation, rec
 					localPath, sum, baseAlg, baseHash,
 				))
 			default:
+				verified, recordErr := recordLocalObservation(ctx, deps, rec, localPath, row, hadRow, obs, baseAlg, baseHash)
+				if recordErr != nil {
+					return checkResult{}, fmt.Errorf("recording the content check of %s: %w", localPath, recordErr)
+				}
+				if !verified {
+					why := fmt.Sprintf("local final file %s changed while it was being read, so the hash it matched is not a claim about the file now at that path; it is queued to be read again", localPath)
+					return checkResult{
+						passed: true, reason: why,
+						copies: []copyOutcome{{medium: state.MediumLocal, verdict: state.ScrubCouldNotComplete, reason: why, bytesRead: bytesRead}},
+					}, nil
+				}
 				reasons = append(reasons, "recomputed hash still matches the hash recorded at verification")
 			}
 		}
@@ -613,47 +633,81 @@ func checkLocalCopy(ctx context.Context, deps Deps, cfg config.Revalidation, rec
 	}, nil
 }
 
-// recomputeLocalHash reads path in full and returns its SHA-256, in hex.
-//
-// This duplicates a small (open, io.Copy into a hasher, hex-encode)
-// utility that already exists, independently, in both
-// internal/lifecycle's verify.go (readAndHashLocal) and
-// internal/reconcile's localcheck.go (sha256File): each package that has
-// ever needed this has kept its own copy rather than reach across a
-// package boundary for ten lines, and this package follows that same,
-// already-established convention rather than introduce a new shared
-// dependency for it.
-//
-// It opens through fsopen.OpenRegular, not os.Open: a FIFO placed at the
-// copy's path would otherwise block this call for ever, holding the copy's
-// lease and a read slot with it, in a way no context can interrupt.
-func recomputeLocalHash(ctx context.Context, path string) (sum string, n int64, err error) {
-	f, err := fsopen.OpenRegular(path)
-	if err != nil {
-		return "", 0, err
+func scrubReader(deps Deps) *localread.Reader {
+	if deps.Reads != nil {
+		return deps.Reads
 	}
-	defer f.Close()
-
-	h := sha256.New()
-	n, err = io.Copy(h, &ctxReader{ctx: ctx, r: f})
-	if err != nil {
-		return "", n, err
-	}
-	return hex.EncodeToString(h.Sum(nil)), n, nil
+	return localread.New(localread.Options{})
 }
 
-// ctxReader stops a long read when its context ends. A content scrub of a
-// large local file is minutes of disk reads, and a held backup set or a
-// shutting-down daemon must be able to stop it between chunks rather than
-// wait the file out.
-type ctxReader struct {
-	ctx context.Context
-	r   io.Reader
+type localObservation struct {
+	sum     string
+	n       int64
+	before  state.FileIdentity
+	after   state.FileIdentity
+	statErr error
 }
 
-func (c *ctxReader) Read(p []byte) (int, error) {
-	if err := c.ctx.Err(); err != nil {
-		return 0, err
+func (o localObservation) stable() bool {
+	return o.statErr == nil && o.before.Same(o.after)
+}
+
+func observeLocalHash(ctx context.Context, reads *localread.Reader, path string) (localObservation, error) {
+	var obs localObservation
+	if info, err := reads.Stat(path); err == nil {
+		obs.before = state.IdentityOf(info)
+	} else {
+		obs.statErr = err
 	}
-	return c.r.Read(p)
+	sum, n, err := reads.SHA256(ctx, localread.OpScrub, path)
+	obs.sum, obs.n = sum, n
+	if err != nil {
+		return obs, err
+	}
+	info, statErr := reads.Stat(path)
+	if statErr != nil {
+		obs.statErr = statErr
+		return obs, nil
+	}
+	obs.after = state.IdentityOf(info)
+	return obs, nil
+}
+
+type localChecks interface {
+	LocalContentCheck(ctx context.Context, artifact model.ArtifactID, path string) (state.LocalContentCheck, bool, error)
+	RecordLocalContentCheck(ctx context.Context, check state.LocalContentCheck) error
+	MarkLocalContentChanged(ctx context.Context, artifact model.ArtifactID, path string, identity state.FileIdentity, at time.Time) error
+}
+
+func recordLocalObservation(ctx context.Context, deps Deps, rec state.Record, path string, row state.LocalContentCheck, hadRow bool, obs localObservation, hashAlg, hash string) (verified bool, err error) {
+	checks, ok := deps.Journal.(localChecks)
+	if !ok {
+		return obs.stable(), nil
+	}
+	now := deps.now()
+	if !obs.stable() {
+		identity := obs.after
+		if obs.statErr != nil {
+			return false, nil
+		}
+		if hadRow {
+			err = checks.MarkLocalContentChanged(ctx, rec.Artifact, path, identity, now)
+		} else {
+			err = checks.RecordLocalContentCheck(ctx, state.LocalContentCheck{
+				Artifact: rec.Artifact, Path: path, Identity: identity, HashAlg: hashAlg, Hash: hash, ChangedAt: &now,
+			})
+		}
+		if errors.Is(err, state.ErrLocalCheckSuperseded) {
+			return false, nil
+		}
+		return false, err
+	}
+	err = checks.RecordLocalContentCheck(ctx, state.LocalContentCheck{
+		Artifact: rec.Artifact, Path: path, Identity: obs.after, HashAlg: hashAlg, Hash: hash,
+		ContentVerifiedAt: now, Generation: row.Generation,
+	})
+	if errors.Is(err, state.ErrLocalCheckSuperseded) {
+		return false, nil
+	}
+	return err == nil, err
 }

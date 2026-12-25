@@ -105,6 +105,7 @@ func newMetadataRig(t *testing.T, stopAt lifecycle.State, names ...string) *meta
 		Journal:   rig.journal,
 		Transport: &fakeTransport{stat: map[string]func() (transport.RemoteArtifact, error){}},
 		Reads:     localread.New(localread.Options{FS: counting}),
+		Now:       func() time.Time { return time.Now().Add(time.Hour) },
 	}
 	for _, name := range names {
 		artifact := testArtifact(t, name)

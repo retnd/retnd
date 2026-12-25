@@ -97,13 +97,13 @@ func (h *hookFS) Open(path string) (localread.File, error) {
 func (h *hookFS) Stat(path string) (fs.FileInfo, error) { return os.Stat(path) }
 
 type scrubRig struct {
-	journal *state.Journal
+	journal  *state.Journal
 	artifact model.ArtifactID
-	path    string
-	content []byte
-	now     time.Time
-	fs      *hookFS
-	deps    Deps
+	path     string
+	content  []byte
+	now      time.Time
+	fs       *hookFS
+	deps     Deps
 }
 
 func newScrubRig(t *testing.T, name string) *scrubRig {

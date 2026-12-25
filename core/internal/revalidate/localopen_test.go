@@ -20,7 +20,7 @@ func TestRecomputeLocalHashOnAFifoReturnsInsteadOfBlocking_C11(t *testing.T) {
 	}
 	done := make(chan error, 1)
 	go func() {
-		_, _, err := recomputeLocalHash(context.Background(), p)
+		_, err := observeLocalHash(context.Background(), scrubReader(Deps{}), p)
 		done <- err
 	}()
 	select {
@@ -30,6 +30,6 @@ func TestRecomputeLocalHashOnAFifoReturnsInsteadOfBlocking_C11(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		// The goroutine stays blocked; the test binary exits regardless.
-		t.Error("recomputeLocalHash is still blocked on a fifo after 2s")
+		t.Error("observeLocalHash is still blocked on a fifo after 2s")
 	}
 }

@@ -104,25 +104,6 @@ func TestLocalContentCheck_APassClearsTheChangeMarkAndKeepsTheNewIdentity_1821(t
 	}
 }
 
-func TestLocalContentCheck_AFileTouchedJustBeforeItWasReadStaysQueued_1821(t *testing.T) {
-	ctx := context.Background()
-	j, a := scrubFixture(t)
-	readAt := identityAt
-	racy := baseIdentity()
-	racy.MtimeNS = readAt.Add(-300 * time.Millisecond).UnixNano()
-	racy.CtimeNS = racy.MtimeNS
-
-	if err := j.RecordLocalContentCheck(ctx, LocalContentCheck{
-		Artifact: a, Path: scrubMeLocation, Identity: racy, HashAlg: "sha256", Hash: "abc123", ContentVerifiedAt: readAt,
-	}); err != nil {
-		t.Fatalf("record: %v", err)
-	}
-	got, _, _ := j.LocalContentCheck(ctx, a, scrubMeLocation)
-	if got.ChangedAt == nil {
-		t.Fatal("a file modified inside the timestamp granularity of the read was called settled; a second write in the same tick would never be seen")
-	}
-}
-
 func TestLocalContentCheck_TheCursorKeepsTheHashStateAndItsIdentity_1821(t *testing.T) {
 	ctx := context.Background()
 	j, a := scrubFixture(t)
