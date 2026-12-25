@@ -378,7 +378,7 @@ record its key, the health section reads degraded and `ENCRYPTION_KEY_UNRESOLVAB
 affected set, naming the key and the copies (never the reference or the key), and retiring that key is
 refused naming the copies. A verify of an old copy through a
 reference that now yields another key is refused and says so. There is no KMS or Vault provider: an external `command` reaches either, and
-the next section works one through.
+[An external key from a secrets manager](#an-external-key-from-a-secrets-manager-worked-through) works one through.
 
 ## Retiring an external key
 
