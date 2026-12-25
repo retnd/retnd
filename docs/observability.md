@@ -31,7 +31,7 @@ Verification reads (`reconcile`, `scrub`, `recovery_test`, `validator`) share on
 
 ## The log stream is a schema
 
-The engine writes newline-delimited JSON to stdout, one object per event, and the one-shot CLI verbs write the same stream to stderr. There is no other output mode and no toggle to switch to one: a switch whose off position does not exist would only be a control I could not explain.
+The engine writes newline-delimited JSON to stdout, one object per event, and the one-shot CLI verbs write the same stream to stdout too. A verb whose standard output is data, such as a `--json` form, `rotate-scrape-token`, `recover` or `storage`, writes it to stderr instead. There is no other output mode and no toggle to switch to one: a switch whose off position does not exist would only be a control I could not explain.
 
 What I added is a promise about the field names. A Loki pipeline, a `jq` filter or a dashboard is written against field names, and renaming one is exactly as breaking as renaming an event, so the eight reserved keys are a wire contract in the same sense `core/internal/obs/events.go` already claims for the 68 event names.
 
