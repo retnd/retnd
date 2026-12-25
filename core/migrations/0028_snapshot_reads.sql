@@ -10,4 +10,4 @@ CREATE TABLE snapshot_reads (
     reason         TEXT NOT NULL DEFAULT ''
 );
 
-CREATE INDEX idx_snapshot_reads_run ON snapshot_reads (run_id, outcome, finished_at_ns);
+CREATE INDEX idx_snapshot_reads_run ON snapshot_reads (run_id, outcome, id);

@@ -465,6 +465,8 @@ type VerifyRequest struct {
 
 var ErrReadStopped = errors.New("backupengine: the read was stopped before it finished")
 
+var ErrContentUnreadable = errors.New("backupengine: stored content could not be read out of the repository")
+
 // VerifyReport reports what a verification actually read.
 //
 // Errors is a slice of strings rather than errors because these are the
@@ -505,6 +507,8 @@ type VerifyReport struct {
 	// separately from ObjectsVerified.
 	FilesVerified int64
 	BytesVerified int64
+
+	FilesRechecked int64
 
 	// BlobsChecked is how many distinct backing blobs were proven to
 	// exist in the repository's storage, which is the repository-integrity

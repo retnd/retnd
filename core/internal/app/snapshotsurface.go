@@ -379,12 +379,6 @@ func (s *Service) SnapshotRetentionPreview(ctx context.Context, sourceName, setN
 	return SnapshotRetentionPreview{Verdicts: verdicts, Slots: slots, Selection: bs.Retention.Selection, RestorePointRead: sentence}, nil
 }
 
-const (
-	snapshotReadFloor       = 2 * time.Hour
-	snapshotReadMargin      = 3
-	snapshotReadAssumedRate = 8 << 20
-)
-
 func (s *Service) SnapshotReadRestorePoint(ctx context.Context, sourceName, setName string, at time.Time, confirmed []snapshotretention.Verdict) (snapshotretention.Reading, error) {
 	bs, pruner, closeRepo, err := s.snapshotPruner(ctx, sourceName, setName)
 	if err != nil {
@@ -428,24 +422,13 @@ func (s *Service) snapshotPruner(ctx context.Context, sourceName, setName string
 	pruner := snapshotretention.Pruner{
 		Catalog:    catalog,
 		Repository: repo,
-		Cadence:    bs.Assurance.Revalidation(bs.Revalidation).Interval.Duration(),
 		Now:        s.now,
-		Ceiling: func(run state.SnapshotRun) time.Duration {
-			rate := int64(snapshotReadAssumedRate)
-			if s.Reads != nil && s.Reads.Rate() > 0 {
-				rate = s.Reads.Rate()
-			}
-			var size int64
-			if run.LogicalBytes != nil {
-				size = *run.LogicalBytes
-			}
-			return max(snapshotReadFloor, time.Duration(snapshotReadMargin*size/rate)*time.Second)
-		},
 	}
 	if loc, err := s.repositoryLocation(bs); err == nil && loc.Kind == backupengine.LocationLocal && s.Reads != nil {
 		pruner.Pace = func(ctx context.Context, bytes int) error {
 			return s.Reads.Pace(ctx, localread.OpSnapshotRead, bytes)
 		}
+		pruner.Rate = s.Reads.Rate
 	}
 
 	return bs, pruner, closeRepo, nil

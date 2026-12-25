@@ -83,7 +83,7 @@ func TestSnapshotRetention_ASampledVerificationThatPassesIsNotAFullRead_1844(t *
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(plan.RestorePointRead, "read in full before the first delete") {
+	if !strings.Contains(plan.RestorePointRead, "reads it in full first") {
 		t.Errorf("the plan says %q after a sampled verification, want it to still say the restore point is read in full", plan.RestorePointRead)
 	}
 	if _, err := svc.ApplySnapshotRetentionPlan(ctx, snapshotApplyRequest(plan)); err != nil {
@@ -94,7 +94,7 @@ func TestSnapshotRetention_ASampledVerificationThatPassesIsNotAFullRead_1844(t *
 	}
 }
 
-func TestSnapshotRetention_AGoodFullOnDemandVerificationCoversTheRestorePoint_1844(t *testing.T) {
+func TestSnapshotRetention_AGoodFullOnDemandVerificationDoesNotStandInForTheApplysOwnRead_1844(t *testing.T) {
 	svc, engine := openSnapshotApplyService(t)
 	ctx := context.Background()
 	engine.verifyHook = func(context.Context, backupengine.SnapshotID) (backupengine.VerifyReport, error) {
@@ -111,8 +111,8 @@ func TestSnapshotRetention_AGoodFullOnDemandVerificationCoversTheRestorePoint_18
 		t.Fatalf("apply: %v", err)
 	}
 
-	if got := len(engine.verifiedIDs()) - before; got != 0 {
-		t.Errorf("the apply read the restore point %d times, want none: a full verification just passed", got)
+	if got := len(engine.verifiedIDs()) - before; got != 1 {
+		t.Errorf("the apply read the restore point %d times, want once in its own operation", got)
 	}
 	if got := engine.deletedIDs(); len(got) != 3 {
 		t.Errorf("deleted %v, want the three planned deletes", got)

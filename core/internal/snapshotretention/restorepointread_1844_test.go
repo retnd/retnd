@@ -17,7 +17,6 @@ import (
 	"github.com/retnd/retnd/core/internal/state"
 )
 
-
 type clock1844 struct {
 	mu sync.Mutex
 	at time.Time

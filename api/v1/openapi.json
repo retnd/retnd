@@ -6517,7 +6517,7 @@
           },
           "restore_point_read": {
             "type": "string",
-            "description": "One sentence about the restore point that stays and the full read of it that happens before the first delete. On a preview it says what will be read, or that a full read within the scrub cadence is on record and nothing is read again, and what the last reads found. On an apply it says what the read found. Absent when the plan deletes nothing.",
+            "description": "One sentence about the restore point that stays and the full read of it that every apply makes before the first delete. On a preview it says what the apply will read, its size and how long that takes at the configured rate, and what the last reads found. On an apply it says what the read found. Absent when the plan deletes nothing.",
             "x-go-omitempty": true
           },
           "running": {

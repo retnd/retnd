@@ -11,6 +11,7 @@ import (
 	"github.com/retnd/retnd/core/internal/config"
 	"github.com/retnd/retnd/core/internal/model"
 	"github.com/retnd/retnd/core/internal/snapshotlifecycle"
+	"github.com/retnd/retnd/core/internal/snapshotretention"
 	"github.com/retnd/retnd/core/internal/state"
 )
 
@@ -176,10 +177,45 @@ func (s *Service) RestoreSnapshot(ctx context.Context, req SnapshotRestoreReques
 		Progress:      req.Progress,
 	})
 	if err != nil {
+		if errors.Is(err, backupengine.ErrContentUnreadable) && ctx.Err() == nil {
+			s.recordUnreadableContent(ctx, catalog, bs, snapshotID, err)
+		}
+
 		return result, err
 	}
 
 	return result, nil
+}
+
+func (s *Service) recordUnreadableContent(ctx context.Context, catalog snapshotlifecycle.Catalog, bs config.BackupSet, snapshotID string, cause error) {
+	recorder, ok := s.Journal.(snapshotretention.Catalog)
+	if !ok {
+		return
+	}
+	runs, err := catalog.ListSnapshotRuns(ctx, snapshotLineage(bs), snapshotlifecycle.DefaultHistoryLimit)
+	if err != nil {
+		return
+	}
+	var run state.SnapshotRun
+	for _, candidate := range runs {
+		if candidate.SnapshotID == snapshotID {
+			run = candidate
+			break
+		}
+	}
+	if run.RunID == "" {
+		return
+	}
+	recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	at := s.now()
+	err = recorder.RecordSnapshotRead(recordCtx, state.SnapshotRead{
+		RunID: run.RunID, Outcome: state.SnapshotReadBad, Level: "restore",
+		StartedAt: at, FinishedAt: at, Reason: cause.Error(),
+	})
+	if err != nil {
+		s.Logger.Error(recordCtx, "record-snapshot-restore-failure", err)
+	}
 }
 
 // incrementalBackupSet finds the configured set a restore names, and

@@ -3,6 +3,7 @@ package kopia_test
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sync"
@@ -40,32 +41,52 @@ func TestABlipThatIsOverBeforeTheRecheckIsReadAgainAndCountsAsGood_1844(t *testi
 	}
 }
 
-func TestAFileThatFailedIsReadOnceMoreBeforeItCountsAsDamage_1844(t *testing.T) {
-	f := newVerifyFixture(t)
-	dir := repoDir(t, f.loc)
-	away := filepath.Join(filepath.Dir(dir), "away-1844c")
-	var mu sync.Mutex
-	calls := 0
-	report, err := f.repo.Verify(context.Background(), f.snapshot.ID, backupengine.VerifyRequest{Level: model.LevelContentFull, Pace: func(context.Context, int) error {
-		mu.Lock()
-		defer mu.Unlock()
-		calls++
-		if calls == 1 {
-			_ = os.Rename(dir, away)
+func TestFilesThatFailedOnTheFirstReadAreReadOnceMoreAndCountAsGoodWhenClean_1844(t *testing.T) {
+	var rechecked int64
+	for slice := 0; slice < 8; slice++ {
+		f := newVerifyFixture(t)
+		dir := repoDir(t, f.loc)
+		var pack string
+		var size int64
+		err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				return err
+			}
+			if info, ierr := d.Info(); ierr == nil && info.Size() > size {
+				pack, size = path, info.Size()
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
 		}
-		if calls == 2 {
-			_ = os.Rename(away, dir)
+		original, err := os.ReadFile(pack)
+		if err != nil {
+			t.Fatal(err)
 		}
-		return nil
-	}})
-	if _, statErr := os.Stat(away); statErr == nil {
-		_ = os.Rename(away, dir)
+		damaged := append([]byte(nil), original...)
+		at := int(size) * slice / 8
+		for i := at; i < min(at+4096, len(damaged)); i++ {
+			damaged[i] ^= 0xff
+		}
+		if err := os.WriteFile(pack, damaged, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var once sync.Once
+		report, verr := f.repo.Verify(context.Background(), f.snapshot.ID, backupengine.VerifyRequest{Level: model.LevelContentFull, Pace: func(context.Context, int) error {
+			once.Do(func() {
+				if werr := os.WriteFile(pack, original, 0o600); werr != nil {
+					t.Error(werr)
+				}
+			})
+			return nil
+		}})
+		if verr != nil || len(report.Errors) > 0 {
+			t.Errorf("slice %d: err %v findings %v, want the second read to come back clean and the read to count as good", slice, verr, report.Errors)
+		}
+		rechecked += report.FilesRechecked
 	}
-
-	if err != nil || len(report.Errors) > 0 {
-		t.Errorf("err %v findings %v, want the second read of the failed files to come back clean and the read to count as good", err, report.Errors)
-	}
-	if report.FilesRechecked == 0 {
-		t.Errorf("report %+v, want the report to say that files were read a second time", report)
+	if rechecked == 0 {
+		t.Errorf("no file was read a second time in any of the runs, so the re-read was never exercised")
 	}
 }

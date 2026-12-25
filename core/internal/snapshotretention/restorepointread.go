@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -25,7 +26,6 @@ type Reading struct {
 	Run        string
 	Snapshot   backupengine.SnapshotID
 	Outcome    ReadOutcome
-	Covered    bool
 	StartedAt  time.Time
 	FinishedAt time.Time
 	BytesRead  int64
@@ -40,6 +40,7 @@ var ErrReadFirst = errors.New("snapshotretention: the restore point has to be re
 const (
 	maxFindingsInAReason = 3
 	afterReadLimit       = 10 * time.Second
+	defaultIdleLimit     = 15 * time.Minute
 )
 
 func (p Pruner) clock() time.Time {
@@ -47,13 +48,6 @@ func (p Pruner) clock() time.Time {
 		return p.Now()
 	}
 	return time.Now()
-}
-
-func (p Pruner) cadence() time.Duration {
-	if p.Cadence > 0 {
-		return p.Cadence
-	}
-	return config.DefaultScrubCadence
 }
 
 func hasDelete(verdicts []Verdict) bool {
@@ -94,34 +88,6 @@ func (p Pruner) restorePointRun(ctx context.Context, bs config.BackupSet, verdic
 	return state.SnapshotRun{}, false, nil
 }
 
-type coverage struct {
-	covered bool
-	goodAt  time.Time
-	summary state.SnapshotReadSummary
-}
-
-func (p Pruner) coverageOf(ctx context.Context, run state.SnapshotRun) (coverage, error) {
-	summary, err := p.Catalog.SnapshotReadSummary(ctx, run.RunID)
-	if err != nil {
-		return coverage{}, fmt.Errorf("snapshotretention: reading the record of reads of run %s: %w", run.RunID, err)
-	}
-	out := coverage{summary: summary}
-	now := p.clock()
-	fresh := func(at time.Time) bool { return !at.After(now) && now.Sub(at) <= p.cadence() }
-
-	if summary.LastGoodAt != nil && summary.LastBadID < summary.LastGoodID && fresh(*summary.LastGoodAt) {
-		out.covered, out.goodAt = true, *summary.LastGoodAt
-		return out, nil
-	}
-
-	achieved := model.VerificationLevel(run.VerificationLevelAchieved).AtLeast(model.LevelContentFull)
-	if achieved && run.CompletedAt != nil && fresh(*run.CompletedAt) &&
-		(summary.LastBadAt == nil || !summary.LastBadAt.After(*run.CompletedAt)) {
-		out.covered, out.goodAt = true, *run.CompletedAt
-	}
-	return out, nil
-}
-
 func (p Pruner) badNewsSince(ctx context.Context, run state.SnapshotRun, afterID int64) (bool, error) {
 	summary, err := p.Catalog.SnapshotReadSummary(ctx, run.RunID)
 	if err != nil {
@@ -132,77 +98,162 @@ func (p Pruner) badNewsSince(ctx context.Context, run state.SnapshotRun, afterID
 
 func stamp(t time.Time) string { return t.UTC().Format("2006-01-02 15:04 UTC") }
 
+func ClassifyRead(report backupengine.VerifyReport, err error) (ReadOutcome, string) {
+	switch {
+	case err == nil:
+		return ReadGood, ""
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+		return ReadIncomplete, err.Error()
+	case len(report.Errors) > 0:
+		shown := report.Errors[:min(len(report.Errors), maxFindingsInAReason)]
+		why := strings.Join(shown, "; ")
+		if more := len(report.Errors) - len(shown); more > 0 {
+			why += fmt.Sprintf(" (and %d more)", more)
+		}
+		return ReadBad, why
+	case errors.Is(err, backupengine.ErrReadStopped):
+		return ReadIncomplete, err.Error()
+	case errors.Is(err, backupengine.ErrSnapshotNotFound):
+		return ReadBad, "its manifest is not in the repository"
+	}
+	return ReadIncomplete, err.Error()
+}
+
+func (r Reading) Sentence() string {
+	switch {
+	case r.Outcome == "":
+		return ""
+	case r.Outcome == ReadGood && r.Why != "":
+		return fmt.Sprintf("%s, the restore point that stays, was read in full on %s and read clean (%s).", r.Snapshot, stamp(r.FinishedAt), r.Why)
+	case r.Outcome == ReadGood:
+		return fmt.Sprintf("%s, the restore point that stays, was read in full on %s and read clean.", r.Snapshot, stamp(r.FinishedAt))
+	case r.Outcome == ReadBad:
+		return fmt.Sprintf("%s, the restore point that stays, was read in full on %s and found damage: %s. Nothing in this backup set was deleted.", r.Snapshot, stamp(r.FinishedAt), r.Why)
+	}
+	return fmt.Sprintf("%s, the restore point that stays, could not be read in full (%s). Nothing in this backup set was deleted.", r.Snapshot, r.Why)
+}
+
+func (p Pruner) idleLimit() time.Duration {
+	if p.IdleLimit > 0 {
+		return p.IdleLimit
+	}
+	return defaultIdleLimit
+}
+
+func sizeOf(run state.SnapshotRun) int64 {
+	if run.LogicalBytes == nil {
+		return 0
+	}
+	return *run.LogicalBytes
+}
+
+func humanBytes(n int64) string {
+	const unit = 1024
+	if n < unit {
+		return fmt.Sprintf("%d B", n)
+	}
+	div, exp := int64(unit), 0
+	for v := n / unit; v >= unit && exp < 4; v /= unit {
+		div *= unit
+		exp++
+	}
+	return fmt.Sprintf("%.1f %ciB", float64(n)/float64(div), "KMGTP"[exp])
+}
+
+func roughly(d time.Duration) string {
+	switch minutes := int(math.Round(d.Minutes())); {
+	case d < time.Minute:
+		return "under a minute"
+	case minutes == 1:
+		return "about a minute"
+	case minutes < 120:
+		return fmt.Sprintf("about %d minutes", minutes)
+	default:
+		return fmt.Sprintf("about %.1f hours", d.Hours())
+	}
+}
+
 func (p Pruner) RestorePointRead(ctx context.Context, now time.Time, bs config.BackupSet, verdicts []Verdict) (string, error) {
 	run, ok, err := p.restorePointRun(ctx, bs, verdicts)
 	if err != nil || !ok {
 		return "", err
 	}
-	cov, err := p.coverageOf(ctx, run)
+	summary, err := p.Catalog.SnapshotReadSummary(ctx, run.RunID)
 	if err != nil {
-		return "", err
-	}
-	if cov.covered {
-		return fmt.Sprintf(
-			"%s is the restore point that stays. It was read in full on %s, within the last %s, with nothing bad reported since, so it is not read again before the first delete.",
-			run.SnapshotID, stamp(cov.goodAt), describeCadence(p.cadence())), nil
+		return "", fmt.Errorf("snapshotretention: reading the record of reads of run %s: %w", run.RunID, err)
 	}
 
 	var b strings.Builder
-	fmt.Fprintf(&b,
-		"%s is the restore point that stays, and it is read in full before the first delete: every file in it is read back and checked, paced by the shared read limit. If it cannot be read or is damaged, nothing in this backup set is deleted.",
-		run.SnapshotID)
-	if bad := cov.summary.LastBadAt; bad != nil && (cov.summary.LastGoodAt == nil || bad.After(*cov.summary.LastGoodAt)) {
-		fmt.Fprintf(&b, " The last read of it found damage on %s: %s.", stamp(*bad), cov.summary.LastBadReason)
+	fmt.Fprintf(&b, "%s is the restore point that stays, and this apply reads it in full first, before the first delete: every file in it is read back and checked", run.SnapshotID)
+	size := sizeOf(run)
+	rate := int64(0)
+	if p.Rate != nil {
+		rate = p.Rate()
 	}
-	switch n := cov.summary.IncompleteSinceGood; {
+	switch {
+	case size > 0 && rate > 0:
+		fmt.Fprintf(&b, " (%s at %s/s, %s)", humanBytes(size), humanBytes(rate), roughly(time.Duration(float64(size)/float64(rate)*float64(time.Second))))
+	case size > 0:
+		fmt.Fprintf(&b, " (%s, not rate limited)", humanBytes(size))
+	case rate > 0:
+		fmt.Fprintf(&b, " (at %s/s)", humanBytes(rate))
+	}
+	b.WriteString(". If it cannot be read in full or is damaged, nothing in this backup set is deleted.")
+	if bad := summary.LastBadAt; bad != nil && (summary.LastGoodAt == nil || summary.LastBadID > summary.LastGoodID) {
+		fmt.Fprintf(&b, " The last read of it found damage on %s: %s.", stamp(*bad), summary.LastBadReason)
+	}
+	switch n := summary.IncompleteSinceGood; {
 	case n == 1:
-		fmt.Fprintf(&b, " The last attempt to read it did not finish: %s.", cov.summary.LastIncompleteWhy)
+		fmt.Fprintf(&b, " The last attempt to read it did not finish: %s.", summary.LastIncompleteWhy)
 	case n > 1:
-		fmt.Fprintf(&b, " The last %d attempts to read it did not finish: %s.", n, cov.summary.LastIncompleteWhy)
+		fmt.Fprintf(&b, " The last %d attempts to read it did not finish: %s.", n, summary.LastIncompleteWhy)
 	}
 	return b.String(), nil
 }
 
-func describeCadence(d time.Duration) string {
-	if days := int(d.Hours() / 24); days == 1 {
-		return "day"
-	} else if days > 1 {
-		return fmt.Sprintf("%d days", days)
-	}
-	return fmt.Sprintf("%d hour(s)", int(d.Hours()))
-}
+var errIdle = errors.New("no bytes were read")
 
 func (p Pruner) ReadRestorePoint(ctx context.Context, now time.Time, bs config.BackupSet, confirmed []Verdict) (Reading, error) {
 	run, ok, err := p.restorePointRun(ctx, bs, confirmed)
 	if err != nil || !ok {
 		return Reading{}, err
 	}
-	cov, err := p.coverageOf(ctx, run)
+	summary, err := p.Catalog.SnapshotReadSummary(ctx, run.RunID)
 	if err != nil {
-		return Reading{}, err
+		return Reading{}, fmt.Errorf("snapshotretention: reading the record of reads of run %s: %w", run.RunID, err)
 	}
-	reading := Reading{Run: run.RunID, Snapshot: backupengine.SnapshotID(run.SnapshotID), StartID: cov.summary.LastID}
-	if cov.covered {
-		reading.Outcome, reading.Covered = ReadGood, true
-		reading.StartedAt, reading.FinishedAt = cov.goodAt, cov.goodAt
-		return reading, nil
-	}
+	reading := Reading{Run: run.RunID, Snapshot: backupengine.SnapshotID(run.SnapshotID), StartID: summary.LastID}
 
-	readCtx := ctx
-	if p.Ceiling != nil {
-		var cancel context.CancelFunc
-		readCtx, cancel = context.WithTimeout(ctx, p.Ceiling(run))
-		defer cancel()
+	readCtx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	idle := p.idleLimit()
+	watchdog := time.AfterFunc(idle, func() { cancel(fmt.Errorf("%w for %s, so the read was stopped", errIdle, idle)) })
+	defer watchdog.Stop()
+	pace := func(c context.Context, n int) error {
+		watchdog.Reset(idle)
+		if p.Pace != nil {
+			if err := p.Pace(c, n); err != nil {
+				return err
+			}
+		}
+		watchdog.Reset(idle)
+		return nil
 	}
 
 	reading.StartedAt = p.clock()
-	report, verr := p.Repository.Verify(readCtx, reading.Snapshot, backupengine.VerifyRequest{Level: model.LevelContentFull, Pace: p.Pace})
+	report, verr := p.Repository.Verify(readCtx, reading.Snapshot, backupengine.VerifyRequest{Level: model.LevelContentFull, Pace: pace})
 	reading.FinishedAt = p.clock()
 	reading.BytesRead, reading.FilesRead = report.BytesVerified, report.FilesVerified
 	reading.Outcome, reading.Why = ClassifyRead(report, verr)
+	if cause := context.Cause(readCtx); errors.Is(cause, errIdle) && ctx.Err() == nil && reading.Outcome == ReadIncomplete {
+		reading.Why = cause.Error()
+	}
+	if reading.Outcome == ReadGood && report.FilesRechecked > 0 {
+		reading.Why = fmt.Sprintf("%d file(s) failed on the first read and were clean when read again, so it counts as a good read", report.FilesRechecked)
+	}
 
-	afterRead, cancel := context.WithTimeout(context.WithoutCancel(ctx), afterReadLimit)
-	defer cancel()
+	afterRead, cancelRecord := context.WithTimeout(context.WithoutCancel(ctx), afterReadLimit)
+	defer cancelRecord()
 	recorded := state.SnapshotRead{
 		RunID: run.RunID, Outcome: state.SnapshotReadOutcome(reading.Outcome), Level: string(report.Level),
 		StartedAt: reading.StartedAt, FinishedAt: reading.FinishedAt,
@@ -221,39 +272,6 @@ func (p Pruner) ReadRestorePoint(ctx context.Context, now time.Time, bs config.B
 	return reading, nil
 }
 
-func ClassifyRead(report backupengine.VerifyReport, err error) (ReadOutcome, string) {
-	switch {
-	case err == nil:
-		return ReadGood, ""
-	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded), errors.Is(err, backupengine.ErrReadStopped):
-		return ReadIncomplete, err.Error()
-	case len(report.Errors) > 0:
-		shown := report.Errors[:min(len(report.Errors), maxFindingsInAReason)]
-		why := strings.Join(shown, "; ")
-		if more := len(report.Errors) - len(shown); more > 0 {
-			why += fmt.Sprintf(" (and %d more)", more)
-		}
-		return ReadBad, why
-	case errors.Is(err, backupengine.ErrSnapshotNotFound):
-		return ReadBad, "its manifest is not in the repository"
-	}
-	return ReadIncomplete, err.Error()
-}
-
-func (r Reading) Sentence() string {
-	switch {
-	case r.Outcome == "":
-		return ""
-	case r.Outcome == ReadGood && r.Covered:
-		return fmt.Sprintf("%s, the restore point that stays, was read in full on %s with nothing bad reported since, so it was not read again.", r.Snapshot, stamp(r.FinishedAt))
-	case r.Outcome == ReadGood:
-		return fmt.Sprintf("%s, the restore point that stays, was read in full on %s and read clean.", r.Snapshot, stamp(r.FinishedAt))
-	case r.Outcome == ReadBad:
-		return fmt.Sprintf("%s, the restore point that stays, was read in full on %s and found damage: %s. Nothing in this backup set was deleted.", r.Snapshot, stamp(r.FinishedAt), r.Why)
-	}
-	return fmt.Sprintf("%s, the restore point that stays, could not be read in full (%s). Nothing in this backup set was deleted.", r.Snapshot, r.Why)
-}
-
 func (p Pruner) gate(ctx context.Context, anchor *state.SnapshotRun, reading Reading) (string, error) {
 	if reading.Outcome == "" || anchor == nil {
 		return "", ErrReadFirst
@@ -264,12 +282,12 @@ func (p Pruner) gate(ctx context.Context, anchor *state.SnapshotRun, reading Rea
 	case ReadIncomplete:
 		return fmt.Sprintf("the restore point %s could not be read in full right before the delete (%s)", anchor.SnapshotID, reading.Why), nil
 	}
-	cov, err := p.coverageOf(ctx, *anchor)
+	news, err := p.badNewsSince(ctx, *anchor, reading.StartID)
 	if err != nil {
 		return "", err
 	}
-	if !cov.covered {
-		return "", ErrReadFirst
+	if news {
+		return fmt.Sprintf("bad news was reported for the restore point %s while it was being read", anchor.SnapshotID), nil
 	}
 	return "", nil
 }

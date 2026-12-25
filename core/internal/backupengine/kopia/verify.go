@@ -135,8 +135,18 @@ func (r *repository) Verify(ctx context.Context, id backupengine.SnapshotID, req
 		walkErr = r.restoreDrill(ctx, id, root, plan.restoreTo, tally)
 	}
 
-	if ctx.Err() == nil && tally.hasFindings() {
-		if cause := r.storageUnreachable(ctx, packs); cause != nil {
+	if ctx.Err() == nil {
+		if cause := r.storageUnreachable(ctx, nil); cause != nil {
+			tally.stop(cause)
+		}
+	}
+
+	if ctx.Err() == nil && tally.stopped() == nil && tally.hasFindings() {
+		r.recheckFailedFiles(ctx, plan, tally)
+
+		if !tally.hasFindings() {
+			walkErr = nil
+		} else if cause := r.storageUnreachable(ctx, packs); cause != nil {
 			tally.stop(cause)
 		}
 	}
@@ -158,6 +168,27 @@ func (r *repository) Verify(ctx context.Context, id backupengine.SnapshotID, req
 	report.Level = plan.achieved(report)
 
 	return report, nil
+}
+
+func (r *repository) recheckFailedFiles(ctx context.Context, plan verifyPlan, tally *verifyTally) {
+	for _, f := range tally.failures() {
+		if ctx.Err() != nil {
+			return
+		}
+
+		if _, err := r.rep.VerifyObject(ctx, f.oid); err != nil {
+			continue
+		}
+
+		read, err := readWholeObject(ctx, r.rep, f.oid, plan.pace)
+		if err != nil {
+			continue
+		}
+
+		tally.filesRead.Add(1)
+		tally.bytesRead.Add(read)
+		tally.cleared(f.path)
+	}
 }
 
 func (t *verifyTally) hasFindings() bool {
@@ -350,9 +381,58 @@ type verifyTally struct {
 	// because packPresence already holds the set it is counting.
 	packs atomic.Int64
 
-	mu       sync.Mutex
-	findings []string
-	stopErr  error
+	mu        sync.Mutex
+	findings  []string
+	failed    []failedFile
+	stopErr   error
+	rechecked int64
+}
+
+type failedFile struct {
+	path string
+	oid  object.ID
+}
+
+func (t *verifyTally) failedFile(path string, oid object.ID) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+
+	t.failed = append(t.failed, failedFile{path: path, oid: oid})
+}
+
+func (t *verifyTally) failures() []failedFile {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+
+	return append([]failedFile(nil), t.failed...)
+}
+
+func (t *verifyTally) cleared(path string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+
+	kept := t.findings[:0]
+	for _, f := range t.findings {
+		if !mentionsPath(f, path) {
+			kept = append(kept, f)
+		}
+	}
+	t.findings = kept
+	t.rechecked++
+}
+
+func mentionsPath(finding, path string) bool {
+	for from := 0; ; {
+		i := strings.Index(finding[from:], path)
+		if i < 0 {
+			return false
+		}
+		start, end := from+i, from+i+len(path)
+		if (start == 0 || finding[start-1] == ' ') && (end == len(finding) || finding[end] == ' ' || finding[end] == ':') {
+			return true
+		}
+		from = start + 1
+	}
 }
 
 func (t *verifyTally) stop(cause error) {
@@ -462,6 +542,7 @@ func (t *verifyTally) report() backupengine.VerifyReport {
 	return backupengine.VerifyReport{
 		ObjectsVerified: t.objects.Load(),
 		FilesVerified:   t.filesRead.Load(),
+		FilesRechecked:  t.rechecked,
 		BytesVerified:   t.bytesRead.Load(),
 		BlobsChecked:    t.packs.Load(),
 		FilesRestored:   t.restored.Load(),
@@ -481,7 +562,12 @@ func (r *repository) walkForVerification(
 	tw, err := snapshotfs.NewTreeWalker(ctx, snapshotfs.TreeWalkerOptions{
 		MaxErrors: verifyErrorBudget,
 		EntryCallback: func(ctx context.Context, e fs.Entry, oid object.ID, entryPath string) error {
-			return r.verifyEntry(ctx, e, oid, entryPath, plan, packs, tally)
+			err := r.verifyEntry(ctx, e, oid, entryPath, plan, packs, tally)
+			if err != nil && !e.IsDir() && !errors.Is(err, backupengine.ErrReadStopped) {
+				tally.failedFile(entryPath, oid)
+			}
+
+			return err
 		},
 	})
 	if err != nil {
