@@ -16,7 +16,8 @@
  * in-flow arrangement was built around and the reason this reserves
  * rather than simply letting the panel cover things.
  *
- * The shell is deliberately thin on decisions and carries only two. The
+ * The shell is deliberately thin on decisions and carries only two, plus the
+ * width of the side panel, which the reader drags and the browser remembers. The
  * titlebar strip appears for embedded providers alone, because drawing
  * host chrome on a platform that does not have any would be inventing an
  * affordance the operator's window manager will not honour. And the nav

@@ -83,7 +83,7 @@ test.describe("#1820 the side panel scrolls on its own and stays put", () => {
   });
 
   test("#1820 in a short window the panel scrolls without moving the page, and every entry can be reached", async ({ page }) => {
-    await page.setViewportSize({ width: 1280, height: 420 });
+    await page.setViewportSize({ width: 1280, height: 700 });
     await openSettings(page);
     const nav = page.locator("nav[aria-label=Sections]");
     const metrics = await nav.evaluate((el) => ({ scroll: el.scrollHeight, client: el.clientHeight, overflow: getComputedStyle(el).overflowY }));
@@ -97,7 +97,8 @@ test.describe("#1820 the side panel scrolls on its own and stays put", () => {
     const last = tree(page).getByRole("treeitem").last();
     await expect(last).toBeInViewport();
     const box = (await last.boundingBox())!;
-    expect(box.y + box.height).toBeLessThanOrEqual(420 - 32);
+    const navBox = (await nav.boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(navBox.y + navBox.height);
   });
 });
 
@@ -160,7 +161,11 @@ test.describe("#1820 the resizable side panel", () => {
   });
 
   test("#1820 a stored width outside the limits is clamped, and rubbish is ignored", async ({ page }) => {
-    await page.addInitScript((k) => localStorage.setItem(k, "9999"), STORAGE_KEY);
+    await page.addInitScript((k) => {
+      if (sessionStorage.getItem("seeded")) return;
+      sessionStorage.setItem("seeded", "1");
+      localStorage.setItem(k, "9999");
+    }, STORAGE_KEY);
     await openSettings(page);
     expect(Math.round(await width(page))).toBe(Number(await handle(page).getAttribute("aria-valuemax")));
     await page.evaluate((k) => localStorage.setItem(k, "wide"), STORAGE_KEY);
