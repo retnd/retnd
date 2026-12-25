@@ -9,7 +9,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.119.0
 	github.com/aws/aws-sdk-go-v2/service/sts v1.57.0
 	github.com/google/uuid v1.6.0
-	github.com/klauspost/compress v1.20.5
+	github.com/klauspost/compress v1.21.0
 	github.com/kopia/kopia v0.23.1
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/rclone/rclone v1.76.1
