@@ -37,7 +37,7 @@ const (
 // hashes api/v1/openapi.json and compares. The full byte-for-byte
 // comparison still lives in scripts/api/check-contract-drift.sh, which is
 // the only thing that can also catch a hand edit to the body of this file.
-const ContractSHA256 = "3a4043d88dc2e2d87dbd34f9a664a9cf2306589d9e1ff625c8512161dc22888e"
+const ContractSHA256 = "284da59018e911d8f3a82861cb637633ec263db2be3d72b19f678cf7392eec48"
 
 // ErrorCode is a stable, machine-readable failure token. The human-readable
 // message beside it on the wire MAY change without notice; this may not.
@@ -2051,6 +2051,28 @@ var Endpoints = []Endpoint{
 		},
 	},
 	{
+		ID: "getDrivesSettings", Method: "GET", Path: "/settings/drives",
+		Authenticated: true, CSRFRequired: false, IdempotencyKey: "none", DestructiveGate: false, InsecureTransportAck: false, Concurrency: "",
+		RequestSchema: "", ResponseSchema: "DrivesSettings", SuccessStatus: 200,
+		ErrorCodes: map[int][]ErrorCode{
+			401: {ErrorCodeUnauthenticated},
+			500: {ErrorCodeInternal},
+			503: {ErrorCodeNotConfigured},
+		},
+	},
+	{
+		ID: "updateDrivesSettings", Method: "PATCH", Path: "/settings/drives",
+		Authenticated: true, CSRFRequired: true, IdempotencyKey: "none", DestructiveGate: false, InsecureTransportAck: false, Concurrency: "",
+		RequestSchema: "UpdateDrivesSettingsRequest", ResponseSchema: "DrivesSettings", SuccessStatus: 200,
+		ErrorCodes: map[int][]ErrorCode{
+			400: {ErrorCodeInvalidRequest},
+			401: {ErrorCodeUnauthenticated},
+			403: {ErrorCodeCSRFTokenMissing, ErrorCodeCSRFTokenMismatch},
+			500: {ErrorCodeInternal},
+			503: {ErrorCodeNotConfigured},
+		},
+	},
+	{
 		ID: "getObservabilitySettings", Method: "GET", Path: "/settings/observability",
 		Authenticated: true, CSRFRequired: false, IdempotencyKey: "none", DestructiveGate: false, InsecureTransportAck: false, Concurrency: "",
 		RequestSchema: "", ResponseSchema: "ObservabilitySettingsResponse", SuccessStatus: 200,
@@ -3459,6 +3481,19 @@ type Drive struct {
 	YearsLeftReason *string         `json:"years_left_reason"`
 }
 
+// DriveDeviceSetting is one drive retnd may read, as written under drives.devices in the
+// configuration.
+type DriveDeviceSetting struct {
+	Bought          string   `json:"bought"`
+	BoughtFor       *float64 `json:"bought_for"`
+	Currency        string   `json:"currency"`
+	LifeLimitMonths *int64   `json:"life_limit_months"`
+	Path            string   `json:"path"`
+	RatedTbw        *float64 `json:"rated_tbw"`
+	Type            string   `json:"type"`
+	Watts           *float64 `json:"watts"`
+}
+
 // DriveMissing is something that stops a number from being shown, and what to do
 // about it.
 type DriveMissing struct {
@@ -3511,6 +3546,17 @@ type DrivesResponse struct {
 	Missing []DriveMissing `json:"missing"`
 	ReadAt  *string        `json:"read_at"`
 	Reader  string         `json:"reader"`
+}
+
+// DrivesSettings is the drives block as this process is running it. enabled is false
+// when the configuration has no drives block, and the rest is then
+// the defaults.
+type DrivesSettings struct {
+	Devices          []DriveDeviceSetting `json:"devices"`
+	Enabled          bool                 `json:"enabled"`
+	ReadEverySeconds int64                `json:"read_every_seconds"`
+	ReportFile       string               `json:"report_file"`
+	Smartctl         string               `json:"smartctl"`
 }
 
 // EncryptExistingCandidate is one plaintext copy and what a run would do with it. verdict is
@@ -6005,6 +6051,18 @@ type UpdateCustomValidatorRequest struct {
 	ScriptSha256 string `json:"script_sha256"`
 }
 
+// UpdateDrivesSettingsRequest is PATCH the drives block. Omitted fields are left alone. A body that
+// names nothing is refused. devices replaces the whole list. enabled
+// false removes the block, which turns the feature off and keeps
+// nothing.
+type UpdateDrivesSettingsRequest struct {
+	Devices          *[]DriveDeviceSetting `json:"devices,omitempty"`
+	Enabled          *bool                 `json:"enabled"`
+	ReadEverySeconds *int64                `json:"read_every_seconds"`
+	ReportFile       *string               `json:"report_file"`
+	Smartctl         *string               `json:"smartctl"`
+}
+
 // UpdateObservabilitySettingsRequest is PATCH the deployment-wide observability block. Every field is
 // nullable because this is a PATCH: omitted leaves the setting
 // alone. A body that names nothing is refused. The scrape credential
@@ -6519,12 +6577,14 @@ var SchemaTypes = map[string]any{
 	"CycleOutcome":                       CycleOutcome{},
 	"DestructiveOperationsStatus":        DestructiveOperationsStatus{},
 	"Drive":                              Drive{},
+	"DriveDeviceSetting":                 DriveDeviceSetting{},
 	"DriveMissing":                       DriveMissing{},
 	"DriveRates":                         DriveRates{},
 	"DriveWarning":                       DriveWarning{},
 	"DriveWorkload":                      DriveWorkload{},
 	"DriveYearsLeft":                     DriveYearsLeft{},
 	"DrivesResponse":                     DrivesResponse{},
+	"DrivesSettings":                     DrivesSettings{},
 	"EncryptExistingCandidate":           EncryptExistingCandidate{},
 	"EncryptExistingPlan":                EncryptExistingPlan{},
 	"EncryptionCopy":                     EncryptionCopy{},
@@ -6719,6 +6779,7 @@ var SchemaTypes = map[string]any{
 	"UpdateBackupSetWorkflowRequest":     UpdateBackupSetWorkflowRequest{},
 	"UpdateCapacitySettings":             UpdateCapacitySettings{},
 	"UpdateCustomValidatorRequest":       UpdateCustomValidatorRequest{},
+	"UpdateDrivesSettingsRequest":        UpdateDrivesSettingsRequest{},
 	"UpdateObservabilitySettingsRequest": UpdateObservabilitySettingsRequest{},
 	"UpdateRetentionSettings":            UpdateRetentionSettings{},
 	"UpdateServiceSettings":              UpdateServiceSettings{},

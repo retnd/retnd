@@ -8837,7 +8837,127 @@
           }
         }
       },
-      "AssuranceDueResponse": {
+      "DriveDeviceSetting": {
+      "type": "object",
+      "description": "One drive retnd may read, as written under drives.devices in the configuration.",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "The whole-drive device path, such as /dev/nvme0n1 or /dev/sda."
+        },
+        "type": {
+          "type": "string",
+          "description": "The smartctl -d type for a disk behind a RAID controller, such as sat+megaraid,0. Empty when smartctl finds it itself."
+        },
+        "rated_tbw": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "The maker's endurance rating in terabytes written. Wins over the built-in table."
+        },
+        "bought_for": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "What the drive was bought for, in currency. For the storage comparison only."
+        },
+        "currency": {
+          "type": "string",
+          "description": "Three-letter currency code of bought_for. Empty when bought_for is null."
+        },
+        "bought": {
+          "type": "string",
+          "description": "The day it was bought, YYYY-MM-DD. Empty when unknown."
+        },
+        "life_limit_months": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "How long the owner expects to keep it, in months."
+        },
+        "watts": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "What it draws, for the storage comparison only."
+        }
+      }
+    },
+    "DrivesSettings": {
+      "type": "object",
+      "description": "The drives block as this process is running it. enabled is false when the configuration has no drives block, and the rest is then the defaults.",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "False when the configuration has no drives block."
+        },
+        "read_every_seconds": {
+          "type": "integer",
+          "format": "int64",
+          "description": "How often the health logs are read."
+        },
+        "report_file": {
+          "type": "string",
+          "description": "A file the host writes smartctl --json output into. Empty when not set."
+        },
+        "smartctl": {
+          "type": "string",
+          "description": "The smartctl program to run. Empty means the one on the path."
+        },
+        "devices": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/DriveDeviceSetting"
+          },
+          "description": "The drives retnd may read."
+        }
+      }
+    },
+    "UpdateDrivesSettingsRequest": {
+      "type": "object",
+      "description": "PATCH the drives block. Omitted fields are left alone. A body that names nothing is refused. devices replaces the whole list. enabled false removes the block, which turns the feature off and keeps nothing.",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Turn the feature on (writes an empty block when there is none) or off (removes the block).",
+          "x-go-pointer": true
+        },
+        "read_every_seconds": {
+          "type": "integer",
+          "description": "At least 3600.",
+          "x-go-pointer": true,
+          "format": "int64"
+        },
+        "report_file": {
+          "type": "string",
+          "description": "An absolute path. The empty string clears it.",
+          "x-go-pointer": true
+        },
+        "smartctl": {
+          "type": "string",
+          "description": "An absolute path. The empty string clears it.",
+          "x-go-pointer": true
+        },
+        "devices": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/DriveDeviceSetting"
+          },
+          "description": "The whole list of devices, replacing the current one.",
+          "x-go-pointer": true,
+          "x-go-omitempty": true
+        }
+      }
+    },
+    "AssuranceDueResponse": {
         "type": "object",
         "description": "The scrub schedule, most overdue first, computed from each set's resolved policy.",
         "additionalProperties": false,
@@ -24839,6 +24959,183 @@
         "x-idempotency-key": "none",
         "x-optimistic-concurrency": null,
         "x-csrf-required": false,
+        "x-authenticated": true
+      }
+    },
+    "/settings/drives": {
+      "get": {
+        "operationId": "getDrivesSettings",
+        "summary": "The drives block as this process is running it: where health logs come from, how often they are read and which devices may be read. Read-only.",
+        "tags": [
+          "drives"
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DrivesSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Refused: UNAUTHENTICATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "UNAUTHENTICATED"
+            ]
+          },
+          "500": {
+            "description": "Refused: INTERNAL.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "INTERNAL"
+            ]
+          },
+          "503": {
+            "description": "Refused: NOT_CONFIGURED. This deployment has no configuration file to keep drive settings in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "NOT_CONFIGURED"
+            ]
+          }
+        },
+        "x-destructive-gate": false,
+        "x-idempotency-key": "none",
+        "x-optimistic-concurrency": null,
+        "x-csrf-required": false,
+        "x-authenticated": true
+      },
+      "patch": {
+        "operationId": "updateDrivesSettings",
+        "summary": "Patch the drives block. The patch is validated, written and hot-reloaded in one step. It only chooses which drives retnd reads, never writes to one. A bearer token is refused AGENT_ROUTE_DENIED.",
+        "tags": [
+          "drives"
+        ],
+        "security": [
+          {
+            "session": [],
+            "csrf": [],
+            "csrfCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDrivesSettingsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success. The whole block as it now stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DrivesSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Refused: INVALID_REQUEST. The configuration validator refused the resulting block, or the patch named nothing. Nothing is written when it does.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "INVALID_REQUEST"
+            ]
+          },
+          "401": {
+            "description": "Refused: UNAUTHENTICATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "UNAUTHENTICATED"
+            ]
+          },
+          "403": {
+            "description": "Refused: CSRF_TOKEN_MISSING, CSRF_TOKEN_MISMATCH.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "CSRF_TOKEN_MISSING",
+              "CSRF_TOKEN_MISMATCH"
+            ]
+          },
+          "500": {
+            "description": "Refused: INTERNAL.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "INTERNAL"
+            ]
+          },
+          "503": {
+            "description": "Refused: NOT_CONFIGURED. This deployment has no configuration file to keep drive settings in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "NOT_CONFIGURED"
+            ]
+          }
+        },
+        "x-destructive-gate": false,
+        "x-idempotency-key": "none",
+        "x-optimistic-concurrency": null,
+        "x-csrf-required": true,
         "x-authenticated": true
       }
     },

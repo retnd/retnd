@@ -221,6 +221,9 @@ GET /settings
 GET /settings/assurance
 	example: command
 
+GET /settings/drives
+	no command: the drives block is a file a terminal edits; retnd drives shows what it reads
+
 GET /settings/observability
 	example: command
 
@@ -347,6 +350,9 @@ PATCH /settings/assurance
 	example {"recovery_test_mode":"builtin","recovery_test_cadence_seconds":2592000}: command
 	example {"recovery_test_builtin_check":"off"}: command
 	body that isn't JSON: malformed: there is no verb that patches the deployment's assurance policy from a request body
+
+PATCH /settings/drives
+	no command: the drives block is a file a terminal edits; there is no verb that patches it from a request body
 
 PATCH /settings/observability
 	corpus: command

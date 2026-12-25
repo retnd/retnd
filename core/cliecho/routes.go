@@ -127,6 +127,14 @@ var routes = map[string]entry{
 		build:    func(Action) *cmd { return newCmd("storage") },
 		examples: []Action{{}},
 	},
+	key("GET", "/settings/drives"): {
+		why:      "the drives block is a file a terminal edits; retnd drives shows what it reads",
+		examples: []Action{{}},
+	},
+	key("PATCH", "/settings/drives"): {
+		why:      "the drives block is a file a terminal edits; there is no verb that patches it from a request body",
+		examples: []Action{{Body: []byte(`{"enabled":true}`)}},
+	},
 	key("GET", "/drives"): {
 		build:    func(Action) *cmd { return newCmd("drives") },
 		examples: []Action{{}},
