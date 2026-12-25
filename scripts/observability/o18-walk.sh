@@ -47,6 +47,7 @@ start() {
     echo "o18-walk: $name is already there; run '$0 stop' first, or '$0 status'" >&2
     exit 1
   fi
+  trap 'echo "o18-walk: interrupted, removing what this start made" >&2; remove_all || true; exit 130' INT TERM
   docker run -d --name "$name" --memory 3g --cpus 2 --pids-limit 2048 \
     -p "127.0.0.1:$port:5173" -v "$root:/src:ro" -v "$volume:/root/.npm" "$image" \
     bash -c 'set -e
@@ -55,7 +56,11 @@ start() {
       cd /work/ui/shared
       npm ci --ignore-scripts --no-audit --no-fund
       cp /work/scripts/observability/o18-walk/vite.walk.config.mjs .
-      exec npx vite --config vite.walk.config.mjs' >/dev/null
+      exec npx vite --config vite.walk.config.mjs' >/dev/null || {
+    echo "o18-walk: docker run failed (is port $port taken?); removing what it made" >&2
+    remove_all || true
+    exit 1
+  }
   for _ in $(seq 1 150); do
     if curl -fsS -o /dev/null "http://127.0.0.1:$port/" 2>/dev/null; then
       dirty=""
@@ -63,6 +68,7 @@ start() {
       echo "o18-walk: up, serving $(git -C "$root" rev-parse --short=9 HEAD)$dirty of $root"
       echo "o18-walk: open http://127.0.0.1:$port/settings and walk docs/o18-walk.md"
       echo "o18-walk: when you are done: bash scripts/observability/o18-walk.sh stop"
+      trap - INT TERM
       return 0
     fi
     if [ "$(docker inspect -f '{{.State.Running}}' "$name" 2>/dev/null)" != "true" ]; then
