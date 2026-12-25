@@ -1885,6 +1885,15 @@ var routes = map[string]entry{
 				return nil
 			}
 			c := newCmd("settings", "assurance", "patch")
+			if req.Priority != nil {
+				c.flag("priority", *req.Priority)
+			}
+			if req.ScrubMaxReadRateBytesPerSecond != nil {
+				c.flag("scrub-max-read-rate", itoa64(*req.ScrubMaxReadRateBytesPerSecond))
+			}
+			if req.ScrubReadBudgetPerDayBytes != nil {
+				c.flag("scrub-read-budget-per-day", itoa64(*req.ScrubReadBudgetPerDayBytes))
+			}
 			if req.ScrubCadenceSeconds != nil {
 				c.flag("scrub-cadence", seconds(*req.ScrubCadenceSeconds))
 			}
@@ -1925,6 +1934,9 @@ var routes = map[string]entry{
 			{Body: []byte(`{"scrub_cadence_seconds":0,"scrub_strategy":"","staging_root":"/var/lib/retnd/staging"}`)},
 			{Body: []byte(`{"recovery_test_mode":"builtin","recovery_test_cadence_seconds":2592000}`)},
 			{Body: []byte(`{"recovery_test_builtin_check":"off"}`)},
+			{Body: []byte(`{"priority":"integrity"}`)},
+			{Body: []byte(`{"priority":"","scrub_read_budget_per_day_bytes":-1}`)},
+			{Body: []byte(`{"scrub_read_budget_per_day_bytes":0}`)},
 		},
 	},
 	// EPIC O (#898). The observability block is global only, so there is no
@@ -1992,6 +2004,9 @@ var routes = map[string]entry{
 				return nil
 			}
 			c := newCmd("backup-set", "assurance", setID(a))
+			if req.Priority != nil {
+				c.flag("priority", *req.Priority)
+			}
 			if req.ScrubCadenceSeconds != nil {
 				c.flag("scrub-cadence", seconds(*req.ScrubCadenceSeconds))
 			}
@@ -2017,6 +2032,7 @@ var routes = map[string]entry{
 			{Params: map[string]string{"source": "api-server", "set": "var-backups"}, Body: []byte(`{"scrub_cadence_seconds":7200}`)},
 			{Params: map[string]string{"source": "api-server", "set": "var-backups"},
 				Body: []byte(`{"recovery_test_mode":"custom","recovery_test_cadence_seconds":172800,"recovery_test_validator_id":"pg-restore-check"}`)},
+			{Params: map[string]string{"source": "api-server", "set": "var-backups"}, Body: []byte(`{"priority":"integrity"}`)},
 		},
 	},
 	key("DELETE", "/backup-sets/{source}/{set}/assurance"): {
@@ -2442,6 +2458,19 @@ var routes = map[string]entry{
 			{},
 			{Query: mustQuery("backup_set=api-server%2Fvar-backups&status=overdue")},
 			{Query: mustQuery("status=due")},
+		},
+	},
+	key("GET", "/assurance/reads"): {
+		build: func(a Action) *cmd {
+			c := newCmd("assurance", "reads")
+			if set := a.Query.Get("backup_set"); set != "" {
+				c.flag("backup-set", set)
+			}
+			return c
+		},
+		examples: []Action{
+			{},
+			{Query: mustQuery("backup_set=api-server%2Fvar-backups")},
 		},
 	},
 	key("GET", "/workflow-runs"): {

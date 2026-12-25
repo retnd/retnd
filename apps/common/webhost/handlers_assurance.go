@@ -36,8 +36,12 @@ import (
 const maxAssuranceBodyBytes = 1 << 12 // 4 KiB
 
 type assuranceScrubBody struct {
-	CadenceSeconds int64  `json:"cadence_seconds"`
-	Strategy       string `json:"strategy"`
+	CadenceSeconds            int64  `json:"cadence_seconds"`
+	MaxReadRateBytesPerSecond int64  `json:"max_read_rate_bytes_per_second"`
+	MaxReadRateWritten        bool   `json:"max_read_rate_written"`
+	ReadBudgetPerDayBytes     int64  `json:"read_budget_per_day_bytes"`
+	ReadBudgetPerDayWritten   bool   `json:"read_budget_per_day_written"`
+	Strategy                  string `json:"strategy"`
 }
 
 type assuranceRecoveryTestBody struct {
@@ -68,6 +72,7 @@ type assuranceSettingsResponse struct {
 	MaxConcurrentFullReads int64                     `json:"max_concurrent_full_reads"`
 	MaxDownloadStreams     int64                     `json:"max_download_streams"`
 	MaxPerDestination      int64                     `json:"max_per_destination"`
+	Priority               string                    `json:"priority"`
 	RecoveryTest           assuranceRecoveryTestBody `json:"recovery_test"`
 	Scrub                  assuranceScrubBody        `json:"scrub"`
 	StagingRoot            string                    `json:"staging_root"`
@@ -75,6 +80,9 @@ type assuranceSettingsResponse struct {
 }
 
 type updateAssuranceSettingsRequest struct {
+	Priority                   *string `json:"priority"`
+	ScrubReadBudgetPerDayBytes *int64  `json:"scrub_read_budget_per_day_bytes"`
+	ScrubMaxReadRateBytesPS    *int64  `json:"scrub_max_read_rate_bytes_per_second"`
 	MaxConcurrentFullReads     *int64  `json:"max_concurrent_full_reads"`
 	MaxPerDestination          *int64  `json:"max_per_destination"`
 	RecoveryTestCadenceSeconds *int64  `json:"recovery_test_cadence_seconds"`
@@ -94,11 +102,13 @@ func (r updateAssuranceSettingsRequest) namesNothing() bool {
 type backupSetAssuranceResponse struct {
 	BackupSetID  string                    `json:"backup_set_id"`
 	IsOverride   bool                      `json:"is_override"`
+	Priority     string                    `json:"priority"`
 	RecoveryTest assuranceRecoveryTestBody `json:"recovery_test"`
 	Scrub        assuranceScrubBody        `json:"scrub"`
 }
 
 type updateBackupSetAssuranceRequest struct {
+	Priority                   *string `json:"priority"`
 	RecoveryTestCadenceSeconds *int64  `json:"recovery_test_cadence_seconds"`
 	RecoveryTestMode           *string `json:"recovery_test_mode"`
 	RecoveryTestValidatorID    *string `json:"recovery_test_validator_id"`
@@ -248,6 +258,7 @@ func (h *handlers) updateBackupSetAssurance(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	s, err := h.backend.UpdateBackupSetAssurance(r.Context(), backupSetIDFromRoute(r), service.UpdateBackupSetAssuranceRequest{
+		Priority:                 body.Priority,
 		ScrubCadence:             cad,
 		ScrubStrategy:            body.ScrubStrategy,
 		RecoveryTestMode:         body.RecoveryTestMode,
@@ -457,6 +468,9 @@ func toUpdateAssuranceSettingsRequest(b updateAssuranceSettingsRequest) (service
 		return &n
 	}
 	return service.UpdateAssuranceSettingsRequest{
+		Priority:                 b.Priority,
+		ScrubReadBudgetPerDay:    b.ScrubReadBudgetPerDayBytes,
+		ScrubMaxReadRate:         b.ScrubMaxReadRateBytesPS,
 		ScrubCadence:             cad,
 		ScrubStrategy:            b.ScrubStrategy,
 		RecoveryTestMode:         b.RecoveryTestMode,
@@ -471,7 +485,11 @@ func toUpdateAssuranceSettingsRequest(b updateAssuranceSettingsRequest) (service
 }
 
 func toAssurancePolicyBodies(p service.AssurancePolicy) (assuranceScrubBody, assuranceRecoveryTestBody) {
-	return assuranceScrubBody{CadenceSeconds: durationSeconds(p.Scrub.Cadence), Strategy: p.Scrub.Strategy},
+	return assuranceScrubBody{
+			CadenceSeconds: durationSeconds(p.Scrub.Cadence), Strategy: p.Scrub.Strategy,
+			ReadBudgetPerDayBytes: p.Scrub.ReadBudgetPerDay, ReadBudgetPerDayWritten: p.Scrub.ReadBudgetPerDayWritten,
+			MaxReadRateBytesPerSecond: p.Scrub.MaxReadRate, MaxReadRateWritten: p.Scrub.MaxReadRateWritten,
+		},
 		assuranceRecoveryTestBody{CadenceSeconds: durationSeconds(p.RecoveryTest.Cadence), Mode: p.RecoveryTest.Mode, ValidatorID: p.RecoveryTest.ValidatorID, BuiltinCheck: p.RecoveryTest.BuiltinCheck}
 }
 
@@ -482,7 +500,7 @@ func toAssuranceSettingsBody(s service.AssuranceSettings) assuranceSettingsRespo
 		knobs = append(knobs, assuranceHostKnobBody{Name: k.Name, PerSet: k.PerSet, Reason: k.Reason, Value: k.Value})
 	}
 	return assuranceSettingsResponse{
-		Configured: s.Configured, HostKnobs: knobs,
+		Configured: s.Configured, HostKnobs: knobs, Priority: s.Policy.Priority,
 		MaxConcurrentFullReads: int64(s.MaxConcurrentFullReads), MaxPerDestination: int64(s.MaxPerDestination),
 		MaxDownloadStreams: int64(s.MaxDownloadStreams),
 		RecoveryTest:       rt, Scrub: scrub, StagingRoot: s.StagingRoot, StagingTTLSeconds: durationSeconds(s.StagingTTL),
@@ -494,5 +512,89 @@ func toBackupSetAssuranceBody(s service.BackupSetAssurance) backupSetAssuranceRe
 	declared := s.ValidatorDeclared
 	rt.ValidatorDeclared = &declared
 	rt.EffectiveCheck, rt.EffectiveCheckReason = s.EffectiveCheck, s.EffectiveCheckReason
-	return backupSetAssuranceResponse{BackupSetID: s.BackupSetID, IsOverride: s.Override, RecoveryTest: rt, Scrub: scrub}
+	return backupSetAssuranceResponse{BackupSetID: s.BackupSetID, IsOverride: s.Override, Priority: s.Policy.Priority, RecoveryTest: rt, Scrub: scrub}
+}
+
+type assuranceReadByOpBody struct {
+	Bytes int64  `json:"bytes"`
+	Op    string `json:"op"`
+}
+
+type assuranceReadsModeBody struct {
+	BytesPerDay                      int64  `json:"bytes_per_day"`
+	BytesPerDayIsUpperBound          bool   `json:"bytes_per_day_is_upper_bound"`
+	LongestUndetectedIsLowerBound    bool   `json:"longest_undetected_is_lower_bound"`
+	LongestUndetectedSeconds         int64  `json:"longest_undetected_seconds"`
+	MetadataChangeFoundWithinSeconds int64  `json:"metadata_change_found_within_seconds"`
+	MostBytesPerDay                  int64  `json:"most_bytes_per_day"`
+	Priority                         string `json:"priority"`
+}
+
+type assuranceReadsSetBody struct {
+	BackupSetID        string `json:"backup_set_id"`
+	CoverageAgeSeconds int64  `json:"coverage_age_seconds,omitempty"`
+	LocalBytes         int64  `json:"local_bytes"`
+	Priority           string `json:"priority"`
+}
+
+type assuranceReadsResponse struct {
+	BytesToday                  []assuranceReadByOpBody  `json:"bytes_today"`
+	GeneratedAt                 string                   `json:"generated_at"`
+	Since                       string                   `json:"since"`
+	LastFullCoverageAt          string                   `json:"last_full_coverage_at,omitempty"`
+	LocalBytes                  int64                    `json:"local_bytes"`
+	Modes                       []assuranceReadsModeBody `json:"modes"`
+	PollIntervalSeconds         int64                    `json:"poll_interval_seconds"`
+	ReadBudgetPerDayBytes       int64                    `json:"read_budget_per_day_bytes"`
+	ReadBudgetRemainingBytes    int64                    `json:"read_budget_remaining_bytes,omitempty"`
+	ReadRateLimitBytesPerSecond int64                    `json:"read_rate_limit_bytes_per_second"`
+	ScrubCadenceSeconds         int64                    `json:"scrub_cadence_seconds"`
+	Sets                        []assuranceReadsSetBody  `json:"sets"`
+}
+
+func (h *handlers) getAssuranceReads(w http.ResponseWriter, r *http.Request) {
+	reads, err := h.backend.AssuranceReads(r.Context(), r.URL.Query().Get("backup_set"))
+	if err != nil {
+		h.writeAssuranceError(w, r, err, "failed to compute the read plan")
+		return
+	}
+	writeJSON(w, http.StatusOK, toAssuranceReadsBody(reads))
+}
+
+func toAssuranceReadsBody(a service.AssuranceReads) assuranceReadsResponse {
+	out := assuranceReadsResponse{
+		GeneratedAt: a.GeneratedAt.UTC().Format(time.RFC3339), Since: a.Since.UTC().Format(time.RFC3339), LocalBytes: a.LocalBytes,
+		BytesToday:                  make([]assuranceReadByOpBody, 0, len(a.BytesToday)),
+		Modes:                       make([]assuranceReadsModeBody, 0, len(a.Modes)),
+		Sets:                        make([]assuranceReadsSetBody, 0, len(a.Sets)),
+		PollIntervalSeconds:         durationSeconds(a.PollInterval),
+		ScrubCadenceSeconds:         durationSeconds(a.ScrubCadence),
+		ReadBudgetPerDayBytes:       a.ReadBudgetPerDay,
+		ReadRateLimitBytesPerSecond: a.ReadRateLimit,
+	}
+	if a.ReadBudgetRemaining != nil {
+		out.ReadBudgetRemainingBytes = *a.ReadBudgetRemaining
+	}
+	for _, o := range a.BytesToday {
+		out.BytesToday = append(out.BytesToday, assuranceReadByOpBody{Op: o.Op, Bytes: o.Bytes})
+	}
+	for _, s := range a.Sets {
+		set := assuranceReadsSetBody{BackupSetID: s.BackupSetID, Priority: s.Priority, LocalBytes: s.LocalBytes}
+		if s.CoverageAge != nil {
+			set.CoverageAgeSeconds = durationSeconds(*s.CoverageAge)
+		}
+		out.Sets = append(out.Sets, set)
+	}
+	if a.LastFullCoverageAt != nil {
+		out.LastFullCoverageAt = a.LastFullCoverageAt.UTC().Format(time.RFC3339)
+	}
+	for _, m := range a.Modes {
+		out.Modes = append(out.Modes, assuranceReadsModeBody{
+			Priority: m.Priority, BytesPerDay: m.BytesPerDay, BytesPerDayIsUpperBound: m.BytesPerDayIsUpperBound,
+			MostBytesPerDay: m.MostBytesPerDay, LongestUndetectedSeconds: durationSeconds(m.LongestUndetected),
+			LongestUndetectedIsLowerBound:    m.LongestUndetectedIsLowerBound,
+			MetadataChangeFoundWithinSeconds: durationSeconds(m.MetadataChangeFoundWithin),
+		})
+	}
+	return out
 }

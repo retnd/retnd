@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -31,26 +32,33 @@ type SetPath struct {
 }
 
 type Monitor struct {
-	Sources        []Source
-	ReaderName     string
-	Store          Store
-	Table          *Table
-	Locate         func(path string) Location
-	Diskstats      func() (string, error)
-	RetndReadBytes func() (int64, bool)
-	Now            func() time.Time
+	Sources    []Source
+	ReaderName string
+	Store      Store
+	Table      *Table
+	Locate     func(path string) Location
+	Diskstats  func() (string, error)
+	Retnd      func() Attributed
+	SetPaths   func() []SetPath
+	Now        func() time.Time
 
 	mu      sync.Mutex
 	samples []statsSample
 	readAt  time.Time
 	failed  map[string]string
+	keys    map[string]string
+}
+
+type Attributed struct {
+	Since   time.Time
+	Read    map[string]int64
+	Written map[string]int64
 }
 
 type statsSample struct {
-	at        time.Time
-	stats     map[string]Counters
-	retndRead int64
-	retndOK   bool
+	at    time.Time
+	stats map[string]Counters
+	retnd *Attributed
 }
 
 func (m *Monitor) sampleStats() {
@@ -63,8 +71,9 @@ func (m *Monitor) sampleStats() {
 	}
 	now := m.Now()
 	s := statsSample{at: now, stats: ParseDiskstats(text)}
-	if m.RetndReadBytes != nil {
-		s.retndRead, s.retndOK = m.RetndReadBytes()
+	if m.Retnd != nil {
+		a := m.Retnd()
+		s.retnd = &a
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -225,6 +234,39 @@ func i64u(v *int64) *uint64 {
 type group struct {
 	device Device
 	sets   []string
+	shared bool
+}
+
+func (m *Monitor) KeyFor(path string) string {
+	if m.SetPaths == nil || m.Locate == nil {
+		return ""
+	}
+	best := ""
+	for _, sp := range m.SetPaths() {
+		if (path == sp.Path || strings.HasPrefix(path, strings.TrimSuffix(sp.Path, "/")+"/")) && len(sp.Path) > len(best) {
+			best = sp.Path
+		}
+	}
+	if best == "" {
+		return ""
+	}
+	m.mu.Lock()
+	key, ok := m.keys[best]
+	m.mu.Unlock()
+	if ok {
+		return key
+	}
+	loc := m.Locate(best)
+	if len(loc.Drives) == 1 {
+		key = loc.Drives[0].Name
+	}
+	m.mu.Lock()
+	if m.keys == nil {
+		m.keys = map[string]string{}
+	}
+	m.keys[best] = key
+	m.mu.Unlock()
+	return key
 }
 
 func (m *Monitor) Report(ctx context.Context, settings []Setting, sets []SetPath, readEvery time.Duration) (apicontract.DrivesResponse, error) {
@@ -290,6 +332,9 @@ func (m *Monitor) Report(ctx context.Context, settings []Setting, sets []SetPath
 				groups[d.Name] = g
 			}
 			g.sets = appendUnique(g.sets, sp.BackupSetID)
+			if len(loc.Drives) > 1 {
+				g.shared = true
+			}
 		}
 	}
 
@@ -299,7 +344,6 @@ func (m *Monitor) Report(ctx context.Context, settings []Setting, sets []SetPath
 	}
 	sort.Strings(names)
 	prev, cur, haveRates := m.window()
-	holders := len(groups)
 	for _, n := range names {
 		g := groups[n]
 		setting, ok := matchSetting(settingByPath, g.device)
@@ -318,8 +362,9 @@ func (m *Monitor) Report(ctx context.Context, settings []Setting, sets []SetPath
 		}
 		row := buildRow(in)
 		if haveRates {
-			row.Rates = m.ratesFor(n, prev, cur, holders)
+			row.Rates = m.ratesFor(n, prev, cur, !g.shared)
 		}
+		m.fillRetnd(&row, n, g.shared)
 		resp.Drives = append(resp.Drives, row)
 	}
 	for _, s := range settings {
@@ -355,7 +400,27 @@ func (m *Monitor) history(ctx context.Context, path, serial string, now time.Tim
 	return out
 }
 
-func (m *Monitor) ratesFor(name string, prev, cur statsSample, holders int) *apicontract.DriveRates {
+func (m *Monitor) fillRetnd(row *apicontract.Drive, name string, shared bool) {
+	m.mu.Lock()
+	var cur *Attributed
+	if n := len(m.samples); n > 0 {
+		cur = m.samples[n-1].retnd
+	}
+	m.mu.Unlock()
+	if cur == nil {
+		return
+	}
+	if shared {
+		row.Missing = append(row.Missing, retndShareMissing("this drive shares a backup set's volume with another drive, and retnd's counters cannot say which of them a file was on"))
+		return
+	}
+	read, written := cur.Read[name], cur.Written[name]
+	row.RetndReadBytes, row.RetndWrittenBytes = &read, &written
+	since := cur.Since.UTC().Format(time.RFC3339)
+	row.RetndCountedSince = &since
+}
+
+func (m *Monitor) ratesFor(name string, prev, cur statsSample, attributable bool) *apicontract.DriveRates {
 	p, ok1 := prev.stats[name]
 	c, ok2 := cur.stats[name]
 	if !ok1 || !ok2 {
@@ -369,9 +434,16 @@ func (m *Monitor) ratesFor(name string, prev, cur statsSample, holders int) *api
 		ReadBps: rates.ReadBytesPerSecond, WriteBps: rates.WriteBytesPerSecond,
 		ReadOpsPs: rates.ReadOpsPerSecond, WriteOpsPs: rates.WriteOpsPerSecond,
 	}
-	if holders == 1 && prev.retndOK && cur.retndOK && cur.retndRead >= prev.retndRead {
-		v := float64(cur.retndRead-prev.retndRead) / cur.at.Sub(prev.at).Seconds()
-		out.RetndReadBps = &v
+	if attributable && prev.retnd != nil && cur.retnd != nil {
+		secs := cur.at.Sub(prev.at).Seconds()
+		if d := cur.retnd.Read[name] - prev.retnd.Read[name]; d >= 0 {
+			v := float64(d) / secs
+			out.RetndReadBps = &v
+		}
+		if d := cur.retnd.Written[name] - prev.retnd.Written[name]; d >= 0 {
+			v := float64(d) / secs
+			out.RetndWriteBps = &v
+		}
 	}
 	return out
 }

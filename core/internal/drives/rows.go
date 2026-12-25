@@ -30,6 +30,10 @@ type rowInput struct {
 	readEvery time.Duration
 }
 
+func retndShareMissing(why string) apicontract.DriveMissing {
+	return apicontract.DriveMissing{What: "retnd_share", Why: "How much of this drive's use is retnd's own is not available: " + why + "."}
+}
+
 func unreachableRow(sp SetPath, reason string) apicontract.Drive {
 	kind := string(KindUnknown)
 	if reason == "network share" {
@@ -38,7 +42,10 @@ func unreachableRow(sp SetPath, reason string) apicontract.Drive {
 	return apicontract.Drive{
 		ID: "unmapped-" + sp.BackupSetID, Path: sp.Path, Kind: kind, Health: "unknown",
 		Sets: []string{sp.BackupSetID}, Warnings: []apicontract.DriveWarning{},
-		Missing:         []apicontract.DriveMissing{{What: ReasonNotAvailable, Why: "The drive under this placement cannot be read: " + reason + "."}},
+		Missing: []apicontract.DriveMissing{
+			{What: ReasonNotAvailable, Why: "The drive under this placement cannot be read: " + reason + "."},
+			retndShareMissing("the volume cannot be mapped to a drive (" + reason + ")"),
+		},
 		YearsLeftReason: strp(ReasonNotAvailable),
 	}
 }

@@ -6,6 +6,7 @@ import (
 
 	"github.com/retnd/retnd/core/internal/config"
 	"github.com/retnd/retnd/core/internal/lifecycle"
+	"github.com/retnd/retnd/core/internal/model"
 	"github.com/retnd/retnd/core/internal/state"
 )
 
@@ -162,6 +163,46 @@ func SelectDue(records []state.Record, cfg config.Revalidation, now time.Time) [
 	out := make([]state.Record, len(due))
 	for i, c := range due {
 		out[i] = c.rec
+	}
+	return out
+}
+
+func SelectDueChangedFirst(records []state.Record, cfg config.Revalidation, now time.Time, changed map[model.ArtifactID]time.Time) []state.Record {
+	if cfg.MaxPerCycle <= 0 {
+		return nil
+	}
+	if len(changed) == 0 {
+		return SelectDue(records, cfg, now)
+	}
+
+	var front []state.Record
+	var rest []state.Record
+	for _, rec := range records {
+		if !eligibleStates[lifecycle.State(rec.State)] {
+			continue
+		}
+		if _, queued := changed[rec.Artifact]; queued {
+			front = append(front, rec)
+		} else {
+			rest = append(rest, rec)
+		}
+	}
+	sort.SliceStable(front, func(i, j int) bool {
+		ai, aj := changed[front[i].Artifact], changed[front[j].Artifact]
+		if !ai.Equal(aj) {
+			return ai.Before(aj)
+		}
+		return front[i].Artifact.String() < front[j].Artifact.String()
+	})
+
+	out := front
+	if len(out) < cfg.MaxPerCycle {
+		remaining := cfg
+		remaining.MaxPerCycle = cfg.MaxPerCycle - len(out)
+		out = append(out, SelectDue(rest, remaining, now)...)
+	}
+	if len(out) > cfg.MaxPerCycle {
+		out = out[:cfg.MaxPerCycle]
 	}
 	return out
 }

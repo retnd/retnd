@@ -89,6 +89,12 @@ func TestDrivesSettings_RefusalsWriteNothing(t *testing.T) {
 	if _, err := svc.UpdateDrivesSettings(ctx, apicontract.UpdateDrivesSettingsRequest{Devices: &notDevice}); !errors.Is(err, ErrInvalidRequest) {
 		t.Fatalf("a path that is not under /dev: %v", err)
 	}
+	negative := -5.0
+	badPrice := []apicontract.DriveDeviceSetting{{Path: "/dev/sda", BoughtFor: &negative, Currency: "EUR"}}
+	_, err := svc.UpdateDrivesSettings(ctx, apicontract.UpdateDrivesSettingsRequest{Devices: &badPrice})
+	if !errors.Is(err, ErrInvalidRequest) || !strings.Contains(err.Error(), "bought_for") || strings.Contains(err.Error(), ".price") {
+		t.Fatalf("the API names its own field, not the YAML key: %v", err)
+	}
 	after, _ := os.ReadFile(svc.configPath)
 	if string(before) != string(after) {
 		t.Fatal("a refused patch changed the file")

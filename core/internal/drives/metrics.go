@@ -99,13 +99,27 @@ func RenderMetrics(resp apicontract.DrivesResponse) string {
 				add("retnd_drive_rated_workload_tb_per_year", "gauge", "The maker's yearly workload rating in terabytes. Hard disks.", id, v)
 			}
 		}
+		for _, c := range []struct {
+			name, help string
+			v          *int64
+		}{
+			{"retnd_drive_retnd_read_bytes_total", "Bytes retnd itself read from this drive since retnd started. Absent where the volume cannot be mapped to one drive.", d.RetndReadBytes},
+			{"retnd_drive_retnd_written_bytes_total", "Bytes retnd itself wrote to this drive since retnd started. Absent where the volume cannot be mapped to one drive.", d.RetndWrittenBytes},
+		} {
+			if v, ok := ofInt(c.v); ok {
+				add(c.name, "counter", c.help, id, v)
+			}
+		}
 		if r := d.Rates; r != nil {
 			add("retnd_drive_read_bytes_per_second", "gauge", "Current read rate from the kernel's counters.", id, r.ReadBps)
 			add("retnd_drive_write_bytes_per_second", "gauge", "Current write rate from the kernel's counters.", id, r.WriteBps)
 			add("retnd_drive_read_operations_per_second", "gauge", "Current read operations per second.", id, r.ReadOpsPs)
 			add("retnd_drive_write_operations_per_second", "gauge", "Current write operations per second.", id, r.WriteOpsPs)
 			if v, ok := ofFloat(r.RetndReadBps); ok {
-				add("retnd_drive_retnd_read_bytes_per_second", "gauge", "Bytes per second retnd itself read, when one drive holds all its data.", id, v)
+				add("retnd_drive_retnd_read_bytes_per_second", "gauge", "Bytes per second retnd itself read from this drive.", id, v)
+			}
+			if v, ok := ofFloat(r.RetndWriteBps); ok {
+				add("retnd_drive_retnd_write_bytes_per_second", "gauge", "Bytes per second retnd itself wrote to this drive.", id, v)
 			}
 		}
 		for _, w := range d.Warnings {

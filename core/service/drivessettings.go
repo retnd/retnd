@@ -2,7 +2,9 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/retnd/retnd/core/apicontract"
@@ -83,6 +85,10 @@ func (b *BackupService) UpdateDrivesSettings(ctx context.Context, req apicontrac
 	}
 
 	if err := b.persistConfig(cfg); err != nil {
+		if errors.Is(err, ErrInvalidRequest) {
+			msg := strings.TrimPrefix(strings.ReplaceAll(err.Error(), ".price:", ".bought_for:"), ErrInvalidRequest.Error()+": ")
+			return apicontract.DrivesSettings{}, fmt.Errorf("%w: %s", ErrInvalidRequest, msg)
+		}
 		return apicontract.DrivesSettings{}, err
 	}
 	return b.DrivesSettings(ctx)

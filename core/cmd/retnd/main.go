@@ -409,6 +409,10 @@ commands:
                                                   this deployment, so this needs a route to it, and from a remote
                                                   terminal RETND_API_DEPLOYMENT_ID too. The same as
                                                   POST /api/v1/assurance/operations/{op}/cancel (EPIC Q)
+  assurance reads [--backup-set SOURCE/SET] [--json]
+                                                  bytes read from local copies today, the daily budget and read rate limit, and what each assurance
+                                                  priority would cost the enabled sets in bytes a day and in how long a flipped bit can go unnoticed.
+                                                  The same as GET /api/v1/assurance/reads
   assurance show <operation-id> [--json]
                                                   one scrub or recovery test by the operation id its start returned,
                                                   running or long finished: how it ended, the stage it reached, and its
@@ -1256,6 +1260,8 @@ commands:
                                                   host-scoped settings that are global only, each with the reason a backup
                                                   set cannot override it. A config that sets none reports the defaults
   settings assurance patch [--scrub-cadence D] [--scrub-strategy S] [--recovery-test-mode M]
+                        [--priority drive_life|integrity] [--scrub-read-budget-per-day BYTES]
+                        [--scrub-max-read-rate BYTES]
                         [--recovery-test-cadence D] [--recovery-test-validator ID]
                         [--recovery-test-builtin-check structure|off]
                         [--staging-root P] [--staging-ttl D] [--max-concurrent-full-reads N]
@@ -1286,7 +1292,7 @@ commands:
   backup-set assurance <source/backup-set> [--json]
                                                   one backup set's resolved assurance policy and whether it is the set's own
   backup-set assurance <source/backup-set> [--scrub-cadence D] [--scrub-strategy S]
-                          [--recovery-test-mode M] [--recovery-test-cadence D]
+                          [--priority drive_life|integrity] [--recovery-test-mode M] [--recovery-test-cadence D]
                           [--recovery-test-validator ID] [--recovery-test-builtin-check structure|off]
                           | --reset
                                                   patch that set's own block, or --reset it to follow the deployment's policy

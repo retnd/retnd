@@ -38,6 +38,7 @@ var assuranceVerbs = map[string]func(args []string) int{
 	"list":       cmdAssuranceList,
 	"show":       cmdAssuranceShow,
 	"validators": cmdAssuranceValidators,
+	"reads":      cmdAssuranceReads,
 }
 
 func cmdAssurance(args []string) int {
@@ -49,7 +50,7 @@ func cmdAssurance(args []string) int {
 			return verb(append(append([]string{}, args[:i]...), args[i+1:]...))
 		}
 	}
-	return usageError("assurance: expected `assurance list`, `assurance show <operation-id>`, `assurance cancel <operation-id>` or `assurance validators ...`")
+	return usageError("assurance: expected `assurance list`, `assurance reads`, `assurance show <operation-id>`, `assurance cancel <operation-id>` or `assurance validators ...`")
 }
 
 func cmdAssuranceCancel(args []string) int {

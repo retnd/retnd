@@ -35,6 +35,14 @@ func (f *syncFakeBackend) AssuranceDue(context.Context, service.AssuranceDueFilt
 	return nil, nil
 }
 
+func (f *syncFakeBackend) AssuranceReads(context.Context, string) (service.AssuranceReads, error) {
+	return service.AssuranceReads{}, nil
+}
+
+func (f *asyncFakeBackend) AssuranceReads(context.Context, string) (service.AssuranceReads, error) {
+	return service.AssuranceReads{}, nil
+}
+
 func (f *asyncFakeBackend) AssuranceSettings(context.Context) (service.AssuranceSettings, error) {
 	return service.AssuranceSettings{}, nil
 }

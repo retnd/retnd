@@ -245,6 +245,7 @@ func (s *Service) processArtifact(ctx context.Context, source transport.Source, 
 		s.logTransition(ctx, artifact, rec.State, out.Record.State, out.Detail)
 		if out.Record.Transfer != nil {
 			s.logger().TransferStats(ctx, artifact.String(), out.Record.Transfer.BytesTransferred, 0, out.Record.Transfer.Checksummed)
+			s.Reads.Wrote(bs.LocalPath, out.Record.Transfer.BytesTransferred)
 		}
 		rec = out.Record
 	}
