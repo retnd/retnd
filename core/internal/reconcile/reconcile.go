@@ -87,6 +87,7 @@ type Confirmation struct {
 	identity state.FileIdentity
 	readAt   time.Time
 	verdict  localValidity
+	copies   []state.Placement
 }
 
 const racyWindow = 2 * time.Second
@@ -99,7 +100,7 @@ func ReadBeforeDelete(ctx context.Context, deps Deps, rec state.Record) (Confirm
 	checker := deps.checker()
 	checker.full = true
 	checker.op = localread.OpDeleteGate
-	out := Confirmation{artifact: rec.Artifact, readAt: deps.now()}
+	out := Confirmation{artifact: rec.Artifact, readAt: deps.now(), copies: append([]state.Placement(nil), rec.Placements...)}
 	if path, ok := rec.ReadableLocalPath(); ok {
 		if info, err := checker.reads.Stat(path); err == nil {
 			out.path, out.identity = path, state.IdentityOf(info)
@@ -117,10 +118,8 @@ func (c *Confirmation) stillHolds(reads *localread.Reader, rec state.Record) boo
 	if path, ok := rec.ReadableLocalPath(); !ok || path != c.path {
 		return false
 	}
-	for _, p := range rec.Placements {
-		if p.LastFailureAt != nil && p.LastFailureAt.After(c.readAt) {
-			return false
-		}
+	if state.BadNewsSince(c.copies, rec.Placements) {
+		return false
 	}
 	info, err := reads.Stat(c.path)
 	if err != nil {
