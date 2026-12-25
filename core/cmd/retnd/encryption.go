@@ -3,8 +3,10 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
+	"net/http"
 	"os"
 	"os/signal"
 	"strconv"
@@ -263,6 +265,9 @@ func cmdEncryptionPolicy(args []string) int {
 		}
 		defer cleanup()
 		got, err := route.PatchEncryptionPolicy(ctx, req)
+		if req.ForgetPrevious != nil {
+			recordDirectEncryptionAction(ctx, route, "PATCH", "/encryption/policy", req, err)
+		}
 		if err != nil {
 			return fail(err)
 		}
@@ -279,13 +284,44 @@ func cmdEncryptionPolicy(args []string) int {
 			return fail(err)
 		}
 		defer cleanup()
-		got, err := route.ResetEncryptionPolicy(ctx, apicontract.EncryptionPolicyReset{GiveUpKeys: splitKeyIDs(*giveUp)})
+		resetReq := apicontract.EncryptionPolicyReset{GiveUpKeys: splitKeyIDs(*giveUp)}
+		got, err := route.ResetEncryptionPolicy(ctx, resetReq)
+		recordDirectEncryptionAction(ctx, route, "POST", "/encryption/policy/reset", resetReq, err)
 		if err != nil {
 			return fail(err)
 		}
 		return encryptionAnswer(*asJSON, got, func() { printEncryptionPolicy(got) })
 	}
 	return usageError("encryption policy: %q is not `patch` or `reset`", sub)
+}
+
+func recordDirectEncryptionAction(ctx context.Context, route encryptionRoute, method, path string, req any, outcome error) {
+	svc, direct := route.(*service.BackupService)
+	if !direct {
+		return
+	}
+	body, _ := json.Marshal(req)
+	line := cliecho.Echo(cliecho.Action{Method: method, Route: path, Body: body})
+	action := cliecho.APIAction{
+		Actor:       "cli",
+		Method:      method,
+		Route:       path,
+		Status:      http.StatusOK,
+		Gap:         line.Gap,
+		GapDetail:   line.GapDetail,
+		Placeholder: line.Placeholder,
+		Command:     line.Shell(),
+	}
+	switch {
+	case outcome == nil:
+	case errors.Is(outcome, service.ErrEncryptionKeyInUse):
+		action.Status, action.ErrorCode, action.Message = http.StatusConflict, "ENCRYPTION_KEY_IN_USE", outcome.Error()
+	case errors.Is(outcome, service.ErrOperationAlreadyRunning):
+		action.Status, action.ErrorCode, action.Message = http.StatusConflict, "OPERATION_ALREADY_RUNNING", outcome.Error()
+	default:
+		action.Status, action.ErrorCode, action.Message = http.StatusInternalServerError, "INTERNAL", outcome.Error()
+	}
+	svc.RecordAPIAction(ctx, action)
 }
 
 func splitKeyIDs(list string) []string {

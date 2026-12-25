@@ -54,4 +54,37 @@ test.describe("#1517 giving up copies for good, in the browser", () => {
       expect(await measureContrast(page, "1517 give up note " + theme, CARD + " [data-kept-references]")).toEqual([]);
     });
   }
+
+  test("a key file that goes away while the engine runs turns Forget into the confirmation, not a dead button", async ({ page }) => {
+    await open(page, "/settings", "encryption-external-file-gone");
+    const c = page.locator(CARD);
+    const kept = c.locator("[data-kept-reference]");
+    await expect(kept.getByRole("button", { name: "Forget" })).toBeEnabled();
+    await expect(kept.locator("[data-forget-off]")).toHaveCount(0);
+    await expect(kept.locator("[data-forget-note]")).toHaveText("This reference no longer resolves, so what it opens cannot be counted: Forget asks you to confirm.");
+    await kept.getByRole("button", { name: "Forget" }).click();
+    const dlg = dialog(page, "Forget this reference?");
+    await expect(dlg.locator("[data-give-up-key=" + "xk-2026-06-14-a" + "]")).toBeVisible();
+    await expect(dlg.getByRole("button", { name: "Give up the copies and forget" })).toBeDisabled();
+  });
+
+  test("removing the block says one thing per case and lists only the keys its references open", async ({ page }) => {
+    await open(page, "/settings", "encryption-external-forgettable");
+    const c = page.locator(CARD);
+    await c.getByRole("button", { name: "Remove the policy block" }).click();
+    const dlg = dialog(page, "Remove the encryption block?");
+    await expect(dlg).toContainText("will not open again");
+    await expect(dlg).not.toContainText("stay readable through their recorded keys");
+    await expect(dlg.locator("[data-give-up-key]")).not.toHaveCount(0);
+  });
+
+  test("removing the block with nothing at stake keeps the plain sentence", async ({ page }) => {
+    await open(page, "/settings", "encryption-on");
+    const c = page.locator(CARD);
+    await c.getByRole("button", { name: "Remove the policy block" }).click();
+    const dlg = dialog(page, "Remove the encryption block?");
+    await expect(dlg).toContainText("stay readable through their recorded keys");
+    await expect(dlg).not.toContainText("will not open again");
+    await expect(dlg.locator("[data-give-up-key]")).toHaveCount(0);
+  });
 });

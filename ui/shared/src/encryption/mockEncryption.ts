@@ -17,6 +17,7 @@ import { RetndError } from "@shared/api/contracts";
 import type { ApiErrorCode, AssuranceOperationRecord, RetndApi, ScrubStart, StorageMedium } from "@shared/api/contracts";
 import type { BackupArtifact } from "@shared/types/backup";
 import { keyRotateCommand } from "./encryptionCommands";
+import { keysRemovedWithTheBlock, referenceUnresolved } from "./keyStates";
 import type {
   CopyEncryption,
   EncryptionKey,
@@ -58,6 +59,7 @@ export const ENCRYPTION_SCENARIOS = [
   "encryption-external-rotation",
   "encryption-external-forgettable",
   "encryption-external-stranded",
+  "encryption-external-file-gone",
   "encryption-external-unchecked",
   "encryption-external-writer",
   "encryption-external-newer",
@@ -169,6 +171,15 @@ function externalKeys(scenario: string): EncryptionKey[] {
       externalKey(X_NEW, { createdAt: "2026-11-02T08:00:00Z", copiesRecording: 31 })
     ];
   }
+  if (scenario === "encryption-external-file-gone") {
+    return [
+      externalKey(X_OLD, {
+        status: "superseded", createdAt: "2026-06-14T08:00:00Z", resolvable: false, resolvability: "unreachable",
+        reason: "the key file is missing from this host", copiesRecording: 12
+      }),
+      externalKey(X_NEW, { createdAt: "2026-11-02T08:00:00Z", copiesRecording: 31 })
+    ];
+  }
   if (scenario === "encryption-external-replace") return [old];
   if (scenario === "encryption-external-orphan") return [keyOf("mk-2026-11-20-a", { createdAt: "2026-11-20T08:00:00Z", copiesRecording: 31 }), old];
   return [
@@ -194,6 +205,9 @@ function keptReferences(scenario: string): KeptReference[] {
   }
   if (scenario === "encryption-external-stranded") {
     return [{ index: 0, source: "env RETND_OLD_KEY", lastKeyId: null }];
+  }
+  if (scenario === "encryption-external-file-gone") {
+    return [{ index: 0, source: OLD_REFERENCE, lastKeyId: X_OLD }];
   }
   if (scenario === "encryption-external-forgettable") {
     return [
@@ -316,14 +330,15 @@ export function createMockEncryption(scenario: string, setIds: () => string[], m
           return Promise.reject(new RetndError({ code: "INVALID_REQUEST", message: "No kept reference at index " + patch.forgetPrevious.index + " has that description; read the policy again.", status: 400 }));
         }
         const holder = kept.lastKeyId ? keys.find((k) => k.id === kept.lastKeyId) : undefined;
-        if (holder && holder.copiesRecording > 0) {
+        const unresolved = referenceUnresolved(kept, keys);
+        if (holder && holder.copiesRecording > 0 && !unresolved) {
           return Promise.reject(refuse(
             "ENCRYPTION_KEY_IN_USE",
             "keycustody: the reference at index " + kept.index + " (" + kept.source + ") still opens " + holder.copiesRecording + " ACTIVE copies under key " + holder.id +
               "; move them first with `retnd encryption reencrypt --key " + holder.id + " --dry-run`, or keep it"
           ));
         }
-        if (!kept.lastKeyId) {
+        if (unresolved) {
           const giveUp = patch.forgetPrevious.giveUpKeys ?? [];
           const stranded = keys.filter((k) => k.provider === "external" && k.copiesRecording > 0 && k.resolvability !== "resolves" && !giveUp.includes(k.id));
           if (stranded.length > 0) {
@@ -389,7 +404,7 @@ export function createMockEncryption(scenario: string, setIds: () => string[], m
     },
     resetEncryptionPolicy: (req) => {
       const giveUp = req?.giveUpKeys ?? [];
-      const atStake = keys.filter((k) => k.provider === "external" && k.copiesRecording > 0 && !giveUp.includes(k.id));
+      const atStake = keysRemovedWithTheBlock({ keyProvider: provider }, previous, keys).filter((k) => !giveUp.includes(k.id));
       if (atStake.length > 0) {
         return Promise.reject(refuse(
           "ENCRYPTION_KEY_IN_USE",

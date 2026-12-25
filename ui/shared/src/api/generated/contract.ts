@@ -16,7 +16,7 @@ export const API_BASE_PATH = "/api/v1";
  *  A contract edited without regenerating changes this value, so the
  *  change is visible in review as well as to
  *  scripts/api/check-contract-drift.sh. */
-export const CONTRACT_SHA256 = "6b587ae8c634efa36bd285d0fe2d5b1a8f3e268b95a1328517d12f405042d18b";
+export const CONTRACT_SHA256 = "7ff1582b135ce1920f3d14910b1c90bcdac02bc0bd635aba9187aad669200bb1";
 
 /** Codes a server may actually put on the wire. */
 export const WIRE_ERROR_CODES = [
@@ -2484,7 +2484,7 @@ export const API_OPERATIONS: readonly ContractOperation[] = [
       400: ["INVALID_REQUEST"],
       401: ["UNAUTHENTICATED"],
       403: ["CSRF_TOKEN_MISSING", "CSRF_TOKEN_MISMATCH"],
-      409: ["ENCRYPTION_KEY_IN_USE"],
+      409: ["ENCRYPTION_KEY_IN_USE", "OPERATION_ALREADY_RUNNING"],
       500: ["INTERNAL"],
       503: ["ENCRYPTION_UNAVAILABLE", "NOT_CONFIGURED"],
     }
@@ -2505,7 +2505,7 @@ export const API_OPERATIONS: readonly ContractOperation[] = [
     errorCodes: {
       401: ["UNAUTHENTICATED"],
       403: ["CSRF_TOKEN_MISSING", "CSRF_TOKEN_MISMATCH"],
-      409: ["ENCRYPTION_KEY_IN_USE"],
+      409: ["ENCRYPTION_KEY_IN_USE", "OPERATION_ALREADY_RUNNING"],
       500: ["INTERNAL"],
       503: ["ENCRYPTION_UNAVAILABLE", "NOT_CONFIGURED"],
     }

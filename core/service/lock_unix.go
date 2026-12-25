@@ -388,3 +388,37 @@ func servingLockHeld(lockPath string) (bool, error) {
 	_ = unix.Flock(int(f.Fd()), unix.LOCK_UN)
 	return false, nil
 }
+
+type copiesLock struct {
+	f *os.File
+}
+
+func acquireCopiesLock(lockPath string, exclusive bool) (*copiesLock, error) {
+	f, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o600)
+	if errors.Is(err, os.ErrNotExist) {
+		return &copiesLock{}, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("service: open copies lock %s: %w", lockPath, err)
+	}
+	how, wait := unix.LOCK_SH, startupLockWait
+	if exclusive {
+		how, wait = unix.LOCK_EX, 0
+	}
+	if err := flockWithin(int(f.Fd()), how, wait); err != nil {
+		f.Close()
+		if errors.Is(err, unix.EWOULDBLOCK) {
+			return nil, fmt.Errorf("%w: %s", ErrCopiesLockBusy, lockPath)
+		}
+		return nil, fmt.Errorf("service: lock %s: %w", lockPath, err)
+	}
+	return &copiesLock{f: f}, nil
+}
+
+func (l *copiesLock) release() {
+	if l == nil || l.f == nil {
+		return
+	}
+	_ = unix.Flock(int(l.f.Fd()), unix.LOCK_UN)
+	l.f.Close()
+}

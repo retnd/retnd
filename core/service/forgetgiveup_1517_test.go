@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -60,5 +61,51 @@ func TestForgettingAndResettingWaitForARunningCycle_1517(t *testing.T) {
 	}
 	if _, err := f.b.ResetEncryptionPolicy(ctx, apicontract.EncryptionPolicyReset{}); !errors.Is(err, ErrOperationAlreadyRunning) {
 		t.Fatalf("resetting while a cycle holds the run lock = %v, want ErrOperationAlreadyRunning", err)
+	}
+}
+
+func TestForgettingAndResettingAreRefusedWhileAnotherProcessWritesCopies_1517(t *testing.T) {
+	f, _, refA := keptWorld1517(t)
+	ctx := context.Background()
+	if err := os.MkdirAll(filepath.Dir(f.b.state.Load().inner.Config.State.Database), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	release, err := HoldCopyWriting(f.b.configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.b.PatchEncryptionPolicy(ctx, apicontract.EncryptionPolicyPatch{ForgetPrevious: &apicontract.EncryptionForgetPrevious{Index: 0, Source: refA}})
+	if !errors.Is(err, ErrOperationAlreadyRunning) {
+		t.Fatalf("forgetting while another process writes copies = %v, want ErrOperationAlreadyRunning", err)
+	}
+	if _, err := f.b.ResetEncryptionPolicy(ctx, apicontract.EncryptionPolicyReset{}); !errors.Is(err, ErrOperationAlreadyRunning) {
+		t.Fatalf("resetting while another process writes copies = %v, want ErrOperationAlreadyRunning", err)
+	}
+	if got := keptList1517(t, f); len(got) != 1 || got[0] != refA {
+		t.Fatalf("a refused forget or reset changed the kept list: %v", got)
+	}
+	release()
+	if _, err := f.b.ResetEncryptionPolicy(ctx, apicontract.EncryptionPolicyReset{GiveUpKeys: nil}); errors.Is(err, ErrOperationAlreadyRunning) {
+		t.Fatalf("resetting after the other process finished = %v, want it to get past the lock", err)
+	}
+}
+
+func TestAProcessStartingToWriteCopiesIsHeldOffWhileAResetWrites_1517(t *testing.T) {
+	f, _, _ := keptWorld1517(t)
+	if err := os.MkdirAll(filepath.Dir(f.b.state.Load().inner.Config.State.Database), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	release, err := f.b.holdCopyingStill()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	lock, err := acquireCopiesLock(f.b.state.Load().inner.Config.State.Database+copiesLockSuffix, false)
+	if err == nil {
+		lock.release()
+		t.Fatal("a process took the copy-writing lock while a forget or reset holds it")
+	}
+	if !errors.Is(err, ErrCopiesLockBusy) {
+		t.Fatalf("held off with %v, want ErrCopiesLockBusy", err)
 	}
 }

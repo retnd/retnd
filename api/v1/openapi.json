@@ -28402,7 +28402,7 @@
             ]
           },
           "409": {
-            "description": "Refused: ENCRYPTION_KEY_IN_USE. forget_previous names an entry that still opens ACTIVE copies, or that does not resolve while ACTIVE copies record a key no resolvable reference opens; the message names the key and the dry run that moves them.",
+            "description": "Refused: ENCRYPTION_KEY_IN_USE. forget_previous names an entry that still opens ACTIVE copies, or that does not resolve while ACTIVE copies record a key no resolvable reference opens; the message names the keys, the copies and the confirmation that gives them up. OPERATION_ALREADY_RUNNING: a forget_previous waits for the run lock, and a backup cycle holds it (in this process, or in another one writing copies on the same host).",
             "content": {
               "application/json": {
                 "schema": {
@@ -28411,7 +28411,8 @@
               }
             },
             "x-error-codes": [
-              "ENCRYPTION_KEY_IN_USE"
+              "ENCRYPTION_KEY_IN_USE",
+              "OPERATION_ALREADY_RUNNING"
             ]
           },
           "500": {
@@ -28512,7 +28513,7 @@
             ]
           },
           "409": {
-            "description": "Refused: ENCRYPTION_KEY_IN_USE. A reference kept for reading, or the current external provider, still opens ACTIVE copies, or does not resolve while ACTIVE copies record a key no resolvable reference opens; the message names the keys, the copies and the confirmation that gives them up. OPERATION_ALREADY_RUNNING: a backup cycle holds the run lock.",
+            "description": "Refused: ENCRYPTION_KEY_IN_USE. A reference kept for reading, or the current external provider, still opens ACTIVE copies, or does not resolve while ACTIVE copies record a key no resolvable reference opens; the message names the keys, the copies and the confirmation that gives them up. OPERATION_ALREADY_RUNNING: a backup cycle holds the run lock, in this process or in another one writing copies on the same host.",
             "content": {
               "application/json": {
                 "schema": {
@@ -28521,7 +28522,8 @@
               }
             },
             "x-error-codes": [
-              "ENCRYPTION_KEY_IN_USE"
+              "ENCRYPTION_KEY_IN_USE",
+              "OPERATION_ALREADY_RUNNING"
             ]
           },
           "500": {

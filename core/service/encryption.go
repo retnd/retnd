@@ -315,6 +315,11 @@ func (b *BackupService) PatchEncryptionPolicy(ctx context.Context, req apicontra
 			return apicontract.EncryptionPolicy{}, fmt.Errorf("%w: a backup cycle is in progress, and a copy it is writing cannot be counted yet; try again when it ends", ErrOperationAlreadyRunning)
 		}
 		defer b.runOnce.Unlock()
+		releaseCopies, err := b.holdCopyingStill()
+		if err != nil {
+			return apicontract.EncryptionPolicy{}, err
+		}
+		defer releaseCopies()
 	}
 	var kept, named *secretref.Ref
 	cfg, err := b.writeEncryptionConfig(func(cfg *config.Config) error {
@@ -386,6 +391,11 @@ func (b *BackupService) ResetEncryptionPolicy(ctx context.Context, req apicontra
 		return apicontract.EncryptionPolicy{}, fmt.Errorf("%w: a backup cycle is in progress, and a copy it is writing cannot be counted yet; try again when it ends", ErrOperationAlreadyRunning)
 	}
 	defer b.runOnce.Unlock()
+	releaseCopies, err := b.holdCopyingStill()
+	if err != nil {
+		return apicontract.EncryptionPolicy{}, err
+	}
+	defer releaseCopies()
 	cfg, err := b.writeEncryptionConfig(func(cfg *config.Config) error {
 		blk, _ := cfg.DeclaredRetainedCopyEncryption()
 		dropped := slices.Clone(blk.PreviousExternalKeys)

@@ -69,7 +69,7 @@ import { endSentence, suiteWithoutKey } from "./encryptionState";
 import { ForgetDialog, GiveUpNotice, SupersedeDialog } from "./KeyLifecycleDialogs";
 import { KeptReferences } from "./KeptReferences";
 import { KeysTable } from "./KeysTable";
-import { externalWriter, holderChip, holderOf, managedWriter, supersedable, supersedeNote, keyUnresolvable, writtenKeys } from "./keyStates";
+import { externalWriter, holderChip, holderOf, keysRemovedWithTheBlock, managedWriter, referenceUnresolved, supersedable, supersedeNote, keyUnresolvable, writtenKeys } from "./keyStates";
 import { ReencryptDialog } from "./ReencryptDialog";
 import { readKeys, readPolicy, readSuites } from "./offered";
 import { SuiteChangeFlow, SuiteChoice } from "./SuiteControls";
@@ -176,7 +176,7 @@ export function EncryptionCard({ readOnly }: { readOnly: boolean }) {
   const unconfirmed = keyList.filter((k) => k.status !== "retired" && k.provider !== "external" && !k.bundleConfirmed);
   const unresolvable = keyList.filter(keyUnresolvable);
   const kept = p.previousExternalKeys ?? [];
-  const atStake = keyList.filter((k) => k.provider === "external" && k.copiesRecording > 0).map((k) => ({ id: k.id, copies: k.copiesRecording }));
+  const atStake = keysRemovedWithTheBlock(p, kept, keyList).map((k) => ({ id: k.id, copies: k.copiesRecording }));
   const resetGiveUp = resetAccepted ? atStake.map((k) => k.id) : [];
   const writer = externalWriter(p);
   const supersedeNotes = new Map(supersedable(keyList, kept, writer, writtenKeys(p)).map((k) => [k.id, supersedeNote(k, kept, writer)] as const));
@@ -442,12 +442,14 @@ export function EncryptionCard({ readOnly }: { readOnly: boolean }) {
         onConfirm={() => void act(() => api.resetEncryptionPolicy({ giveUpKeys: resetGiveUp }), "the policy block was not removed").then((ok) => ok && mountedRef.current && close())}
       >
         <p style={{ margin: 0 }}>
-          The deployment resolves to off with no key provider. Copies already written stay encrypted and stay readable through their recorded keys.
+          {atStake.length > 0
+            ? "The deployment resolves to off with no key provider, and the references below are removed. Copies already written stay encrypted. Those under a managed key stay readable through it; those under the external keys below will not open again."
+            : "The deployment resolves to off with no key provider. Copies already written stay encrypted and stay readable through their recorded keys."}
         </p>
         {atStake.length > 0 ? (
           <GiveUpNotice
             keys={atStake}
-            intro="These external keys have ACTIVE copies, and removing the block stops the references that open them:"
+            intro="These external keys have ACTIVE copies, and removing the block removes the references that open them:"
             accepted={resetAccepted}
             onChange={setResetAccepted}
           />
@@ -504,7 +506,7 @@ export function EncryptionCard({ readOnly }: { readOnly: boolean }) {
       {dialog?.kind === "forget" ? (
         <ForgetDialog
           reference={dialog.reference}
-          stranded={dialog.reference.lastKeyId === null ? keyList.filter((k) => k.provider === "external" && k.copiesRecording > 0 && k.resolvability !== "resolves").map((k) => ({ id: k.id, copies: k.copiesRecording })) : []}
+          stranded={referenceUnresolved(dialog.reference, keyList) ? keyList.filter((k) => k.provider === "external" && k.copiesRecording > 0 && k.resolvability !== "resolves").map((k) => ({ id: k.id, copies: k.copiesRecording })) : []}
           busy={busy}
           failure={failure}
           onCancel={close}
