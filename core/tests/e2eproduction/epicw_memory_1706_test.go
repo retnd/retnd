@@ -191,8 +191,10 @@ func TestTheEngineDocStatesTheMemoryOfAWholeRunAndWhatHappensWhenItDoesNotFit_17
 		"collector",
 		"the kernel kills the process",
 		"left consistent",
-		"GOMEMLIMIT",
-		"soft memory limit",
+		"Nothing already stored is lost",
+		"512 MiB covers about 200,000",
+		"500,000",
+		"a million wants 2 GiB",
 	} {
 		if !strings.Contains(section, want) {
 			t.Errorf("the %q section of %s does not say %q", epicWMemoryTitle, epicWEngineDocPath, want)

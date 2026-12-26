@@ -16,7 +16,7 @@ func TestTheEngineIsRecommendedOneGiBAndTheFormulaIsWrittenBesideIt_1706(t *test
 		text := string(raw)
 
 		if strings.Contains(text, "memory_recommended: 512Mi") {
-			t.Errorf("%s still recommends 512Mi for the engine, which the measured line puts at about 380,000 entries", path)
+			t.Errorf("%s still recommends 512Mi for the engine, which the measured line puts at about 200,000 entries", path)
 		}
 
 		_, engine, found := strings.Cut(text, "    engine:\n      memory_idle: 128Mi\n")
@@ -24,7 +24,7 @@ func TestTheEngineIsRecommendedOneGiBAndTheFormulaIsWrittenBesideIt_1706(t *test
 			t.Errorf("%s does not recommend 1Gi for the engine", path)
 		}
 
-		for _, want := range []string{"250 MiB plus 0.7 KiB", "512Mi covers about 380,000", "1Gi about 1,100,000"} {
+		for _, want := range []string{"250 MiB plus 0.7 KiB", "512Mi covers about 200,000", "1Gi about 500,000", "2Gi for 1m"} {
 			if !strings.Contains(text, want) {
 				t.Errorf("%s does not say %q beside the memory figure", path, want)
 			}

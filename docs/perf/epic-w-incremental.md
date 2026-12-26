@@ -92,8 +92,7 @@ verify and in maintenance (which keep the decoded directories and a set of the c
 use), a fixed buffer pool (up to about 130 MiB plus 24 MiB per CPU) and the collector's
 headroom, which is roughly half of the resident set at the default settings (the live Go
 heap peaked at about 169 MB, 429 MB and 430 MB). The first three belong to the embedded
-engine. The soft memory limit the process now sets at start cuts the fourth when memory is
-short.
+engine, and this repository does not change them.
 
 **The budget that replaces it.** A line through the two wide points is a base of 240 MiB
 plus 0.60 KiB per entry (0.68 KiB for `mostly-directories-1m`). The budget is
@@ -128,10 +127,8 @@ host, with the working directory on a Docker volume whose disk is an external dr
 Every record has `workloads_before_in_process` at 0, so each resident-memory figure is of
 a process that ran one workload. The raw records are committed beside this page, as
 `docs/perf/epic-w-incremental/records-<workload>.jsonl`, byte for byte as the run wrote
-them. The soft memory limit the process now sets at start is half of the smaller of the
-container's limit and the host's memory, here about 5.8 GiB against a largest resident set
-of 899 MiB, so it does not bind on this host and the recorded figures stand without a
-repeat. **No NAS-class disk has been measured**, and a NAS with spinning disks will read a
+them. The container had no memory limit of its own below the host's, so the figures are what the process
+holds, not what a capped container needs. **No NAS-class disk has been measured**, and a NAS with spinning disks will read a
 large tree more slowly than anything here. The operator-facing text that quotes these
 numbers has to say so unless a NAS-class run is added.
 

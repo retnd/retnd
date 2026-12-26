@@ -96,7 +96,6 @@ func cmdDaemon(args []string) int {
 	defer cleanup()
 
 	logStartup(ctx, svc.Logger, app.BuildVersionInfo(version, commit))
-	logMemoryLimit(ctx, svc.Logger, startMemoryLimit)
 
 	// The cadence is read off the configuration svc was built from
 	// (issue #845: a backup set may override poll_interval, so there is

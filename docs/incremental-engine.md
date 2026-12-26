@@ -346,23 +346,24 @@ collector's headroom, which is about half of what the process holds at the defau
 settings. The first three belong to the embedded engine and this repository does not
 change them.
 
-The process sets a soft memory limit when it starts, to cut the collector's headroom
-when memory is short: half of the smaller of the container's memory limit and the host's
-memory, and never less than 256 MiB. A `GOMEMLIMIT` in the environment wins and is left
-alone. There is no configuration key for it. The daemon logs one line at start with the
-limit, where it came from, and how many files and directories that memory covers by the
-line above. It cannot make a tree fit that does not: it takes the headroom, not the
-per-entry cost.
+The formula is what the process holds, not what a container needs: a container also counts
+the files the run writes and reads through the page cache and the temporary files, and a
+container sitting at its limit has no room for a spike. So size it with headroom. On the
+numbers above and the runs inside capped containers on 2026-12-26 (diagnosis runs, two of
+each, not a benchmark), 512 MiB covers about 200,000 files and directories (not run, from
+the line), 1 GiB about 500,000 (two runs of 500,000, both finished, peaking at about 505
+and 471 MiB), and a tree of a million wants 2 GiB. A million entries in 1.5 GiB was
+killed in one of two runs and in 1 GiB in one of two, and 2 GiB has not been run.
 
-When a tree does not fit, the kernel kills the process, and the engine writes no line of
-its own first. The repository and the catalog are left consistent by design (the source is
-only read, the snapshot manifest is written last, and the next start reconciles), but the
-run repeats and fails the same way, and the daemon that died runs every other set too, so
-one set with a few million entries stops the backups of all of them. A 2 GB container with
-3 million entries wants about 2.3 GiB by the line above, so expect it to be killed. With the
-soft limit at 1 GiB the live heap may fit, which is an estimate from the million-entry
-run: no run inside a capped container has been recorded yet, and the numbers above do not
-claim one. The compose file recommends 1Gi for the engine, which covers about 1,100,000
+When a tree does not fit, the kernel kills the process, and retnd writes no line of its
+own first, because the kernel gives it no chance to. Look for the exit status 137 or the
+out-of-memory kill in the container's own log. Nothing already stored is lost: the source
+is only read, the snapshot manifest is written last, the repository and the catalog are
+left consistent by design, and the next start reconciles. But the run repeats and fails
+the same way, and the daemon that died runs every other set too, so one set with a few
+million entries stops the backups of all of them. A 2 GB container with 3 million entries
+wants about 2.3 GiB by the line above, so expect it to be killed. The compose file
+recommends 1Gi for the engine, which is the small default and not enough for a million
 entries.
 
 ## The five numbers a run reports
