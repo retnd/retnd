@@ -796,7 +796,8 @@ function wireBackupSetSpec(req: CreateBackupSetRequest): WireBackupSetSpec {
     verification_level: req.verificationLevel,
     verification_sample_percent: req.verificationSamplePercent,
     verification_full_every_seconds: req.verificationFullEverySeconds,
-    verification_restore_drill_every_seconds: req.verificationRestoreDrillEverySeconds
+    verification_restore_drill_every_seconds: req.verificationRestoreDrillEverySeconds,
+    max_entries: req.maxEntries
   };
 }
 
@@ -1061,7 +1062,8 @@ function fromWireBackupSet(bs: WireBackupSet, health?: WireBackupSetHealth): Bac
             verificationFullEverySeconds: counter(bs.verification_full_every_seconds),
             verificationRestoreDrillEverySeconds: counter(
               bs.verification_restore_drill_every_seconds
-            )
+            ),
+            maxEntries: bs.max_entries || null
           }
         : null
   };
@@ -2676,7 +2678,7 @@ function wireBackupSetPatch(patch: BackupSetPatch): Record<string, unknown> {
   // a pre-granted re-trust.
   put("acknowledge_repoint", patch.acknowledgeRepoint);
   put("acknowledge_host_key_change", patch.acknowledgeHostKeyChange);
-  // EPIC K's four editable incremental settings (issue #788). `put`
+  // EPIC K's editable incremental settings (issue #788). `put`
   // drops undefined, which is what keeps a per-box Save from clearing
   // the boxes it was not about; an explicit 0 on either cadence is a
   // real request ("never raise the level on a schedule") and reaches the
@@ -2691,6 +2693,7 @@ function wireBackupSetPatch(patch: BackupSetPatch): Record<string, unknown> {
   put("verification_sample_percent", patch.verificationSamplePercent);
   put("verification_full_every_seconds", patch.verificationFullEverySeconds);
   put("verification_restore_drill_every_seconds", patch.verificationRestoreDrillEverySeconds);
+  put("max_entries", patch.maxEntries);
   return body;
 }
 

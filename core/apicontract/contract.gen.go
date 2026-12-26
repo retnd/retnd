@@ -37,7 +37,7 @@ const (
 // hashes api/v1/openapi.json and compares. The full byte-for-byte
 // comparison still lives in scripts/api/check-contract-drift.sh, which is
 // the only thing that can also catch a hand edit to the body of this file.
-const ContractSHA256 = "890be5b3a6ce0237c238d5accfc89e361b3ff7600064c68f5b05ee3b5be9dba6"
+const ContractSHA256 = "338eac91a1c3032b7522c1c3ae067ee2c299e2bab6bb7071db732d64adc423c8"
 
 // ErrorCode is a stable, machine-readable failure token. The human-readable
 // message beside it on the wire MAY change without notice; this may not.
@@ -3039,6 +3039,7 @@ type BackupSet struct {
 	ID                                   string           `json:"id"`
 	Include                              []string         `json:"include"`
 	LocalPath                            string           `json:"local_path"`
+	MaxEntries                           int              `json:"max_entries,omitempty"`
 	Name                                 string           `json:"name"`
 	PollIntervalSeconds                  *int             `json:"poll_interval_seconds"`
 	Port                                 int              `json:"port"`
@@ -3192,6 +3193,7 @@ type BackupSetSpec struct {
 	Include                              []string                     `json:"include"`
 	KnownHostsLine                       string                       `json:"known_hosts_line"`
 	LocalPath                            string                       `json:"local_path"`
+	MaxEntries                           *int                         `json:"max_entries,omitempty"`
 	Name                                 string                       `json:"name"`
 	Port                                 int                          `json:"port"`
 	ReadOnly                             bool                         `json:"read_only"`
@@ -6248,6 +6250,7 @@ type UpdateBackupSetRequest struct {
 	Include                              *[]string `json:"include"`
 	KnownHostsLine                       *string   `json:"known_hosts_line"`
 	LocalPath                            *string   `json:"local_path"`
+	MaxEntries                           *int      `json:"max_entries,omitempty"`
 	PollIntervalSeconds                  *int      `json:"poll_interval_seconds"`
 	Port                                 *int      `json:"port"`
 	RemotePath                           *string   `json:"remote_path"`

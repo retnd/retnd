@@ -190,6 +190,8 @@ const (
 
 	EventSnapshotRestorePointUnfinished = "snapshot_restore_point_unfinished"
 
+	EventSnapshotMemoryWarning = "snapshot_memory_warning"
+
 	EventRepositoryMaintenance = "repository_maintenance"
 
 	// EventRetry records one FR-22 bounded-backoff retry attempt.
@@ -880,6 +882,16 @@ func (l *Logger) SnapshotRestorePointUnfinished(ctx context.Context, backupSet, 
 		slog.String("snapshot", snapshot),
 		slog.Int("attempts", attempts),
 		slog.String("reason", reason),
+	)
+}
+
+func (l *Logger) SnapshotMemoryWarning(ctx context.Context, backupSet, warning string, entries, estimatedBytes, limitBytes int64, limitSource string) {
+	l.emitMarked(ctx, LevelWarn, mark{result: ResultWarn}, EventSnapshotMemoryWarning, warning,
+		slog.String("backup_set", backupSet),
+		slog.Int64("entries", entries),
+		slog.Int64("estimated_bytes", estimatedBytes),
+		slog.Int64("limit_bytes", limitBytes),
+		slog.String("limit_source", limitSource),
 	)
 }
 

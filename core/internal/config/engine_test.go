@@ -145,7 +145,7 @@ func TestValidate_AnOmittedEngineResolvesToArtifact(t *testing.T) {
 // engineKeyLine matches a YAML mapping key this change introduces, at any
 // indentation. FR-35 forbids any of them appearing in a file that never
 // configured one.
-var engineKeyLine = regexp.MustCompile(`(?m)^\s*(engine|uuid|repository_domain|repository_domains|source_consistency|verification_level|verification_sample_percent|verification_full_every|verification_restore_drill_every|source_mount_prefix):`)
+var engineKeyLine = regexp.MustCompile(`(?m)^\s*(engine|uuid|repository_domain|repository_domains|source_consistency|verification_level|verification_sample_percent|max_entries|verification_full_every|verification_restore_drill_every|source_mount_prefix):`)
 
 // TestMarshal_ANoEngineConfigGainsNoEngineKeys is FR-35's round-trip rule
 // held at the one place that can hold it byte for byte: the marshaler
@@ -186,6 +186,7 @@ func TestMarshal_ANoEngineConfigGainsNoEngineKeys(t *testing.T) {
 					bs.ConsistencyConfig = ""
 					bs.VerificationLevelConfig = ""
 					bs.VerificationSamplePercentConfig = 0
+					bs.MaxEntries = 0
 					bs.VerificationFullEvery = 0
 					bs.VerificationRestoreDrillEvery = 0
 					bs.SourceMountPrefix = ""

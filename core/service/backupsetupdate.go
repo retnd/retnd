@@ -113,12 +113,10 @@ type UpdateBackupSetRequest struct {
 	// impossible value available to mean "none".
 	PollInterval *time.Duration
 
-	// EPIC K's editable verification budget (#788). See the note above
-	// isEmpty for why these five and not the engine, the uuid or the
-	// repository domain.
 	SourceConsistency             *string
 	VerificationLevel             *string
 	VerificationSamplePercent     *int
+	MaxEntries                    *int
 	VerificationFullEvery         *time.Duration
 	VerificationRestoreDrillEvery *time.Duration
 
@@ -206,7 +204,7 @@ type UpdateBackupSetRequest struct {
 
 // EPIC K's editable verification budget (#788).
 //
-// These five and no more. A set's engine, its lineage uuid and its
+// The budget and the entry ceiling, and no more. A set's engine, its lineage uuid and its
 // repository domain are NOT editable here, and the omission is the
 // decision: changing any of the three is a migration rather than an
 // edit. An engine change would leave a catalog of snapshots nothing
@@ -239,7 +237,7 @@ func (r UpdateBackupSetRequest) isEmpty() bool {
 		r.SSHKeyID == nil && r.KnownHostsLine == nil &&
 		r.PollInterval == nil &&
 		r.SourceConsistency == nil && r.VerificationLevel == nil &&
-		r.VerificationSamplePercent == nil &&
+		r.VerificationSamplePercent == nil && r.MaxEntries == nil &&
 		r.VerificationFullEvery == nil && r.VerificationRestoreDrillEvery == nil
 }
 
@@ -623,6 +621,9 @@ func applyBackupSetUpdate(bs config.BackupSet, req UpdateBackupSetRequest) confi
 	}
 	if req.VerificationSamplePercent != nil {
 		bs.VerificationSamplePercentConfig = *req.VerificationSamplePercent
+	}
+	if req.MaxEntries != nil {
+		bs.MaxEntries = *req.MaxEntries
 	}
 	// Zero clears a cadence, so the key leaves the operator's file
 	// entirely (omitempty on the config field) and the set goes back to

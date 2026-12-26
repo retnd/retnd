@@ -56,6 +56,7 @@ func cmdRun(args []string) int {
 	// ingestion reason and a move reason at once, and an operator reading
 	// stderr needs both sentences rather than whichever one was checked
 	// first.
+	snapshotNotices(os.Stderr, report)
 	code := cycleExit(os.Stderr, verdicts...)
 	if moveCode := moveExit(os.Stderr, report); moveCode > code {
 		code = moveCode

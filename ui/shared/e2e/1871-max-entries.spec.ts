@@ -56,6 +56,7 @@ for (const theme of ["light", "dark"] as const) {
     await toVerification(page);
     await setTheme(page, theme);
     failures.push(...(await measureContrast(page, "wizard " + theme, '[data-testid="max-entries-field"]')));
+    failures.push(...(await measureBorders(page, "wizard field " + theme, '[data-testid="max-entries-field"] input')));
     expect(failures).toEqual([]);
   });
 }

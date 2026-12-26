@@ -253,7 +253,8 @@ describe("the patch builder", () => {
     verificationLevel: "content_sample",
     samplePercent: "5",
     fullEveryDays: "7",
-    drillEveryDays: "30"
+    drillEveryDays: "30",
+    maxEntries: ""
   };
 
   it("reads a stored block into the boxes an operator sees", async () => {
@@ -268,7 +269,8 @@ describe("the patch builder", () => {
       verificationLevel: "structural",
       samplePercent: "",
       fullEveryDays: "",
-      drillEveryDays: ""
+      drillEveryDays: "",
+      maxEntries: ""
     });
   });
 

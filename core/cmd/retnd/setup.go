@@ -17,6 +17,7 @@ import (
 	"github.com/retnd/retnd/core/internal/config"
 	"github.com/retnd/retnd/core/internal/obs"
 	"github.com/retnd/retnd/core/internal/placement"
+	"github.com/retnd/retnd/core/internal/snapshotlifecycle"
 	"github.com/retnd/retnd/core/internal/transport"
 	"github.com/retnd/retnd/core/internal/transport/rclone"
 	"github.com/retnd/retnd/core/prerename"
@@ -553,6 +554,20 @@ func cycleExit(w io.Writer, verdicts ...app.CycleVerdict) int {
 		}
 	}
 	return code
+}
+
+func snapshotNotices(w io.Writer, report app.CycleReport) {
+	for _, set := range report.Sets {
+		if set.Snapshot == nil {
+			continue
+		}
+		if set.Snapshot.MemoryWarning != "" {
+			_, _ = fmt.Fprintf(w, cliecho.Binary+": %s: warning: %s\n", set.Set, set.Snapshot.MemoryWarning)
+		}
+		if errors.Is(set.Snapshot.Err, snapshotlifecycle.ErrEntryCeilingExceeded) {
+			_, _ = fmt.Fprintf(w, cliecho.Binary+": %s: %v\n", set.Set, set.Snapshot.Err)
+		}
+	}
 }
 
 // moveExit is cycleExit's FR-30 half: the exit status a cycle's move pass

@@ -220,6 +220,7 @@ type BackupSet struct {
 	SourceConsistency             string
 	VerificationLevel             string
 	VerificationSamplePercent     int
+	MaxEntries                    int
 	VerificationFullEvery         time.Duration
 	VerificationRestoreDrillEvery time.Duration
 	SourceMountPrefix             string
@@ -443,6 +444,7 @@ type CreateBackupSetRequest struct {
 	SourceConsistency             string
 	VerificationLevel             string
 	VerificationSamplePercent     *int
+	MaxEntries                    *int
 	VerificationFullEvery         *time.Duration
 	VerificationRestoreDrillEvery *time.Duration
 
@@ -592,6 +594,9 @@ func newBackupSetFor(configPath, sourceName, keyFile string, req CreateBackupSet
 	}
 	if req.VerificationSamplePercent != nil {
 		newSet.VerificationSamplePercentConfig = *req.VerificationSamplePercent
+	}
+	if req.MaxEntries != nil {
+		newSet.MaxEntries = *req.MaxEntries
 	}
 	if req.VerificationFullEvery != nil {
 		newSet.VerificationFullEvery = config.Duration(*req.VerificationFullEvery)
@@ -1193,6 +1198,7 @@ func toServiceBackupSet(cfg *config.Config, configPath, sourceName string, bs co
 		SourceConsistency:             string(bs.Consistency),
 		VerificationLevel:             string(bs.VerificationLevel),
 		VerificationSamplePercent:     bs.VerificationSamplePercentConfig,
+		MaxEntries:                    bs.MaxEntries,
 		VerificationFullEvery:         bs.VerificationFullEvery.Duration(),
 		VerificationRestoreDrillEvery: bs.VerificationRestoreDrillEvery.Duration(),
 		SourceMountPrefix:             bs.SourceMountPrefix,

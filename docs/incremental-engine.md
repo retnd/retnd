@@ -382,8 +382,9 @@ bound and not a tight one. With a cpuset of 4 and the plain sizes, 500,000 in 1 
 (peaking at 515 MiB), but 100,000 mostly-directory entries in 512 MiB was killed once, so
 give that shape 1 GiB.
 
-When a tree does not fit, the kernel kills the process, and retnd writes no line of its
-own first, because the kernel gives it no chance to. Look for the exit status 137 or the
+When a tree does not fit, the kernel kills the process, and retnd writes no line about the
+kill, because the kernel gives it no chance to (it does warn before the run, see the next
+section). Look for the exit status 137 or the
 out-of-memory kill in the container's own log. Nothing already stored is lost: the source
 is only read, the snapshot manifest is written last, the repository and the catalog are
 left consistent by design, and the next start reconciles. But the run repeats and fails
@@ -392,6 +393,39 @@ million entries stops the backups of all of them. A 2 GB container with 3 millio
 wants about 2.3 GiB by the line above, so expect it to be killed. The compose file
 recommends 1Gi for the engine, which is the small default and not enough for a million
 entries.
+
+### The warning before a run that may not fit, and the entry ceiling
+
+Before each incremental run I compare the formula above with the memory the process can have:
+the smallest of the container's limit (cgroup v2 `memory.max` or v1
+`memory.limit_in_bytes`, on the process's own group and the groups above it) and the host's
+`MemTotal`. When the estimate is larger, retnd writes one `snapshot_memory_warning` event with
+the entries, the estimate, the limit and the file the limit came from. You see it in the log,
+on stderr when you use `retnd run`, and in the backup set's activity feed in the browser. The
+run starts anyway. The warning uses the formula as it is, so it leaves out the headroom, the
+page cache and the CPUs described above: no warning is not a promise that the run fits.
+
+The number of entries comes from the set's newest run that stored a snapshot (its files plus its
+directories, not `entries_scanned`, which leaves directories out). A set with no such run gets
+its source listed once before the run, without reading any file, and the listing stops at the
+first entry that does not fit, so the warning then says "at least". Every later run uses the
+recorded number and lists nothing extra. If I can't read the memory or count the source
+(macOS has neither file, for example), nothing is said.
+
+If you would rather have a run stop than risk the process, set a ceiling:
+
+```yaml
+engine: kopia
+max_entries: 500000
+```
+
+or `retnd backup-set patch <id> --max-entries 500000`, or "Most files and directories in one
+run" on the backup set's page. The run counts what it finds, files and directories, and stops at
+the first one over. It fails with `SNAPSHOT_ENTRY_CEILING_EXCEEDED` at the start of its error,
+writes no manifest and leaves the earlier restore points as they are. Only that run's own count
+refuses it: a set that was too large yesterday and is smaller today just runs. File content
+stored before the stop stays in the repository unreferenced until maintenance removes it. No key
+means no ceiling, and `--max-entries 0` takes one away.
 
 ## The five numbers a run reports
 
@@ -1240,6 +1274,7 @@ Backup-set level:
 | `repository_domain` | `--repository-domain` (create only) | **none; required** | `kopia` only; refused for `artifact` |
 | `source_consistency` | `--source-consistency` | `live_best_effort` | `kopia` |
 | `verification_level` | `--verification-level` | `structural` for a key left out of a file; a create writes `content_sample` | `kopia` |
+| `max_entries` | `--max-entries` | no ceiling | `kopia` only; refused for `artifact` |
 | `verification_sample_percent` | `--verification-sample-percent` | the engine's own default; a create writes 5 | `kopia` |
 | `verification_full_every` | `--verification-full-every` | never for a key left out; a create writes 7 days | `kopia` |
 | `verification_restore_drill_every` | `--verification-restore-drill-every` | never for a key left out; a create writes 30 days | `kopia` |

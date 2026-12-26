@@ -312,6 +312,22 @@ function IncrementalConfiguration({
             </Note>
           </fieldset>
 
+          <fieldset style={FIELDSET} disabled={saving} data-testid="max-entries-field">
+            <legend style={LEGEND}>Size of one run</legend>
+            <BudgetField
+              label="Most files and directories in one run"
+              wire="max_entries"
+              placeholder="no ceiling"
+              value={draft.maxEntries}
+              error={errors.maxEntries}
+              onChange={(next) => setDraft({ ...draft, maxEntries: next })}
+            />
+            <Note>
+              A run that finds more stops and stores no restore point. Earlier restore points stay as
+              they are. An empty box is no ceiling.
+            </Note>
+          </fieldset>
+
           {saveError ? (
             <ErrorState
               message={saveError.message}
@@ -390,6 +406,15 @@ function IncrementalConfiguration({
               wire="verification_restore_drill_every_seconds"
               value={cadenceSummary(settings.verificationRestoreDrillEverySeconds)}
             />
+            <Row
+              label="Most files and directories in one run"
+              wire="max_entries"
+              value={
+                <span data-testid="max-entries-row">
+                  {settings.maxEntries === null ? "No ceiling" : settings.maxEntries.toLocaleString()}
+                </span>
+              }
+            />
           </Rows>
 
           <div>
@@ -408,8 +433,8 @@ function IncrementalConfiguration({
   );
 }
 
-/** One number in the verification budget, with the sentence that refuses
- *  it underneath. A number input, because these three are numbers and a
+/** One number of this set's settings, with the sentence that refuses
+ *  it underneath. A number input, because these are all numbers and a
  *  NAS console is frequently driven on a tablet where that is the
  *  difference between a keypad and a keyboard. */
 function BudgetField({
@@ -417,12 +442,14 @@ function BudgetField({
   wire,
   value,
   error,
+  placeholder = "inherited",
   onChange
 }: {
   label: string;
   wire: string;
   value: string;
   error?: string;
+  placeholder?: string;
   onChange(next: string): void;
 }) {
   return (
@@ -430,12 +457,12 @@ function BudgetField({
       <label className="field">
         <span className="field__label">{label}</span>
         <input
-          className="input input--mono"
+          className="input input--mono input--strong-edge"
           type="number"
           min={0}
           step="any"
           value={value}
-          placeholder="inherited"
+          placeholder={placeholder}
           aria-invalid={error ? true : undefined}
           onChange={(e) => onChange(e.target.value)}
         />

@@ -442,6 +442,7 @@ func (h *handlers) completeFirstRun(w http.ResponseWriter, r *http.Request) {
 		SourceConsistency:             body.SourceConsistency,
 		VerificationLevel:             body.VerificationLevel,
 		VerificationSamplePercent:     body.VerificationSamplePercent,
+		MaxEntries:                    body.MaxEntries,
 		VerificationFullEvery:         secondsPointerToDurationFromInt64(body.VerificationFullEverySeconds),
 		VerificationRestoreDrillEvery: secondsPointerToDurationFromInt64(body.VerificationRestoreDrillEverySeconds),
 		SourceMountPrefix:             body.SourceMountPrefix,

@@ -760,6 +760,7 @@ const wholeSpecCreateBody = `{
 	"source_consistency": "externally_quiesced",
 	"verification_level": "content_sample",
 	"verification_sample_percent": 17,
+	"max_entries": 4700,
 	"verification_full_every_seconds": 604800,
 	"verification_restore_drill_every_seconds": 2592000,
 	"source_mount_prefix": "/srv/snap-47",
@@ -812,6 +813,7 @@ var firstRunSpecCarriage = []struct {
 	{"SourceConsistency", func(r service.CreateBackupSetRequest) any { return r.SourceConsistency }, func(s backupSetSpec) any { return s.SourceConsistency }},
 	{"VerificationLevel", func(r service.CreateBackupSetRequest) any { return r.VerificationLevel }, func(s backupSetSpec) any { return s.VerificationLevel }},
 	{"VerificationSamplePercent", func(r service.CreateBackupSetRequest) any { return *r.VerificationSamplePercent }, func(s backupSetSpec) any { return *s.VerificationSamplePercent }},
+	{"MaxEntries", func(r service.CreateBackupSetRequest) any { return *r.MaxEntries }, func(s backupSetSpec) any { return *s.MaxEntries }},
 	{"VerificationFullEverySeconds", func(r service.CreateBackupSetRequest) any { return *r.VerificationFullEvery }, func(s backupSetSpec) any {
 		return *secondsPointerToDurationFromInt64(s.VerificationFullEverySeconds)
 	}},

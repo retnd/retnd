@@ -260,6 +260,8 @@ type RunRequest struct {
 	// that belongs inside the SOURCE_SCAN phase rather than before the
 	// run has a row.
 	OpenTree func(ctx context.Context) (SourceTree, error)
+
+	MaxEntries int64
 }
 
 // RunResult is one run's final account of itself.
@@ -442,9 +444,11 @@ func (r *Runner) drive(ctx context.Context, req RunRequest, run state.SnapshotRu
 
 	pass := sync.OnceValues(func() (ScanReport, error) { return tree.Report(), tree.Err() })
 
+	ceiling := &entryCeiling{limit: req.MaxEntries}
+
 	info, err := req.Repository.SnapshotTree(ctx, backupengine.TreeSnapshotRequest{
 		Source: req.Source,
-		Root:   tree.Root(),
+		Root:   ceiling.over(tree.Root()),
 
 		// The manifest carries this run's own id, written by the adapter
 		// as backupengine.TagKeyRun. It is what makes crash
@@ -472,6 +476,15 @@ func (r *Runner) drive(ctx context.Context, req RunRequest, run state.SnapshotRu
 		// saying in the same sentence, because "the upload failed" and
 		// "the source moved under the reader" are the same event seen
 		// from two sides and an operator needs the second one.
+		if refusal := ceiling.refusal(); refusal != nil {
+			res, failErr := r.fail(ctx, &run, refusal.Error(), refusal)
+			if res.Phase == state.PhaseFailed {
+				return res, refusal
+			}
+
+			return res, failErr
+		}
+
 		return r.fail(ctx, &run, snapshotFailureReason(err, tree.Err()), err)
 	}
 

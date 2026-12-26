@@ -4,19 +4,19 @@
  *
  * # Why this is a module and not five pieces of component state
  *
- * UpdateBackupSetRequest declares four incremental fields and the create
- * request declares six, and the two the patch does NOT declare are the
+ * UpdateBackupSetRequest leaves out two of the incremental fields the create
+ * request declares, and the two the patch does NOT declare are the
  * load-bearing part: a set's history belongs to its engine and lives in
  * the repository domain it was written to, so `engine` and
  * `repositoryDomain` are create-only and the configuration card draws them
  * as facts rather than as controls. Everything here is therefore about the
- * FIVE the operator can still change — the consistency declaration and the
- * four-part verification budget — and the one rule that matters about
- * them: a save sends only what actually changed.
+ * SIX the operator can still change (the consistency declaration, the
+ * four-part verification budget and the entry ceiling) and the one rule that
+ * matters about them: a save sends only what actually changed.
  *
- * That rule is what makes this a pure module. A card with five boxes and a
- * hand-written save handler sends whatever the five boxes hold, which
- * quietly rewrites the four the operator never touched with values that
+ * That rule is what makes this a pure module. A card with six boxes and a
+ * hand-written save handler sends whatever the six boxes hold, which
+ * quietly rewrites the five the operator never touched with values that
  * merely round-tripped through a text input. `incrementalPatch` compares
  * against the values LOADED and emits one key per genuine change, so a
  * save that changed the sample share is a patch with one field in it.
@@ -47,9 +47,10 @@ import type { SourceConsistency, VerificationLevel } from "@shared/types/snapsho
  *  days"); ServiceBehaviourCard does the same thing with minutes. */
 export const DAY_SECONDS = 86_400;
 
-/** The five editable fields, as an edit form holds them. `""` means the
+/** The six editable fields, as an edit form holds them. `""` means the
  *  set inherits the deployment's answer for that field, which is a
- *  different state from any value it could hold. */
+ *  different state from any value it could hold; for maxEntries it means no
+ *  ceiling, which a save sends as 0. */
 export interface IncrementalDraft {
   sourceConsistency: SourceConsistency | "";
   verificationLevel: VerificationLevel | "";
@@ -59,6 +60,7 @@ export interface IncrementalDraft {
   fullEveryDays: string;
   /** How often a run performs a restore drill, in days. "0" is never. */
   drillEveryDays: string;
+  maxEntries: string;
 }
 
 export type IncrementalFieldKey = keyof IncrementalDraft;
@@ -72,7 +74,7 @@ export function daysDraft(seconds: number | null): string {
   return seconds === null ? "" : String(seconds / DAY_SECONDS);
 }
 
-/** What the five boxes hold when the card opens. */
+/** What the six boxes hold when the card opens. */
 export function readIncrementalDraft(settings: IncrementalSettings): IncrementalDraft {
   return {
     sourceConsistency: settings.sourceConsistency ?? "",
@@ -80,7 +82,8 @@ export function readIncrementalDraft(settings: IncrementalSettings): Incremental
     samplePercent:
       settings.verificationSamplePercent === null ? "" : String(settings.verificationSamplePercent),
     fullEveryDays: daysDraft(settings.verificationFullEverySeconds),
-    drillEveryDays: daysDraft(settings.verificationRestoreDrillEverySeconds)
+    drillEveryDays: daysDraft(settings.verificationRestoreDrillEverySeconds),
+    maxEntries: settings.maxEntries === null ? "" : String(settings.maxEntries)
   };
 }
 
@@ -121,6 +124,11 @@ export function incrementalFieldErrors(
     }
   }
 
+  const ceiling = Number(draft.maxEntries.trim());
+  if (!Number.isSafeInteger(ceiling) || ceiling < 0) {
+    errors.maxEntries = "Enter a whole number, or leave this empty for no ceiling.";
+  }
+
   return errors;
 }
 
@@ -159,6 +167,7 @@ export function incrementalPatch(
       Number(draft.drillEveryDays.trim()) * DAY_SECONDS
     );
   }
+  if (changed("maxEntries")) patch.maxEntries = Number(draft.maxEntries.trim());
   return patch;
 }
 

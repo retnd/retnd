@@ -80,6 +80,7 @@ func showFixture(t *testing.T) (configPath string, incremental service.BackupSet
 		"--source-consistency", "external_snapshot",
 		"--verification-level", "content_sample",
 		"--verification-sample-percent", "15",
+		"--max-entries", "500000",
 		"--verification-full-every", "168h",
 		"--verification-restore-drill-every", "720h")...)
 	if code != exitOK {
@@ -129,6 +130,7 @@ func showFixture(t *testing.T) (configPath string, incremental service.BackupSet
 		"SourceConsistency":         incremental.SourceConsistency != "",
 		"VerificationLevel":         incremental.VerificationLevel != "",
 		"VerificationSamplePercent": incremental.VerificationSamplePercent != 0,
+		"MaxEntries":                incremental.MaxEntries != 0,
 		"VerificationFullEvery":     incremental.VerificationFullEvery != 0,
 		"VerificationRestoreDrill":  incremental.VerificationRestoreDrillEvery != 0,
 		"SourceMountPrefix":         incremental.SourceMountPrefix != "",
@@ -170,6 +172,7 @@ func TestBackupSetShowPrintsEveryField_1151(t *testing.T) {
 		"source_consistency":               "external_snapshot",
 		"verification_level":               "content_sample",
 		"verification_sample_percent":      "15",
+		"max_entries":                      "500000",
 		"verification_full_every":          "168h0m0s",
 		"verification_restore_drill_every": "720h0m0s",
 		"source_mount_prefix":              "/srv",

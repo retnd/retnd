@@ -444,6 +444,9 @@ var routes = map[string]entry{
 			if req.VerificationSamplePercent != nil {
 				c.flag("verification-sample-percent", itoa(*req.VerificationSamplePercent))
 			}
+			if req.MaxEntries != nil {
+				c.flag("max-entries", itoa(*req.MaxEntries))
+			}
 			if req.VerificationFullEverySeconds != nil {
 				c.flag("verification-full-every", seconds(*req.VerificationFullEverySeconds))
 			}
@@ -494,7 +497,7 @@ var routes = map[string]entry{
 			// dispatcher parses end to end, so a flag no example carries
 			// is a flag nothing proves the binary takes back.
 			{Params: map[string]string{"source": "api-server", "set": "var-backups"},
-				Body: []byte(`{"source_consistency":"quiesced","verification_level":"sample","verification_sample_percent":10,"verification_full_every_seconds":604800,"verification_restore_drill_every_seconds":2592000}`)},
+				Body: []byte(`{"source_consistency":"quiesced","verification_level":"sample","verification_sample_percent":10,"max_entries":500000,"verification_full_every_seconds":604800,"verification_restore_drill_every_seconds":2592000}`)},
 			// The per-set poll interval (#1151), once overriding and once
 			// returning to the deployment's.
 			{Params: map[string]string{"source": "api-server", "set": "var-backups"},
@@ -2880,6 +2883,9 @@ func backupSetCreateCommand(spec apicontract.BackupSetSpec, runNow, acknowledgeR
 	c.flagIfSet("verification-level", spec.VerificationLevel)
 	if spec.VerificationSamplePercent != nil {
 		c.flag("verification-sample-percent", itoa(*spec.VerificationSamplePercent))
+	}
+	if spec.MaxEntries != nil {
+		c.flag("max-entries", itoa(*spec.MaxEntries))
 	}
 	if spec.VerificationFullEverySeconds != nil {
 		c.flag("verification-full-every", seconds(*spec.VerificationFullEverySeconds))
