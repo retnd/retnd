@@ -172,6 +172,8 @@ var firstRunSafeRoutes = map[string]bool{
 	// code-defined rather than deployment-defined, so it says nothing
 	// about a configuration that does not exist.
 	"GET /api/v1/validators": true,
+
+	"GET /api/v1/backup-sets/defaults": true,
 }
 
 // TestUnconfiguredInstanceRefusesEveryRouteOutsideTheSetupSurface is

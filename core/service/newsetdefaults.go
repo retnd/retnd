@@ -77,7 +77,10 @@ func NewSetDefaultsFor(cfg *config.Config, remoteType string) (NewSetDefaults, e
 }
 
 func (b *BackupService) NewBackupSetDefaults(_ context.Context) ([]NewSetDefaults, error) {
-	cfg := b.state.Load().inner.Config
+	return AllNewSetDefaults(b.state.Load().inner.Config)
+}
+
+func AllNewSetDefaults(cfg *config.Config) ([]NewSetDefaults, error) {
 	out := make([]NewSetDefaults, 0, len(newSetRemoteTypes))
 	for _, remoteType := range newSetRemoteTypes {
 		defaults, err := NewSetDefaultsFor(cfg, remoteType)
