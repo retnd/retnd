@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- A help pop-up no longer opens on its own under a pointer that has not moved since the dialog or field appeared, or when a click or a script puts focus in a field. It used to take the dialog's first Escape and sit over Save, so a dialog needed two presses and a field's help could cover the button under it. A pointer that moves onto the help, or Tab onto the field, still opens it, and Escape on a pop-up you opened closes only the pop-up (#1765, #1672).
 - Applying retention from the browser no longer dies at the UI host's 5 second cut. The apply answers
   `202` with `running: true` and its operation when it is still reading the restore point after a
   second, goes on in the background, and does not hold up backup cycles while it reads. Calling again
