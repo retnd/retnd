@@ -93,28 +93,32 @@ else
     boxno=$((boxno + 1))
     case "$line" in
       "- [ ]"*)
-        case ",${open:--}" in
-          *",W2.$boxno,"*) ;;
+        case "$boxno:,${open:--}" in
+          4:*",W2.4,"*|6:*",W2.6,"*) ;;
           *) unticked="$unticked
          $line" ;;
         esac ;;
     esac
   done < <(awk '/^### Phase 2 exit gate/ { on = 1; next } on && /^(#|---)/ { on = 0 } on && /^- \[[ x]\]/ { print }' "$epic")
   if [ -n "$unticked" ]; then
-    bad "the Phase 2 exit gate in $epic has boxes that are not ticked, and whose matrix row (W2.n, in the order of the boxes) is not PARTIAL or BY HAND and named as a known limit:$unticked"
+    bad "the Phase 2 exit gate in $epic has boxes that are not ticked. Only box 4 (W2.4) and box 6 (W2.6) may stay unticked, and only while their matrix row is PARTIAL or BY HAND and named as a known limit:$unticked"
   else
-    ok "every box of the Phase 2 exit gate in $epic is ticked, or sits on a PARTIAL or BY HAND row that is named as a known limit"
+    ok "every box of the Phase 2 exit gate in $epic is ticked, or is box 4 or 6 on a PARTIAL or BY HAND row that is named as a known limit"
   fi
   if [ "${open:--}" != "-" ]; then
     limits="$(awk '/^### Known limits at the close/ { on = 1; next } on && /^(#|---)/ { on = 0 } on && /^- / { print }' "$epic")"
     unnamed=""
+    noreason=""
     for id in $(printf '%s' "${open%,}" | tr ',' ' '); do
       grep -E "^- \\*{0,2}$id\\b" <<<"$limits" >/dev/null || unnamed="$unnamed $id"
+      grep -E "^- \\*{0,2}$id\\*{0,2}:\\*{0,2}[[:space:]]*[^[:space:]*]" <<<"$limits" >/dev/null || noreason="$noreason $id"
     done
     if [ -n "$unnamed" ]; then
       bad "rows that close PARTIAL or BY HAND must each be named under '### Known limits at the close' in $epic, with what was not proven. Not named:$unnamed"
+    elif [ -n "$noreason" ]; then
+      bad "rows that close PARTIAL or BY HAND must say after the colon what was not proven. No reason given for:$noreason"
     else
-      ok "every PARTIAL or BY HAND row is named as a known limit in $epic"
+      ok "every PARTIAL or BY HAND row is named as a known limit in $epic, with a reason"
     fi
   fi
 fi
