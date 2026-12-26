@@ -54,7 +54,7 @@
   },
   "checksums": {
     "path": "provenance/checksums.txt",
-    "sha256": "72315f70742e0d2dba4bfad4cbb53c5b86504ee032743648ba54a749d9050e3a",
+    "sha256": "402e8977106d92f2c7dbcba041bba80d8784260bcb8b9ebadadc8f24182c4efd",
     "format": "sha256sum"
   },
   "artifacts": [

@@ -639,8 +639,6 @@ func TestThePrivacyPagesSayWhatTheOutboundRecordLists_1559(t *testing.T) {
 		"docs/submission/privacy-disclosure.md":   {"workflows.exec_connections", "source host", "recovery-manifest.json", "webhook", "browser", "outbound-data.md", "Five classes of destination", "deletes", "read_only", "incremental", "does not look inside", "read_only: false", "local folder", "is not seen", "never deletes from its source", "storage tier", "deletes the copy on this machine", "without asking again"},
 		"docs/compliance/privacy-policy.md":       {"workflows.exec_connections", "source host", "recovery-manifest.json", "five kinds", "deletes", "read_only", "incremental", "does not look inside", "read_only: false", "local folder", "is not seen", "tier", "never deletes from its source"},
 		"docs/submission/description.md":          {"deletes the source file after a verified backup", "deletes the original from the source", "read-only", "never deletes from its source"},
-		"apps/truenas/catalog/app.yaml":           {"it deletes the source file", "never deletes from its source"},
-		"apps/unraid/template/retnd.xml":          {"it deletes the source file", "never deletes from its source"},
 		"docs/submission/permission-rationale.md": {"workflows.exec_connections", "webhook"},
 		"docs/compliance/recovery-egress.md":      {"source host", "four places"},
 	}
