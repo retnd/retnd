@@ -250,6 +250,8 @@ Worth reading before you upgrade:
   started, and one that ends on its own leaves another run's servers alone.
   The arm64 half is one run by hand on the Mac at the release tree, recorded in the release PR.
 
+- **A release is refused while EPIC W is open** (#1707). `require-epic-w-closed` in `release.yml` runs `scripts/release/check-epic-w-closed.sh` next to the other EPIC closing checks, and `publish` needs it. It refuses while a matrix row is BLOCKED or a box of the epic's Phase 2 exit gate is unticked, and a PARTIAL or BY HAND row has to be named under "Known limits at the close" in the epic's document. Nothing about a running deployment changes.
+
 - **The first create can declare the repository domain it names** (#1707). A fresh install
   couldn't take the default engine: a local source defaults to kopia, kopia needs a domain, and
   a deployment with no config.yaml had no way to declare one. Now `backup-set create` (and
