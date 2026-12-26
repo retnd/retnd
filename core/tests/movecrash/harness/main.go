@@ -116,6 +116,7 @@ func run() error {
 
 		killAfterPhase       = flag.String("kill-after-phase", "", "die the instant a phase write with this target commits")
 		killAfterPlan        = flag.Bool("kill-after-plan", false, "die the instant the durable intent to move is recorded, before any phase write")
+		killAfterClaim       = flag.Bool("kill-after-claim", false, "die the instant the claim on the destination key is durably recorded, before the upload starts")
 		killAfterConsent     = flag.Bool("kill-after-consent", false, "die the instant the operator's opt-in for a move is durably recorded, before any phase write")
 		killAfterCopy        = flag.Bool("kill-after-copy", false, "die the instant a copy to the medium returns, before anything is journaled")
 		killAfterSourceWipe  = flag.Bool("kill-after-source-delete", false, "die the instant a local file is removed, before anything is journaled")
@@ -196,7 +197,7 @@ func run() error {
 	}
 
 	engine := &placement.Engine{
-		Journal: &killerJournal{Journal: journal, killAfter: *killAfterPhase, killAfterPlan: *killAfterPlan, killAfterConsent: *killAfterConsent, guard: g},
+		Journal: &killerJournal{Journal: journal, killAfter: *killAfterPhase, killAfterPlan: *killAfterPlan, killAfterClaim: *killAfterClaim, killAfterConsent: *killAfterConsent, guard: g},
 		Store: &killerStore{
 			MediumStore: adapter, guard: g,
 			killAfterCopy: *killAfterCopy, corruptAfterCopy: *corruptAfterCopy,
@@ -310,6 +311,7 @@ type killerJournal struct {
 	*state.Journal
 	killAfter        string
 	killAfterPlan    bool
+	killAfterClaim   bool
 	killAfterConsent bool
 	guard            *invariantGuard
 	fired            bool
@@ -325,6 +327,17 @@ func (j *killerJournal) RecordEncryptExisting(ctx context.Context, moveID int64,
 	if !j.fired && j.killAfterConsent {
 		j.fired = true
 		selfDestruct("the operator's opt-in for a move committed")
+	}
+	return nil
+}
+
+func (j *killerJournal) ClaimDestination(ctx context.Context, moveID int64, claimID string, at time.Time) error {
+	if err := j.Journal.ClaimDestination(ctx, moveID, claimID, at); err != nil {
+		return err
+	}
+	if !j.fired && j.killAfterClaim {
+		j.fired = true
+		selfDestruct("the claim on the destination key committed")
 	}
 	return nil
 }
@@ -435,7 +448,7 @@ func (s *killerStore) UploadFromLocal(ctx context.Context, medium transport.Medi
 		return res, err
 	}
 	if s.corruptAfterCopy {
-		if werr := s.corrupt(ctx, medium, key); werr != nil {
+		if werr := s.corrupt(ctx, medium, key, opts.ClaimID); werr != nil {
 			return res, werr
 		}
 	}
@@ -464,10 +477,14 @@ func (s *killerStore) UploadFromLocal(ctx context.Context, medium transport.Medi
 // that found it read as the engine refusing a source delete for a size
 // mismatch. Both mediums give one artifact the same key, so nothing about
 // the key could have caught it.
-func (s *killerStore) corrupt(ctx context.Context, medium transport.Medium, key string) error {
+func (s *killerStore) corrupt(ctx context.Context, medium transport.Medium, key, claimID string) error {
 	const wrong = "this endpoint kept something else"
 	if medium.Type == transport.MediumTypeLocalDir {
-		return os.WriteFile(filepath.Join(medium.Bucket, filepath.FromSlash(key)), []byte(wrong), 0o600)
+		target := filepath.Join(medium.Bucket, filepath.FromSlash(key))
+		if err := os.WriteFile(target, []byte(wrong), 0o600); err != nil {
+			return err
+		}
+		return keepClaimOverRewrittenObject(target)
 	}
 	f, err := os.CreateTemp("", "movecrash-wrong-bytes")
 	if err != nil {
@@ -481,7 +498,7 @@ func (s *killerStore) corrupt(ctx context.Context, medium transport.Medium, key 
 	if err := f.Close(); err != nil {
 		return err
 	}
-	_, err = s.MediumStore.UploadFromLocal(ctx, medium, f.Name(), key, transport.UploadOptions{})
+	_, err = s.MediumStore.UploadFromLocal(ctx, medium, f.Name(), key, transport.UploadOptions{ClaimID: claimID})
 	return err
 }
 
@@ -631,4 +648,23 @@ func (p *processT) done() {
 	for i := len(p.cleanups) - 1; i >= 0; i-- {
 		p.cleanups[i]()
 	}
+}
+
+func keepClaimOverRewrittenObject(target string) error {
+	sides, _ := filepath.Glob(target + ".retnd-claim.*")
+	for _, side := range sides {
+		raw, err := os.ReadFile(side)
+		if err != nil {
+			continue
+		}
+		fields := strings.Fields(string(raw))
+		st, err := os.Stat(target)
+		if err != nil || len(fields) == 0 {
+			return err
+		}
+		if err := os.WriteFile(side, []byte(fmt.Sprintf("%s %d %d\n", fields[0], st.Size(), st.ModTime().UnixNano())), 0o600); err != nil {
+			return err
+		}
+	}
+	return nil
 }

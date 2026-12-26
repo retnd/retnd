@@ -71,6 +71,8 @@ type artifactResponse struct {
 	// every other state.
 	Retirement *retirementRecordResponse `json:"retirement,omitempty"`
 
+	OffsiteRefusals []offsiteRefusalResponse `json:"offsite_refusals,omitempty"`
+
 	RetentionTier string `json:"retention_tier,omitempty"`
 
 	// RetentionPolicy is "configured" or "none", and it is NOT omitempty
@@ -200,7 +202,17 @@ func toArtifactResponse(a service.Artifact) artifactResponse {
 		r := toRetirementRecordResponse(*a.Retirement)
 		resp.Retirement = &r
 	}
+	for _, r := range a.OffsiteRefusals {
+		resp.OffsiteRefusals = append(resp.OffsiteRefusals, offsiteRefusalResponse{Medium: r.Medium, Since: formatTime(r.Since), Reason: r.Reason, NextStep: r.NextStep})
+	}
 	return resp
+}
+
+type offsiteRefusalResponse struct {
+	Medium   string `json:"medium"`
+	Since    string `json:"since"`
+	Reason   string `json:"reason"`
+	NextStep string `json:"next_step"`
 }
 
 // retentionPolicyOf carries core/service's answer to the wire, reading an

@@ -291,7 +291,7 @@ func (e *Engine) copyMediumToMedium(ctx context.Context, mv state.Move, src stat
 		return 0, err
 	}
 
-	res, uploadErr := e.Store.UploadFromLocal(ctx, destination, staged, mv.DestinationKey, transport.UploadOptions{})
+	res, uploadErr := e.Store.UploadFromLocal(ctx, destination, staged, mv.DestinationKey, e.uploadOptions(ctx))
 
 	// The staging copy goes whether the upload worked or not, and a
 	// failure to remove it is reported rather than swallowed.

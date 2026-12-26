@@ -125,6 +125,8 @@ type PlacementEvidence struct {
 	// caller that hands over the whole table gets the same answer and a
 	// filter that drifts from the phase machine cannot inflate a count.
 	Moves []state.Move
+
+	Refused []state.Move
 }
 
 // PlacementHealth is the placement half of one backup set's FR-24
@@ -228,6 +230,12 @@ type PlacementHealth struct {
 	// sentence is in memory and gone by the time anybody reads a status
 	// page.
 	FailedMoveReason string
+
+	RefusedCopies int
+
+	OldestRefusedAge *time.Duration
+
+	RefusedReason string
 }
 
 // buildPlacementHealth turns the caller's evidence into the reported
@@ -270,6 +278,19 @@ func buildPlacementHealth(ev PlacementEvidence, records []state.Record, now time
 		if !oldest.IsZero() {
 			out.OldestAwayFromHomeAge = ageOf(&oldest, now)
 		}
+	}
+
+	var oldestRefused *state.Move
+	for i := range ev.Refused {
+		out.RefusedCopies++
+		if oldestRefused == nil || ev.Refused[i].CreatedAt.Before(oldestRefused.CreatedAt) {
+			oldestRefused = &ev.Refused[i]
+		}
+	}
+	if oldestRefused != nil {
+		since := oldestRefused.CreatedAt
+		out.OldestRefusedAge = ageOf(&since, now)
+		out.RefusedReason = oldestRefused.Error
 	}
 
 	var oldestOpen, oldestFailed *state.Move
@@ -320,6 +341,20 @@ func placementReason(p PlacementHealth) string {
 	return fmt.Sprintf(
 		"a known-good backup exists within the stale threshold, but %d relocation%s this backup set's retention chain asked for %s failing, the oldest for %s: %s",
 		p.FailedMoves, plural, isAre(p.FailedMoves), age, p.FailedMoveReason)
+}
+
+func refusedReason(p PlacementHealth) string {
+	age := "an unknown length of time"
+	if p.OldestRefusedAge != nil {
+		age = p.OldestRefusedAge.Round(time.Minute).String()
+	}
+	plural := "ies are"
+	if p.RefusedCopies == 1 {
+		plural = "y is"
+	}
+	return fmt.Sprintf(
+		"a known-good backup exists within the stale threshold, but %d offsite cop%s not there: the destination key was already taken by something this journal has no record of, so nothing was uploaded and the local copy is the only one, for %s now: %s",
+		p.RefusedCopies, plural, age, p.RefusedReason)
 }
 
 func isAre(n int) string {

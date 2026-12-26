@@ -158,6 +158,9 @@ func decideState(e evidence) (State, string) {
 	if e.placement.FailedMoves > 0 {
 		return Degraded, placementReason(e.placement)
 	}
+	if e.placement.RefusedCopies > 0 {
+		return Degraded, refusedReason(e.placement)
+	}
 	if e.recoveryUnmet != "" {
 		return Degraded, "a known-good backup exists within the stale threshold, but a recovery test is required and " + e.recoveryUnmet
 	}

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/retnd/retnd/core/internal/artifactstore"
 	"github.com/retnd/retnd/core/internal/model"
@@ -303,6 +304,22 @@ func (j *watchedJournal) Get(ctx context.Context, artifact model.ArtifactID) (st
 
 func (j *watchedJournal) ListMoves(ctx context.Context, phases ...string) ([]state.Move, error) {
 	return j.inner.ListMoves(ctx, phases...)
+}
+
+func (j *watchedJournal) MovesForArtifact(ctx context.Context, a model.ArtifactID) ([]state.Move, error) {
+	return j.inner.MovesForArtifact(ctx, a)
+}
+
+func (j *watchedJournal) ClaimDestination(ctx context.Context, moveID int64, claimID string, at time.Time) error {
+	return j.inner.ClaimDestination(ctx, moveID, claimID, at)
+}
+
+func (j *watchedJournal) DestinationClaim(ctx context.Context, moveID int64) (string, bool, error) {
+	return j.inner.DestinationClaim(ctx, moveID)
+}
+
+func (j *watchedJournal) ReleaseDestination(ctx context.Context, moveID int64) error {
+	return j.inner.ReleaseDestination(ctx, moveID)
 }
 
 func (j *watchedJournal) PlanMove(ctx context.Context, p state.MovePlan) (state.Move, error) {
