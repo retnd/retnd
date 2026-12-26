@@ -31,6 +31,21 @@ import (
 // is refused on the same terms and asks for exactly one thaw when
 // acknowledged. The refusal is a return value: it starts nothing.
 func Resolve(copies []Copy, req ResolveRequest) (Resolution, error) {
+	res, err := resolve(copies, req)
+	if err != nil {
+		return res, err
+	}
+	var alt *EncryptedRefusal
+	for _, c := range copies {
+		if c.Active && c.Encryption != nil && (alt == nil || c.Medium < alt.Medium) {
+			alt = &EncryptedRefusal{Medium: c.Medium, CopyEncryption: *c.Encryption}
+		}
+	}
+	res.Alternative = alt
+	return res, nil
+}
+
+func resolve(copies []Copy, req ResolveRequest) (Resolution, error) {
 	active := make([]Copy, 0, len(copies))
 	var encrypted []Copy
 	for _, c := range copies {

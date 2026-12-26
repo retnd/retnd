@@ -17,6 +17,7 @@ import (
 	"github.com/retnd/retnd/core/internal/archive"
 	"github.com/retnd/retnd/core/internal/config"
 	"github.com/retnd/retnd/core/internal/fsopen"
+	"github.com/retnd/retnd/core/internal/keycustody"
 	"github.com/retnd/retnd/core/internal/model"
 	"github.com/retnd/retnd/core/internal/obs"
 	"github.com/retnd/retnd/core/internal/recovery/budget"
@@ -364,6 +365,40 @@ func recoveryErr(code, format string, args ...any) *RecoveryError {
 // is chosen here, once, so the browser and the terminal read the same
 // sentence.
 func mapRecoveryError(err error) error {
+	mapped := mapRecoveryErrorCode(err)
+	var alt *alternativeError
+	if !errors.As(err, &alt) {
+		return mapped
+	}
+	re, ok := mapped.(*RecoveryError)
+	if !ok {
+		return mapped
+	}
+	switch re.Code {
+	case RecoveryLocalCopyCorrupt, RecoveryRemoteCopyCorrupt, RecoveryNotReadable, RecoveryFailed:
+		withAlt := *re
+		withAlt.Message += "; " + encryptedAlternativeSentence(alt.alt)
+		return &withAlt
+	}
+	return mapped
+}
+
+type alternativeError struct {
+	err error
+	alt *export.EncryptedRefusal
+}
+
+func (e *alternativeError) Error() string { return e.err.Error() }
+func (e *alternativeError) Unwrap() error { return e.err }
+
+func (p recoveryPlan) fail(err error) error {
+	if err == nil || p.resolved.Alternative == nil {
+		return err
+	}
+	return &alternativeError{err: err, alt: p.resolved.Alternative}
+}
+
+func mapRecoveryErrorCode(err error) error {
 	if err == nil {
 		return nil
 	}
@@ -478,7 +513,10 @@ func (b *BackupService) planRecovery(ctx context.Context, artifactID, copySel st
 		return recoveryPlan{}, fmt.Errorf("service: loading artifact %s: %w", artifactID, err)
 	}
 
-	copies := b.recoveryCopies(ctx, st, rec)
+	copies, err := b.recoveryCopies(ctx, st, rec)
+	if err != nil {
+		return recoveryPlan{}, err
+	}
 	res, err := export.Resolve(copies, export.ResolveRequest{Copy: copySel, AcknowledgeCost: ack})
 	if err != nil {
 		return recoveryPlan{}, mapRecoveryError(err)
@@ -510,7 +548,7 @@ func configuredSet(sources []config.Source, id model.BackupSetID) (config.Backup
 // recoveryCopies turns a record's placements into the resolver's view.
 // The work list is the journal's placements, never a listing of any
 // destination.
-func (b *BackupService) recoveryCopies(ctx context.Context, st *configState, rec state.Record) []export.Copy {
+func (b *BackupService) recoveryCopies(ctx context.Context, st *configState, rec state.Record) ([]export.Copy, error) {
 	var out []export.Copy
 	nowT := now()
 	for _, p := range rec.Placements {
@@ -541,11 +579,24 @@ func (b *BackupService) recoveryCopies(ctx context.Context, st *configState, rec
 				c.Chargeable = m.Type != transport.MediumTypeLocalDir
 			}
 		}
-		if !c.Local {
-			if enc, ok, err := b.journal.PlacementEncryption(ctx, rec.Artifact, p.Medium); err == nil && ok {
+		if !c.Local && c.Active {
+			enc, ok, err := b.journal.PlacementEncryption(ctx, rec.Artifact, p.Medium)
+			if err != nil {
+				return nil, &RecoveryError{Code: RecoveryFailed, Message: "the journal could not say whether the copy on " + p.Medium + " is encrypted, so nothing was read; the engine log has the cause", Cause: err}
+			}
+			if ok {
 				c.Encryption = &export.CopyEncryption{
 					KeyID: enc.KeyID, SuiteID: enc.FormatID, Location: p.Location,
 					PlaintextDigest: rec.LocalHash, StoredDigest: enc.StoredHash,
+				}
+				if b.keys != nil {
+					if keys, kerr := b.keys.registry().Keys(ctx); kerr == nil {
+						for _, k := range keys {
+							if k.ID == enc.KeyID {
+								c.Encryption.External = k.Provider == keycustody.ProviderExternal
+							}
+						}
+					}
 				}
 			}
 		}
@@ -557,7 +608,7 @@ func (b *BackupService) recoveryCopies(ctx context.Context, st *configState, rec
 			out = append(out, c)
 		}
 	}
-	return out
+	return out, nil
 }
 
 func expectFor(rec state.Record, c export.Copy) export.Expect {

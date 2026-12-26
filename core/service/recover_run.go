@@ -365,16 +365,16 @@ func (b *BackupService) stageGrant(ctx context.Context, g export.Grant, trace *r
 		}
 		st := b.state.Load()
 		if err := b.checkProviderChecksum(ctx, st, plan); err != nil {
-			return nil, err
+			return nil, plan.fail(err)
 		}
 		src, err := b.sourceFor(st, plan)
 		if err != nil {
-			return nil, err
+			return nil, plan.fail(err)
 		}
 		trace.stage(ctx, "reading")
 		staged, err := h.engine.Stage(ctx, src, plan.expect)
 		if err != nil {
-			return nil, err
+			return nil, plan.fail(err)
 		}
 		// The engine reads and hashes in one pass and refuses on a mismatch
 		// before it returns, so this stage is entered with the verdict in

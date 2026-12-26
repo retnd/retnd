@@ -47,6 +47,7 @@ type Copy struct {
 
 type CopyEncryption struct {
 	KeyID, SuiteID, Location, PlaintextDigest, StoredDigest string
+	External                                                bool
 }
 
 type EncryptedRefusal struct {
@@ -78,6 +79,8 @@ type Resolution struct {
 	// starts exactly one provider job for it and reports that the recovery
 	// has not happened yet.
 	NeedsThaw bool
+
+	Alternative *EncryptedRefusal
 }
 
 var (

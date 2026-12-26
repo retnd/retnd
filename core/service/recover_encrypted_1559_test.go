@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -168,10 +169,20 @@ func requireRefusal1559(t *testing.T, c *encCell1559, what string, err error) *R
 	if !ok || re.Code != codeEncrypted1559 {
 		t.Fatalf("%s = %v, want %s", what, err, codeEncrypted1559)
 	}
-	for _, want := range []string{c.keyID, c.suite.ID(), "does not decrypt", "encryption decrypt", "encryption key import", "docs/recovery.md", sha(c.f.data), sha(c.cipher), c.object, "nothing was read"} {
+	keyWords, absent := []string{"--bundle <bundle>", "encryption key import --bundle"}, "--identity"
+	if c.external {
+		keyWords, absent = []string{"--identity <identity-file>", "no bundle"}, "--bundle"
+	}
+	for _, want := range append(keyWords, c.keyID, c.suite.ID(), "does not decrypt", "encryption decrypt", "docs/recovery.md", sha(c.f.data), sha(c.cipher), c.object, "nothing was read") {
 		if !strings.Contains(re.Message, want) {
 			t.Errorf("%s: the refusal does not say %q: %s", what, want, re.Message)
 		}
+	}
+	if strings.Contains(re.Message, absent) {
+		t.Errorf("%s: the refusal names %s, which key %s does not use: %s", what, absent, c.keyID, re.Message)
+	}
+	if want := "--digest " + sha(c.f.data) + " --stored-digest " + sha(c.cipher); !strings.Contains(re.Message, want) {
+		t.Errorf("%s: the command does not carry %q in that order: %s", what, want, re.Message)
 	}
 	for _, bad := range []string{"checksum recorded when this backup was ingested", "size mismatch"} {
 		if strings.Contains(re.Message, bad) {
@@ -312,8 +323,13 @@ func TestARecoveryTestOfAnEncryptedOnlyCopyCouldNotCompleteAndNeverFails_1559(t 
 		if res.State != state.RecoveryCouldNotComplete || (res.DigestMatched != nil && !*res.DigestMatched) {
 			t.Fatalf("recovery test = %q / %v (%s), want could_not_complete and no digest verdict", res.State, res.DigestMatched, res.Reason)
 		}
-		if !strings.Contains(res.Reason, c.keyID) || !strings.Contains(res.Reason, "does not decrypt") {
-			t.Fatalf("the reason does not say why: %s", res.Reason)
+		for _, want := range []string{c.keyID, "does not decrypt", "docs/recovery.md"} {
+			if !strings.Contains(res.Reason, want) {
+				t.Fatalf("the reason does not say %q: %s", want, res.Reason)
+			}
+		}
+		if len(res.Reason) > 240 {
+			t.Fatalf("the reason is %d characters, more than the 240 that are kept: %s", len(res.Reason), res.Reason)
 		}
 		if stages.ran() != 0 {
 			t.Fatal("a validator ran")
@@ -428,4 +444,78 @@ func materialFor1559(t *testing.T, c *encCell1559) string {
 		t.Fatal(err)
 	}
 	return strings.TrimSpace(string(raw))
+}
+
+func TestABadOrMissingPlaintextCopySaysAnEncryptedOneExistsAndHowToOpenIt_1559(t *testing.T) {
+	for _, suite := range copycrypt.Suites() {
+		for _, how := range []string{"flipped", "missing"} {
+			t.Run(strings.ReplaceAll(suite.ID(), "/", "_")+"_"+how, func(t *testing.T) {
+				c := plainCopyBeside1559(t, suite)
+				local := filepath.Join(c.f.localDir, "both.dump")
+				if how == "missing" {
+					if err := os.Remove(local); err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					data, err := os.ReadFile(local)
+					if err != nil {
+						t.Fatal(err)
+					}
+					data[len(data)/2] ^= 1
+					if err := os.WriteFile(local, data, 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				_, err := recoverNow1559(t, c, stagingTo("out/both.dump"), nil)
+				re, ok := AsRecoveryError(err)
+				if !ok {
+					t.Fatalf("recover = %v, want a coded refusal", err)
+				}
+				if how == "flipped" && re.Code != RecoveryLocalCopyCorrupt {
+					t.Fatalf("code = %s, want %s", re.Code, RecoveryLocalCopyCorrupt)
+				}
+				for _, want := range []string{"also has an encrypted copy on warm", c.keyID, "does not decrypt", "encryption decrypt", "--digest " + sha(c.f.data), "--stored-digest " + sha(c.cipher), "prefix/both.dump"} {
+					if !strings.Contains(re.Message, want) {
+						t.Errorf("the message does not say %q: %s", want, re.Message)
+					}
+				}
+				noLeftovers1559(t, c)
+			})
+		}
+	}
+}
+
+func TestAJournalThatCannotSayWhetherACopyIsEncryptedFailsClosedWithItsOwnMessage_1559(t *testing.T) {
+	c := encryptedFixture1559(t, copycrypt.Default(), false, fixtureOpts{})
+	id, err := app.ParseArtifactID(c.f.artifact)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec, err := c.f.b.journal.Get(context.Background(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.f.b.journal.Close(); err != nil {
+		t.Fatal(err)
+	}
+	copies, err := c.f.b.recoveryCopies(context.Background(), c.f.b.state.Load(), rec)
+	if len(copies) != 0 {
+		t.Fatalf("copies were handed on as plaintext: %+v", copies)
+	}
+	re, ok := AsRecoveryError(err)
+	if !ok || re.Code != RecoveryFailed || !strings.Contains(re.Message, "could not say whether the copy on warm is encrypted") {
+		t.Fatalf("err = %v, want RECOVERY_FAILED with its own sentence", err)
+	}
+	if strings.Contains(re.Message, "closed") {
+		t.Fatalf("the cause leaked into the message: %s", re.Message)
+	}
+}
+
+func TestTheNamesInThePrintedCommandSurviveAShell_1559(t *testing.T) {
+	for _, name := range []string{"plain/name.dump", "with space.dump", "it's.dump", "semi;rm -rf x", "dollar$HOME", "tab\there", ""} {
+		out, err := exec.Command("sh", "-c", "printf %s "+shellQuote(name)).Output()
+		if err != nil || string(out) != name {
+			t.Errorf("shellQuote(%q) = %q came back as %q (%v)", name, shellQuote(name), out, err)
+		}
+	}
 }
