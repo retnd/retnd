@@ -47,6 +47,7 @@ import (
 	"github.com/retnd/retnd/core/internal/sourcecheck"
 	"github.com/retnd/retnd/core/internal/transport"
 	"github.com/retnd/retnd/core/internal/transport/rclone"
+	"github.com/retnd/retnd/core/safefile"
 )
 
 // defaultSourceName groups every backup set created through the API under
@@ -1017,7 +1018,7 @@ func writeKnownHostsIn(configPath, sourceName, name, line string) (string, error
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	f, err := safefile.OpenNoFollow(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
 		return "", err
 	}
@@ -1447,7 +1448,7 @@ func importSSHKeyInto(configPath string, raw []byte, passphrase string) (SSHKeyR
 
 	id := uuid.NewString()
 	path := filepath.Join(dir, id)
-	if err := os.WriteFile(path, raw, 0o600); err != nil {
+	if err := safefile.WriteNew(path, raw, 0o600); err != nil {
 		return SSHKeyRef{}, fmt.Errorf("service: persisting imported key: %w", err)
 	}
 

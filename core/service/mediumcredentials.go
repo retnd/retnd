@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/retnd/retnd/core/internal/transport/rclone"
+	"github.com/retnd/retnd/core/safefile"
 )
 
 // Importing S3 credentials: the same one-way door POST /ssh-keys already
@@ -210,7 +211,7 @@ func writeMediumCredentials(configPath string, raw []byte) (MediumCredentialRef,
 	}
 	id := uuid.NewString()
 	path := filepath.Join(dir, id)
-	if err := os.WriteFile(path, raw, 0o600); err != nil {
+	if err := safefile.WriteNew(path, raw, 0o600); err != nil {
 		// The path, not the material. A write failure is about this
 		// host's filesystem and says so.
 		return MediumCredentialRef{}, fmt.Errorf("service: persisting imported storage credentials: %w", err)

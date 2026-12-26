@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/retnd/retnd/core/safefile"
 )
 
 // This file is the three advisory locks this package runs on, and the
@@ -94,7 +96,7 @@ func acquireStartupLock(lockPath string) (*startupLock, error) {
 // couple of seconds a starting container is worth waiting would turn an
 // ordinary queue into a refusal.
 func acquireStartupLockWithin(lockPath string, wait time.Duration) (*startupLock, error) {
-	f, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o600)
+	f, err := safefile.OpenNoFollow(lockPath, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, fmt.Errorf("service: open startup lock %s: %w", lockPath, err)
 	}
@@ -214,7 +216,7 @@ func acquireExclusiveJournalLock(lockPath string) (*journalLock, error) {
 }
 
 func acquireJournalLock(lockPath string, how int) (*journalLock, error) {
-	f, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o600)
+	f, err := safefile.OpenNoFollow(lockPath, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, fmt.Errorf("service: open journal lock %s: %w", lockPath, err)
 	}
@@ -304,7 +306,7 @@ type servingLock struct {
 // The file is created if it is not there, which is what makes its ABSENCE
 // a conclusive "nothing serves this deployment" for the probe below.
 func acquireServingLock(lockPath string) (*servingLock, error) {
-	f, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o600)
+	f, err := safefile.OpenNoFollow(lockPath, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, fmt.Errorf("service: open serving lock %s: %w", lockPath, err)
 	}

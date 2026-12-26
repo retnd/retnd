@@ -153,6 +153,7 @@ Worth reading before you upgrade:
 ### Added
 
 - **A release is refused while EPIC V is open** (#1517). `require-epic-v-closed` in `release.yml` runs `scripts/release/check-epic-v-closed.sh` next to the EPIC N, T and U checks, and `publish` needs it. Nothing about a running deployment changes.
+- **Root no longer follows another user's links in the state and backup folders** (#1517). The manifest temp file next to a local backup, the startup, journal and serving locks, the web login store's lock and temp file, and the files that hold imported keys, credentials and known hosts are now created without following a link (a temp file with a random name beside the target, renamed into place), and a link is refused with a sentence that says so. `state.db` itself may still be a link: it is refused only when the link belongs to someone other than root, the user running retnd, or the owner of the folder above the state folder, so a state folder moved to another disk through a link in a parent, a Docker bind mount, or a link you made yourself keep working. A second `retnd` that finds the state database held by another process now says "another retnd process is holding the state database; wait for it or stop it, then run again" instead of a SQLite error.
 
 - **A tree of the Settings panels in the side panel** (#1820). On Settings, the entry in the left
   panel opens a list of every panel on the page. A click or Enter scrolls to the panel and moves

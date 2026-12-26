@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"sync"
 	"time"
+
+	"github.com/retnd/retnd/core/safefile"
 )
 
 // The one thing this package persists: a username and a password hash.
@@ -234,12 +236,8 @@ func (s *Store) save(f storeFile) error {
 	// never observes a partially written file, and a crash between the
 	// WriteFile and the Rename leaves the ORIGINAL file untouched rather
 	// than a corrupted one.
-	tmp := s.path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+	if err := safefile.WriteAtomic(s.path, b, 0o600); err != nil {
 		return fmt.Errorf("local: write store: %w", err)
-	}
-	if err := os.Rename(tmp, s.path); err != nil {
-		return fmt.Errorf("local: commit store: %w", err)
 	}
 	return nil
 }
