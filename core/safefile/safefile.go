@@ -16,6 +16,9 @@ var ErrSymlink = errors.New("safefile: refusing to follow a symbolic link")
 const staleTempAge = 10 * time.Minute
 
 func OpenNoFollow(path string, flag int, perm os.FileMode) (*os.File, error) {
+	if os.Geteuid() != 0 {
+		return os.OpenFile(path, flag, perm)
+	}
 	f, err := os.OpenFile(path, flag|noFollowFlags, perm)
 	if err != nil {
 		if isLinkRefusal(err) {
@@ -27,6 +30,9 @@ func OpenNoFollow(path string, flag int, perm os.FileMode) (*os.File, error) {
 }
 
 func WriteNew(path string, data []byte, perm os.FileMode) error {
+	if os.Geteuid() != 0 {
+		return os.WriteFile(path, data, perm)
+	}
 	f, err := OpenNoFollow(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
 	if err != nil {
 		return err
@@ -130,4 +136,38 @@ func isOurTempName(name, base string) bool {
 		}
 	}
 	return true
+}
+
+func WriteOwnLinked(path string, data []byte, perm os.FileMode) error {
+	if os.Geteuid() != 0 {
+		return writeInPlace(path, data, perm)
+	}
+	return writeOwnLinkedAsRoot(path, data, perm)
+}
+
+func writeInPlace(path string, data []byte, perm os.FileMode) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, perm)
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	d, err := os.Open(filepath.Dir(path))
+	if err != nil {
+		return err
+	}
+	if err := d.Sync(); err != nil {
+		_ = d.Close()
+		return err
+	}
+	return d.Close()
 }

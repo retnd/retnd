@@ -3,6 +3,7 @@
 package safefile
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -13,6 +14,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 func TestWriteAtomicHonoursTheUmaskLikeAPlainWrite(t *testing.T) {
@@ -129,13 +132,21 @@ func TestWriteOwnLinkedHelper(t *testing.T) {
 }
 
 func outcomeOf(err error) string {
-	switch {
-	case err == nil:
-		return "writes"
-	case errors.Is(err, ErrSymlink):
+	if errors.Is(err, ErrSymlink) {
 		return "refused"
 	}
-	return "fails"
+	return mainOutcome(err)
+}
+
+func readRegular(path string) ([]byte, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return []byte("(not a regular file)"), nil
+	}
+	return os.ReadFile(path)
 }
 
 func helperBinary(t *testing.T) (root, binary string) {
@@ -177,23 +188,23 @@ func childCommand(binary string, uid int, env ...string) *exec.Cmd {
 	return cmd
 }
 
-func writeAs(t *testing.T, binary string, uid int, path string) string {
-	return childResult(t, binary, uid, "write", path)
-}
-
 func childResult(t *testing.T, binary string, uid int, mode, path string) string {
 	t.Helper()
-	out, err := childCommand(binary, uid, "SAFEFILE_HELPER="+mode, "SAFEFILE_PATH="+path).CombinedOutput()
-	if err != nil {
-		t.Fatalf("child as %d: %v\n%s", uid, err, out)
+	cmd := childCommand(binary, uid, "SAFEFILE_HELPER="+mode, "SAFEFILE_PATH="+path)
+	var out bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &out
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
 	}
-	for _, line := range strings.Split(string(out), "\n") {
+	timer := time.AfterFunc(15*time.Second, func() { _ = cmd.Process.Kill() })
+	_ = cmd.Wait()
+	timer.Stop()
+	for _, line := range strings.Split(out.String(), "\n") {
 		if result, ok := strings.CutPrefix(line, "RESULT="); ok {
 			return result
 		}
 	}
-	t.Fatalf("child as %d printed no result:\n%s", uid, out)
-	return ""
+	return "hangs"
 }
 
 func chownMode(t *testing.T, path string, uid int, mode os.FileMode) {
@@ -220,18 +231,12 @@ type linkCase struct {
 	runner, link, where, folders string
 }
 
-func (c linkCase) wantNow() string {
-	if c.link == "none" {
+func (c linkCase) wantRoot() string {
+	switch c.link {
+	case "none", "file666", "fifo":
 		return "writes"
-	}
-	if c.runner == "user" {
-		if c.link == "dangling" && c.where == "folder" {
-			return "fails"
-		}
-		if c.folders == "sticky" && c.where == "file" && (c.link == "other" || c.link == "chainother") {
-			return "refused"
-		}
-		return "writes"
+	case "ownlink666":
+		return "refused"
 	}
 	if c.link == "dangling" && c.where == "folder" && c.folders == "closed" {
 		return "fails"
@@ -256,12 +261,15 @@ func linkCases() []linkCase {
 					cases = append(cases, linkCase{runner, link, where, folders})
 				}
 			}
+			if folders == "sticky" {
+				cases = append(cases, linkCase{runner, "file666", "-", folders}, linkCase{runner, "fifo", "-", folders}, linkCase{runner, "ownlink666", "file", folders})
+			}
 		}
 	}
 	return cases
 }
 
-func buildCase(t *testing.T, root string, c linkCase) (path, checked string) {
+func buildCase(t *testing.T, root string, c linkCase) (path, checked, victim string) {
 	t.Helper()
 	const user, stranger = 1000, 1001
 	runnerUID, folderUID := 0, 0
@@ -286,6 +294,33 @@ func buildCase(t *testing.T, root string, c linkCase) (path, checked string) {
 	}
 	chownMode(t, hold, folderUID, mode)
 	chownMode(t, tgt, folderUID, mode)
+	path = filepath.Join(hold, "known_hosts")
+	switch c.link {
+	case "file666":
+		if err := os.WriteFile(path, []byte("old\n"), 0o666); err != nil {
+			t.Fatal(err)
+		}
+		chownMode(t, path, stranger, 0o666)
+		victim = filepath.Join(hold, "keep")
+		if err := os.Link(path, victim); err != nil {
+			t.Fatal(err)
+		}
+		return path, path, victim
+	case "fifo":
+		if err := syscall.Mkfifo(path, 0o666); err != nil {
+			t.Fatal(err)
+		}
+		chownMode(t, path, stranger, 0o666)
+		return path, path, ""
+	case "ownlink666":
+		real := filepath.Join(tgt, "real")
+		if err := os.WriteFile(real, []byte("old\n"), 0o666); err != nil {
+			t.Fatal(err)
+		}
+		chownMode(t, real, stranger, 0o666)
+		linkAs(t, real, path, runnerUID)
+		return path, real, real
+	}
 	linkOwner := map[string]int{"own": runnerUID, "other": stranger, "root": 0, "chain": runnerUID, "chainother": stranger, "dangling": runnerUID}[c.link]
 	real := filepath.Join(tgt, "real")
 	if c.where == "folder" {
@@ -297,13 +332,13 @@ func buildCase(t *testing.T, root string, c linkCase) (path, checked string) {
 		}
 		chownMode(t, real, runnerUID, 0)
 	}
-	path, checked = filepath.Join(hold, "known_hosts"), real
+	checked = real
 	if c.link == "none" {
 		if err := os.WriteFile(path, []byte("old\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		chownMode(t, path, runnerUID, 0)
-		return path, path
+		return path, path, ""
 	}
 	dest := real
 	if c.where == "folder" {
@@ -323,10 +358,10 @@ func buildCase(t *testing.T, root string, c linkCase) (path, checked string) {
 	}
 	if c.where == "folder" {
 		linkAs(t, dest, filepath.Join(hold, "linkdir"), linkOwner)
-		return filepath.Join(hold, "linkdir", "known_hosts"), checked
+		return filepath.Join(hold, "linkdir", "known_hosts"), checked, ""
 	}
 	linkAs(t, dest, path, linkOwner)
-	return path, checked
+	return path, checked, ""
 }
 
 func mainOutcome(err error) string {
@@ -352,7 +387,18 @@ func writeAsMain(path string) error {
 		_ = f.Close()
 		return err
 	}
-	return f.Close()
+	if err := f.Close(); err != nil {
+		return err
+	}
+	d, err := os.Open(filepath.Dir(path))
+	if err != nil {
+		return err
+	}
+	if err := d.Sync(); err != nil {
+		_ = d.Close()
+		return err
+	}
+	return d.Close()
 }
 
 func TestWriteOwnLinkedEveryCombinationAgainstMain(t *testing.T) {
@@ -363,29 +409,28 @@ func TestWriteOwnLinkedEveryCombinationAgainstMain(t *testing.T) {
 		if c.runner == "user" {
 			runnerUID = 1000
 		}
-		mainPath, _ := buildCase(t, filepath.Join(base, fmt.Sprintf("main%d", i)), c)
-		var onMain string
-		if c.runner == "root" {
-			onMain = mainOutcome(writeAsMain(mainPath))
-		} else {
-			onMain = childResult(t, binary, runnerUID, "main", mainPath)
-		}
-		path, checked := buildCase(t, filepath.Join(base, fmt.Sprintf("now%d", i)), c)
-		var got string
-		if c.runner == "root" {
-			got = outcomeOf(WriteOwnLinked(path, []byte("new\n"), 0o600))
-		} else {
-			got = childResult(t, binary, runnerUID, "write", path)
-		}
-		content, readErr := os.ReadFile(checked)
+		mainPath, _, _ := buildCase(t, filepath.Join(base, fmt.Sprintf("main%d", i)), c)
+		onMain := childResult(t, binary, runnerUID, "main", mainPath)
+		path, checked, victim := buildCase(t, filepath.Join(base, fmt.Sprintf("now%d", i)), c)
+		got := childResult(t, binary, runnerUID, "write", path)
+		content, readErr := readRegular(checked)
 		if got == "writes" && (readErr != nil || string(content) != "new\n") {
 			t.Errorf("%+v: said it wrote, the target reads %q (%v)", c, content, readErr)
 		}
-		if got != "writes" && readErr == nil && string(content) != "old\n" {
-			t.Errorf("%+v: %s, but the target reads %q", c, got, content)
-		}
-		if got != c.wantNow() {
-			t.Errorf("%+v: %s, want %s", c, got, c.wantNow())
+		if c.runner == "root" {
+			if got != "writes" && readErr == nil && string(content) != "old\n" {
+				t.Errorf("%+v: %s, but the target reads %q", c, got, content)
+			}
+			if victim != "" {
+				if kept, _ := readRegular(victim); string(kept) != "old\n" {
+					t.Errorf("%+v: the stranger's file reads %q", c, kept)
+				}
+			}
+			if got != c.wantRoot() {
+				t.Errorf("%+v: %s, want %s", c, got, c.wantRoot())
+			}
+		} else if got != onMain {
+			t.Errorf("%+v: %s, but main does %s", c, got, onMain)
 		}
 		note := ""
 		if got != onMain {
@@ -396,26 +441,63 @@ func TestWriteOwnLinkedEveryCombinationAgainstMain(t *testing.T) {
 	t.Log("\n| runner | link | link is the | folders | main | now |\n| --- | --- | --- | --- | --- | --- |\n" + strings.Join(rows, "\n"))
 }
 
-func TestWriteOwnLinkedReachesAFolderTheUserCannotReadThrough711(t *testing.T) {
-	base, binary := helperBinary(t)
-	outer := filepath.Join(base, "outer")
-	inner := filepath.Join(outer, "inner")
-	if err := os.MkdirAll(inner, 0o755); err != nil {
+func TestWriteOwnLinkedAsRootNeverWritesInPlaceIntoAStrangersFile(t *testing.T) {
+	base, _ := helperBinary(t)
+	open := filepath.Join(base, "open")
+	if err := os.Mkdir(open, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	chownMode(t, outer, 0, 0o711)
-	chownMode(t, inner, 1000, 0o700)
-	if got := writeAs(t, binary, 1000, filepath.Join(inner, "known_hosts")); got != "writes" {
-		t.Fatalf("a set under a 711 folder = %s, want writes", got)
-	}
-	real := filepath.Join(inner, "real")
-	if err := os.WriteFile(real, []byte("old\n"), 0o600); err != nil {
+	chownMode(t, open, 0, os.ModeSticky|0o777)
+	folder, err := unix.Open(open, folderFlags, 0)
+	if err != nil {
 		t.Fatal(err)
 	}
-	chownMode(t, real, 1000, 0)
-	linkAs(t, real, filepath.Join(inner, "linked"), 1000)
-	if got := writeAs(t, binary, 1000, filepath.Join(inner, "linked")); got != "writes" {
-		t.Fatalf("a link under a 711 folder = %s, want writes", got)
+	defer func() { _ = unix.Close(folder) }()
+	stranger := filepath.Join(open, "stranger")
+	if err := os.WriteFile(stranger, []byte("old\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	chownMode(t, stranger, 1001, 0o666)
+	if err := rewriteInPlace(folder, "stranger", []byte("host key\n")); !errors.Is(err, ErrSymlink) {
+		t.Fatalf("a stranger's file = %v, want ErrSymlink", err)
+	}
+	if got, _ := os.ReadFile(stranger); string(got) != "old\n" {
+		t.Fatalf("the stranger's file reads %q", got)
+	}
+	twoNames := filepath.Join(open, "two")
+	if err := os.WriteFile(twoNames, []byte("old\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(twoNames, filepath.Join(open, "second-name")); err != nil {
+		t.Fatal(err)
+	}
+	if err := rewriteInPlace(folder, "two", []byte("host key\n")); !errors.Is(err, ErrSymlink) {
+		t.Fatalf("a file with two names = %v, want ErrSymlink", err)
+	}
+	fifo := filepath.Join(open, "fifo")
+	if err := syscall.Mkfifo(fifo, 0o666); err != nil {
+		t.Fatal(err)
+	}
+	reader, err := os.OpenFile(fifo, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = reader.Close() }()
+	if err := rewriteInPlace(folder, "fifo", []byte("host key\n")); !errors.Is(err, ErrSymlink) {
+		t.Fatalf("a fifo = %v, want ErrSymlink", err)
+	}
+	if err := rewriteInPlace(folder, "none", []byte("x")); err == nil {
+		t.Fatal("a missing file was written")
+	}
+	own := filepath.Join(open, "own")
+	if err := os.WriteFile(own, []byte("old\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := rewriteInPlace(folder, "own", []byte("host key\n")); err != nil {
+		t.Fatalf("root's own file with one name = %v", err)
+	}
+	if got, _ := os.ReadFile(own); string(got) != "host key\n" {
+		t.Fatalf("root's own file reads %q", got)
 	}
 }
 

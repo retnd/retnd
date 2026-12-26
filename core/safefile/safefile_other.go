@@ -12,6 +12,6 @@ func CheckLink(string) error { return nil }
 
 func ownedByUs(os.FileInfo) bool { return true }
 
-func WriteOwnLinked(path string, data []byte, perm os.FileMode) error {
-	return WriteAtomic(path, data, perm)
+func writeOwnLinkedAsRoot(path string, data []byte, perm os.FileMode) error {
+	return writeInPlace(path, data, perm)
 }

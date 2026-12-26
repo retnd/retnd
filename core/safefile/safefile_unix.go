@@ -22,6 +22,9 @@ func ownedByUs(info os.FileInfo) bool {
 }
 
 func CheckLink(path string) error {
+	if os.Geteuid() != 0 {
+		return nil
+	}
 	info, err := os.Lstat(path)
 	if err != nil || info.Mode()&os.ModeSymlink == 0 {
 		return nil

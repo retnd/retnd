@@ -17,7 +17,9 @@ import (
 
 const maxLinkHops = 40
 
-func WriteOwnLinked(path string, data []byte, perm os.FileMode) error {
+const folderFlags = unix.O_RDONLY | unix.O_DIRECTORY | unix.O_NOFOLLOW | unix.O_CLOEXEC
+
+func writeOwnLinkedAsRoot(path string, data []byte, perm os.FileMode) error {
 	err := writeOwnLinked(path, data, perm)
 	var pathErr *os.PathError
 	if err == nil || errors.Is(err, ErrSymlink) || errors.As(err, &pathErr) {
@@ -40,8 +42,7 @@ func writeOwnLinked(path string, data []byte, perm os.FileMode) error {
 	if err := unix.Fstat(dirFD, &dir); err != nil {
 		return err
 	}
-	strict := os.Geteuid() == 0
-	if viaLink && strict && !onlyRootWrites(dir) {
+	if viaLink && !onlyRootWrites(dir) {
 		return fmt.Errorf("%w: %s is a link to a file in a folder that another user can write to; retnd running as root does not write there, so move the file to a folder only root can write to, or replace the link with the file", ErrSymlink, path)
 	}
 	var existing unix.Stat_t
@@ -50,7 +51,7 @@ func writeOwnLinked(path string, data []byte, perm os.FileMode) error {
 		return statErr
 	}
 	exists := statErr == nil
-	if viaLink && strict && exists && (existing.Mode&unix.S_IFMT != unix.S_IFREG || existing.Uid != 0) {
+	if viaLink && exists && (existing.Mode&unix.S_IFMT != unix.S_IFREG || existing.Uid != 0) {
 		return fmt.Errorf("%w: %s is a link to something that is not a regular file owned by root; retnd running as root does not write there, so replace the link with the file", ErrSymlink, path)
 	}
 	sweepBeside(dirFD, name)
@@ -61,23 +62,11 @@ func writeOwnLinked(path string, data []byte, perm os.FileMode) error {
 	if err != nil {
 		return err
 	}
-	return syncFolder(dirFD)
+	return unix.Fsync(dirFD)
 }
 
 func onlyRootWrites(st unix.Stat_t) bool {
 	return st.Uid == 0 && st.Mode&0o022 == 0
-}
-
-func syncFolder(dirFD int) error {
-	fd, err := unix.Openat(dirFD, ".", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
-	if err != nil {
-		if errors.Is(err, unix.EACCES) {
-			return nil
-		}
-		return err
-	}
-	defer func() { _ = unix.Close(fd) }()
-	return unix.Fsync(fd)
 }
 
 func walkTrustedLinks(abs string) (int, string, bool, error) {
@@ -88,7 +77,6 @@ func walkTrustedLinks(abs string) (int, string, bool, error) {
 	pending := pathParts(abs)
 	hops := 0
 	viaLink := false
-	strict := os.Geteuid() == 0
 	fail := func(err error) (int, string, bool, error) {
 		_ = unix.Close(cur)
 		return -1, "", false, err
@@ -129,15 +117,11 @@ func walkTrustedLinks(abs string) (int, string, bool, error) {
 			if err := unix.Fstat(cur, &holder); err != nil {
 				return fail(err)
 			}
-			if strict {
-				if !onlyRootWrites(holder) {
-					return fail(fmt.Errorf("%w: %s goes through a link in a folder that another user can change; retnd running as root follows a link only in a folder that only root can write to, so move the link there or replace it with the file", ErrSymlink, abs))
-				}
-				if linkStat.Uid != 0 {
-					return fail(fmt.Errorf("%w: %s goes through a link owned by user %d; retnd running as root follows only links root owns, so remove the link or replace it with the file", ErrSymlink, abs, linkStat.Uid))
-				}
-			} else if last && holder.Mode&unix.S_ISVTX != 0 && holder.Mode&0o002 != 0 && linkStat.Uid != uint32(os.Geteuid()) && linkStat.Uid != holder.Uid {
-				return fail(fmt.Errorf("%w: %s goes through a link owned by user %d in a shared folder (sticky and writable by everyone) that neither you nor the folder's owner made; retnd follows such a link only if you or the folder's owner created it, so remove the link or replace it with the file", ErrSymlink, abs, linkStat.Uid))
+			if !onlyRootWrites(holder) {
+				return fail(fmt.Errorf("%w: %s goes through a link in a folder that another user can change; retnd running as root follows a link only in a folder that only root can write to, so move the link there or replace it with the file", ErrSymlink, abs))
+			}
+			if linkStat.Uid != 0 {
+				return fail(fmt.Errorf("%w: %s goes through a link owned by user %d; retnd running as root follows only links root owns, so remove the link or replace it with the file", ErrSymlink, abs, linkStat.Uid))
 			}
 			if strings.HasPrefix(dest, "/") {
 				root, err := unix.Open("/", folderFlags, 0)
@@ -215,7 +199,11 @@ func replaceBeside(dirFD int, name string, data []byte, perm os.FileMode) error 
 }
 
 func rewriteInPlace(dirFD int, name string, data []byte) error {
-	fd, err := unix.Openat(dirFD, name, unix.O_WRONLY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	var folder unix.Stat_t
+	if err := unix.Fstat(dirFD, &folder); err != nil {
+		return err
+	}
+	fd, err := unix.Openat(dirFD, name, unix.O_WRONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return err
 	}
@@ -226,7 +214,10 @@ func rewriteInPlace(dirFD int, name string, data []byte) error {
 		return err
 	}
 	if st.Mode&unix.S_IFMT != unix.S_IFREG {
-		return fmt.Errorf("%w: %s is not a regular file", ErrSymlink, name)
+		return fmt.Errorf("%w: %s is not a regular file, so retnd running as root does not write into it", ErrSymlink, name)
+	}
+	if !onlyRootWrites(folder) && (st.Uid != 0 || st.Nlink != 1) {
+		return fmt.Errorf("%w: %s is in a folder that another user can write to and is not a file only root owns with one name, so retnd running as root does not write into it", ErrSymlink, name)
 	}
 	if err := f.Truncate(0); err != nil {
 		return err

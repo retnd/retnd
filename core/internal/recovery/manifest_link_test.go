@@ -7,6 +7,9 @@ import (
 )
 
 func TestWriteManifestDoesNotWriteThroughALinkAtTheOldTempName(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("the link rules are root's: everyone else runs the same calls as before")
+	}
 	dir := t.TempDir()
 	victim := filepath.Join(t.TempDir(), "root-only")
 	if err := os.WriteFile(victim, []byte("secret"), 0o600); err != nil {
