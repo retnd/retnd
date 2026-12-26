@@ -421,9 +421,10 @@ intact, and the objects in it are encrypted copies.
 
 An encrypted copy is an `age` v1 file and nothing else. It does not need this product, its
 catalog or its state to be opened. It needs the key it was written under, and that key
-exists in exactly one place off the host: the recovery bundle that was exported when the
+exists in exactly one place off the host: the recovery bundle you exported after the
 key was created. Which key a copy needs is written in the copy's sidecar (`key_id`) and in
-the bundle's own metadata. Losing the bundle and the host together loses the copies, and
+the bundle's own metadata. The sidecar sits beside the local copy on the machine that made
+the backup, and nothing uploads it, so the bucket does not hold it. Losing the bundle and the host together loses the copies, and
 nothing can recreate the key.
 
 A copy written under a key that has since been superseded opens the same way, with the stock `age`
@@ -442,46 +443,55 @@ this build ships. The only difference is the oldest `age` that can open it:
 ### What to do
 
 This is the one procedure here that needs a terminal, on the machine you recover on, because
-the deployment that would have offered a button is the thing that is gone. You need the
-`retnd` binary, the encrypted object, its sidecar and the bundle. You do not need the
-deployment, its configuration or its state database.
+the deployment that would have offered a button is the thing that is gone. You do not need the
+deployment, its configuration or its state database. What you need beyond the bundle depends
+on what survived. The copy's sidecar was beside the local copy on the lost host, so after a
+lost host you usually have only the object and the bundle, and then only the stock `age` route
+below works, with no digest check.
 
-1. Find the bundle for the key id the sidecar names, and check its `format` field first: it
-   has to be the suite the sidecar's `format_id` names (`age/v1` or `age-pq/v1`). A bundle of
+1. Find the bundle. Check its `format` field first (`age/v1` or `age-pq/v1`): a bundle of
    another suite is another key, and no tool will open the copy with it. Its `digest` field
    should be the digest you were shown when you exported it (the export receipt prints the
    same value). That compares the file with what you saved; `retnd` also refuses a bundle whose
-   digest does not cover its contents, so an edited file stops here.
-2. Open the copy:
+   digest does not cover its contents, so an edited file stops here. With no sidecar to name
+   the key, try each bundle you have: a wrong one is refused.
+2. With nothing but the object and the bundle, use **the stock `age` route** below.
+   `retnd encryption decrypt` refuses to run without a recorded digest to check the result
+   against: it wants exactly one of `--sidecar FILE` or `--digest HEX`, and says so.
+3. With the copy's sidecar, or the artifact's SHA-256 from wherever you kept it, open the copy
+   with `retnd`:
    `retnd encryption decrypt <object> --bundle <bundle.json> --sidecar <sidecar.json> --out <artifact-name>`
-   It takes the suite from the sidecar and refuses to guess when there is none. It hashes
-   the object first and compares that with the stored-bytes digest the sidecar
-   records, so a cut-short or altered copy is refused before the key is touched. It then
-   decrypts, and it creates `<artifact-name>` only after every chunk authenticated and the
-   plaintext digest equals the sidecar's `plaintext_digest`. A failure leaves no file at all,
-   not even a short one. It will not overwrite a file that is already there and it has no
-   way to write the artifact to the screen. It never prints the key.
-3. Read the refusal if there is one. "does not open this object" is the wrong key (check the
-   `key_id` the sidecar names against the bundle), "failed authentication" is a copy that was
-   cut short or altered, and a digest message names which digest, plaintext or stored, did
-   not match.
-4. Optionally, to make a deployment know the key so that its copies resolve there, run
+   or, with the digest and no sidecar:
+   `retnd encryption decrypt <object> --bundle <bundle.json> --digest <64 hex digits> --out <artifact-name>`
+   It takes the suite from the key (and, with a sidecar, checks it against the sidecar's
+   `format_id`, refusing to continue when the two disagree). With a sidecar it hashes the object
+   first and compares that with the stored-bytes digest the sidecar records, so a cut-short or
+   altered copy is refused before anything is decrypted. It then decrypts, and it creates
+   `<artifact-name>` only after every chunk authenticated and the plaintext digest equals the
+   one you gave. A failure leaves no file at all, not even a short one. It will not overwrite a
+   file that is already there and it has no way to write the artifact to the screen. It never
+   prints the key.
+4. Read the refusal if there is one. "does not open this object" is the wrong key, "failed
+   authentication" is a copy that was cut short or altered, and a digest message names which
+   digest, plaintext or stored, did not match.
+5. Optionally, to make a deployment know the key so that its copies resolve there, run
    `retnd encryption key import --bundle <bundle.json>` against it. The key is registered as
    superseded (it opens old copies; new copies keep using the active key), the bundle counts
    as confirmed, and running it twice changes nothing. It needs the deployment's own journal,
    so it is refused while an engine is serving it.
 
-**The independent route.** If you would rather not trust this binary with the key, or you do
-not have it, the copy is an `age` v1 file and the `age` command line tool reads it: any
-release for an `age/v1` copy, **1.3 or newer** for an `age-pq/v1` copy (check `age --version`;
-an older one says no identity matched, which is not a wrong key). Copy the bundle's `material`
-field (one line that starts `AGE-SECRET-KEY-1` or `AGE-SECRET-KEY-PQ-1`) into `key.txt`,
-readable only by you, then, for either suite:
+**The stock `age` route, and the only one with nothing from the host but the key.** The copy is
+an `age` v1 file and the `age` command line tool reads it: any release for an `age/v1` copy,
+**1.3 or newer** for an `age-pq/v1` copy (check `age --version`; an older one says no identity
+matched, which is not a wrong key). Copy the bundle's `material` field (one line that starts
+`AGE-SECRET-KEY-1` or `AGE-SECRET-KEY-PQ-1`) into `key.txt`, readable only by you, then, for
+either suite:
 `age -d -i key.txt <object> > <artifact-name>.tmp`
-This checks neither digest for you, so compare the result with the sidecar's
-`plaintext_digest` and rename it only when they match. `age` releases each authenticated chunk
-as it goes, so an interrupted run leaves a short file that looks like an artifact and is not,
-which is the reason for the temporary name.
+Nothing here checks a digest for you. If you kept the artifact's SHA-256, or the sidecar,
+compare the result with it and rename the file only when they match. With nothing to compare
+against, open the result with whatever reads that kind of file before you trust it. `age`
+releases each authenticated chunk as it goes, so an interrupted run leaves a short file that
+looks like an artifact and is not, which is the reason for the temporary name.
 
 There is no way back if the bundle and the host are both gone. How to keep the bundle, what
 rotation does to it, and what the copies cost are in

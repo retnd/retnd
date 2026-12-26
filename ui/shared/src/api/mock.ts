@@ -2897,7 +2897,7 @@ function defaultSettings(): AppSettings {
           "reports no progress while it waits.",
         retrievalDisclosure:
           "Reading a copy back off a storage medium is billed by your provider. " +
-          "I hold no price list and no knowledge of your rates, so I report the bytes and the " +
+          "I do not know your rates, so I report the bytes and the " +
           "storage class and stop there rather than showing you a number I made up."
       },
       retention: {
@@ -5483,7 +5483,7 @@ export function createMockApi(
         windowDays: req.windowDays,
         wait: "AWS publishes a standard restore from DEEP_ARCHIVE as taking up to twelve hours, and a bulk one up to forty eight; S3 reports a restore as in progress or finished and never reports a percentage or a finishing time",
         billing:
-          "the provider bills for retrieving an object from DEEP_ARCHIVE, and this product has no price list, so it cannot and will not tell you the amount"
+          "the provider bills for retrieving an object from DEEP_ARCHIVE, and this product does not know your rates, so it cannot and will not tell you the amount"
       }),
     // Six steps, not a verdict (issues #592 and #596). A mock that
     // answered {ok: true} alone would let a surface that renders nothing

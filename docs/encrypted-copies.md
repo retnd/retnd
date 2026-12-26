@@ -33,9 +33,9 @@ section says so instead of describing the plan.
 | The local copy under the set's `local_path` | No. Local copies are plaintext by design: the point is a readable local copy beside an unreadable off-site one. If a retention tier removes the local copy once the upload is verified (the storage-mediums disclosure), the encrypted copy is then the only one, and the key is all that stands between you and it. |
 | The producer's artifact, at the source | Never touched. Encryption is a copy transform. Nothing rewrites, renames or re-encrypts what a producer wrote. |
 | The object **name** on the medium | **No.** It stays `<prefix>/<source>/<backup set>/<artifact name>`. |
-| The sidecar object beside each copy (`.manifest/<name>.json`) | **No.** It is plain JSON. For an encrypted copy it adds the suite id (`format_id`), the key id (never a key), the plaintext digest and size, the stored-bytes digest and size, and when the copy last decrypted to the artifact. |
+| The recovery sidecar beside the local copy (`<name>.manifest.json`) | **No.** It is plain JSON. It stays with the local copy, because the move engine writes no `.manifest/` object to the medium. For an encrypted copy it adds the suite id (`format_id`), the key id (never a key), the plaintext digest and size, the stored-bytes digest and size, and when the copy last decrypted to the artifact. |
 | A copy that was already on a medium in plaintext before you turned this on | **Not until you ask.** Turning the policy on does not touch existing copies, and the retention cycle never does. `retnd encryption encrypt-existing` is the one thing that encrypts them ([below](#encrypting-copies-that-already-exist)). |
-| An incremental (`kopia`) set | Not by this feature. Its repository is already encrypted by its own format under the repository passphrase, and `required` on it layers nothing on top (ADR 0028). The policy answers `satisfied_by: "repository"` for such a set (`GET /encryption/policy`, `retnd encryption policy show`), and key-custody health and the metrics gauge do not count it. |
+| An incremental (`kopia`) set | Not by this feature. Its repository is already encrypted by its own format under the repository passphrase, and `required` on it layers nothing on top (ADR 0028). The policy answers `satisfied_by: "repository"` for such a set (`GET /encryption/policy`, `retnd encryption policy`), and key-custody health and the metrics gauge do not count it. |
 
 ### A generated repository passphrase
 
@@ -52,19 +52,20 @@ A key that only lives on the machine it protects dies with that machine, so the 
 `POST /repositories/{domain}/passphrase/export`, behind the same gate and password as a
 recovery bundle export), keep that file somewhere else, and run
 `retnd repository passphrase confirm-export <domain>`. The custody record sits beside the
-passphrase as `<domain>.custody.json` and holds three timestamps and nothing else...
+passphrase as `<domain>.custody.json` and holds three timestamps and nothing else.
 
 ### Object names are visible, and that matters when you choose a destination
 
 Whoever holds the bucket can list it. With encryption on they can read the source name,
-the backup-set name, each file name, the size (the plaintext size plus a small fixed
-overhead), the timestamps, and the sidecars described above. They cannot read what is in
-the file. If the names themselves are sensitive, put nothing sensitive in them, or pick a
+the backup-set name, each file name, the size (the plaintext size plus the age header and
+16 bytes per 64 KiB) and the timestamps. They cannot read what is in the file. The recovery
+sidecar is plain JSON too, but it sits beside the local copy and is not uploaded to the
+medium. If the names themselves are sensitive, put nothing sensitive in them, or pick a
 destination you trust with them. The layout does not change for encrypted copies, because
 changing it would orphan every plaintext object already in the bucket (ADR 0028).
 
-The plaintext digest in the sidecar also lets someone who already has a candidate file
-check whether it is the one you backed up. That is a property of keeping the digest where
+The plaintext digest in the sidecar also lets anyone who can read that file and already has a
+candidate file check whether it is the one you backed up. That is a property of keeping the digest where
 a recovery with no database can find it.
 
 ## Two digests
@@ -124,8 +125,8 @@ than ignored.
 
 `retnd encryption policy` shows what each set resolves to. Most of what follows is also a button in
 the web UI (Settings, then "Retained-copy encryption", and a card under Retention on each
-backup set's page). Some of it is terminal only: `encrypt-existing`, `decrypt`, `key import`,
-and `reencrypt --from-local`. Keeping the reference a replaced key provider leaves behind is a box in the browser, on the
+backup set's page). Some of it has no button: `encrypt-existing` and `reencrypt --from-local` are command and API
+only, and `decrypt` and `key import` are terminal only. Keeping the reference a replaced key provider leaves behind is a box in the browser, on the
 deployment's provider and on a set's own. Each copy shows as Plaintext, or Encrypted beside a second chip (Verified
 recoverable, Not decrypt-verified, Key missing or Decrypt failed) on a backup's own page, where
 the plaintext digest and each copy's stored-bytes digest are also listed under their own names.
@@ -151,7 +152,7 @@ old copies, so do it only once nothing records the keys they yielded.
 
 A suite names a whole construction from an established library: the container, the kind of
 key that opens it, and the payload cipher. Every encrypted copy records the suite it was
-written under (its `format_id`, in the journal and in the sidecar beside it), and that record
+written under (its `format_id`, in the journal and in the sidecar beside the local copy), and that record
 decides how the copy is opened, never the policy of the day. This build ships two, both from
 `filippo.io/age`, both read by the stock `age` tool:
 
@@ -702,8 +703,9 @@ decrypt. `retnd recover` reads a medium copy and compares what it reads to the p
 which a ciphertext object cannot match. Opening a copy to a file is its own verb, below.
 
 **Without a catalog, or without a deployment at all.** `retnd encryption decrypt` opens one copy
-into one file and reads no configuration and no state database, so the binary, the object, its
-sidecar and the bundle are enough:
+into one file and reads no configuration and no state database, so the binary, the object, the
+bundle and the artifact's recorded digest are enough. The digest is in the sidecar, which sits
+beside the local copy on the machine that made the backup and is never uploaded with the object:
 
 ```
 retnd encryption decrypt <object> --bundle bundle.json --sidecar <sidecar.json> --out <artifact-name>
@@ -716,6 +718,20 @@ copy, a digest that does not match) it exits 1 and leaves nothing in the destina
 even a partial file. It refuses to replace an existing file, and it cannot write to standard
 output. Instead of a bundle it takes `--identity FILE` (an age identity file), and instead of
 a sidecar `--digest HEX` with an optional `--stored-digest HEX`.
+
+**When the host is gone and so is the sidecar.** The bucket holds the object and nothing else of
+retnd's. Give the artifact's SHA-256 from wherever you kept it (a checksum file the producer wrote,
+an export of the catalog) in place of the sidecar:
+
+```
+retnd encryption decrypt <object> --bundle bundle.json --digest <64 hex digits> --out <artifact-name>
+```
+
+Each bundle names its own key id, and the sidecar would have said which one the copy needs, so
+with several bundles try each one: "does not open this object" means the wrong key. With no recorded
+digest anywhere the command refuses, because a copy that is not checked against a digest is not
+recovered. Then use the independent route below, and check the result with whatever opens that
+kind of file.
 
 To make a deployment know a key it has lost (a rebuilt host, say) run
 `retnd encryption key import --bundle bundle.json`. The key is registered as superseded, so it
@@ -738,8 +754,11 @@ release:
    of its `material` field (one line starting `AGE-SECRET-KEY-1` for `age/v1`, or
    `AGE-SECRET-KEY-PQ-1` for `age-pq/v1`) into a new file `identity.txt` that only you can read.
 2. `age -d -i identity.txt <object> > <artifact-name>.tmp`
-3. Compare the file's digest with the `plaintext_digest` in the sidecar beside the object
-   (the sidecar names the algorithm). Rename the file only when they match.
+3. Compare the file's digest with the `plaintext_digest` in the sidecar (the sidecar names the
+   algorithm; it is beside the local copy, not in the bucket, so after a lost host use the
+   artifact's SHA-256 from wherever you kept it). Rename the file only when they match. With no
+   digest to compare, the result is unchecked: open it with whatever reads that kind of file
+   before you trust it.
 
 `age` checks neither digest and writes plaintext as it authenticates each chunk, which is the
 reason for the `.tmp` name and the rename.
@@ -761,7 +780,7 @@ key it was written under, so a move also needs the key.
 
 ## What it costs
 
-- **Space:** the age header plus 16 bytes per 64 KiB (about 0.024 percent). The header is a
+- **Space:** the age header, a 16-byte nonce and 16 bytes per 64 KiB (about 0.024 percent). The header is a
   couple of hundred bytes under `age/v1` and about 1.4 KB under `age-pq/v1`, whose recipient
   stanza carries an ML-KEM ciphertext. An `age-pq/v1` public recipient (`age1pq1...`) is about
   2000 characters long, against 62 for `age/v1`; the bundle and the key list carry it, and the

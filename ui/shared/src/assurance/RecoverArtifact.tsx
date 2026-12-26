@@ -349,7 +349,7 @@ export function RecoverArtifactDialog({
                         {"This copy is in " + (plan?.where?.storageClass || "an archive class") + (plan?.where?.medium ? " on " + plan.where.medium : "") + " and has to be restored by the provider before it can be read."}
                       </strong>
                       <div style={{ marginTop: 4 }}>
-                        The restore takes hours, the provider does not say how many, and the provider bills for it. retnd holds no price list and cannot predict either, so it shows neither. Nothing starts until you tick the box and ask.
+                        The restore takes hours, the provider does not say how many, and the provider bills for it. retnd does not know your rates and cannot predict either, so it shows neither. Nothing starts until you tick the box and ask.
                       </div>
                     </>
                   ) : (
