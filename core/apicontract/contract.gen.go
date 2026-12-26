@@ -37,7 +37,7 @@ const (
 // hashes api/v1/openapi.json and compares. The full byte-for-byte
 // comparison still lives in scripts/api/check-contract-drift.sh, which is
 // the only thing that can also catch a hand edit to the body of this file.
-const ContractSHA256 = "070ca9cdf79205abffcbc3e53448ae3a71c121123c5571b4657312aa1bdcd8be"
+const ContractSHA256 = "890be5b3a6ce0237c238d5accfc89e361b3ff7600064c68f5b05ee3b5be9dba6"
 
 // ErrorCode is a stable, machine-readable failure token. The human-readable
 // message beside it on the wire MAY change without notice; this may not.
@@ -1030,7 +1030,6 @@ var Endpoints = []Endpoint{
 		ErrorCodes: map[int][]ErrorCode{
 			401: {ErrorCodeUnauthenticated},
 			500: {ErrorCodeInternal},
-			503: {ErrorCodeNotConfigured},
 		},
 	},
 	{

@@ -601,6 +601,15 @@ a create leaves out and write it into `config.yaml` explicitly. A
 hand-written file keeps its old meaning for a missing key (`artifact`,
 `structural`, never).
 
+`GET /backup-sets/defaults` is also answered before any configuration exists (#1707),
+because the first-run wizard's Engine step asks it there. It sits in the same
+authenticated group as the other first-run reads and is read-only. Its answer
+comes from fixed inputs only, the deployment's incremental-engine gate and the
+fixed profile of each source type, and the route takes no path, no query value
+and no body, so an unauthenticated caller can reach nothing and a signed-in one
+cannot use it to look at this machine. The operation no longer declares a 503
+NOT_CONFIGURED, the same as `GET /validators`.
+
 Two additions to `BackupSetSpec`, both backward compatible:
 
 - `remote_type` (`sftp` or `local`, omitted means `sftp`). Before it every

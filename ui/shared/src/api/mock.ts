@@ -2947,6 +2947,7 @@ const SERVED_WHILE_UNCONFIGURED: ReadonlySet<keyof RetndApi> = new Set([
   "skipFirstRunStep",
   "completeFirstRun",
   "listValidators",
+  "getNewBackupSetDefaults",
   "importSSHKey",
   "probeHostKey",
   "testCandidateConnection",

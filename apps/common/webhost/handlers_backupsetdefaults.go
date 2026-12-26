@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/retnd/retnd/core/apicontract"
+	"github.com/retnd/retnd/core/service"
 )
 
 func (h *handlers) getNewBackupSetDefaults(w http.ResponseWriter, r *http.Request) {
@@ -13,6 +14,19 @@ func (h *handlers) getNewBackupSetDefaults(w http.ResponseWriter, r *http.Reques
 		h.internalError(w, r, "INTERNAL", "failed to read the defaults a new backup set starts from", err)
 		return
 	}
+	writeNewBackupSetDefaults(w, defaults)
+}
+
+func (h *handlers) getFirstRunBackupSetDefaults(w http.ResponseWriter, r *http.Request) {
+	defaults, err := service.AllNewSetDefaults(nil)
+	if err != nil {
+		h.internalError(w, r, "INTERNAL", "failed to read the defaults a new backup set starts from", err)
+		return
+	}
+	writeNewBackupSetDefaults(w, defaults)
+}
+
+func writeNewBackupSetDefaults(w http.ResponseWriter, defaults []service.NewSetDefaults) {
 	resp := apicontract.NewBackupSetDefaultsResponse{Defaults: make([]apicontract.NewBackupSetDefaults, 0, len(defaults))}
 	for _, d := range defaults {
 		resp.Defaults = append(resp.Defaults, apicontract.NewBackupSetDefaults{

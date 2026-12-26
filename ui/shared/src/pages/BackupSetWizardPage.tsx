@@ -63,7 +63,6 @@ import { CommandEcho } from "@shared/pages/CommandEcho";
 import { backupSetCreateCommand } from "@shared/pages/backupSetCommands";
 import { EngineOffNotice } from "@shared/components/EngineOffNotice";
 import { StatusBadge } from "@shared/components/StatusBadge";
-import { ErrorState } from "@shared/components/EmptyState";
 import { Banner } from "@shared/components/Banner";
 import { INCREMENTAL_COST_BASELINE, incrementalCostSentence } from "./incrementalCost";
 import type { BackupEngine, NewSetRemoteType, SourceConsistency, VerificationLevel } from "@shared/types/snapshot";
@@ -1569,14 +1568,9 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
                   {suggestion.engineReason}
                 </p>
               ) : defaults.error ? (
-                <div style={{ marginTop: 12 }}>
-                  <ErrorState
-                    message={defaults.error.message}
-                    remediation="What the engine suggests for this source could not be read. Both engines stay selectable."
-                    correlationId={defaults.error.correlationId}
-                    onRetry={defaults.reload}
-                  />
-                </div>
+                <p data-testid="engine-defaults-unavailable" style={{ margin: "12px 0 0", fontSize: "var(--text-sm)", color: "var(--text-2)" }}>
+                  No suggestion is available for this source right now, so neither engine is preselected. Both stay selectable, and if you pick none the engine chooses when the set is saved.
+                </p>
               ) : (
                 <p style={{ margin: "12px 0 0", fontSize: "var(--text-sm)", color: "var(--text-3)" }}>
                   Reading what the engine suggests for this source…
