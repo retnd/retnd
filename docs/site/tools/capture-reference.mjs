@@ -88,7 +88,14 @@ await withDevServer(async (app) => {
   /** One page capture, clipped to the content the way every other script
    *  on this site clips it. */
   const take = async (name) => {
-    shots.push(await shot(page, name));
+    const atEnd = await page.addStyleTag({
+      content: 'section[aria-label="Terminal"] { position: static !important; }'
+    });
+    try {
+      shots.push(await shot(page, name));
+    } finally {
+      await atEnd.evaluate((node) => node.remove());
+    }
   };
 
   const text = (re) => (p) => p.getByText(re).first();

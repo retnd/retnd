@@ -4903,6 +4903,7 @@ export function createMockApi(
   let configured = !scenario.startsWith("first-run");
   const freshDefaults = scenario === "fresh-defaults";
   const madeHere = new Set<object>();
+  let enrolledWithEmail = false;
   const visibleRepositories = () => (freshDefaults ? MOCK_REPOSITORIES.filter((r) => madeHere.has(r)) : MOCK_REPOSITORIES);
   const visibleSets = () => (freshDefaults ? SETS.filter((s) => madeHere.has(s)) : SETS);
   const declareFromCreate = (req: CreateBackupSetRequest): Promise<never> | null => {
@@ -5060,13 +5061,19 @@ export function createMockApi(
   const skippedSteps = new Set<string>();
   const mockFirstRunStatus = (): FirstRunStatus => {
     const backupSet: FirstRunStepState = configured
-      ? "done"
+      ? freshDefaults && visibleSets().length === 0
+        ? "pending"
+        : "done"
       : skippedSteps.has("backup_set")
         ? "skipped"
         : "pending";
     return {
       configured,
-      steps: { administrator: "done", email: "skipped", backup_set: backupSet },
+      steps: {
+        administrator: "done",
+        email: freshDefaults ? (enrolledWithEmail ? "done" : skippedSteps.has("email") ? "skipped" : "pending") : "skipped",
+        backup_set: backupSet
+      },
       nextStep: backupSet === "pending" ? "backup_set" : "none"
     };
   };
@@ -5412,7 +5419,7 @@ export function createMockApi(
     // backups too, and the badge still leaves them to the Quarantine badge.
     getHealth: () =>
       delay(
-        empty
+        empty || freshDefaults
           ? { ...HEALTH, backupHealth: "healthy", backupHealthReason: "No backup sets configured yet.", setsHealthy: 0, setsStale: 0, setsFailing: 0, retainedCount: 0, quarantinedCount: 0, readOnlyRetainedCount: 0 }
           : scenario === "storage-critical"
             ? { ...HEALTH, storageState: "critical", backupHealth: "failing", backupHealthReason: "Storage is critically low; ingestion has been paused to protect existing backups.", retainedCount: retained().length }
@@ -5612,6 +5619,10 @@ export function createMockApi(
       const refused = declareFromCreate(req);
       if (refused) return refused;
       const set = mockBackupSetFromCreateRequest(req);
+      if (freshDefaults && req.engine !== "kopia") {
+        set.state = "degraded";
+        set.stateNote = "no artifact has ever been discovered for this backup set yet";
+      }
       SETS.push(set);
       madeHere.add(set);
       const runImmediately = req.runImmediately && !req.disabled;
@@ -5674,7 +5685,7 @@ export function createMockApi(
       delay({ id: "key_mock_" + Math.random().toString(36).slice(2, 10), algorithm: "ssh-ed25519", fingerprint: mockCandidateFingerprint }),
 
     listArtifacts: (setId) =>
-      delay(empty ? [] : retained().filter((a) => !setId || a.setId === setId).map(overlayThaw).map(wireOverlay).map((a) => overlayEncryption(scenario, a))),
+      delay(empty || freshDefaults ? [] : retained().filter((a) => !setId || a.setId === setId).map(overlayThaw).map(wireOverlay).map((a) => overlayEncryption(scenario, a))),
     // An id this fixture does not have is a refusal, not the first
     // artifact. The fallback that used to be here answered every wrong id
     // with a real page about somebody else's backup, which is the same
@@ -6245,7 +6256,7 @@ export function createMockApi(
         deployment: options?.setId ? null : LIVE_DEPLOYMENT
       }));
     },
-    listQuarantine: () => delay(empty ? [] : artifacts.filter((a) => a.quarantine)),
+    listQuarantine: () => delay(empty || freshDefaults ? [] : artifacts.filter((a) => a.quarantine)),
     revalidate: () => delay(undefined),
     retryIngestion: () => delay(undefined),
     // Issue #1594: for an own copy at the final name with its source gone,
@@ -6873,7 +6884,10 @@ export function createMockApi(
     // actually hits, SMTP_SEND_FAILED, is reachable through a spy in the
     // suites that exercise it: a fixture that guessed which endpoints are
     // reachable would be inventing a mail server.
-    enrollAdministrator: () => delay(undefined),
+    enrollAdministrator: (_username, _password, recoveryEmail, smtp) => {
+      if (recoveryEmail && smtp) enrolledWithEmail = true;
+      return delay(undefined);
+    },
 
     // Answers for every username, at the same speed, as the real endpoint
     // does: it is the one operation in this contract whose entire point is

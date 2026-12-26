@@ -134,6 +134,7 @@ COPY core/apicontract/ ./apicontract/
 # so a tree without it fails the build below with exactly the message the
 # comment above describes, and only the image build says so.
 COPY core/cliecho/ ./cliecho/
+COPY core/safefile/ ./safefile/
 
 # core/envcompat is the FOURTH, and it arrived from #889 (R1.4) without a
 # line here. distribution/packaging's own check was already red on it, and
@@ -305,6 +306,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 
 COPY core/apicontract/ ./core/apicontract/
 COPY core/cliecho/ ./core/cliecho/
+COPY core/safefile/ ./core/safefile/
 COPY core/envcompat/ ./core/envcompat/
 COPY core/agenttools/ ./core/agenttools/
 COPY core/agentmcp/ ./core/agentmcp/

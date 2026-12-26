@@ -54,7 +54,7 @@
   },
   "checksums": {
     "path": "provenance/checksums.txt",
-    "sha256": "ec92d9f31ea8d09f291e2726a7e96f051c2da14cfcf346acdd6bb933fe188606",
+    "sha256": "225e0c22de69d4cfa4b2461590594b7620180f1fffb5ed40d580aae4b5db9199",
     "format": "sha256sum"
   },
   "artifacts": [
@@ -111,7 +111,7 @@
     {
       "target": "truenas",
       "path": "apps/truenas/catalog/app.yaml",
-      "sha256": "b7725e11f0e0650f9b7489ce78251605ac678662fb93eb5eb1c772f9bc86ecaa"
+      "sha256": "c5698251f839478a843f6cfaaacc7aba880c6850b6cfbd67a81191933ad5f46e"
     },
     {
       "target": "truenas",
@@ -141,7 +141,7 @@
     {
       "target": "unraid",
       "path": "apps/unraid/template/retnd.xml",
-      "sha256": "916b02992c8f4f942b3e374907785374960e7de8564cab263e5a8ef97d54c336"
+      "sha256": "9e6e6abbe32627cad7cb7c0a78945318ade0314420505eac30491e9ca23a0d57"
     },
     {
       "target": "zimaos",
@@ -161,7 +161,7 @@
     {
       "target": "generic",
       "path": "container/Dockerfile",
-      "sha256": "e1b3ec066174eefadf31b512f5f53320b65183c515bb467458f758fe5bf7d3db"
+      "sha256": "fef57e94703e56fcd73eeae778480c87059a4ef33026cc343a4ae66ae55bf3c0"
     },
     {
       "target": "generic",

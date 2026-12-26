@@ -190,15 +190,15 @@ The product does not call any suite "military-grade" or "256-bit", on any surfac
 A suite carries one of three statuses in the build's own table. None is ever removed while a
 copy records it.
 
-- **supported**: new copies may be written under it, and its copies read, verify, move and
-  recover as usual.
+- **supported**: new copies may be written under it, and its copies read, verify and move
+  as usual (`retnd recover` does not decrypt, see below).
 - **deprecated**: still reads and still writes, and the health report reads degraded, in words
   like "12 active copies are under age/v1, a deprecated suite; retirement announced for version
   0.9.0" (or "... and the active key are ..." when your key is under it too), so you know to
   move off it. The Dashboard line carries a **Re-encrypt under current suite** button. A
   `suite:` pinned to it loads, and health says so.
-- **retired**: reads only. Decrypt-verify, scrub, moving its ciphertext, `retnd encryption
-  decrypt` and recovery all keep working on its copies, but no new copy is written under it, a
+- **retired**: reads only. Decrypt-verify, scrub, moving its ciphertext, and `retnd encryption
+  decrypt` all keep working on its copies, but no new copy is written under it, a
   `suite:` pinned to it is refused at load, and health stays degraded while any active copy
   records it. A build that removes a suite is a major version, and only once no copy records it.
 

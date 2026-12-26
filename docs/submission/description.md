@@ -38,8 +38,8 @@ again. No retained backup is removed on a schedule you cannot see beforehand.
 
 The source is a different matter, and plainly: once an artifact has been fetched, verified and
 committed, retnd deletes the original from the source (an SFTP host or a local folder), in every
-backup set that is not read-only. A source can carry read-only as a default, a set's own setting
-wins over it, and a read-only set is never deleted from. Declare a set read-only before the first
+artifact set that is not read-only (an incremental set never deletes from its source). A source can
+carry read-only as a default, a set's own setting wins over it, and a read-only set is never deleted from. Declare a set read-only before the first
 run if the source must stay untouched.
 
 It is a backup *manager*, not a backup agent: it does not create the backups, it collects

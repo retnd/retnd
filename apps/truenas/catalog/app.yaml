@@ -43,7 +43,9 @@ keywords:
 description: >-
   Pulls backup artifacts off a remote SFTP source on a schedule, verifies
   them, retains them under a configurable policy, and keeps a durable
-  catalog of everything it holds.
+  catalog of everything it holds. After a verified backup it deletes the
+  source file, in every set that is not read-only (an incremental set never
+  deletes from its source).
 
 home: https://github.com/retnd/retnd
 sources:

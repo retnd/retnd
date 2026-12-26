@@ -104,7 +104,7 @@
     <h2 id="top" style="font-size:1.75rem;border:none;padding-bottom:0;margin-bottom:0.5rem;">First run, screen by screen</h2>
     <p>Every screen a freshly installed instance shows, in the order it shows them, with an example for each field and a sentence on what that entry causes the product to do. Not what the label says. What the entry does.</p>
     <p>The worked example throughout is a UGREEN NAS running the canonical Docker Compose deployment, pulling finished backup archives off two VPS over SFTP. The first run configures the first of the two. <a href="#second-vps">The second one</a> is an ordinary backup set added afterwards.</p>
-    <p>Setup is not a separate flow. Once you have an administrator account you land in the ordinary application with a banner saying it has no configuration yet, and you press Add backup set. The wizard behind that button is the same wizard you will use for every set after this one, which is the point: a parallel setup form would be a second place for the same questions to drift.</p>
+    <p>Setup is not a separate flow. Once you have an administrator account you land in the ordinary application with a banner saying retnd is running on its default settings, and you press Add backup set. The wizard behind that button is the same wizard you will use for every set after this one, which is the point: a parallel setup form would be a second place for the same questions to drift.</p>
 
     <div class="note">
       <span class="note-label">Where the terminal went</span>
@@ -113,7 +113,7 @@
 
     <div class="note ok">
       <span class="note-label">Two defects this page used to warn about are fixed</span>
-      <p><a href="https://github.com/retnd/retnd/issues/274">#274</a> made an expired enrolment token report &ldquo;The administrator account could not be created&rdquo;, which blamed your password for a problem with the link. <a href="https://github.com/retnd/retnd/issues/275">#275</a> drew a Cancel control during first run that could not do anything. Both are closed, and the flow below is the one that replaced them.</p>
+      <p><a href="https://github.com/retnd/retnd/issues/274">#274</a> was an expired enrolment token reporting &ldquo;The administrator account could not be created&rdquo;, which blamed your password for a problem with the link; the page now says the link has expired or has already been used. <a href="https://github.com/retnd/retnd/issues/275">#275</a> was a Cancel control drawn during first run that could not do anything. Both are closed.</p>
     </div>
   </section>
 
@@ -121,10 +121,10 @@
     <h2 id="before">Before you open a browser</h2>
     <p>Four things have to be true, and none of them is checked for you in a way that produces a useful message if it is not.</p>
     <ol>
-      <li><strong>The host directories exist and the container can write them.</strong> The runtime image is distroless with no root step, and a bind mount does not chown its source, so create the state, backup and config directories on the NAS and chown them to the container's uid and gid yourself. The config directory is mounted as a writable <em>directory</em>, not a read-only file, which is exactly what lets setup write <code>config.yaml</code> into it.</li>
-      <li><strong>The config directory is empty.</strong> Setup is a one-time door. If anything is already at <code>/etc/retnd/config/config.yaml</code>, however it got there, the first-run write refuses rather than overwriting it, and the instance serves the ordinary application instead of the setup flow.</li>
+      <li><strong>The host directories exist and the container can write them.</strong> The runtime image is distroless with no root step, and a bind mount does not chown its source, so create the state, backup and config directories on the NAS and chown them to the container's uid and gid yourself. The config directory is mounted as a writable <em>directory</em>, not a read-only file, which is what lets retnd write <code>config.yaml</code> into it the first time it starts.</li>
+      <li><strong>The config directory is empty, or holds a <code>config.yaml</code> you wrote.</strong> The first time it starts, retnd writes a default <code>/etc/retnd/config/config.yaml</code> into an empty config directory: a one hour poll interval, the state database, and no backup sets, which it treats as valid and idle. That is why a fresh install is already configured when you open the page. It never overwrites a file that is there. If the state volume already holds backups and the config directory is empty, it refuses to start rather than write a default over what looks like a lost configuration.</li>
       <li><strong>The remote server has an account to pull from.</strong> A dedicated, shell-less, chrooted SFTP account is what the project's own <a href="https://github.com/retnd/retnd/blob/main/docs/ssh-setup.md">SSH setup guide</a> recommends, and it has a consequence worth knowing before you get to step 6: against that account shape a remote checksum cannot be computed at all, so verification is transfer verification, not a remote-versus-local hash comparison.</li>
-      <li><strong>You have working SMTP details in front of you.</strong> Enrolment asks for a recovery email address and for the mail server to reach it through, and it proves both by sending a confirmation message before it will create the account. Server, port, transport security, the sender address the server will accept, and a username and password if it wants them. A provider's app-password page is the usual place to get them; whatever you use, it has to work from the NAS, because that is where the connection is made from.</li>
+      <li><strong>You have working SMTP details in front of you, if you want email recovery.</strong> Enrolment offers to set up a recovery email address and the mail server to reach it through. It is optional: leave <strong>Set up email recovery now</strong> unticked and you can add both later under Settings, but until then a forgotten password cannot be reset by email. If you do set it up, enrolment proves both by sending a confirmation message before it will create the account. Server, port, transport security, the sender address the server will accept, and a username and password if it wants them. A provider's app-password page is the usual place to get them; whatever you use, it has to work from the NAS, because that is where the connection is made from.</li>
     </ol>
   </section>
 
@@ -142,7 +142,7 @@
         <li><a href="#step5">Step 5: Source consistency</a></li>
         <li><a href="#step6">Step 6: Completion and validation</a></li>
         <li><a href="#step7">Step 7: Storage, retention and holds</a></li>
-        <li><a href="#step8">Step 8: Review, and Finish setup</a></li>
+        <li><a href="#step8">Step 8: Review, and save</a></li>
         <li><a href="#after">What you get next</a></li>
         <li><a href="#again">Coming back later</a></li>
         <li><a href="#forgot">Forgetting the password</a></li>
@@ -178,7 +178,7 @@
         <tr>
           <td><strong>Valid 30 minutes</strong></td>
           <td>hard expiry</td>
-          <td><span class="does">After 30 minutes the token stops working and enrolment fails</span>, currently with a message that does not say so. See the callout on the next screen.</td>
+          <td><span class="does">After 30 minutes the token stops working and enrolment fails</span>, and the page says the link has expired or has already been used.</td>
         </tr>
         <tr>
           <td><strong>Single use</strong></td>
@@ -198,7 +198,7 @@
     <span class="step-eyebrow">Screen 1</span>
     <h2 id="enrol">Create the administrator</h2>
     <p>Open the link. This account manages retnd and nothing else. It is not your NAS operating-system account, and it is stored on the NAS as an Argon2id hash in <code>/data/state/local-auth.json</code>, in the same volume as the lifecycle journal, so it survives a container restart without a second volume. The recovery address and the mail settings below land in that same record, and the mail password lands there as a reference to a secret rather than as the secret.</p>
-    <p>The form asks for more than a password, and the reason is the sentence above: this is the only account, and enrolment is the only time it is created. Beside the username and password it takes a <strong>recovery email address</strong> and the <strong>mail server</strong> to reach it through, and before it writes the record it sends a confirmation message to that address over exactly those details. If the send fails, the enrolment fails and no account is created. An address nobody has ever delivered to is worth nothing on the day it is needed, and the day it is needed is the day nobody can sign in to fix it.</p>
+    <p>The form can ask for more than a password, and the reason is the sentence above: this is the only account, and enrolment is the only time it is created. Beside the username and password it offers a <strong>Set up email recovery now</strong> box. Tick it and the form takes a <strong>recovery email address</strong> and the <strong>mail server</strong> to reach it through, and before it writes the record it sends a confirmation message to that address over exactly those details. If the send fails, the enrolment fails and no account is created. Leave it unticked and the account is created without either; the form says so, and a forgotten password cannot be reset by email until you add them under Settings. An address nobody has ever delivered to is worth nothing on the day it is needed, and the day it is needed is the day nobody can sign in to fix it.</p>
 
 
     <div class="note ok">
@@ -217,8 +217,8 @@ retnd-web: no administrator account exists yet. Open http://10.0.0.10:8080/enrol
     </div>
 
     <figure>
-      <img src="screens/01-enrolment-empty.png" alt="The Create retnd administrator form, empty, with the username and password fields, the Account recovery block of mail settings, the ATTENTION banner and a disabled Create administrator button" loading="lazy">
-      <figcaption>The enrolment form as the link lands on it. The Create administrator button stays disabled until every field is valid, so there is no way to submit a half-filled form.</figcaption>
+      <img src="screens/01-enrolment-empty.png" alt="The Create retnd administrator form, empty, with the username and password fields, an Account recovery heading over an unticked Set up email recovery now box, and a disabled Create administrator button" loading="lazy">
+      <figcaption>The enrolment form as the link lands on it. The mail settings stay folded away until you tick Set up email recovery now, and the Create administrator button stays disabled until every field that is showing is valid, so there is no way to submit a half-filled form.</figcaption>
     </figure>
 
     <div class="note">
@@ -242,7 +242,7 @@ retnd-web: no administrator account exists yet. Open http://10.0.0.10:8080/enrol
         <tr>
           <td><strong>Confirm password</strong></td>
           <td>the same again</td>
-          <td>Client-side only. You can change this password later from Settings, which asks for the current one, and <span class="does">a password nobody knows is now recoverable through the recovery address below</span> rather than through a reinstall. This field is still the cheapest place to catch a typo, because the alternative costs you a working mail path.</td>
+          <td>Client-side only. You can change this password later from Settings, which asks for the current one, and <span class="does">a password nobody knows is recoverable through the recovery address below, if you set one up</span> rather than through a reinstall. This field is still the cheapest place to catch a typo, because the alternative costs you a working mail path.</td>
         </tr>
         <tr>
           <td><strong>Recovery email</strong></td>
@@ -278,7 +278,7 @@ retnd-web: no administrator account exists yet. Open http://10.0.0.10:8080/enrol
     </figure>
 
     <figure>
-      <img src="screens/03-enrolment-ready.png" alt="The enrolment form with every field filled, the SMTP username and password left empty, and the Create administrator button enabled" loading="lazy">
+      <img src="screens/03-enrolment-ready.png" alt="The enrolment form with Set up email recovery now ticked, the ATTENTION banner and every mail field filled, the SMTP username and password left empty, and the Create administrator button enabled" loading="lazy">
       <figcaption>Every field valid. Pressing Create administrator sends the username, the password, the recovery address, the mail settings and the token from the URL; the server sends the confirmation message, and only then writes the record and signs you in.</figcaption>
     </figure>
 
@@ -299,10 +299,9 @@ retnd-web: no administrator account exists yet. Open http://10.0.0.10:8080/enrol
     </div>
 
     <div class="note danger">
-      <span class="note-label">If it says the account could not be created</span>
-      <p>Read that message as <em>the token</em>, not the password. When the enrolment secret is missing, expired or already used, the API answers <code>BOOTSTRAP_TOKEN_INVALID</code> with &ldquo;missing, expired or already-used bootstrap token&rdquo;, and the page currently discards that and shows &ldquo;The administrator account could not be created&rdquo; instead. Trying a different password cannot help.</p>
-      <p>The fix is a fresh token, and this is the one failure on this screen that needs one: restart the engine container, read the new link out of the log, and open that one. If the token was already <em>used</em>, an administrator exists and you should sign in instead.</p>
-      <p>The correlation id shown on that error, <code>cid_enroll</code>, is a hardcoded literal and does not match the one in the response, so it will not find anything in a log. This is <a href="https://github.com/retnd/retnd/issues/274">#274</a> and it is being fixed.</p>
+      <span class="note-label">If it says the link has expired</span>
+      <p>When the enrolment secret is missing, expired or already used, the API answers <code>BOOTSTRAP_TOKEN_INVALID</code> and the page says &ldquo;This enrolment link has expired or has already been used&rdquo;, adding that the username and password were not the problem and that nothing was created. Opened without a token at all, it says &ldquo;This page was opened without an enrolment token&rdquo; instead. Trying a different password cannot help in either case.</p>
+      <p>The fix is a fresh token: restart the engine container, read the new link out of the log, and open that one. If an administrator already exists, the page says &ldquo;An administrator account already exists on this instance&rdquo; and offers the sign-in page, because enrolment cannot be repeated. The correlation id shown with these messages is the one the response was logged under, so it finds the line in the engine's log.</p>
     </div>
 
     <div class="note">
@@ -314,15 +313,17 @@ retnd-web: no administrator account exists yet. Open http://10.0.0.10:8080/enrol
   <section>
     <span class="step-eyebrow">Screen 2</span>
     <h2 id="unconfigured">The application with nothing in it</h2>
-    <p>Enrolment signs you in and drops you on the dashboard, not on a setup page. Every section in the navigation is there and every one of them has nothing behind it, and a banner says why.</p>
+    <p>Enrolment signs you in and drops you on the dashboard, not on a setup page. A fresh install already has a default configuration, because the engine writes one the first time it starts, so every section in the navigation is there and none of them has a backup set behind it yet, and a banner says so.</p>
 
     <figure>
-      <img src="screens/04-first-run-dashboard.png" alt="The dashboard of an unconfigured instance, with a first-run banner saying retnd has no configuration yet and an empty state offering Add backup set" loading="lazy">
-      <figcaption>The dashboard one second after enrolment. The banner deliberately carries no button of its own: the two pages that can act on it already offer Add backup set, and a banner repeating it would put the same primary action on one page twice.</figcaption>
+      <img src="screens/04-first-run-dashboard.png" alt="The dashboard of a fresh install, with a first-run banner headed Welcome to retnd saying it is running on its default settings, an Add backup set button, the three first-run steps, and an empty state offering Add backup set" loading="lazy">
+      <figcaption>The dashboard one second after enrolment. The banner names the next step and carries its own Add backup set button, with Set up email and Skip for now beside the steps that are still to do. The empty state below it offers the same button.</figcaption>
     </figure>
 
-    <p>That banner is one of the two on this product that cannot be dismissed, and the reason is worth knowing rather than reading as an oversight. It is mounted once for the session, above the routed content, so no navigation unmounts it and a dismissal would last until a hard reload. Its body says &ldquo;until that is done nothing is backed up&rdquo;. An operator who clears that and forgets believes they have backups they do not have.</p>
+    <p>That banner is one of the two on this product that cannot be dismissed, and the reason is worth knowing rather than reading as an oversight. It is mounted once for the session, above the routed content, so no navigation unmounts it and a dismissal would last until a hard reload. Its body says &ldquo;Nothing is backed up until you add a backup set&rdquo;. An operator who clears that and forgets believes they have backups they do not have.</p>
     <p>Press <strong>Add backup set</strong>. Everything from here is the ordinary wizard.</p>
+
+    <p>One state is not pictured because the development mock does not draw it. If the engine could not write its default configuration, because the configuration folder is not writable by the user retnd runs as, the banner is headed &ldquo;retnd has no configuration yet&rdquo; and carries a red box reading &ldquo;The configuration directory cannot be written&rdquo; with the folder and the fix. Make the folder writable and restart; the wizard needs it either way.</p>
   </section>
 
   <section>
@@ -337,7 +338,7 @@ retnd-web: no administrator account exists yet. Open http://10.0.0.10:8080/enrol
 
     <figure>
       <img src="screens/05-wizard-step-1-source.png" alt="The Add backup set wizard on step 1 Source, with an eight-step tracker and six fields carrying the fixture's example values" loading="lazy">
-      <figcaption>Step 1 with the product's own example values in place. Everything visible here is a text field you are expected to overwrite.</figcaption>
+      <figcaption>Step 1 as it opens. The fields hold example values (a PostgreSQL dump pulled from prod-db-01.internal), not greyed hints, so they stay in place until you overwrite them; replace every one with your own.</figcaption>
     </figure>
 
     <figure>
@@ -622,7 +623,7 @@ retnd-web: no administrator account exists yet. Open http://10.0.0.10:8080/enrol
     <p>Where the NAS copy lives, how long backups are kept, and whether retnd may free space on the remote server. The retention half used to be a row of controls that were drawn and never sent, and they are gone: retention is a deployment-wide policy with an editor of its own, and this step reads it back rather than offering a second place to set it.</p>
 
     <figure>
-      <img src="screens/16-wizard-step-7-storage-retention.png" alt="Step 7 showing a NAS destination field with a Validate path button, the retention chain unavailable, and the remote source handling box with its acknowledgement unticked" loading="lazy">
+      <img src="screens/16-wizard-step-7-storage-retention.png" alt="Step 7 showing a NAS destination field with a Validate path button, the retention chain read back as daily 7, weekly 3, monthly 12, and the remote source handling box with its acknowledgement unticked" loading="lazy">
       <figcaption>Step 7 for the worked example, before the acknowledgement. Continue is refused until that box is ticked, which is why this is the last step that can block you.</figcaption>
     </figure>
 
@@ -659,15 +660,12 @@ retnd-web: no administrator account exists yet. Open http://10.0.0.10:8080/enrol
       <figcaption>Acknowledged. This is the step that unlocks the review step: with it ticked, every step behind you is answered and the tracker is finally green all the way across.</figcaption>
     </figure>
 
-    <div class="note">
-      <span class="note-label">During first run this step cannot read the retention chain</span>
-      <p>Where the picture above says the deployment's retention chain could not be read, that is the real first-run state rather than a fault: an instance with no configuration does not serve the retention route at all, and the wizard is the one surface that runs before there is a configuration. It changes nothing about the set being created &mdash; it will still be retained under whatever the policy says once there is one &mdash; and the same step on an ordinary Add backup set reads the chain back and shows it. What the chain actually is, on this deployment and after setup, is below.</p>
-    </div>
+    <p>On a fresh install this step already shows the deployment's retention chain, as the picture above does (daily 7, weekly 3, monthly 12), because the engine wrote a default configuration the first time it started and the chain is read out of that. A set you create here is retained under it unless it overrides it, and what the chain actually is, on this deployment and after setup, is below.</p>
 
     <h3 id="retention">What actually decides deletion</h3>
     <p>Retention is not asked for on this step and it is not per backup set by default. It is a deployment-wide policy, editable under Settings, which any individual set can override with one of its own. It governs deletion of the <em>NAS</em> copies and is unrelated to the remote delete, which is gated by the lifecycle rule and happens as soon as a verified local copy is durable. A hold placed on a backup later overrides all of it: a held snapshot is never expired, by any tier, until the hold is released.</p>
     <p>Since 0.3.3 each tier in that policy also says <em>where</em> its copies live, and the drive on this machine is one of the choices rather than an unnamed default. <a href="reference.html#web-settings">The reference page</a> covers the destinations, the picker and the connection test behind it.</p>
-    <p>A wizard-created configuration is written with the default chain, three tiers:</p>
+    <p>The default chain, which a fresh install uses until you change it under Settings, has three tiers:</p>
     <div class="scroll-x">
       <table>
         <thead><tr><th>Tier</th><th>Buckets by</th><th>Window</th><th>What it keeps</th></tr></thead>
@@ -687,12 +685,12 @@ retnd-web: no administrator account exists yet. Open http://10.0.0.10:8080/enrol
 
   <section>
     <span class="step-eyebrow">Screen 10 &middot; wizard step 8 of 8</span>
-    <h2 id="step8">Step 8: Review, and Finish setup</h2>
+    <h2 id="step8">Step 8: Review, and save</h2>
     <p>Nothing is typed here. What makes this step finished is that the flow can actually be committed, which is the same question the save buttons answer.</p>
 
     <figure>
-      <img src="screens/18-wizard-step-8-review.png" alt="Step 8 Review showing a nine-cell summary grid and two save buttons, Finish setup and Save disabled" loading="lazy">
-      <figcaption>The review summary, with the connection already proven back on step 2 and the save buttons available. During first run there are two of them, not three.</figcaption>
+      <img src="screens/18-wizard-step-8-review.png" alt="Step 8 Review showing a nine-cell summary grid and three save buttons, Save, enable & run, Save & enable and Save disabled" loading="lazy">
+      <figcaption>The review summary, with the connection already proven back on step 2 and the save buttons available. Step 8 has three of them, and the table below says when to use each.</figcaption>
     </figure>
 
     <p>The summary grid reads back what will be written. Check three things in it specifically, because they are the three the earlier steps make easy to get wrong:</p>
@@ -708,9 +706,14 @@ retnd-web: no administrator account exists yet. Open http://10.0.0.10:8080/enrol
       <thead><tr><th>Button</th><th>When to use it</th><th>What it does</th></tr></thead>
       <tbody>
         <tr>
-          <td><strong>Finish setup</strong></td>
+          <td><strong>Save, enable &amp; run</strong></td>
+          <td>you want the first backup now</td>
+          <td>Saves the backup set, enables it and starts a cycle straight away. If the save succeeds but the run does not start, the page says so and stays put.</td>
+        </tr>
+        <tr>
+          <td><strong>Save &amp; enable</strong></td>
           <td>the normal path</td>
-          <td>Writes the configuration and enables the backup set. <span class="does">The write is an exclusive create, not a rename over whatever is there</span>, so if something else produced a config file in the meantime this refuses rather than destroying it.</td>
+          <td>Writes the configuration and enables the backup set. <span class="does">The file is rewritten as a temporary file next to it and renamed over it</span>, after the temporary one has been flushed to disk, so a reader never sees a half-written <code>config.yaml</code> and a crash leaves the old file or the new one.</td>
         </tr>
         <tr>
           <td><strong>Save disabled</strong></td>
@@ -723,8 +726,17 @@ retnd-web: no administrator account exists yet. Open http://10.0.0.10:8080/enrol
     <p>If a button is disabled, the sentence beside it names the reason: an un-imported key, an untrusted host, a host key that has changed since it was trusted, a connection nobody has tested and the unticked acknowledgement each get their own message rather than a single generic one, and each names the step to fix it on.</p>
 
     <h3 id="written">What lands on disk</h3>
-    <p>Everything that can fail happens before anything is persisted: the request is validated, the key is resolved, the whole assembled configuration goes through the same validation a hand-edited file goes through at boot, the state directory is checked, and any chosen validator is resolved. Only then is the file created. A configuration the process refuses to finish is never the configuration left behind.</p>
-    <p>For the worked example, this is the file:</p>
+    <p>Everything that can fail happens before anything is persisted: the request is validated, the key is resolved, the whole assembled configuration goes through the same validation a hand-edited file goes through at boot, the state directory is checked, and any chosen validator is resolved. Only then is the file replaced, by writing a temporary file beside it and renaming that over it. A configuration the process refuses to finish is never the configuration left behind.</p>
+    <p>Two files matter here, both for the worked example. The first is what a fresh install starts with. The second is what the first save writes over it; the names in it are the tutorial's, and the structure and every other value is what a real instance wrote.</p>
+    <pre><code><span class="cm"># Written by retnd on first start. Edit it in the web UI or with the</span>
+<span class="cm"># retnd CLI; both rewrite this file. It declares no backup sets yet, which</span>
+<span class="cm"># this release treats as valid and idle. To roll back to a release that</span>
+<span class="cm"># refuses an empty configuration, add a backup set first or delete this file.</span>
+<span class="key">poll_interval</span>: 1h
+<span class="key">state</span>:
+  <span class="key">database</span>: /data/state/state.db
+<span class="key">sources</span>: []</code></pre>
+    <p>That is the default file, exactly as a fresh install writes it. Its comment tells you who writes the file and that it is safe to edit. Saving the first backup set replaces it with this, and the comment is not carried over:</p>
     <pre><code><span class="key">poll_interval</span>: 1h0m0s
 <span class="key">state</span>:
     <span class="key">database</span>: /data/state/state.db
@@ -732,16 +744,21 @@ retnd-web: no administrator account exists yet. Open http://10.0.0.10:8080/enrol
     - <span class="key">id</span>: api
       <span class="key">backup_sets</span>:
         - <span class="key">id</span>: api-server-nightly
+          <span class="key">engine</span>: artifact
           <span class="key">remote</span>:
             <span class="key">type</span>: sftp
             <span class="key">host</span>: api-server.example.net
-            <span class="key">port</span>: 22            <span class="cm"># the port you entered on step 1</span>
+            <span class="key">port</span>: <span class="num">22</span>
             <span class="key">user</span>: backup-agent
-            <span class="key">key_file</span>: /etc/retnd/config/ssh_keys/6f2a1c92-7d40-4b18-9a6e-1e0c5f3b77aa
+            <span class="key">key_file</span>: <span class="str">""</span>
             <span class="key">key</span>:
                 <span class="key">file</span>: /etc/retnd/config/ssh_keys/6f2a1c92-7d40-4b18-9a6e-1e0c5f3b77aa
                 <span class="key">env</span>: <span class="str">""</span>
                 <span class="key">command</span>: []
+                <span class="key">passphrase</span>:
+                    <span class="key">file</span>: <span class="str">""</span>
+                    <span class="key">env</span>: <span class="str">""</span>
+                    <span class="key">command</span>: []
             <span class="key">known_hosts</span>: /etc/retnd/config/known_hosts.d/api_api-server-nightly_known_hosts
           <span class="key">remote_path</span>: /var/backups/
           <span class="key">local_path</span>: /data/backups/api-server/
@@ -751,56 +768,60 @@ retnd-web: no administrator account exists yet. Open http://10.0.0.10:8080/enrol
             <span class="key">strategy</span>: rename
             <span class="key">stable_for</span>: 0s
             <span class="key">delete_safety_delay</span>: 0s
+            <span class="key">manifest_marker</span>: <span class="str">""</span>
           <span class="key">stale_after</span>: 48h0m0s
           <span class="key">disabled</span>: <span class="num">false</span>
+          <span class="key">read_only</span>: <span class="num">false</span>
           <span class="key">validation</span>:
             <span class="key">hash</span>: <span class="str">""</span>
             <span class="key">validator_id</span>: <span class="str">""</span>
             <span class="key">command</span>: null
           <span class="key">revalidation</span>:
             <span class="key">interval</span>: 0s
-            <span class="key">max_per_cycle</span>: 0
+            <span class="key">max_per_cycle</span>: <span class="num">0</span>
             <span class="key">hash</span>: <span class="num">false</span>
             <span class="key">command</span>: null
-<span class="key">retention</span>:
-    <span class="key">timezone</span>: UTC
-    <span class="key">week_starts_on</span>: monday
-    <span class="key">daily_days</span>: <span class="num">7</span>
-    <span class="key">weekly_months</span>: <span class="num">3</span>
-    <span class="key">monthly_months</span>: <span class="num">12</span>
-    <span class="key">protect_last_known_good</span>: <span class="num">true</span>
+<span class="key">retention</span>: {}
+<span class="key">storage_mediums</span>:
+    - <span class="key">id</span>: local
+      <span class="key">type</span>: local_volume
+      <span class="key">bucket</span>: <span class="str">""</span>
+      <span class="key">path</span>: /data/backups/api-server
+      <span class="key">credentials</span>: {}
 <span class="key">alerts</span>:
     <span class="key">enabled</span>: <span class="num">false</span>
-    <span class="key">repeated_failure_threshold</span>: <span class="num">3</span></code></pre>
+    <span class="key">repeated_failure_threshold</span>: <span class="num">0</span></code></pre>
 
-    <p>Five things in that file are worth noticing, none of which any screen mentioned:</p>
+    <p>A few things in that file are worth knowing, none of which any screen mentioned:</p>
     <ul>
       <li><strong>Your backup set is grouped under a source called <code>api</code>.</strong> The wizard has no concept of a source, so everything it creates lands under that one name. The set's real identity is <code>api/api-server-nightly</code>.</li>
-      <li><strong><code>key_file</code> and <code>key.file</code> both appear</strong>, holding the same path. The first is a deprecated alias kept in step with the second so an older binary can still read the file.</li>
+      <li><strong><code>engine: artifact</code> is written out.</strong> It is the answer from step 3, and it is fixed once the set exists. A set in an older file with no <code>engine:</code> line means the same thing.</li>
+      <li><strong><code>key.file</code> names the key, and <code>key_file</code> is empty.</strong> <code>key_file</code> is the older spelling of the same setting and a new file leaves it blank. The key itself is not in the file; <code>key.file</code> points at the copy retnd stored under <code>ssh_keys/</code>, and its <code>passphrase</code> block is empty because the key you imported has none.</li>
       <li><strong>There is no <code>exclude_paths</code> key.</strong> The wizard never writes one, because no screen asks for one. Add it by hand if you need the remote walk pruned.</li>
-      <li><strong>The retention numbers are written out, not left blank.</strong> Validation resolves the defaults in place before the file is marshalled, so 7/3/12, UTC and monday are frozen into your configuration rather than tracking whatever the product's defaults become later.</li>
-      <li><strong>Alerting is off.</strong> <code>alerts.enabled: false</code> means nothing notifies you about a stale backup, a repeated failure, a changed host key or critical storage pressure. Turn it on by hand if you want any of that.</li>
+      <li><strong><code>retention: {}</code> is the deployment's policy, left empty, so the built-in default applies.</strong> The set has no retention block of its own, so it follows this one. Because the numbers are not written into the file, they follow the setting you change later, and a default that a future release changes will change for you as well.</li>
+      <li><strong><code>storage_mediums</code> holds one storage destination, called <code>local</code>.</strong> It is a local volume at the folder you gave on step 7 (written without the trailing slash), and it is what Settings lists under Storage destinations. A local volume has no credentials, which is why <code>credentials</code> is empty.</li>
+      <li><strong>Alerting is off, and the threshold reads 0.</strong> <code>alerts.enabled: false</code> means nothing notifies you about a stale backup, a repeated failure, a changed host key or critical storage pressure. <code>repeated_failure_threshold: 0</code> is not a threshold of zero: when you turn alerts on it stands for the built-in default of 3 failed artifacts. Set <code>alerts.enabled: true</code> in the file if you want any of it. On a plain Docker host you also need the webhook channel, because there is no built-in notifier.</li>
     </ul>
   </section>
 
   <section>
     <span class="step-eyebrow">Screen 11</span>
     <h2 id="after">What you get next</h2>
-    <p>The configuration is durably on disk the moment Finish setup returns. The instance then tries to bring a real service up against it in the same process, so you do not have to restart a container you just installed, and on success it takes you to the backup sets list, which is the page that now has something on it.</p>
+    <p>The configuration is durably on disk the moment the save returns. The instance that is already running picks the new set up from it, so there is nothing to restart, and the page takes you to the backup sets list, which now has the one set on it.</p>
 
-    <div class="note danger">
-      <span class="note-label">This picture is fixture data</span>
-      <p>The screenshot below is the backup sets list as the development mock renders it, which means four sets in four different states. <strong>A real instance one second after first run has one backup set and no artifacts at all.</strong> Nothing in the numbers below is a claim about your deployment. It is here for the shape: the section navigation, the per-set controls, and where things live.</p>
+    <div class="note">
+      <span class="note-label">This picture is the development mock</span>
+      <p>The screenshot below is the backup sets list as the development mock renders it after this tutorial's save, so the host and the names are the tutorial's examples. It has the shape a real instance has a second after first run: <strong>one backup set, Degraded, with &ldquo;no artifact has ever been discovered for this backup set yet&rdquo;</strong>, because nothing has been pulled yet, and no counts beside Backups or Quarantine in the navigation. The Backup sets entry counts the one set. A set turns healthy once its first artifact has been transferred and verified.</p>
     </div>
 
     <figure>
-      <img src="screens/19-configured-backup-sets.png" alt="The backup sets list with four sets, each with its state, its last run and per-set controls" loading="lazy">
-      <figcaption>The application after setup completes, rendering the development fixture's data. Structurally accurate, factually fictional. Each card carries the controls for that set, and the run buttons are covered in <a href="web-ui.html#runs">the interface guide</a>.</figcaption>
+      <img src="screens/19-configured-backup-sets.png" alt="The backup sets list with the one set just saved, api-server-nightly, marked Degraded and Artifact, the note that no artifact has ever been discovered for it yet, its newest known-good, last run, retention and retained fields, and the Open, Test connection, Disable and Remove controls" loading="lazy">
+      <figcaption>The application right after the first save, rendering the development mock. The set card carries the controls for that set, and the run buttons are covered in <a href="web-ui.html#runs">the interface guide</a>.</figcaption>
     </figure>
 
     <p>What to actually do first on a real instance:</p>
     <ol>
-      <li><strong>Check the port.</strong> Open Settings or read <code>config.yaml</code> and confirm <code>remote.port</code> is the number you meant, given that a non-numeric entry became 22.</li>
+      <li><strong>Check the port.</strong> Open Settings or read <code>config.yaml</code> and confirm <code>remote.port</code> is the number you meant.</li>
       <li><strong>Run one cycle by hand</strong> before trusting the schedule, and watch it reach the end. The default poll interval a wizard-written configuration gets is one hour.</li>
       <li><strong>Watch the first artifact all the way through</strong> to remote deletion. That is the first moment the whole rule is exercised, and it is the cheapest time to find out that the include pattern matched nothing.</li>
       <li><strong>Send yourself a test email</strong> from Settings' <strong>Account recovery</strong> card, and check it arrives. The enrolment confirmation already proved the mail path once, and <strong>Send test email</strong> is the control that proves it still works &mdash; app passwords get rotated and providers change their submission rules, and the failure is silent until the day you need a reset link.</li>
@@ -818,7 +839,7 @@ retnd-web: no administrator account exists yet. Open http://10.0.0.10:8080/enrol
     </figure>
 
     <p>The &ldquo;First time here? Create the administrator account&rdquo; link at the bottom goes to the enrolment page without a token. That is the right destination on a genuinely fresh install reached without the printed link, and on an instance that already has an administrator it will fail, correctly, with the message discussed <a href="#enrol">above</a>.</p>
-    <p>This page also carries <strong>Forgot password?</strong>, which the picture above predates; <a href="#forgot">the next screen</a> is what it does.</p>
+    <p>This page also carries <strong>Forgot password?</strong>; <a href="#forgot">the next screen</a> is what it does.</p>
   </section>
 
   <section>
@@ -851,25 +872,19 @@ retnd-web: no administrator account exists yet. Open http://10.0.0.10:8080/enrol
   <section>
     <h2 id="second-vps">Adding the second VPS</h2>
     <p>First run configures exactly one backup set, because the point of it is to turn an unconfigured instance into a serviceable one, not to finish the whole deployment. The second VPS is an ordinary addition afterwards.</p>
-    <p>Go to <strong>Backup sets</strong>, press <strong>Add backup set</strong>, and you get the same eight steps you have just walked, with three differences:</p>
-    <ul>
-      <li>There is a third button on step 8, <strong>Save, enable &amp; run</strong>, which starts a cycle immediately. If the save succeeds but the run does not start, the page says so and stays put rather than navigating away and letting you believe a backup is running. The other two read <strong>Save &amp; enable</strong> and <strong>Save disabled</strong>; &ldquo;Finish setup&rdquo; is the first-run label for the middle one, because during first run that is what it finishes.</li>
-      <li>The connection check on step 2 is the same one, and it gates the save the same way.</li>
-      <li>Step 7 can read the deployment's retention chain now, and shows it, because there is a configuration to read it out of.</li>
-    </ul>
+    <p>Go to <strong>Backup sets</strong>, press <strong>Add backup set</strong>, and you get the same eight steps you have just walked, with the same example values in step 1 and the same connection check on step 2 gating the save. The one thing that looks different is that the first-run banner above the wizard is gone, because there is a backup set now. Step 7 reads and shows the deployment's retention chain exactly as it did the first time.</p>
     <p>Give the second set its own <code>local_path</code>, for example <code>/data/backups/cicd/</code>. Two backup sets sharing a destination directory would put two prune containment roots on the same tree, which is not a configuration worth having.</p>
     <p>Both sets will land under the same <code>api</code> source, so their identities become <code>api/api-server-nightly</code> and <code>api/&lt;your second set&gt;</code>. Retention stays a single global policy applied to both.</p>
   </section>
 
   <section>
     <h2 id="gaps">Screens not pictured here</h2>
-    <p>Five states on this path exist in the product and are not on this page, because the development mock cannot produce them. They are described rather than quietly omitted.</p>
+    <p>Four states on this path exist in the product and are not on this page, because the development mock cannot produce them. They are described rather than quietly omitted.</p>
     <ul>
       <li><strong>A failed enrolment.</strong> The fixture's enrolment call always succeeds, so the error banner cannot be reached locally. Since <a href="https://github.com/retnd/retnd/issues/274">#274</a> it distinguishes a token that has expired or been used from a password the server would not accept, rather than blaming your password for a problem with the link.</li>
-      <li><strong>&ldquo;Configuration saved&rdquo;, the restart-required screen.</strong> Reached when the configuration is written but the instance cannot start serving it in the same process. It reads: &ldquo;Your configuration has been written and is safe. This instance could not start serving it without a restart, so restart the retnd container or service and open this page again. You do not need to enter any of it a second time.&rdquo; The fixture always reports that activation succeeded, so this state is unreachable locally. If you see it, restart the container and sign back in; do not run the wizard again.</li>
-      <li><strong>The real post-setup backup sets list.</strong> One backup set, no artifacts, nothing in the activity feed. See the warning on <a href="#after">screen 11</a>.</li>
+      <li><strong>&ldquo;Configuration saved&rdquo;, the restart-required screen.</strong> Reached on an instance that started without a configuration (the folder was not writable, see above) when the configuration is written but the instance cannot start serving it in the same process. It reads: &ldquo;Your configuration has been written and is safe. This instance could not start serving it without a restart, so restart the retnd container or service and open this page again. You do not need to enter any of it a second time.&rdquo; The fixture always reports that activation succeeded, so this state is unreachable locally. If you see it, restart the container and sign back in; do not run the wizard again.</li>
       <li><strong>&ldquo;Choose a new password&rdquo;, the page the reset link lands on.</strong> Reached only from a link in a real email, which is the one thing a fixture cannot produce: the development mock has no mail server and mints no reset token for a page to honour. The token travels in the URL exactly as the enrolment one does, and pressing <strong>Set password</strong> lands you on the sign-in page rather than in the application, because a reset revokes every session including the one that asked. <a href="#forgot">Screen 13</a> walks both halves.</li>
-      <li><strong>The Account recovery card in Settings.</strong> Where the recovery address and the SMTP details are changed afterwards, with <strong>Send test email</strong> beside them. This page walks first run and stops at the dashboard, so Settings is not on it at all; <a href="reference.html#web-settings">the reference page</a> enumerates the card's controls, and its own Settings capture predates the card.</li>
+      <li><strong>The Account recovery card in Settings.</strong> Where the recovery address and the SMTP details are changed afterwards, with <strong>Send test email</strong> beside them. This page walks first run and stops at the dashboard, so Settings is not on it at all; <a href="reference.html#web-settings">the reference page</a> enumerates the card's controls, and its Settings capture shows the card.</li>
     </ul>
     <div class="note">
       <span class="note-label">This page moved under itself once already</span>
