@@ -22,6 +22,12 @@ const (
 
 var epicWCappedNames = []string{"wide-1m", "wide-3m"}
 
+var epicWCappedGroups = []struct{ prefix, workload, label string }{
+	{epicWCappedOnMercury + "before-1875-", epicWCappedNames[0], "`wide-1m` before #1875"},
+	{epicWCappedOnMercury, epicWCappedNames[0], "`wide-1m` with #1875"},
+	{epicWCappedOnMercury, epicWCappedNames[1], "`wide-3m` with #1875"},
+}
+
 type epicWCappedPhase struct {
 	Name          string  `json:"name"`
 	Seconds       float64 `json:"seconds"`
@@ -94,8 +100,9 @@ func epicWSpread(records []epicWCappedRecord, value func(epicWCappedRecord) int6
 func epicWPeakRSS(rec epicWCappedRecord) int64 { return rec.PeakRSSBytes }
 
 func TestEveryCappedRunHadTwoGiBAndNoSwapAndSaysHowItEnded_1873(t *testing.T) {
-	for _, workload := range epicWCappedNames {
-		records := epicWCappedRecords(t, epicWCappedOnMercury, workload)
+	for _, group := range epicWCappedGroups {
+		workload := group.workload
+		records := epicWCappedRecords(t, group.prefix, workload)
 
 		for i, rec := range records {
 			if rec.Host != "MERCURY" || rec.Commit != records[0].Commit {
@@ -177,8 +184,8 @@ func TestTheSpinningDiskRunsReadTheSourceOffTheDiskAndTheDocQuotesThem_1873(t *t
 func TestTheBaselineDocQuotesTheCappedRuns_1873(t *testing.T) {
 	doc := epicWRead(t, epicWDocPath)
 
-	for _, workload := range epicWCappedNames {
-		records := epicWCappedRecords(t, epicWCappedOnMercury, workload)
+	for _, group := range epicWCappedGroups {
+		records := epicWCappedRecords(t, group.prefix, group.workload)
 
 		killed := 0
 
@@ -188,7 +195,7 @@ func TestTheBaselineDocQuotesTheCappedRuns_1873(t *testing.T) {
 			}
 		}
 
-		row := fmt.Sprintf("| `%s` | %d | %d | %d |", workload, len(records), len(records)-killed, killed)
+		row := fmt.Sprintf("| %s | %d | %d | %d |", group.label, len(records), len(records)-killed, killed)
 
 		for _, value := range []func(epicWCappedRecord) int64{
 			epicWPeakRSS,
@@ -200,7 +207,38 @@ func TestTheBaselineDocQuotesTheCappedRuns_1873(t *testing.T) {
 		}
 
 		if !strings.Contains(doc, row) {
-			t.Errorf("%s does not carry the row the records hold for %s:\n%s", epicWDocPath, workload, row)
+			t.Errorf("%s does not carry the row the records hold for %s:\n%s", epicWDocPath, group.label, row)
+		}
+
+		seconds, anon := "| "+group.label+" |", "| "+group.label+" |"
+
+		for _, name := range []string{"first_run", "steady_run", "retention_apply", "maintenance_window", "restore"} {
+			var took, held []float64
+
+			for _, rec := range records {
+				for _, phase := range rec.Phases {
+					if phase.Name == name {
+						took = append(took, phase.Seconds)
+						held = append(held, float64(phase.AnonPeakBytes>>20))
+					}
+				}
+			}
+
+			if len(took) == 0 {
+				t.Fatalf("no run of %s got through %s", group.label, name)
+			}
+
+			slices.Sort(took)
+			slices.Sort(held)
+
+			seconds += fmt.Sprintf(" %.0f |", took[len(took)/2])
+			anon += fmt.Sprintf(" %.0f |", held[len(held)/2])
+		}
+
+		for _, want := range []string{seconds, anon} {
+			if !strings.Contains(doc, want) {
+				t.Errorf("%s does not carry the phases the records hold for %s:\n%s", epicWDocPath, group.label, want)
+			}
 		}
 
 		if commit := records[0].Commit; !strings.Contains(doc, commit[:9]) {
@@ -212,8 +250,8 @@ func TestTheBaselineDocQuotesTheCappedRuns_1873(t *testing.T) {
 func TestTheEngineDocSaysWhatTheCappedRunsShowed_1873(t *testing.T) {
 	doc := strings.Join(strings.Fields(epicWRead(t, epicWEngineDocPath)), " ")
 
-	for _, workload := range epicWCappedNames {
-		records := epicWCappedRecords(t, epicWCappedOnMercury, workload)
+	for _, group := range epicWCappedGroups {
+		records := epicWCappedRecords(t, group.prefix, group.workload)
 
 		finished := 0
 
@@ -227,7 +265,7 @@ func TestTheEngineDocSaysWhatTheCappedRunsShowed_1873(t *testing.T) {
 
 		want := fmt.Sprintf("%d of %d runs finished, peaking at %d to %d MiB", finished, len(records), lowest>>20, highest>>20)
 		if !strings.Contains(doc, want) {
-			t.Errorf("%s does not say %q for %s, which is what the records hold", epicWEngineDocPath, want, workload)
+			t.Errorf("%s does not say %q for %s, which is what the records hold", epicWEngineDocPath, want, group.label)
 		}
 	}
 

@@ -263,13 +263,15 @@ anything the baseline page does not. Nothing is gated.
 | retention apply, seconds | 0.54 (0.50 to 0.56) | 19.08 (17.20 to 21.45) | 7.11 (6.72 to 7.31) |
 | restore throughput, MB/s | 96.5 (91.1 to 103.9) | 28.8 (25.0 to 33.1) | 3.5 (3.0 to 4.2) |
 
-Nothing here was measured on a NAS-class disk, which reads a large tree more
-slowly than the external drive these figures come from.
+None of these figures come from a NAS. I ran two of the sizes once each on one NAS with
+spinning disks (one RAID1 array of two 2 TB disks, a container with 3 CPUs and 2 GiB, a box doing other
+work, so indicative): 990,000 files took about 579 seconds the first time and
+about 949 on the next run, and 99,000 files took about 32 and 29
+([the details](perf/epic-w-incremental.md#on-spinning-disks)).
 
 The shape is what the table shows: the first run reads the whole tree and stores
 all of it, and every later run reads the whole tree again and stores what
-changed. How long that takes on a NAS-class disk is the part nobody has
-measured, and the enumeration figures below were taken on a laptop.
+changed. The enumeration figures below were taken on a laptop.
 
 `source_bytes_read` is therefore close to `logical_bytes` on every run,
 and the gap that matters is between `source_bytes_read` and
@@ -334,18 +336,20 @@ walk's own memory is flat (ADR 0008's table above), and the whole run's is not.
 | 10,000,000 | about 6.9 GiB | extrapolated |
 
 The first two rows are the recorded medians on the host above. The other three come from
-the rounded formula (250 MiB plus 0.7 KiB per entry), not from a run, and nobody has run 3
-million entries. Past roughly 4 to 8
+the rounded formula (250 MiB plus 0.7 KiB per entry), not from a run. Three million entries
+have since been run inside a 2 GiB limit: they came in a little lower, and one run of three was
+killed, see below. Past roughly 4 to 8
 million the walk's sets spill into temporary files, which in a container are a tmpfs and so
 memory again, so the real figure there could fall on either side of the line.
 
 Where it goes: the pending index of an upload (kopia flushes it at the end of a run or
 after ten minutes, whichever comes first), the tree walks in verify and in maintenance
-(each keeps decoded directories and a set of the contents in use), a buffer pool that is
+(each keeps a set of the contents it has seen, and maintenance keeps decoded directories
+too; a verify lets go of a directory once it has read it, since #1875), a buffer pool that is
 fixed (up to about 130 MiB plus 24 MiB per CPU) and stays after the first run, and the
 collector's headroom, which is about half of what the process holds at the default
-settings. The first three belong to the embedded engine and this repository does not
-change them.
+settings. Apart from the directories a verify used to keep, the first three belong to the
+embedded engine and this repository does not change them.
 
 The formula is what the process holds, not what a container needs: a container also counts
 the files the run writes and reads through the page cache and the temporary files, and a
@@ -362,7 +366,17 @@ three times out of three, and so did a million in 2 GiB, peaking at 857, 918
 and 956 MiB. (The 100,000 in 512 MiB also finished three times out of three in those runs,
 and was killed in a later run on a 4 CPU cpuset, so see the end of the next paragraph.)
 
-Those runs saw 4 CPUs, and the number of CPUs matters. The embedded engine keeps up to 24
+I also recorded runs inside a hard 2 GiB limit with no swap on the benchmark host (8 CPUs,
+2026-12-26). At a million entries 3 of 3 runs finished, peaking at 783 to 795 MiB, before a verify let go of the
+directories it had read (#1875), and with that change 3 of 3 runs finished, peaking at 781 to 855 MiB. The change
+lowers what the later run holds but not the peak, which full maintenance sets. At three million entries, with the
+change, 2 of 3 runs finished, peaking at 1791 to 1997 MiB, and the kernel killed the third in
+full maintenance. So 2 GiB isn't enough for three million small files: a run can finish, and
+it can't be counted on. Those are one set in a test process, and the whole daemon needs more. I'd
+give a tree of that size 3 GiB, which I haven't run
+([the runs](perf/epic-w-incremental.md#inside-a-2-gib-container)).
+
+The diagnosis runs above saw 4 CPUs, and the number of CPUs matters. The embedded engine keeps up to 24
 MiB of idle buffers for every CPU the process can see, and its own verify, restore and
 maintenance workers follow that number too. retnd's code has no worker count that follows
 the CPUs (uploads run one at a time), but it cannot bound the engine's. A CPU limit on a
@@ -388,8 +402,8 @@ out-of-memory kill in the container's own log. Nothing already stored is lost: t
 is only read, the snapshot manifest is written last, the repository and the catalog are
 left consistent by design, and the next start reconciles. But the run repeats and fails
 the same way, and the daemon that died runs every other set too, so one set with a few
-million entries stops the backups of all of them. A 2 GB container with 3 million entries
-wants about 2.3 GiB by the line above, so expect it to be killed. The compose file
+million entries stops the backups of all of them. A 2 GiB container with 3 million entries is
+too small: one of three recorded runs was killed. The compose file
 recommends 1Gi for the engine, which is the small default and not enough for a million
 entries.
 
@@ -1308,10 +1322,11 @@ Stated as limitations rather than left to be discovered:
   steady state run, memory, maintenance, retention apply and restore to be measured
   on a reference host and quoted where the engine is chosen. The run (#1706) was
   recorded once on MERCURY (arm64, 8 CPUs, its Docker disk on an external drive) and
-  the numbers above are its medians. No NAS-class disk was measured, memory past one
-  million entries is a straight line through two points, and no benchmark has been
-  recorded inside a capped container (the capped runs above are diagnosis runs). The enumeration figures in ADR 0008 were taken
-  on a laptop and are not a NAS-class answer.
+  the numbers above are its medians. Beside it there are the runs inside a 2 GiB limit on the
+  same host, up to three million entries, and one run each of two sizes on one NAS with one array of spinning
+  disks. No other NAS or array was measured, and memory past three million entries is
+  extrapolated. The enumeration figures in ADR 0008 were taken on a laptop and are not a
+  NAS-class answer.
 - **Going back to 0.8.1 needs the journal copy.**
   0.8.1 refuses a `state.db` this build has migrated (migrations 0024 to
   0030). Every start that migrates an existing journal keeps a
