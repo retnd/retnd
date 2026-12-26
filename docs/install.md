@@ -836,8 +836,10 @@ journaled after that is gone from it:
   a file it has no row for, so each one reads FAILED after its first cycle. Run
   `retnd catalog rebuild` with the older build **before `up -d`** (runbook 6, step 4, in
   [incremental-runbooks.md](incremental-runbooks.md)): it gives those files their rows back, and
-  that includes the ones whose source the set removed. A set that sends copies to a medium must
-  skip it, and the runbook says what to do instead.
+  that includes the ones whose source the set removed. Run it for every set, the ones that send
+  copies to a medium too: skipping it for them loses data, because 0.8.1 would upload over the only copy when a
+  source writes the same name again. Under 0.8.1 those sets' files read QUARANTINED_LOST, which is only a label, and the
+  runbook's forward block clears it.
 - **What retention pruned after the upgrade.** It's still listed in the restored catalog, and
   the file behind it is gone.
 - **Changes made through the UI or the CLI after the upgrade**: a password changed (that's

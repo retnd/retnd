@@ -140,11 +140,12 @@ Worth reading before you upgrade:
   first cycle, after the journal is put back, and nothing fails: it gives those files their rows again,
   including the ones whose source this build already removed. After a first cycle the rebuild still gives
   back a file whose source is gone, and a file that already went FAILED needs the per-file step in
-  the runbook. The journal you put back has to be owned by `PUID:PGID`, or 0.8.1 can't open it. A set that
-  isn't read-only and sends copies to a medium, encrypted or not, must skip the rebuild: it gives the
-  post-upgrade files a row but not their copy on the medium, and 0.8.1 then marks them
-  QUARANTINED_LOST (nothing is deleted). For those the runbook skips the rebuild, and going forward
-  again puts the migrated journal back.
+  the runbook. The journal you put back has to be owned by `PUID:PGID`, or 0.8.1 can't open it. Run it for every set. A set
+  that isn't read-only and sends copies to a medium, encrypted or not, reads QUARANTINED_LOST under 0.8.1 for the files
+  backed up since the upgrade (a label, nothing is deleted), and going forward again puts the migrated journal back, which
+  clears it. Skipping the rebuild for those sets loses data: 0.8.1 has no row for the name, and when the source writes it
+  again it uploads over the only copy on the medium. What 0.8.1 backed up meanwhile is not in the migrated journal, and
+  the runbook says what to do about it per kind of set.
 
 ### Added
 
