@@ -529,7 +529,7 @@ type releasingDirectory struct {
 func (d releasingDirectory) Iterate(ctx context.Context) (fs.DirectoryIterator, error) {
 	iter, err := d.Directory.Iterate(ctx)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the walk and the drill word this error, and a finding must read the same with or without this wrapper.
+		return nil, err
 	}
 
 	return releasingIterator{DirectoryIterator: iter, dir: d.Directory}, nil
@@ -543,7 +543,7 @@ type releasingIterator struct {
 func (i releasingIterator) Next(ctx context.Context) (fs.Entry, error) {
 	e, err := i.DirectoryIterator.Next(ctx)
 
-	return releasedOnceRead(e), err //nolint:wrapcheck // same as Iterate.
+	return releasedOnceRead(e), err
 }
 
 func (i releasingIterator) Close() {
