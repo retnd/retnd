@@ -188,13 +188,15 @@ const gifs = {
       await row.waitFor();
       await top(card(page).locator('[data-agents-region="confirmations"]'));
       await clip.frame(1.6);
-      await row.getByRole("button", { name: "Approve", exact: true }).click();
+      await row.getByRole("button", { name: /^Approve / }).click();
       await row.getByLabel("Your password").waitFor();
       await clip.frame(1.2);
       await row.getByLabel("Your password").fill(PASSWORD);
       await row.getByRole("button", { name: "Approve and run" }).click();
       await card(page).locator("[data-agents-notice]").getByText("Approved. The request ran.").waitFor();
       // The audit reloads after a decision; the frame waits for the replay's row.
+      const auditToggle = card(page).locator('[data-agents-region="audit"]').getByRole("button", { name: /^Audit/ });
+      if ((await auditToggle.getAttribute("aria-expanded")) !== "true") await auditToggle.click();
       await card(page).locator('[data-agents-region="audit"] tr[data-tool="recovery_test_start"]').first().waitFor();
       await settle(page, 400);
       await clip.frame(1.8);
@@ -208,7 +210,7 @@ const gifs = {
       await row.waitFor();
       await top(card(page).locator('[data-agents-region="confirmations"]'));
       await clip.frame(1.2);
-      await row.getByRole("button", { name: "Approve", exact: true }).click();
+      await row.getByRole("button", { name: /^Approve / }).click();
       await row.getByLabel("Your password").fill(PASSWORD);
       await row.getByRole("button", { name: "Approve and run" }).click();
       await card(page).locator("[data-result-strip] [data-strip-code]").getByText("DESTRUCTIVE_OPERATIONS_DISABLED").waitFor();
