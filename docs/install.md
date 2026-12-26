@@ -552,7 +552,7 @@ the stack stays stopped and the half-made archive is no good: start the stack ag
 ### When nobody took an archive: the engine's own copy
 
 A start that applies a migration to a journal that already existed keeps what that journal
-looked like just before, once the migration has succeeded. It's a directory next to
+looked like just before the migration runs. It's a directory next to
 `state.db`, named for when it was taken and the schema it holds:
 
     state/pre-migration-20261121T041000Z-schema22/
@@ -822,6 +822,13 @@ docker compose -p retnd --env-file .env -f compose.yaml -f compose.image.yaml ex
 6. **`retnd status`** answers with a `process: retnd 0.8.0 ...` line for the release you went
    back to. It exits 1 while any set reads FAILING, and after rolling back 0.8.1 one will (the
    backups it retired are FAILED again, see below), so that exit is expected.
+
+**Going forward again after this block** is runbook 6's "Going forward again" in
+[incremental-runbooks.md](incremental-runbooks.md). Its forward block takes the journal this block
+moved aside, `state.db.superseded`, and puts it back. Run the catalog rebuild with the newer build
+before it starts, as that section says: a name the older build took itself is unknown to the newer
+journal, and a build without a row for it uploads over the copy on a medium when the source writes
+the name again.
 
 ### What a rollback costs, and how long you have
 

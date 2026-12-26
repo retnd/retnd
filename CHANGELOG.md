@@ -145,7 +145,7 @@ Worth reading before you upgrade:
   backed up since the upgrade (a label, nothing is deleted), and going forward again puts the migrated journal back, which
   clears it. Skipping the rebuild for those sets loses data: 0.8.1 has no row for the name, and when the source writes it
   again it uploads over the only copy on the medium. What 0.8.1 backed up meanwhile is not in the migrated journal, and
-  the runbook says what to do about it per kind of set.
+  the runbook says what to do about it per kind of set. Going forward needs the same rebuild, run with this build before it starts: without it the new build has no row for a name 0.8.1 took, and uploads over the copy on the medium when the source writes the name again.
 
 ### Added
 
