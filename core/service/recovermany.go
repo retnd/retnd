@@ -69,7 +69,11 @@ const (
 	RecoverManyNeedsThaw     = "needs_thaw"
 	RecoverManyQuarantined   = "quarantined"
 	RecoverManyUnrecoverable = "unrecoverable"
+
+	RecoverManyDeletedByRetention = "deleted_by_retention"
 )
+
+const DeletedByRetentionSentence = "deleted by retention: retention removed every copy of this backup on purpose, as the policy says, so there is nothing to recover and nothing is lost"
 
 // RecoverManyItem is one file of a plan or a result.
 type RecoverManyItem struct {
@@ -112,7 +116,9 @@ type RecoverManyTotals struct {
 	NeedsThaw     int
 	Quarantined   int
 	Unrecoverable int
-	Bytes         int64
+
+	DeletedByRetention int
+	Bytes              int64
 }
 
 // RecoverManyPlan is the pre-flight: what would be recovered, what would not
@@ -447,9 +453,18 @@ func narrowSet(all []Artifact, req RecoverManyRequest) []Artifact {
 func (b *BackupService) planManyItem(ctx context.Context, a Artifact, copySel string) (RecoverManyItem, error) {
 	it := RecoverManyItem{ArtifactID: a.ID, Name: a.Name}
 	switch {
+	case a.DeletedByRetention:
+		it.Status, it.Code, it.Message = RecoverManyDeletedByRetention, "ARTIFACT_DELETED_BY_RETENTION", DeletedByRetentionSentence
+		return it, nil
 	case a.QuarantineIrrecoverable:
 		it.Status, it.Code = RecoverManyUnrecoverable, "ARTIFACT_IRRECOVERABLE"
 		it.Message = "this backup was lost: its only copy is gone and nothing remains to re-ingest it from"
+		for _, p := range a.Placements {
+			if p.Status == "ACTIVE" {
+				it.Message = "this backup was marked lost, but a copy of it is still recorded and may still be there: do not delete the object, and run `" + recoverVerb + " recover " + a.ID + "` to try it (for an encrypted copy that prints the decrypt command)"
+				break
+			}
+		}
 		return it, nil
 	case a.Quarantined:
 		it.Status, it.Code = RecoverManyQuarantined, "ARTIFACT_QUARANTINED"
@@ -478,6 +493,9 @@ func (b *BackupService) planManyItem(ctx context.Context, a Artifact, copySel st
 			return it, err
 		}
 		it.Status, it.Code, it.Message = RecoverManyUnrecoverable, re.Code, re.Message
+		if re.Code == RecoveryCopyEncrypted {
+			it.Status = RecoverManySkipped
+		}
 		return it, nil
 	}
 	it.Copy = plan.resolved.Copy.Medium
@@ -512,6 +530,8 @@ func totalsOf(items []RecoverManyItem) RecoverManyTotals {
 			t.Quarantined++
 		case RecoverManyUnrecoverable:
 			t.Unrecoverable++
+		case RecoverManyDeletedByRetention:
+			t.DeletedByRetention++
 		}
 	}
 	return t

@@ -54,7 +54,7 @@
   },
   "checksums": {
     "path": "provenance/checksums.txt",
-    "sha256": "402e8977106d92f2c7dbcba041bba80d8784260bcb8b9ebadadc8f24182c4efd",
+    "sha256": "225e0c22de69d4cfa4b2461590594b7620180f1fffb5ed40d580aae4b5db9199",
     "format": "sha256sum"
   },
   "artifacts": [
@@ -161,12 +161,12 @@
     {
       "target": "generic",
       "path": "container/Dockerfile",
-      "sha256": "e1b3ec066174eefadf31b512f5f53320b65183c515bb467458f758fe5bf7d3db"
+      "sha256": "fef57e94703e56fcd73eeae778480c87059a4ef33026cc343a4ae66ae55bf3c0"
     },
     {
       "target": "generic",
       "path": "container/compose.yaml",
-      "sha256": "cef1bb2b3927a8572057d3e5b77ecb7b2077c6cda04e9d0d65048f7b5e2db80b"
+      "sha256": "5a2ac089a87479122760c9e7fb61d3ac994ab9aeb876eb98e6e45d0937f2631f"
     }
   ],
   "unbuiltTargets": [

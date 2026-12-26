@@ -2,7 +2,9 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"strings"
 	"time"
@@ -176,6 +178,17 @@ func (s *Service) ValidateArtifact(ctx context.Context, id model.ArtifactID, opt
 	if checks.Passed {
 		return result, nil
 	}
+	if checks.Absent {
+		if why, ok := s.retentionDeleted(ctx, rec, checks.AbsentMedium, ""); ok {
+			result.Checked, result.Passed, result.Reason = false, true, why
+			return result, nil
+		}
+	}
+
+	if fresh, getErr := s.Journal.Get(ctx, id); getErr == nil && fresh.DeletedByRetention {
+		result.Checked, result.Passed, result.Reason = false, true, "retention deleted every copy of this backup on purpose, so there is nothing to check"
+		return result, nil
+	}
 
 	to := lifecycle.Quarantined
 	if cur == lifecycle.Complete {
@@ -223,6 +236,18 @@ func (s *Service) ValidateArtifact(ctx context.Context, id model.ArtifactID, opt
 // pass the zero value: `quarantine revalidate` and `quarantine reinstate`
 // name no artifact-specific cost the operator has authorised, so neither
 // spends egress, and neither can reach the one class that would.
+func (s *Service) retentionDeleted(ctx context.Context, rec state.Record, medium, location string) (string, bool) {
+	explainer, ok := s.Journal.(state.AbsenceExplainer)
+	if !ok {
+		return "", false
+	}
+	d, explained, err := explainer.ExplainAbsence(ctx, rec, medium, location, s.now())
+	if err != nil || !explained {
+		return "", false
+	}
+	return fmt.Sprintf("retention deleted the copy on %s at %s, so there is nothing to check", d.Medium, d.RemovedAt.UTC().Format(time.RFC3339)), true
+}
+
 func (s *Service) runValidationChecks(ctx context.Context, rec state.Record, validation config.Validation, opts ValidateOptions) (checkOutcome, error) {
 	cmd, err := validation.ResolvedCommand()
 	if err != nil {
@@ -255,13 +280,13 @@ func (s *Service) runValidationChecks(ctx context.Context, rec state.Record, val
 			return s.checkMediumCopies(ctx, rec, mediums, opts, cmd != nil)
 		}
 		if len(rec.Placements) > 0 {
-			return checkOutcome{Checked: true, Reason: "no ACTIVE copy of this artifact is recorded anywhere: every placement in the journal is GONE or DELETE_PENDING"}, nil
+			return checkOutcome{Checked: true, Absent: true, Reason: "no ACTIVE copy of this artifact is recorded anywhere: every placement in the journal is GONE or DELETE_PENDING"}, nil
 		}
 		return checkOutcome{Checked: true, Reason: "no local final path is recorded in the journal"}, nil
 	}
 	info, statErr := os.Stat(localPath)
 	if statErr != nil {
-		return checkOutcome{Checked: true, Reason: fmt.Sprintf("local final file %s: %v", localPath, statErr)}, nil
+		return checkOutcome{Checked: true, Absent: errors.Is(statErr, fs.ErrNotExist), AbsentMedium: state.MediumLocal, Reason: fmt.Sprintf("local final file %s: %v", localPath, statErr)}, nil
 	}
 	out.Checked = true
 
@@ -319,6 +344,9 @@ type checkOutcome struct {
 	Checked bool
 	Passed  bool
 	Reason  string
+
+	Absent       bool
+	AbsentMedium string
 
 	// HashMatched is true when a hash baseline recorded at VERIFIED
 	// existed, the durable local copy was re-hashed now, and the two

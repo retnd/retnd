@@ -142,7 +142,7 @@ func SelectDue(records []state.Record, cfg config.Revalidation, now time.Time) [
 	}
 	var due []candidate
 	for _, rec := range records {
-		if !eligibleStates[lifecycle.State(rec.State)] {
+		if rec.DeletedByRetention || !eligibleStates[lifecycle.State(rec.State)] {
 			continue
 		}
 		if key, ok := dueKey(rec, cfg.Interval.Duration(), now); ok {
@@ -178,7 +178,7 @@ func SelectDueChangedFirst(records []state.Record, cfg config.Revalidation, now 
 	var front []state.Record
 	var rest []state.Record
 	for _, rec := range records {
-		if !eligibleStates[lifecycle.State(rec.State)] {
+		if rec.DeletedByRetention || !eligibleStates[lifecycle.State(rec.State)] {
 			continue
 		}
 		if _, queued := changed[rec.Artifact]; queued {
@@ -215,7 +215,7 @@ func SelectDueChangedFirst(records []state.Record, cfg config.Revalidation, now 
 
 func OthersDue(records []state.Record, cfg config.Revalidation, now time.Time, changed map[model.ArtifactID]time.Time) bool {
 	for _, rec := range records {
-		if _, queued := changed[rec.Artifact]; queued || !eligibleStates[lifecycle.State(rec.State)] {
+		if _, queued := changed[rec.Artifact]; queued || rec.DeletedByRetention || !eligibleStates[lifecycle.State(rec.State)] {
 			continue
 		}
 		if _, due := dueKey(rec, cfg.Interval.Duration(), now); due {
@@ -231,7 +231,7 @@ func OthersDue(records []state.Record, cfg config.Revalidation, now time.Time, c
 func SelectEligible(records []state.Record) []state.Record {
 	var out []state.Record
 	for _, rec := range records {
-		if eligibleStates[lifecycle.State(rec.State)] {
+		if !rec.DeletedByRetention && eligibleStates[lifecycle.State(rec.State)] {
 			out = append(out, rec)
 		}
 	}

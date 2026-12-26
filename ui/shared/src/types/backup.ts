@@ -424,6 +424,13 @@ export type VerificationClass = NonNullable<WirePlacement["verification_class"]>
  *   - `access === "unreachable"`    -> there is a copy nobody can confirm
  *   - `verificationClass === null`  -> there is a copy nobody has checked
  */
+export interface BackupOffsiteRefusal {
+  medium: string;
+  since: string;
+  reason: string;
+  nextStep: string;
+}
+
 export interface BackupPlacement {
   /** "local", or the id of a configured storage medium. */
   medium: string;
@@ -525,6 +532,7 @@ export type ArtifactRetentionPolicy = WireArtifact["retention_policy"] | "unknow
  * able to draw a deletion that has not happened.
  */
 export interface BackupArtifact {
+  deletedByRetention?: boolean;
   id: string;
   setId: string;
   setName: string;
@@ -578,6 +586,10 @@ export interface BackupArtifact {
    *  path ingestion landed on and is not evidence that a readable file is
    *  sitting there. */
   placements: BackupPlacement[];
+  /** Mediums that refused this backup's upload because the key it belongs
+   *  at was already taken by an object this installation has no record of.
+   *  Only sent when one backup is read. */
+  offsiteRefusals?: BackupOffsiteRefusal[];
   /** What will eventually delete this backup, or that nothing will.
    *  Required, and deliberately not optional: an absent field would be a
    *  fourth state every surface would have to decide about on its own,

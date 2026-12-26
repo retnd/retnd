@@ -134,7 +134,7 @@ type RetentionSetReport struct {
 // holding an id off a journal row gets a *NotFoundError instead of a
 // plausible report.
 func (s *Service) RetentionPreview(ctx context.Context, set model.BackupSetID) (RetentionSetReport, error) {
-	records, err := s.Journal.ListByBackupSet(ctx, set)
+	records, err := s.existingBackups(ctx, set)
 	if err != nil {
 		return RetentionSetReport{}, fmt.Errorf("app: retention: listing %s: %w", set, err)
 	}

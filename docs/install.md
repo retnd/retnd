@@ -552,7 +552,7 @@ the stack stays stopped and the half-made archive is no good: start the stack ag
 ### When nobody took an archive: the engine's own copy
 
 A start that applies a migration to a journal that already existed keeps what that journal
-looked like just before, once the migration has succeeded. It's a directory next to
+looked like just before the migration runs. It's a directory next to
 `state.db`, named for when it was taken and the schema it holds:
 
     state/pre-migration-20261121T041000Z-schema22/
@@ -571,15 +571,25 @@ worth knowing:
   It holds no key material and no password (those live in `config/` and `local-auth.json`), and
   agent tokens appear only as SHA-256 digests, but it is a complete record of what the deployment
   backs up and from where, so treat it as you treat `state.db`.
-- It's a courtesy, not a promise. If the state directory's filesystem hasn't got room for it
-  (room for the copy twice over, and at least 1 MiB) or the write fails, the engine logs a warning and the
-  migration goes ahead without one. `retnd status` says so with a `pre-migration copy of the
-  journal: not kept, ...` line (and `kept at <path>` when it was), and `GET /api/v1/system/health` carries it as
-  `pre_migration_copy_problem` or `pre_migration_copy_path`. It's the running engine's own record of its last
+- It's a condition of migrating. The copy is written before the migration, by every start that
+  migrates an existing journal (the daemon and every command alike; `retnd check` leaves a journal that
+  needs a migration alone and says so). If the state directory's filesystem hasn't got room for it
+  (room for the copy twice over, and at least 1 MiB) or the write fails, the engine logs a warning and
+  refuses to migrate, and the journal stays as it was. `retnd status` shows `kept at <path>` for the last
+  start's copy, and `GET /api/v1/system/health` carries it as `pre_migration_copy_path`. It's the running engine's own record of its last
   start, so it's gone after a restart that migrates nothing; the log line `pre-migration copy of the
   journal` stays.
-- It keeps the five newest. The sixth removes the oldest, by the time in the name, and logs
-  the path it removed. It never removes the copy it just made, a directory without a `MANIFEST`,
+- It is opened and integrity-checked before the migration runs, and a copy that doesn't open stops
+  the migration. Making it needs about the journal's size plus 100 MiB of memory, and free disk of
+  twice the journal's size (the check reads the copy through hard links, so it adds none). On a
+  955 MiB journal I measured 1.25 GiB of memory, 1.9 GiB on disk at the peak and 2.2 seconds on MARS
+  (amd64). With too little free disk the start refuses to migrate and says so. With too little memory
+  (a container limited below the journal's size plus 100 MiB) the kernel kills the process without
+  a message from retnd. The journal is untouched either way and the next start with enough room
+  migrates it.
+- It keeps the five newest, and the newest copy of each schema is never one of the ones removed, so
+  a start that dies over and over can't push out the way back from an older build. The cap is applied
+  before the migration runs. Past it, the oldest go first, by the time in the name, and each removal is logged. It never removes the copy it just made, a directory without a `MANIFEST`,
   one it didn't name, or one for a schema newer than this build knows (a newer build made it).
   Move a copy you want to keep out of the state directory.
 - A start that migrates nothing, a first-ever start, and a refused start keep nothing.
@@ -793,7 +803,9 @@ the newer release had none, or you're back on the newer release with an administ
 it didn't have. Then either fix the cause and run the block again, or
 `up -d` to carry on with the newer release while you think.
 
-Then start it and look:
+Before you start it, run the catalog rebuild (see "Backups that completed after the upgrade"
+below, and runbook 6 step 4): the first cycle of the older build is what makes the files it
+doesn't know FAILED. Then start it and look:
 
 ```
 cd ~/retnd
@@ -811,6 +823,13 @@ docker compose -p retnd --env-file .env -f compose.yaml -f compose.image.yaml ex
    back to. It exits 1 while any set reads FAILING, and after rolling back 0.8.1 one will (the
    backups it retired are FAILED again, see below), so that exit is expected.
 
+**Going forward again after this block** is runbook 6's "Going forward again" in
+[incremental-runbooks.md](incremental-runbooks.md). Its forward block takes the journal this block
+moved aside, `state.db.superseded`, and puts it back. Run the catalog rebuild with the newer build
+before it starts, as that section says: a name the older build took itself is unknown to the newer
+journal, and a build without a row for it uploads over the copy on a medium when the source writes
+the name again.
+
 ### What a rollback costs, and how long you have
 
 The journal goes back to the moment you took the archive, so everything the newer build
@@ -820,9 +839,14 @@ journaled after that is gone from it:
   retired is FAILED again, which is how it read before 0.8.1, so a set like the one in #1528
   reads FAILING again.
 - **Backups that completed after the upgrade.** Their files stay on disk under the backup
-  directory, but the restored journal doesn't know them. If the object is still on the source,
-  a later cycle discovers it and fetches it again. If the set deleted the source copy after
-  committing, it's a file on disk the catalog no longer describes.
+  directory, but the restored journal doesn't know them, and the older build refuses to overwrite
+  a file it has no row for, so each one reads FAILED after its first cycle. Run
+  `retnd catalog rebuild` with the older build **before `up -d`** (runbook 6, step 4, in
+  [incremental-runbooks.md](incremental-runbooks.md)): it gives those files their rows back, and
+  that includes the ones whose source the set removed. Run it for every set, the ones that send
+  copies to a medium too: skipping it for them loses data, because 0.8.1 would upload over the only copy when a
+  source writes the same name again. Under 0.8.1 those sets' files read QUARANTINED_LOST, which is only a label, and the
+  runbook's forward block clears it.
 - **What retention pruned after the upgrade.** It's still listed in the restored catalog, and
   the file behind it is gone.
 - **Changes made through the UI or the CLI after the upgrade**: a password changed (that's
@@ -833,6 +857,10 @@ beyond the migration itself. Every cycle after that adds to the list, so make th
 within hours, not days. Once you're settled on the new release, the archive is just insurance; keep it until the
 next upgrade has its own, then clear it out (it holds private keys, and `install` stops at
 five).
+
+## A refused copy after an upgrade
+
+A refusal after the upgrade needs one careful step. A move that 0.8.1 had started, and that this build then refused ("the destination key is taken by an object this journal has no record of"), may be standing over the unfinished copy of that very move, or over another installation's only copy of an older backup. For a move 0.8.1 planned I can't tell which, so don't delete the object on the strength of a guess. Copy it somewhere else (another key, bucket or folder) and check your copy, then delete the original. Then let the next cycle after the six hours upload it (`retnd run` does not shorten the wait, and `retnd retry` only takes a failed artifact). The upload is verified when `retnd artifacts <id>` shows an ACTIVE copy on that medium. Keep your copy: the new upload is this artifact, not that older backup. Delete it only when you know you don't need it. An encrypted copy whose answer was lost at a provider that drops object metadata is refused the same way every six hours until somebody does this.
 
 ## It will not adopt a layout you did not ask for
 

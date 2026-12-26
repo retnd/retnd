@@ -37,7 +37,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(card.locator("[data-kept-reference]")).toHaveCount(2);
     await setTheme(page, theme);
     await into(card.locator("[data-kept-references]"));
-    await expect(card.locator("[data-kept-reference]").nth(1).locator("[data-forget-off]")).toHaveText("Forget is off until this reference resolves: it may still open copies.");
+    await expect(card.locator("[data-kept-reference]").nth(1).locator("[data-forget-note]")).toHaveText("This reference has not resolved, so what it opens cannot be counted: Forget asks you to confirm.");
     await beat(page, 3200);
   });
 }

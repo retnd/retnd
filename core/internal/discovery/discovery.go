@@ -251,6 +251,10 @@ type Result struct {
 	// nothing (Outcome.Applied == false).
 	AlreadyKnown []state.Record
 
+	ReusedDeletedName []state.Record
+
+	Listed map[string]bool
+
 	// Pending is the routine one: matched the include patterns, has not
 	// proven complete yet. It is expected to be non-empty on a healthy
 	// system, because a producer that is mid-write is exactly what the
@@ -318,6 +322,10 @@ func Discover(ctx context.Context, deps Deps, source transport.Source, set confi
 	now := deps.now()
 
 	var res Result
+	res.Listed = make(map[string]bool, len(artifacts))
+	for _, a := range artifacts {
+		res.Listed[a.Path] = true
+	}
 	for _, a := range artifacts {
 		relPath := a.Path
 
@@ -417,6 +425,9 @@ func Discover(ctx context.Context, deps Deps, source transport.Source, set confi
 				res.Discovered = append(res.Discovered, outcome.Record)
 			} else {
 				res.AlreadyKnown = append(res.AlreadyKnown, outcome.Record)
+				if outcome.Record.DeletedByRetention && !sameObject(outcome.Record.Remote, identity) {
+					res.ReusedDeletedName = append(res.ReusedDeletedName, outcome.Record)
+				}
 			}
 		case errors.Is(err, state.ErrAlreadyDiscovered):
 			existing, getErr := deps.Journal.Get(ctx, artifactID)
@@ -429,6 +440,9 @@ func Discover(ctx context.Context, deps Deps, source transport.Source, set confi
 			}
 			if existing.RemotePath == relPath {
 				res.AlreadyKnown = append(res.AlreadyKnown, existing)
+				if existing.DeletedByRetention && !sameObject(existing.Remote, identity) {
+					res.ReusedDeletedName = append(res.ReusedDeletedName, existing)
+				}
 			} else {
 				res.Conflicts = append(res.Conflicts, Conflict{
 					Artifact:     artifactID,
@@ -442,6 +456,19 @@ func Discover(ctx context.Context, deps Deps, source transport.Source, set confi
 	}
 
 	return res, nil
+}
+
+func sameObject(recorded, listed state.RemoteIdentity) bool {
+	if recorded.Hash != "" && listed.Hash != "" && recorded.HashAlg == listed.HashAlg {
+		return recorded.Hash == listed.Hash
+	}
+	if recorded.Size != nil && listed.Size != nil && *recorded.Size != *listed.Size {
+		return false
+	}
+	if recorded.ModTime != nil && listed.ModTime != nil && !recorded.ModTime.Equal(*listed.ModTime) {
+		return false
+	}
+	return true
 }
 
 // discoverKey derives Discover's idempotency key for one remote path.

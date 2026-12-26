@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"sort"
 	"strings"
 	"time"
@@ -751,7 +753,7 @@ func (b *BackupService) applyAfterRead(run *retentionRun, st *configState, store
 		b.failRetentionApply(run, opID, fmt.Errorf("service: apply retention: an internal error occurred"), "the files this apply would delete could not be noted first, so no files were deleted")
 		return nil, true
 	}
-	applied, err := st.inner.PruneApplyAfterRead(b.ctx, stored.set, at, again.Records, reading)
+	applied, err := st.inner.PruneApplyAfterRead(state.WithOperation(b.ctx, opID), stored.set, at, again.Records, reading)
 	if errors.Is(err, app.ErrReadFirst) {
 		if err := b.noteRetentionDeletes(opID, nil); err != nil {
 			b.logger.Error(context.Background(), "note-retention-deletes", err)
@@ -788,6 +790,35 @@ func interruptedRetentionApplies(journal *state.Journal, logger *obs.Logger) {
 		}
 		if err := journal.FailOperation(context.Background(), op.OperationID, now(), reason); err != nil {
 			logger.Error(context.Background(), "fail-interrupted-retention-apply", err)
+		}
+		settleInterruptedDeletes(journal, logger, op.OperationID)
+	}
+}
+
+func settleInterruptedDeletes(journal *state.Journal, logger *obs.Logger, operationID string) {
+	open, err := journal.OpenRetentionIntents(context.Background(), operationID)
+	if err != nil {
+		logger.Error(context.Background(), "list-interrupted-retention-deletes", err)
+		return
+	}
+	for _, intent := range open {
+		if intent.Medium != state.MediumLocal {
+			if err := journal.WithdrawRetentionIntent(context.Background(), intent.ID); err != nil {
+				logger.Error(context.Background(), "settle-interrupted-retention-delete", err)
+			}
+			continue
+		}
+		_, statErr := os.Stat(intent.Location)
+		switch {
+		case errors.Is(statErr, fs.ErrNotExist):
+			err = journal.ConfirmRetentionDeletion(context.Background(), intent.ID, now())
+		case statErr == nil:
+			err = journal.WithdrawRetentionIntent(context.Background(), intent.ID)
+		default:
+			continue
+		}
+		if err != nil {
+			logger.Error(context.Background(), "settle-interrupted-retention-delete", err)
 		}
 	}
 }

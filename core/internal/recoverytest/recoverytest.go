@@ -619,7 +619,7 @@ func pickCopy(ctx context.Context, deps Deps, set model.BackupSetID, req Request
 		if err != nil {
 			return state.Record{}, state.Placement{}, fmt.Errorf("recoverytest: listing %s: %w", set, err)
 		}
-		candidates = recs
+		candidates = state.ExistingBackups(recs)
 	}
 	var usable []state.Record
 	for _, r := range candidates {

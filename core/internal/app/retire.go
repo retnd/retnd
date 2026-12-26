@@ -251,7 +251,7 @@ func (s *Service) probe(ctx context.Context, src config.Source, bs config.Backup
 // set, a durable restore point, discovered strictly later, and, when both
 // rows recorded a remote modification time, modified strictly later too.
 func newerGood(failed, candidate state.Record) bool {
-	if candidate.Artifact == failed.Artifact || !lifecycle.IsDurableRestorePoint(lifecycle.State(candidate.State)) {
+	if candidate.Artifact == failed.Artifact || candidate.DeletedByRetention || !lifecycle.IsDurableRestorePoint(lifecycle.State(candidate.State)) {
 		return false
 	}
 	if !candidate.DiscoveredAt.After(failed.DiscoveredAt) {

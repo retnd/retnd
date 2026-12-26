@@ -261,11 +261,11 @@ func (b *BackupService) preflightDownload(ctx context.Context, h *recoveryHost, 
 	}
 	st := b.state.Load()
 	if err := b.checkProviderChecksum(ctx, st, plan); err != nil {
-		return downloadPreflight{}, err
+		return downloadPreflight{}, plan.fail(err)
 	}
 	raw, err := b.sourceFor(st, plan)
 	if err != nil {
-		return downloadPreflight{}, err
+		return downloadPreflight{}, plan.fail(err)
 	}
 	src := rangeSource{recoverySource: raw.(recoverySource)}
 
@@ -273,10 +273,10 @@ func (b *BackupService) preflightDownload(ctx context.Context, h *recoveryHost, 
 	// the journal recorded. Metadata only.
 	size, err := src.stat(ctx)
 	if err != nil {
-		return downloadPreflight{}, err
+		return downloadPreflight{}, plan.fail(err)
 	}
 	if plan.expect.Size != nil && size != *plan.expect.Size {
-		return downloadPreflight{}, &export.IntegrityError{Origin: plan.expect.Origin, Medium: plan.expect.Medium, Kind: export.KindSize}
+		return downloadPreflight{}, plan.fail(&export.IntegrityError{Origin: plan.expect.Origin, Medium: plan.expect.Medium, Kind: export.KindSize})
 	}
 
 	key := export.IndexKey(g.Artifact, plan.expect.Hash, recoveryChunkSize)
@@ -322,7 +322,7 @@ func (b *BackupService) preflightDownload(ctx context.Context, h *recoveryHost, 
 		return built, nil
 	})
 	if err != nil {
-		return downloadPreflight{}, err
+		return downloadPreflight{}, plan.fail(err)
 	}
 	return downloadPreflight{plan: plan, src: src, index: ix}, nil
 }

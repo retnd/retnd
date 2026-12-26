@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/retnd/retnd/core/internal/capacity"
 	"github.com/retnd/retnd/core/internal/config"
@@ -74,8 +75,66 @@ func (s *Service) discoverOne(ctx context.Context, source transport.Source, bs c
 	// bracket around the whole pass (startPass/endPass) drops the record.
 	if err == nil {
 		s.unreadableState().observe(bs.ID, res, s.now())
+		s.flagReusedDeletedNames(ctx, res)
 	}
 	return res, err
+}
+
+const reusedDeletedNameDetail = "the source now holds a different file named "
+
+func (s *Service) flagReusedDeletedNames(ctx context.Context, res discovery.Result) {
+	for _, rec := range res.ReusedDeletedName {
+		to := lifecycle.Quarantined
+		if lifecycle.State(rec.State) == lifecycle.Complete {
+			to = lifecycle.QuarantinedLost
+		}
+		_, err := lifecycle.Advance(ctx, s.lifecycleDeps(), state.Transition{
+			Artifact: rec.Artifact,
+			Key:      "reused-deleted-name:" + rec.Artifact.String() + ":" + fmt.Sprint(rec.UpdatedAt.UnixNano()),
+			From:     rec.State,
+			To:       string(to),
+			Detail:   fmt.Sprintf("%s%s, and retention had deleted the backup of the old one on purpose, so the new content is not backed up: rename it at the source or remove the old name from the source, then run a cycle", reusedDeletedNameDetail, rec.Artifact.Name),
+		})
+		if err != nil {
+			s.logger().Error(ctx, "reused-deleted-name", fmt.Errorf("flagging %s: %w", rec.Artifact, err))
+		}
+	}
+}
+
+func (s *Service) clearReusedDeletedNames(ctx context.Context, bs config.BackupSet, records []state.Record, res discovery.Result) {
+	if res.Listed == nil || len(res.Errors) > 0 {
+		return
+	}
+	for _, rec := range records {
+		st := lifecycle.State(rec.State)
+		if st != lifecycle.QuarantinedLost && st != lifecycle.Quarantined {
+			continue
+		}
+		if res.Listed[rec.RemotePath] || rec.DeletedByRetention {
+			continue
+		}
+		detail, _, found, err := s.Journal.LastEnteredDetail(ctx, rec.Artifact, rec.State)
+		if err != nil || !found || !strings.HasPrefix(detail, reusedDeletedNameDetail) {
+			continue
+		}
+		to := lifecycle.Complete
+		if st == lifecycle.Quarantined {
+			to = lifecycle.Committed
+			if bs.ReadOnly {
+				to = lifecycle.RemoteRetained
+			}
+		}
+		_, err = lifecycle.Advance(ctx, s.lifecycleDeps(), state.Transition{
+			Artifact: rec.Artifact,
+			Key:      "reused-deleted-name-cleared:" + rec.Artifact.String() + ":" + fmt.Sprint(rec.UpdatedAt.UnixNano()),
+			From:     rec.State,
+			To:       string(to),
+			Detail:   "a complete listing of the source no longer shows " + rec.Artifact.Name + ", so nothing is left unbacked under that name",
+		})
+		if err != nil {
+			s.logger().Error(ctx, "reused-deleted-name-cleared", fmt.Errorf("clearing %s: %w", rec.Artifact, err))
+		}
+	}
 }
 
 // attemptKey derives the idempotency-key base every lifecycle step this

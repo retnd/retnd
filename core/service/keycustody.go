@@ -59,6 +59,8 @@ type KeyCustody struct {
 	probed    []health.ExternalKeyAtRisk
 	probeAt   time.Time
 	probeRefs []secretref.Ref
+
+	localCheckAt time.Time
 }
 
 // UseConfig tells custody where to find the declared external references
@@ -91,6 +93,41 @@ func (c *KeyCustody) externalRefs() []secretref.Ref {
 		}
 	}
 	return append(refs, cfg.RetainedCopyEncryption.PreviousExternalKeys...)
+}
+
+const localCheckTTL = 2 * time.Second
+
+func (c *KeyCustody) recheckLocalReferences(ctx context.Context) {
+	c.probeMu.Lock()
+	if time.Since(c.localCheckAt) < localCheckTTL {
+		c.probeMu.Unlock()
+		return
+	}
+	c.localCheckAt = time.Now()
+	c.probeMu.Unlock()
+	var local []secretref.Ref
+	for _, ref := range c.externalRefs() {
+		if ref.File == "" && ref.Env == "" {
+			continue
+		}
+		if !slices.ContainsFunc(local, func(o secretref.Ref) bool { return o.File == ref.File && o.Env == ref.Env }) {
+			local = append(local, ref)
+		}
+	}
+	if len(local) == 0 {
+		return
+	}
+	s, err := c.Store(ctx)
+	if err != nil {
+		return
+	}
+	ctx, end := keycustody.WithResolutionSession(ctx)
+	defer end()
+	for _, ref := range local {
+		if _, ok := s.LastExternalKeyID(ref); ok {
+			_, _ = s.ExternalKeyID(ctx, ref)
+		}
+	}
 }
 
 func (c *KeyCustody) resolveDeclared(ctx context.Context) {

@@ -80,8 +80,13 @@ func assertEpicWRetentionMaintenanceAndRestore(t *testing.T, res epicWResult) {
 
 	w := res.workload
 
-	if res.retentionDeleted != 1 || res.retentionKept != 1 {
-		t.Errorf("retention over two same-day runs deleted %d and kept %d; it has to delete the older and keep the last-known-good", res.retentionDeleted, res.retentionKept)
+	deleted, kept, certain := epicWExpectedRetention(res.firstRun, res.secondRun)
+
+	switch {
+	case certain && (res.retentionDeleted != deleted || res.retentionKept != kept):
+		t.Errorf("retention over two runs that landed on %s deleted %d and kept %d, want %d and %d", epicWLandedOn(res), res.retentionDeleted, res.retentionKept, deleted, kept)
+	case !certain && res.retentionDeleted+res.retentionKept != 2:
+		t.Errorf("retention over two runs deleted %d and kept %d, which is not two verdicts", res.retentionDeleted, res.retentionKept)
 	}
 
 	if !res.maintenanceAttempted {

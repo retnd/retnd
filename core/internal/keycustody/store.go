@@ -17,6 +17,7 @@ import (
 	"github.com/retnd/retnd/core/internal/copycrypt"
 	"github.com/retnd/retnd/core/internal/health"
 	"github.com/retnd/retnd/core/internal/secretref"
+	"github.com/retnd/retnd/core/safefile"
 )
 
 // DirName is the directory managed keys live in, beside config.yaml, for
@@ -158,8 +159,12 @@ func (s *Store) noteExternalResolved(ref secretref.Ref, keyID string) {
 		if s.refKeys == nil {
 			s.refKeys = map[string]string{}
 		}
+		previous := s.refKeys[k]
 		s.refKeys[k] = keyID
 		s.suitesMu.Unlock()
+		if previous != "" && previous != keyID {
+			s.noteExternalCheck(previous, errors.New("the reference now yields a different key"))
+		}
 	}
 	s.noteExternalCheck(keyID, nil)
 }
@@ -587,7 +592,7 @@ func (s *Store) Health(ctx context.Context, enabled bool) (health.KeyCustodyHeal
 // fsyncs before closing so a rename after it publishes bytes that are on
 // disk.
 func writeFileSync(path string, b []byte, mode os.FileMode) error {
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, mode)
+	f, err := safefile.OpenNoFollow(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, mode)
 	if err != nil {
 		return err
 	}

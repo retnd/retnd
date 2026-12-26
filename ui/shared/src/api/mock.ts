@@ -283,6 +283,7 @@ export const SCENARIOS = [
   "assurance-set-recover",
   "assurance-set-nospace",
   "assurance-set-corrupt",
+  "assurance-set-encrypted",
   "assurance-set-slow",
   // Issue #1115: the docked terminal's level toggles. "dock-no-warnings" is
   // the default feed with its one warning taken out, so the Warnings count is
@@ -1513,7 +1514,7 @@ function mockTwinPlan(original: BackupSet, domain: string, name: string, artifac
     artifactsStaying,
     firstRun:
       "the first run reads all of " + original.remoteFolder + " and stores a full copy of it in repository domain " + domain +
-      ", because a new lineage has nothing to reuse; every later run reads the whole tree again and stores only what changed. " +
+      ", because a new lineage has nothing to reuse; every later run reads the whole tree again and stores only what changed, and it needs about 250 MiB of memory plus 0.7 KiB for every file and directory in the tree. " +
       staying + ", so storage holds both until you retire the old set"
   };
 }

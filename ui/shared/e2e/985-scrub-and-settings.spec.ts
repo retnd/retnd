@@ -74,7 +74,7 @@ test.describe("#985 Scrub now on a backup set", () => {
     const group = region(page).getByRole("radiogroup", { name: "Assurance policy for this set" });
     await expect(group.getByRole("radio", { name: "Follow the deployment" })).toBeChecked();
     await expect(group.getByRole("radio", { name: "This set's own policy" })).not.toBeChecked();
-    await expect(region(page).getByTestId("resolved-policy")).toContainText(/Following the deployment: scrub every 7d, reading auto\. Recovery tests are off\./);
+    await expect(region(page).getByTestId("resolved-policy")).toContainText(/Following the deployment: scrub every 7d, reading auto\. Priority drive life\. Recovery tests are off\./);
   });
 
   test("an own policy pins values and the server keeps them when the deployment changes", async ({ page }) => {

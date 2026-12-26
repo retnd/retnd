@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
 	"github.com/retnd/retnd/core/apicontract"
 	"github.com/retnd/retnd/core/cliecho"
@@ -15,6 +16,7 @@ import (
 	"github.com/retnd/retnd/core/internal/backend"
 	"github.com/retnd/retnd/core/internal/config"
 	"github.com/retnd/retnd/core/internal/obs"
+	"github.com/retnd/retnd/core/internal/placement"
 	"github.com/retnd/retnd/core/internal/transport"
 	"github.com/retnd/retnd/core/internal/transport/rclone"
 	"github.com/retnd/retnd/core/prerename"
@@ -594,6 +596,20 @@ func moveExit(w io.Writer, report app.CycleReport) int {
 	if report.MovesErr != nil {
 		code = 1
 		_, _ = fmt.Fprintf(w, cliecho.Binary+": this deployment declares a storage medium and could not run its move pass at all: %v\n", report.MovesErr)
+	}
+	var kept []string
+	for _, o := range report.Moves.Outcomes {
+		if strings.Contains(o.Refused, placement.OccupiedReasonPrefix) {
+			kept = append(kept, o.Artifact.String())
+		}
+	}
+	if len(kept) > 0 {
+		shown := kept
+		if len(shown) > 5 {
+			shown = shown[:5]
+		}
+		_, _ = fmt.Fprintf(w, cliecho.Binary+": %d file(s) have no offsite copy because the destination key is taken by an object this journal has no record of, so the local copy is the only one: %s. Run '"+cliecho.Binary+" artifacts <id>' for the next step.\n",
+			len(kept), strings.Join(shown, ", "))
 	}
 	if p := report.MoveProgress(); p.NothingMoved() {
 		code = 1

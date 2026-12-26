@@ -62,7 +62,7 @@ func (f *encryptionFakeBackend) PatchEncryptionPolicy(_ context.Context, _ apico
 	return apicontract.EncryptionPolicy{Sets: []apicontract.EncryptionSetPolicy{}}, f.note("patch")
 }
 
-func (f *encryptionFakeBackend) ResetEncryptionPolicy(context.Context) (apicontract.EncryptionPolicy, error) {
+func (f *encryptionFakeBackend) ResetEncryptionPolicy(context.Context, apicontract.EncryptionPolicyReset) (apicontract.EncryptionPolicy, error) {
 	return apicontract.EncryptionPolicy{Sets: []apicontract.EncryptionSetPolicy{}}, f.note("reset")
 }
 

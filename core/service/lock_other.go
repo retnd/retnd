@@ -110,3 +110,14 @@ func (l *servingLock) release() error { return nil }
 func servingLockHeld(lockPath string) (bool, error) {
 	return false, fmt.Errorf("service: cannot tell whether another process is serving this deployment on %s, because advisory locking is not implemented there", runtime.GOOS)
 }
+
+type copiesLock struct{}
+
+func acquireCopiesLock(lockPath string, exclusive bool) (*copiesLock, error) {
+	if exclusive {
+		return nil, fmt.Errorf("service: the copies lock is not implemented on %s, so a forget or reset cannot tell whether another process is writing copies", runtime.GOOS)
+	}
+	return &copiesLock{}, nil
+}
+
+func (l *copiesLock) release() {}

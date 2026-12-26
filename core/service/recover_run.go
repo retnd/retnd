@@ -365,16 +365,16 @@ func (b *BackupService) stageGrant(ctx context.Context, g export.Grant, trace *r
 		}
 		st := b.state.Load()
 		if err := b.checkProviderChecksum(ctx, st, plan); err != nil {
-			return nil, err
+			return nil, plan.fail(err)
 		}
 		src, err := b.sourceFor(st, plan)
 		if err != nil {
-			return nil, err
+			return nil, plan.fail(err)
 		}
 		trace.stage(ctx, "reading")
 		staged, err := h.engine.Stage(ctx, src, plan.expect)
 		if err != nil {
-			return nil, err
+			return nil, plan.fail(err)
 		}
 		// The engine reads and hashes in one pass and refuses on a mismatch
 		// before it returns, so this stage is entered with the verdict in
@@ -409,6 +409,12 @@ func (b *BackupService) checkProviderChecksum(ctx context.Context, st *configSta
 		if candidate.Medium == c.Medium {
 			p = candidate
 		}
+	}
+	if enc, encrypted, eerr := b.journal.PlacementEncryption(ctx, plan.rec.Artifact, p.Medium); eerr != nil {
+		return nil
+	} else if encrypted {
+		stored := enc.StoredSize
+		p.Size, p.Hash, p.HashAlg = &stored, enc.StoredHash, enc.StoredHashAlg
 	}
 	res, err := placement.Verify(ctx, store, plan.medium, p, placement.Attested, now())
 	if err != nil {

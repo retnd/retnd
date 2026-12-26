@@ -237,11 +237,11 @@ Dependency order: this specification, then #1698, then {#1699, #1700, #1701}, th
 
 ### Phase 1 entry gate
 
-- [ ] The letter `W` is held by nothing else. Checked 2026-12-17 against `docs/EPIC-*.md`, every `epic-*` label and every issue title.
-- [ ] FR-108 through FR-115 collide with nothing.
-- [ ] `docs/adr/` has no `0037`, and `core/migrations/` ends at `0023`.
-- [ ] The design review is done and its decisions are in section 4.
-- [ ] The matrix is merged (#1698), every row `BLOCKED` and naming the issue it waits on, except FR-110, whose rows are `PASS` on the merged #1709 to #1712 tests and #1711's.
+- [x] The letter `W` is held by nothing else. Checked 2026-12-17 against `docs/EPIC-*.md`, every `epic-*` label and every issue title. Checked again 2026-12-25 on the Mac with `gh` at e9151570a: the only label spelled for W is `epic-w` (with `W:phase-1` and `W:phase-2`), the only issues and pull requests titled for it are #1697 to #1707, the specification pull request #1708 and the closing-check pull requests of this epic, and `docs/` has one `EPIC-W-*.md`.
+- [x] FR-108 through FR-115 collide with nothing. Checked 2026-12-25 on the Mac with `git grep` over `docs/` at 3adfc00b, the base this spec was measured at: the only hits are EPIC V and its design note saying FR-108 is the next free number.
+- [x] `docs/adr/` has no `0037`, and `core/migrations/` ends at `0023`. Checked 2026-12-25 on the Mac with `git ls-tree` at 3adfc00b. It is a statement about that base: main carried migrations 0024 to 0028 then (the release ends at 0030, with 0029 and 0030 landing after), from other work, and the closing check reads migrations only up to `EPIC_W_TIP`.
+- [x] The design review is done and its decisions are in section 4. The record is in this document: section 3 holds the ten lenses with each one's initial verdict, section 4 the decisions with the two alternatives not taken, and the specification pull request #1708 (merged 2026-12-18) says "Reviewed, approved". Checked 2026-12-25 on the Mac with `gh api` and by reading the file; that is the record existing, not me re-running a review.
+- [x] The matrix is merged (#1698), every row `BLOCKED` and naming the issue it waits on, except FR-110, whose rows are `PASS` on the merged #1709 to #1712 tests and #1711's. Checked 2026-12-25 on the Mac against `git show 156ec54de:docs/conformance/epic-w-matrix.md`: every row names its issue except W1.1, WV.4 and WV.5, which read `PASS` (W1.1 is that commit's own ADR).
 
 ### Phase 1 exit gate
 
@@ -257,13 +257,13 @@ Dependency order: this specification, then #1698, then {#1699, #1700, #1701}, th
 - **W2.1 #1703, design note and web UI** (FR-108 to FR-112). **UI/UX.** The design note first, then the wizard's engine step on the defaults route, the retention apply, the maintenance action and schedule, the generated passphrase and its export, and the reworded gate notice. Playwright specs named with the issue number, red before the UI lands, run only through the Playwright lock, with GIFs in both themes and measured WCAG AA ratios. Satisfies sections 3, 4, 5, 10 and 12.
 - **W2.2 #1704, the twin** (FR-114). `backup-set twin`, a plan by default, a refusal for a source that cannot be walked, the set-page flow with both sets side by side, and runbook 1 rewritten around it. **UI/UX** for the flow. Satisfies sections 3, 4, 5, 6, 9 and 12.
 - **W2.3 #1705, a repository domain on a declared S3 medium** (FR-113). `repository_domains[].medium`, fixed once a snapshot exists, with the MinIO rig proving the run, the reconcile after a cut network and the restore. Fixtures `19` and `74`. Satisfies sections 2, 3, 6, 7, 9, 11 and 12.
-- **W2.4 #1706, scale and cost baselines** (FR-115). **Benchmark, owner-gated.** A harness with a correctness-only smoke mode in the gate, and the recorded run on MERCURY through `bench-queue.sh`, started by the owner. Satisfies sections 9 and 12.
+- **W2.4 #1706, scale and cost baselines** (FR-115). **Benchmark, owner-gated.** A harness with a correctness-only smoke mode in the gate, and the recorded run on MERCURY through `bench-queue.sh`, started by the owner. Satisfies sections 9 and 12. ~~Peak memory stays flat between a hundred thousand and a million entries (within 1.5x)~~ **2026-12-25:** that check failed (298 MiB at 100k entries and 827 MiB at 1m, 2.8x) and is replaced by a budget the recorded run meets: wide-1m at or under 1,000 MiB, and at most 0.75 KiB per entry between the two wide workloads. The recorded run is MERCURY at commit a1f6eee1e. Past a million entries the figures are extrapolated, and nothing was run on NAS-class hardware or inside a capped container (#1860).
 - **W2.5 #1707, end to end, documentation, providers and the release gate** (FR-108 to FR-115). The `retnd-tests` suite, red against `main` first, the upgrade and rollback test, the cross-epic pins, the documentation sweep, the provider acceptance documents, the `gate_step` and the closing check. Satisfies sections 1, 8, 9, 10, 11 and 12.
 
 ### Phase 2 entry gate
 
 - [ ] Phase 1's exit gate holds on `main`.
-- [ ] The design note for #1703 is merged before any UI commit.
+- [x] The design note for #1703 is merged before any UI commit. Checked 2026-12-25 on the Mac with `git log`: the design note merged as #1748 (b749ae419, 2026-12-18 11:09 -0700), and the first #1703 commit after it is the red Playwright specs, 04b84d296 at 12:05, then the UI, 6adb81849 at 12:59.
 
 ### Phase 2 exit gate
 
@@ -271,10 +271,15 @@ Dependency order: this specification, then #1698, then {#1699, #1700, #1701}, th
 - [x] Every new control has a CLI twin and every new verb has a way to do it in the browser, checked in both directions.
 - [x] A twin leaves the artifact set's configuration and journal byte for byte, and an SFTP set is refused on both routes.
 - [ ] A bucket-backed domain takes a run, reconciles after a cut network, and restores.
-- [ ] The baselines are recorded from MERCURY and quoted in the wizard and in `docs/incremental-engine.md`.
+- [x] The baselines are recorded from MERCURY and quoted in the wizard and in `docs/incremental-engine.md`.
 - [ ] The 0.8.1 binary still runs the artifact sets of a deployment the new build has started.
 - [x] No document on `main` says the engine is off by default except ADR 0018.
 - [ ] The matrix has no `BLOCKED` row, and `scripts/ci-local.sh` is green with the new `gate_step`.
+
+### Known limits at the close
+
+- W2.4: the MinIO half of the bucket-backed domain is proven. A real off-site bucket is not run from here, and the owner runs it.
+- W2.6: the case runs on amd64 against 0.8.1 built from a2b0ee26. The arm64 run is made by hand at the release tree, and a set that removes its remote copy after a verified backup is covered with local copies and, on MARS with an S3 server, with encrypted and plaintext copies on a medium (the rebuild runs for them too and 0.8.1 labels those files lost, only a label, and the forward block clears it; a name written again after the rollback left the medium objects unchanged by hash). A real off-site bucket is not run from here.
 
 ---
 

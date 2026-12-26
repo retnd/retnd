@@ -2458,7 +2458,7 @@ export interface RecoveryPlacement {
  *  `ready` appears only in a plan. `quarantined` and `unrecoverable` rows are
  *  listed and never included; `skipped` is a backup that is not a restore
  *  point, or one a cancelled run never started. */
-export type RecoverManyStatus = "ready" | "recovered" | "failed" | "skipped" | "needs_thaw" | "quarantined" | "unrecoverable";
+export type RecoverManyStatus = "ready" | "recovered" | "failed" | "skipped" | "needs_thaw" | "quarantined" | "unrecoverable" | "deleted_by_retention";
 
 export interface RecoverManyItem {
   artifactId: string;
@@ -2494,6 +2494,7 @@ export interface RecoverManyTotals {
   needsThaw: number;
   quarantined: number;
   unrecoverable: number;
+  deletedByRetention?: number;
   bytes: number;
 }
 
@@ -4391,7 +4392,7 @@ export interface RetndApi {
    */
   getEncryptionPolicy(): Promise<EncryptionPolicy>;
   patchEncryptionPolicy(patch: EncryptionPolicyPatch): Promise<EncryptionPolicy>;
-  resetEncryptionPolicy(): Promise<EncryptionPolicy>;
+  resetEncryptionPolicy(req?: { giveUpKeys?: string[] }): Promise<EncryptionPolicy>;
   setBackupSetEncryption(source: string, set: string, override: EncryptionOverride): Promise<SetEncryption>;
   clearBackupSetEncryption(source: string, set: string): Promise<SetEncryption>;
   listEncryptionKeys(): Promise<EncryptionKey[]>;

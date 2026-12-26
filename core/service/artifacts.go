@@ -11,6 +11,7 @@ import (
 	"github.com/retnd/retnd/core/internal/config"
 	"github.com/retnd/retnd/core/internal/lifecycle"
 	"github.com/retnd/retnd/core/internal/model"
+	"github.com/retnd/retnd/core/internal/placement"
 	"github.com/retnd/retnd/core/internal/state"
 )
 
@@ -165,6 +166,8 @@ type Artifact struct {
 	// case with no remote source left to re-ingest from.
 	Quarantined             bool
 	QuarantineIrrecoverable bool
+
+	DeletedByRetention bool
 	// QuarantineReason is the literal diagnostic sentence recorded on the
 	// journal transition that quarantined this artifact (issue #308): the
 	// same append-only state_transitions.detail text issue #284's CLI
@@ -220,6 +223,15 @@ type Artifact struct {
 	// a readable file is sitting there: a caller asking where the bytes
 	// are asks this field. See placements.go.
 	Placements []Placement
+
+	OffsiteRefusals []OffsiteRefusal
+}
+
+type OffsiteRefusal struct {
+	Medium   string
+	Since    time.Time
+	Reason   string
+	NextStep string
 }
 
 // ArtifactFilter narrows ListArtifacts. An empty BackupSetID matches every
@@ -350,6 +362,13 @@ func (b *BackupService) GetArtifact(ctx context.Context, id string) (Artifact, e
 	}
 	if err := b.attachRetirement(ctx, &a, rec); err != nil {
 		return Artifact{}, err
+	}
+	moves, err := b.journal.MovesForArtifact(ctx, artifactID)
+	if err != nil {
+		return Artifact{}, fmt.Errorf("service: reading the moves of %s: %w", id, err)
+	}
+	for _, r := range placement.RefusalsFor(rec, moves) {
+		a.OffsiteRefusals = append(a.OffsiteRefusals, OffsiteRefusal(r))
 	}
 	one := []Artifact{a}
 	b.annotateEncryption(ctx, one)
@@ -659,6 +678,8 @@ func toServiceArtifact(rec state.Record, mediums mediumIndex, configured configu
 	default:
 		a.Validation = "failed"
 	}
+
+	a.DeletedByRetention = rec.DeletedByRetention
 
 	switch lifecycle.State(rec.State) {
 	case lifecycle.Quarantined:

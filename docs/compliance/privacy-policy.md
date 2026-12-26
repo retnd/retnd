@@ -51,7 +51,7 @@ is not `read_only`, and, when a recovery goes back to it or a write check runs, 
 `workflows.exec_connections`, which need not be a backup source, where a workflow hook runs
 and receives its script and its environment; connections to a storage destination (an S3 bucket, or any endpoint
 speaking the S3 API) the operator configured to hold retained copies, which carry
-the copies themselves (encrypted, if the operator turned that on, as described below),
+the copies themselves (encrypted, if the operator turned that on, as described below) and, with each, one random identifier written as object metadata so the app can later tell the object is its own,
 and the kopia blobs of a set that uses the incremental engine, which go to the bucket the
 operator named for that repository;
 and, if the operator configured account recovery,

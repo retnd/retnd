@@ -67,9 +67,12 @@ type artifactResponse struct {
 	Quarantined             bool   `json:"quarantined"`
 	QuarantineIrrecoverable bool   `json:"quarantine_irrecoverable"`
 	QuarantineReason        string `json:"quarantine_reason,omitempty"`
+	DeletedByRetention      bool   `json:"deleted_by_retention,omitempty"`
 	// Retirement is issue #1528's record of a RETIRED backup; absent for
 	// every other state.
 	Retirement *retirementRecordResponse `json:"retirement,omitempty"`
+
+	OffsiteRefusals []offsiteRefusalResponse `json:"offsite_refusals,omitempty"`
 
 	RetentionTier string `json:"retention_tier,omitempty"`
 
@@ -189,6 +192,7 @@ func toArtifactResponse(a service.Artifact) artifactResponse {
 		Quarantined:             a.Quarantined,
 		QuarantineIrrecoverable: a.QuarantineIrrecoverable,
 		QuarantineReason:        a.QuarantineReason,
+		DeletedByRetention:      a.DeletedByRetention,
 		RetentionTier:           a.RetentionTier,
 		RetentionPolicy:         retentionPolicyOf(a),
 		Placements:              toPlacementResponses(a.Placements),
@@ -200,7 +204,17 @@ func toArtifactResponse(a service.Artifact) artifactResponse {
 		r := toRetirementRecordResponse(*a.Retirement)
 		resp.Retirement = &r
 	}
+	for _, r := range a.OffsiteRefusals {
+		resp.OffsiteRefusals = append(resp.OffsiteRefusals, offsiteRefusalResponse{Medium: r.Medium, Since: formatTime(r.Since), Reason: r.Reason, NextStep: r.NextStep})
+	}
 	return resp
+}
+
+type offsiteRefusalResponse struct {
+	Medium   string `json:"medium"`
+	Since    string `json:"since"`
+	Reason   string `json:"reason"`
+	NextStep string `json:"next_step"`
 }
 
 // retentionPolicyOf carries core/service's answer to the wire, reading an

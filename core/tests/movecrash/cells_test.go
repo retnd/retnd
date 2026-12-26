@@ -51,7 +51,8 @@ func TestCrashMatrix(t *testing.T) {
 		// after the restart.
 		sourceSurvives bool
 		// setup runs before the crash.
-		setup func(t *testing.T, w *world)
+		setup      func(t *testing.T, w *world)
+		afterCrash func(t *testing.T, w *world)
 		// corruptOnRestart makes the restarting process's own store keep
 		// something other than what it was handed, so a bad destination
 		// stays bad across the restart.
@@ -76,13 +77,23 @@ func TestCrashMatrix(t *testing.T) {
 			want:   placement.Done,
 		},
 		{
-			name: "C3b a COPYING row with a half-written object at the key",
-			kill: []string{"-plan", "-kill-after-phase=COPYING"},
-			setup: func(t *testing.T, w *world) {
-				w.plantPartialObject(t, "half a")
+			name: "C3b a claimed COPYING row with a half-written object at the key",
+			kill: []string{"-plan", "-kill-after-claim"},
+			afterCrash: func(t *testing.T, w *world) {
+				w.plantOurInterruptedObject(t, "half a")
 			},
 			proves: "the deterministic key means a resumed copy overwrites the interrupted object rather than leaving a second one",
 			want:   placement.Done,
+		},
+		{
+			name: "C3c a PLANNED row whose key holds an object nobody claimed",
+			kill: []string{"-plan", "-kill-after-plan"},
+			setup: func(t *testing.T, w *world) {
+				w.plantPartialObject(t, "somebody else's bytes")
+			},
+			proves:         "an object that no claim and no placement row names is not ours to replace: the move is abandoned, the local copy stays and the object is untouched",
+			want:           placement.Abandoned,
+			sourceSurvives: true,
 		},
 		{
 			name:   "C4 after COPIED is durably recorded",
@@ -142,6 +153,9 @@ func TestCrashMatrix(t *testing.T) {
 			}
 			if v := res.violations(); len(v) > 0 {
 				t.Fatalf("the crashed process reported invariant violations: %v", v)
+			}
+			if cell.afterCrash != nil {
+				cell.afterCrash(t, w)
 			}
 
 			// 1. The invariant held at the instant of the crash, judged

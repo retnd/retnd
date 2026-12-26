@@ -744,6 +744,8 @@ const BackupRow = memo(function BackupRow({
               {a.retirement?.actorKind === "automatic" ? " (retired automatically)" : ""}
             </span>
           </span>
+        ) : a.deletedByRetention ? (
+          <StatusBadge tone="neutral" icon="status-idle">Deleted by retention</StatusBadge>
         ) : a.state === "FAILED" ? (
           <StatusBadge tone="danger" icon="failure">Failed</StatusBadge>
         ) : a.remoteSourceRemovedAt ? "Remote source removed" : "Remote source retained"}

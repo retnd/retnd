@@ -245,6 +245,7 @@ func TestAResumedCopyTargetsTheSameKeyAndLeavesOneObject(t *testing.T) {
 	}
 	f.medium.mu.Lock()
 	f.medium.objects[f.key] = []byte("half")
+	f.medium.claims[f.key] = "planted-claim"
 	f.medium.mu.Unlock()
 
 	report, err := f.engine.RunCycle(f.ctx, nil)

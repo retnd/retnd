@@ -59,6 +59,7 @@ import { isQuietFocus } from "@shared/tooltips/focusQuietly";
  *  pop-up gets stuck, and there is no call site that wants a subset. */
 export interface HoverPopoverHostProps {
   onMouseEnter(): void;
+  onMouseMove(): void;
   onMouseLeave(): void;
   onFocus(event: FocusEvent<HTMLElement>): void;
   onBlur(event: FocusEvent<HTMLElement>): void;
@@ -116,19 +117,33 @@ export interface HoverPopover<T extends HTMLElement = HTMLElement> {
   dismiss(): void;
 }
 
-/** Whether the last thing the operator did was press Tab. Focus on a control
- *  a label explains opens its pop-up only then (#1619): a dialog that focuses
- *  its first field, or a refusal that sends focus back to one, has not asked
- *  for help, and a pop-up opening on it would also take the dialog's Escape.
- *  A pointer press or any other key puts it back to false. */
+/** Whether the last thing the operator did was press Tab. Focus opens a
+ *  pop-up only then, for a control a label explains (#1619) and for a field
+ *  or host alike (#1765): a dialog that focuses its first field, a refusal
+ *  that sends focus back to one, or a click into a field has not asked for
+ *  help, and a pop-up opening on it would take the dialog's Escape and cover
+ *  the Save under it. A pointer press or any other key puts it back to false. */
 let keyboardDriven = false;
+let pointerX = Number.NaN;
+let pointerY = Number.NaN;
+let pointerMovedAt = Number.NEGATIVE_INFINITY;
 let watching = false;
 function watchModality() {
   if (watching || typeof document === "undefined") return;
   watching = true;
   document.addEventListener("keydown", (e) => { keyboardDriven = e.key === "Tab"; }, true);
-  document.addEventListener("pointerdown", () => { keyboardDriven = false; }, true);
-  document.addEventListener("mousedown", () => { keyboardDriven = false; }, true);
+  const notePointer = (e: MouseEvent) => {
+    const moved = !e.isTrusted || e.clientX !== pointerX || e.clientY !== pointerY;
+    pointerX = e.clientX;
+    pointerY = e.clientY;
+    if (moved && (e.type === "mousemove" || e.type === "pointermove")) pointerMovedAt = performance.now();
+  };
+  for (const type of ["pointerdown", "mousedown", "pointermove", "mousemove"]) {
+    document.addEventListener(type, (e) => {
+      if (type.endsWith("down")) keyboardDriven = false;
+      notePointer(e as MouseEvent);
+    }, true);
+  }
 }
 
 export function useHoverPopover<T extends HTMLElement = HTMLElement>(options: {
@@ -155,6 +170,13 @@ export function useHoverPopover<T extends HTMLElement = HTMLElement>(options: {
     ref.current?.contains(node) === true ||
     popRef.current?.contains(node) === true ||
     Array.from(attached.current).some((c) => c.contains(node));
+
+  const inside = useRef(false);
+  const mountedAt = useRef(Number.POSITIVE_INFINITY);
+  useEffect(() => {
+    watchModality();
+    mountedAt.current = performance.now();
+  }, []);
 
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -288,13 +310,22 @@ export function useHoverPopover<T extends HTMLElement = HTMLElement>(options: {
     },
     hostProps: {
       onMouseEnter: () => {
-        if (!enabled || behindModal(ref.current)) return;
+        inside.current = true;
+        if (!enabled || behindModal(ref.current) || pointerMovedAt < mountedAt.current) return;
         setHovered(true);
         setDismissed(false);
       },
-      onMouseLeave: () => setHovered(false),
+      onMouseMove: () => {
+        if (hovered || dismissed || !inside.current || !enabled || behindModal(ref.current) || pointerMovedAt < mountedAt.current) return;
+        setHovered(true);
+        setDismissed(false);
+      },
+      onMouseLeave: () => {
+        inside.current = false;
+        setHovered(false);
+      },
       onFocus: (event) => {
-        if (!enabled || isQuietFocus() || staysInside(event) || behindModal(ref.current)) return;
+        if (!enabled || !keyboardDriven || isQuietFocus() || staysInside(event) || behindModal(ref.current)) return;
         setFocused(true);
         setDismissed(false);
       },

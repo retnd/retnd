@@ -64,7 +64,7 @@
 # in ` *` is a prefix: six retnd-tests titles end in a parenthesis naming
 # that repository's old issue tracker, and the former-name guard allows
 # that word in no tracked file here, so they are listed up to it.
-pin=a8172365a08d555f83754e472be1f3a1b3a9cbe5
+pin=3553c16ace1ebc5b6e21391230f0c7ed78f22b1a
 cap=0
 skips=95
 floor=200

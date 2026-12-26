@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/retnd/retnd/core/safefile"
 )
 
 // Where the SMTP password lives, and why it does not live in the store
@@ -101,7 +103,7 @@ func (v *secretVault) put(password string) (string, error) {
 	// for, and a file that came out 0400 would make every later write
 	// fail in a way nothing else would explain.
 	path := filepath.Join(v.dir, ref)
-	if err := os.WriteFile(path, []byte(password), 0o600); err != nil {
+	if err := safefile.WriteNew(path, []byte(password), 0o600); err != nil {
 		// The path, never the material. A write failure is a fact about
 		// this host's filesystem.
 		return "", fmt.Errorf("local: persist SMTP password: %w", err)

@@ -152,4 +152,6 @@ type Record struct {
 	// this artifact off disk" ask ReadableLocalPath instead of assuming
 	// that field names a readable file.
 	Placements []Placement
+
+	DeletedByRetention bool
 }
