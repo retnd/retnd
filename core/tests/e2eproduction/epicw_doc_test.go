@@ -2,6 +2,7 @@ package e2eproduction_test
 
 import (
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -26,7 +27,7 @@ var epicWMetrics = []string{
 	"restore throughput",
 }
 
-func TestTheEpicWBaselineDocSaysNothingIsMeasuredYet(t *testing.T) {
+func TestTheEpicWBaselineDocQuotesTheRecordedMedians(t *testing.T) {
 	raw, err := os.ReadFile(epicWDocPath)
 	if err != nil {
 		t.Fatalf("reading %s: %v", epicWDocPath, err)
@@ -56,17 +57,20 @@ func TestTheEpicWBaselineDocSaysNothingIsMeasuredYet(t *testing.T) {
 			}
 
 			for i, name := range epicWFullNames {
-				if got := strings.TrimSpace(cells[i+1]); got != "not yet measured" {
-					t.Errorf("%s says %q for %q on %s; nothing is measured yet", epicWDocPath, got, metric, name)
+				got := strings.TrimSpace(cells[i+1])
+				if !recordedCell.MatchString(got) {
+					t.Errorf("%s says %q for %q on %s; a recorded cell is a median, with a range in brackets unless it is exact", epicWDocPath, got, metric, name)
 				}
 			}
 		}
 
 		if !found {
-			t.Errorf("%s has no table row for %q that says \"not yet measured\"", epicWDocPath, metric)
+			t.Errorf("%s has no table row for %q", epicWDocPath, metric)
 		}
 	}
 }
+
+var recordedCell = regexp.MustCompile(`^[0-9]+(\.[0-9]+)?( \([0-9]+(\.[0-9]+)? to [0-9]+(\.[0-9]+)?\))?$`)
 
 func TestTheEpicWBaselineDocCarriesTheExactQueueCommands(t *testing.T) {
 	raw, err := os.ReadFile(epicWDocPath)

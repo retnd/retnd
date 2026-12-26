@@ -137,7 +137,7 @@ func planTwin(cfg *config.Config, req TwinBackupSetRequest, artifactsStaying int
 		ArtifactsStaying: artifactsStaying,
 		Carries:          twinCarries(cfg, original),
 		CannotCarry:      twinCannotCarry(original, req.SourceID),
-		FirstRun: fmt.Sprintf("the first run reads all of %s and stores a full copy of it in repository domain %s, because a new lineage has nothing to reuse; every later run reads the whole tree again and stores only what changed. %s, so storage holds both until you retire the old set",
+		FirstRun: fmt.Sprintf("the first run reads all of %s and stores a full copy of it in repository domain %s, because a new lineage has nothing to reuse; every later run reads the whole tree again and stores only what changed, and it needs about 250 MiB of memory plus 0.7 KiB for every file and directory in the tree. %s, so storage holds both until you retire the old set",
 			original.RemotePath, req.RepositoryDomain, staying),
 	}, original, nil
 }

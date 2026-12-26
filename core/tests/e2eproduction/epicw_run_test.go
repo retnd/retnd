@@ -28,6 +28,8 @@ type epicWResult struct {
 	workload                        epicWWorkload
 	first                           epicWRunCounters
 	second                          epicWRunCounters
+	firstRun                        snapshotlifecycle.RunResult
+	secondRun                       snapshotlifecycle.RunResult
 	changedFiles                    int
 	repositoryBytesAfterFirst       int64
 	repositoryBytesAfterSecond      int64
@@ -66,6 +68,7 @@ func runEpicW(t *testing.T, w epicWWorkload) epicWResult {
 	measurePhase(t, "first_run", func() { first = d.mustRun(t, "w24-a") })
 
 	res.first = countersOf(first)
+	res.firstRun = first
 	res.repositoryBytesAfterFirst = repositoryBytes(t, d.loc)
 
 	res.changedFiles = changeEpicW(t, d.srcDir, w)
@@ -73,6 +76,7 @@ func runEpicW(t *testing.T, w epicWWorkload) epicWResult {
 	measurePhase(t, "steady_run", func() { second = d.mustRun(t, "w24-b") })
 
 	res.second = countersOf(second)
+	res.secondRun = second
 	res.repositoryBytesAfterSecond = repositoryBytes(t, d.loc)
 
 	now := second.CompletedAt

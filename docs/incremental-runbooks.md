@@ -201,7 +201,7 @@ cannot carry over:
   local_path: /backups/uploads holds the artifact set's copies and stays with it
   overrides: an assurance or retained-copy encryption override on the old set is not copied; the twin starts on the deployment's policy, and backup-set assurance sets its own
   delete_from_source: production/uploads deletes each file it has copied from /srv/uploads, and the twin never deletes anything, so while both run the twin only snapshots what the old set has not removed yet. Turn the old set read-only first (backup-set read-only production/uploads on) if the twin should see every file; once the old set is retired, nothing removes them
-first run: the first run reads all of /srv/uploads and stores a full copy of it in repository domain production, because a new lineage has nothing to reuse; every later run reads the whole tree again and stores only what changed. The 41 artifacts the old set holds stay where they are, so storage holds both until you retire the old set
+first run: the first run reads all of /srv/uploads and stores a full copy of it in repository domain production, because a new lineage has nothing to reuse; every later run reads the whole tree again and stores only what changed, and it needs about 250 MiB of memory plus 0.7 KiB for every file and directory in the tree. The 41 artifacts the old set holds stay where they are, so storage holds both until you retire the old set
 nothing was written; run again with --apply to create production/uploads-incremental
 ```
 
@@ -986,6 +986,8 @@ on what your `config.yaml` says:
 | No block, and `kopia` sets already declared | Those sets start running. Until now each cycle refused them. They take a first full read, a repository is created in each declared domain, and maintenance starts for domains this instance owns | `incremental_engine: { enabled: false }` or `RETND_INCREMENTAL_ENGINE=0` |
 | `enabled: false` written down | Exactly what you have today | Already there |
 | `RETND_INCREMENTAL_ENGINE` set | It still wins over the file both ways, and on compose it now reaches the engine | Unset it |
+
+The shipped compose file sets no memory limit (the 1Gi in its resources block is advice), so the file itself kills nothing, but a limit you added or a host short of memory does, without a line from retnd: an incremental set of 200,000 to 500,000 files on a machine with 16 or more CPUs can need up to about 1 GiB (250 MiB plus 0.7 KiB per entry, plus up to 24 MiB for each CPU above 4), so allow at least 1.5 GiB before you upgrade.
 
 Two lines of the list are easy to miss. A settings save on 0.8.1 **drops
 `enabled: false`** from the file, and a file that lost it reads as on, so

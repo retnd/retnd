@@ -506,7 +506,7 @@ func declareBackupSetFlags() *backupSetFlags {
 	// settled by config.Validate rather than here: a CLI that had its
 	// own opinion about which engines exist would be a second list to
 	// keep in step with the one that decides.
-	f.engine = fs.String("engine", "", `create: which engine this set runs on, "artifact" (whole files copied as they appear) or "kopia" (incremental snapshots of a source tree); unset takes the engine the source can use, kopia for a local source and artifact for sftp, and says which and why`)
+	f.engine = fs.String("engine", "", `create: which engine this set runs on, "artifact" (whole files copied as they appear) or "kopia" (incremental snapshots of a source tree, which needs about 250 MiB of memory plus 0.7 KiB for every file and directory in the tree); unset takes the engine the source can use, kopia for a local source and artifact for sftp, and says which and why`)
 	f.remoteType = fs.String("remote-type", "", `create: how this set reaches its source, "sftp" (another machine over SSH, the default) or "local" (the directory --remote-path names on this machine, with no SSH flags)`)
 	f.repositoryDomain = fs.String("repository-domain", "", "create: the declared storage boundary this set's snapshots live in. Required for an incremental set and refused for an artifact one; it has no default, because which boundary a source's history is kept in is exactly the decision that has to be intentional")
 	f.repositoryIsolation = fs.String("repository-isolation", "", "create: declare the domain --repository-domain names in this same create, shared or isolated, for a domain this deployment does not declare yet. There is no default, and the declaration also needs a passphrase answer")
