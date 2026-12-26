@@ -12,6 +12,9 @@ import (
 const (
 	epicWCappedMemoryMax = int64(2 << 30)
 
+	epicWCappedOnMercury = "capped-2gib-"
+	epicWCappedOnHigara  = "higara-2gib-"
+
 	epicWFinished = "finished"
 	epicWKilled   = "killed"
 	epicWFailed   = "failed"
@@ -49,10 +52,10 @@ type epicWCappedRecord struct {
 	Run                 json.RawMessage    `json:"run,omitempty"`
 }
 
-func epicWCappedRecords(t *testing.T, workload string) []epicWCappedRecord {
+func epicWCappedRecords(t *testing.T, prefix, workload string) []epicWCappedRecord {
 	t.Helper()
 
-	path := epicWRecordsDir + "capped-2gib-" + workload + ".jsonl"
+	path := epicWRecordsDir + prefix + workload + ".jsonl"
 
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -91,10 +94,14 @@ func epicWSpread(records []epicWCappedRecord, value func(epicWCappedRecord) int6
 func epicWPeakRSS(rec epicWCappedRecord) int64 { return rec.PeakRSSBytes }
 
 func TestEveryCappedRunHadTwoGiBAndNoSwapAndSaysHowItEnded_1873(t *testing.T) {
-	commits := map[string]bool{}
-
 	for _, workload := range epicWCappedNames {
-		for i, rec := range epicWCappedRecords(t, workload) {
+		records := epicWCappedRecords(t, epicWCappedOnMercury, workload)
+
+		for i, rec := range records {
+			if rec.Host != "MERCURY" || rec.Commit != records[0].Commit {
+				t.Errorf("run %d of %s is from %s at %s; one file holds the MERCURY runs of one commit", rec.Iteration, workload, rec.Host, rec.Commit)
+			}
+
 			if rec.Workload != workload || rec.Iteration != i+1 {
 				t.Errorf("record %d of %s is run %d of %s; the runs are committed in order with none left out", i+1, workload, rec.Iteration, rec.Workload)
 			}
@@ -115,13 +122,55 @@ func TestEveryCappedRunHadTwoGiBAndNoSwapAndSaysHowItEnded_1873(t *testing.T) {
 			default:
 				t.Errorf("run %d of %s ended %q (%s), which is neither finished nor killed by the kernel", rec.Iteration, workload, rec.Outcome, rec.Exit)
 			}
-
-			commits[rec.Commit] = true
 		}
 	}
+}
 
-	if len(commits) != 1 {
-		t.Errorf("the runs inside 2 GiB come from %d commits; they have to measure one", len(commits))
+func TestTheSpinningDiskRunsReadTheSourceOffTheDiskAndTheDocQuotesThem_1873(t *testing.T) {
+	doc := epicWRead(t, epicWDocPath)
+
+	for _, workload := range []string{"wide-100k", "wide-1m"} {
+		for _, rec := range epicWCappedRecords(t, epicWCappedOnHigara, workload) {
+			if rec.Host != "HIGARA" || rec.MemoryMaxBytes != epicWCappedMemoryMax || rec.SwapMaxBytes != 0 {
+				t.Errorf("the %s record is from %s with %d bytes of memory and %d of swap", workload, rec.Host, rec.MemoryMaxBytes, rec.SwapMaxBytes)
+			}
+
+			if rec.Outcome != epicWFinished {
+				t.Fatalf("the %s run on HIGARA ended %q in %q", workload, rec.Outcome, rec.Phase)
+			}
+
+			var run struct {
+				Architecture string `json:"goarch"`
+				Phases       []struct {
+					Seconds       float64 `json:"seconds"`
+					DiskReadBytes int64   `json:"disk_read_bytes"`
+				} `json:"phases"`
+			}
+			if err := json.Unmarshal(rec.Run, &run); err != nil {
+				t.Fatalf("the counters of %s on HIGARA: %v", workload, err)
+			}
+
+			logical := int64(rec.Files) * int64(rec.FileBytes)
+			row := fmt.Sprintf("| `%s` |", workload)
+
+			for i, phase := range run.Phases {
+				if i < 2 && phase.DiskReadBytes < logical {
+					t.Errorf("run %d of %s took %d bytes off the disk for a %d byte source, so the page cache served the rest", i+1, workload, phase.DiskReadBytes, logical)
+				}
+
+				row += fmt.Sprintf(" %.0f |", phase.Seconds)
+			}
+
+			row += fmt.Sprintf(" %d |", rec.PeakRSSBytes)
+
+			if run.Architecture != "amd64" || !strings.Contains(doc, row) {
+				t.Errorf("%s does not carry the %s row the HIGARA record holds for %s:\n%s", epicWDocPath, run.Architecture, workload, row)
+			}
+
+			if !strings.Contains(doc, rec.Commit[:9]) {
+				t.Errorf("%s does not name %s, the commit measured on HIGARA", epicWDocPath, rec.Commit[:9])
+			}
+		}
 	}
 }
 
@@ -129,7 +178,7 @@ func TestTheBaselineDocQuotesTheCappedRuns_1873(t *testing.T) {
 	doc := epicWRead(t, epicWDocPath)
 
 	for _, workload := range epicWCappedNames {
-		records := epicWCappedRecords(t, workload)
+		records := epicWCappedRecords(t, epicWCappedOnMercury, workload)
 
 		killed := 0
 
@@ -164,7 +213,7 @@ func TestTheEngineDocSaysWhatTheCappedRunsShowed_1873(t *testing.T) {
 	doc := strings.Join(strings.Fields(epicWRead(t, epicWEngineDocPath)), " ")
 
 	for _, workload := range epicWCappedNames {
-		records := epicWCappedRecords(t, workload)
+		records := epicWCappedRecords(t, epicWCappedOnMercury, workload)
 
 		finished := 0
 
