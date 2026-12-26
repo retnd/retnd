@@ -440,6 +440,11 @@ func splitStatements(script string) []string {
 // with the same words it always has. This function's job is only "would a
 // migration run", never "would Open succeed".
 func PendingMigration(ctx context.Context, path string) (bool, error) {
+	pending, err := pendingMigration(ctx, path)
+	return pending, translateBusy(err)
+}
+
+func pendingMigration(ctx context.Context, path string) (bool, error) {
 	if _, err := os.Stat(path); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return true, nil

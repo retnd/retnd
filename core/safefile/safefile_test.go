@@ -5,7 +5,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 )
 
 func TestWriteAtomicNeverWritesThroughALinkAtTheOldTempName(t *testing.T) {
@@ -137,5 +139,94 @@ func TestCheckLinkAllowsAnOrdinaryLinkedSetup(t *testing.T) {
 	}
 	if err := CheckLink(filepath.Join(base, "missing", "state.db")); err != nil {
 		t.Fatalf("a path that does not exist yet = %v", err)
+	}
+}
+
+func TestWriteAtomicHonoursTheUmaskLikeAPlainWrite(t *testing.T) {
+	old := syscall.Umask(0o077)
+	defer syscall.Umask(old)
+	target := filepath.Join(t.TempDir(), "m.json")
+	if err := WriteAtomic(target, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	info, _ := os.Stat(target)
+	if info.Mode().Perm() != 0o600 {
+		t.Fatalf("under umask 077 the file is %v, want 0600 as os.WriteFile gives", info.Mode().Perm())
+	}
+}
+
+func TestTheSweepTouchesOnlyOurOwnTempNames(t *testing.T) {
+	dir := t.TempDir()
+	base := "db.dump.manifest.json"
+	old := time.Now().Add(-time.Hour)
+	mk := func(name string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(p, old, old); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	mine := mk(base + ".123456.tmp")
+	oldFixed := mk(base + ".tmp")
+	people := mk(base + ".before-upgrade.tmp")
+	other := mk("other.json.123456.tmp")
+	victim := filepath.Join(dir, "victim")
+	if err := os.WriteFile(victim, []byte("v"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, base+".777.tmp")
+	if err := os.Symlink(victim, link); err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteAtomic(filepath.Join(dir, base), []byte("m"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, gone := range []string{mine, oldFixed} {
+		if _, err := os.Lstat(gone); err == nil {
+			t.Fatalf("%s was not swept", gone)
+		}
+	}
+	for _, kept := range []string{people, other, victim, link} {
+		if _, err := os.Lstat(kept); err != nil {
+			t.Fatalf("%s was removed: %v", kept, err)
+		}
+	}
+}
+
+func TestResolveOwnLinkWritesAtTheTargetAndKeepsTheLink(t *testing.T) {
+	dir := t.TempDir()
+	real := filepath.Join(dir, "dotfiles", "known_hosts")
+	if err := os.MkdirAll(filepath.Dir(real), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(real, []byte("old\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "known_hosts")
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	target, err := ResolveOwnLink(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteAtomic(target, []byte("new\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if info, _ := os.Lstat(link); info.Mode()&os.ModeSymlink == 0 {
+		t.Fatal("the link was replaced by a file")
+	}
+	if got, _ := os.ReadFile(real); string(got) != "new\n" {
+		t.Fatalf("the target reads %q", got)
+	}
+	dangling := filepath.Join(dir, "dangling")
+	if err := os.Symlink(filepath.Join(dir, "nowhere"), dangling); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ResolveOwnLink(dangling); !errors.Is(err, ErrSymlink) {
+		t.Fatalf("a dangling link = %v, want ErrSymlink with a sentence", err)
 	}
 }

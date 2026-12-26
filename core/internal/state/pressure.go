@@ -180,6 +180,26 @@ func IsContention(err error) bool {
 	return false
 }
 
+type heldElsewhere struct{ err error }
+
+func (e heldElsewhere) Error() string { return ErrHeldByAnotherProcess.Error() + ": " + e.err.Error() }
+
+func (e heldElsewhere) Unwrap() []error { return []error{ErrHeldByAnotherProcess, e.err} }
+
+func translateBusy(err error) error {
+	if errors.Is(err, ErrHeldByAnotherProcess) {
+		return err
+	}
+	var sqliteErr *sqlitedriver.Error
+	if errors.As(err, &sqliteErr) {
+		switch sqliteErr.Code() & 0xff {
+		case sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED:
+			return heldElsewhere{err}
+		}
+	}
+	return err
+}
+
 // timedConnector opens the journal's connection through the wrapper.
 type timedConnector struct {
 	name    string
@@ -230,7 +250,8 @@ func (c *timedConn) ExecContext(ctx context.Context, query string, args []driver
 	}
 	h := c.statement(query)
 	defer h.end()
-	return ex.ExecContext(ctx, query, args)
+	res, err := ex.ExecContext(ctx, query, args)
+	return res, translateBusy(err)
 }
 
 func (c *timedConn) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
@@ -242,7 +263,7 @@ func (c *timedConn) QueryContext(ctx context.Context, query string, args []drive
 	rows, err := q.QueryContext(ctx, query, args)
 	if err != nil {
 		h.end()
-		return nil, err
+		return nil, translateBusy(err)
 	}
 	return &timedRows{Rows: rows, h: h}, nil
 }
@@ -263,7 +284,7 @@ func (c *timedConn) BeginTx(ctx context.Context, opts driver.TxOptions) (driver.
 	tx, err := b.BeginTx(ctx, opts)
 	if err != nil {
 		h.end()
-		return nil, err
+		return nil, translateBusy(err)
 	}
 	c.tx = &timedTx{Tx: tx, c: c, h: h}
 	return c.tx, nil
@@ -299,7 +320,7 @@ type timedTx struct {
 
 func (t *timedTx) Commit() error {
 	defer t.done()
-	return t.Tx.Commit()
+	return translateBusy(t.Tx.Commit())
 }
 
 func (t *timedTx) Rollback() error {

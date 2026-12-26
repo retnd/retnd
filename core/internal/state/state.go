@@ -95,6 +95,8 @@ func (j *Journal) SetRedactor(r *obs.Redactor) {
 	j.redact.Store(r)
 }
 
+var ErrHeldByAnotherProcess = errors.New("another process is holding the state database; wait for it or stop it, then run again")
+
 // Open opens (creating if necessary) the SQLite database at path, brings its
 // schema up to date through the embedded migrations in package migrations,
 // and returns a ready Journal.
@@ -112,7 +114,6 @@ func (j *Journal) SetRedactor(r *obs.Redactor) {
 // "the journal says COMMITTED" meaning "this survives a crash right now",
 // so this journal pays the fsync-per-commit cost of synchronous=FULL
 // instead of the weaker default.
-var ErrHeldByAnotherProcess = errors.New("another retnd process is holding the state database; wait for it or stop it, then run again")
 
 func Open(ctx context.Context, path string) (*Journal, error) {
 	// The registered driver, reached through a handle that never connects,
@@ -141,18 +142,12 @@ func Open(ctx context.Context, path string) (*Journal, error) {
 	} {
 		if _, err := db.ExecContext(ctx, pragma); err != nil {
 			db.Close()
-			if IsContention(err) {
-				return nil, fmt.Errorf("%w: %w", ErrHeldByAnotherProcess, err)
-			}
 			return nil, fmt.Errorf("state: %s: %w", pragma, err)
 		}
 	}
 
 	if err := migrate(ctx, db); err != nil {
 		db.Close()
-		if IsContention(err) {
-			return nil, fmt.Errorf("%w: %w", ErrHeldByAnotherProcess, err)
-		}
 		return nil, err
 	}
 

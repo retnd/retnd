@@ -1018,22 +1018,14 @@ func writeKnownHostsIn(configPath, sourceName, name, line string) (string, error
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}
-	f, err := safefile.OpenNoFollow(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	target, err := safefile.ResolveOwnLink(path)
 	if err != nil {
 		return "", err
 	}
-	if _, err := f.WriteString(line + "\n"); err != nil {
-		_ = f.Close()
+	if err := safefile.WriteAtomic(target, []byte(line+"\n"), 0o600); err != nil {
 		return "", err
 	}
-	if err := f.Sync(); err != nil {
-		_ = f.Close()
-		return "", err
-	}
-	if err := f.Close(); err != nil {
-		return "", err
-	}
-	if err := fsyncDir(dir); err != nil {
+	if err := fsyncDir(filepath.Dir(target)); err != nil {
 		return "", err
 	}
 	return path, nil

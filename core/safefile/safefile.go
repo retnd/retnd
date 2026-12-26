@@ -1,8 +1,10 @@
 package safefile
 
 import (
+	"crypto/rand"
 	"errors"
 	"fmt"
+	"math/big"
 	"os"
 	"path/filepath"
 	"strings"
@@ -29,12 +31,8 @@ func WriteNew(path string, data []byte, perm os.FileMode) error {
 	if err != nil {
 		return err
 	}
-	if err := f.Chmod(perm); err != nil {
-		f.Close()
-		return err
-	}
 	if _, err := f.Write(data); err != nil {
-		f.Close()
+		_ = f.Close()
 		return err
 	}
 	return f.Close()
@@ -46,34 +44,45 @@ func WriteAtomic(path string, data []byte, perm os.FileMode) error {
 		dir = "."
 	}
 	removeStaleTemps(dir, base)
-	tmp, err := os.CreateTemp(dir, base+".*.tmp")
+	tmp, name, err := createTemp(dir, base, perm)
 	if err != nil {
 		return err
 	}
-	name := tmp.Name()
-	fail := func(err error) error {
-		tmp.Close()
-		os.Remove(name)
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(name)
 		return err
 	}
-	if err := tmp.Chmod(perm); err != nil {
-		return fail(err)
-	}
-	if _, err := tmp.Write(data); err != nil {
-		return fail(err)
-	}
-	if err := tmp.Sync(); err != nil {
-		return fail(err)
-	}
+	_ = tmp.Sync()
 	if err := tmp.Close(); err != nil {
-		os.Remove(name)
+		_ = os.Remove(name)
 		return err
 	}
 	if err := os.Rename(name, path); err != nil {
-		os.Remove(name)
+		_ = os.Remove(name)
 		return err
 	}
 	return nil
+}
+
+func createTemp(dir, base string, perm os.FileMode) (*os.File, string, error) {
+	var lastErr error
+	for i := 0; i < 100; i++ {
+		n, err := rand.Int(rand.Reader, big.NewInt(1_000_000_000))
+		if err != nil {
+			return nil, "", err
+		}
+		name := filepath.Join(dir, fmt.Sprintf("%s.%d.tmp", base, n.Int64()))
+		f, err := OpenNoFollow(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
+		if err == nil {
+			return f, name, nil
+		}
+		if !errors.Is(err, os.ErrExist) {
+			return nil, "", err
+		}
+		lastErr = err
+	}
+	return nil, "", lastErr
 }
 
 func removeStaleTemps(dir, base string) {
@@ -82,12 +91,49 @@ func removeStaleTemps(dir, base string) {
 		return
 	}
 	for _, e := range entries {
-		n := e.Name()
-		if !strings.HasPrefix(n, base+".") || !strings.HasSuffix(n, ".tmp") || !e.Type().IsRegular() {
+		if !isOurTempName(e.Name(), base) || !e.Type().IsRegular() {
 			continue
 		}
-		if info, err := e.Info(); err == nil && time.Since(info.ModTime()) > staleTempAge {
-			os.Remove(filepath.Join(dir, n))
+		info, err := e.Info()
+		if err != nil || !ownedByUs(info) || time.Since(info.ModTime()) <= staleTempAge {
+			continue
+		}
+		_ = os.Remove(filepath.Join(dir, e.Name()))
+	}
+}
+
+func isOurTempName(name, base string) bool {
+	rest, ok := strings.CutPrefix(name, base+".")
+	if !ok {
+		return false
+	}
+	if rest == "tmp" {
+		return true
+	}
+	digits, ok := strings.CutSuffix(rest, ".tmp")
+	if !ok || digits == "" {
+		return false
+	}
+	for _, r := range digits {
+		if r < '0' || r > '9' {
+			return false
 		}
 	}
+	return true
+}
+
+func ResolveOwnLink(path string) (string, error) {
+	info, err := os.Lstat(path)
+	if err != nil || info.Mode()&os.ModeSymlink == 0 {
+		return path, nil
+	}
+	target, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return "", fmt.Errorf("%w: %s is a link whose target cannot be resolved (%v); fix or remove the link", ErrSymlink, path, err)
+	}
+	targetInfo, err := os.Stat(target)
+	if err != nil || !targetInfo.Mode().IsRegular() || !ownedByUs(targetInfo) {
+		return "", fmt.Errorf("%w: %s is a link to %s, which is not a regular file owned by the user running retnd; make that user own the file, or replace the link with the file", ErrSymlink, path, target)
+	}
+	return target, nil
 }

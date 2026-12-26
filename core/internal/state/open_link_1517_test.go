@@ -76,3 +76,37 @@ func TestAnOpenBesideAnotherProcessHoldingTheDatabaseSaysSo_1517(t *testing.T) {
 		t.Fatalf("opening beside a holder = %v, want ErrHeldByAnotherProcess", err)
 	}
 }
+
+func TestALaterWriteBesideAnotherProcessHoldingTheDatabaseSaysSo_1517(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.db")
+	j, err := Open(context.Background(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = j.Close() }()
+	if _, err := j.db.Exec("PRAGMA busy_timeout = 50"); err != nil {
+		t.Fatal(err)
+	}
+	holder, err := sql.Open(driverName, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = holder.Close() }()
+	holder.SetMaxOpenConns(1)
+	if _, err := holder.Exec("BEGIN IMMEDIATE"); err != nil {
+		t.Fatal(err)
+	}
+	_, err = j.db.Exec("CREATE TABLE IF NOT EXISTS held_probe (x INTEGER)")
+	if !errors.Is(err, ErrHeldByAnotherProcess) {
+		t.Fatalf("a write beside a holder = %v, want ErrHeldByAnotherProcess", err)
+	}
+	if _, err := PendingMigration(context.Background(), path); err != nil && !errors.Is(err, ErrHeldByAnotherProcess) {
+		t.Fatalf("the pending-migrations check beside a holder = %v", err)
+	}
+}
+
+func TestAPlainTimeoutIsNotCalledAnotherProcess_1517(t *testing.T) {
+	if errors.Is(translateBusy(context.DeadlineExceeded), ErrHeldByAnotherProcess) {
+		t.Fatal("a deadline was reported as another process holding the database")
+	}
+}
