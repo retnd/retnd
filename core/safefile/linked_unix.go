@@ -1,0 +1,242 @@
+//go:build unix
+
+package safefile
+
+import (
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"math/big"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"golang.org/x/sys/unix"
+)
+
+const maxLinkHops = 40
+
+func WriteOwnLinked(path string, data []byte, perm os.FileMode) error {
+	err := writeOwnLinked(path, data, perm)
+	var pathErr *os.PathError
+	if err == nil || errors.Is(err, ErrSymlink) || errors.As(err, &pathErr) {
+		return err
+	}
+	return &os.PathError{Op: "write", Path: path, Err: err}
+}
+
+func writeOwnLinked(path string, data []byte, perm os.FileMode) error {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return err
+	}
+	dirFD, name, viaLink, err := walkTrustedLinks(abs)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = unix.Close(dirFD) }()
+	var dir unix.Stat_t
+	if err := unix.Fstat(dirFD, &dir); err != nil {
+		return err
+	}
+	if viaLink && os.Geteuid() == 0 && (dir.Uid != 0 || dir.Mode&0o022 != 0) {
+		return fmt.Errorf("%w: %s is a link to a file in a folder that another user can write to; retnd running as root does not write there, so move the file to a folder only root can write to, or replace the link with the file", ErrSymlink, path)
+	}
+	var existing unix.Stat_t
+	statErr := unix.Fstatat(dirFD, name, &existing, unix.AT_SYMLINK_NOFOLLOW)
+	if statErr != nil && !errors.Is(statErr, unix.ENOENT) {
+		return statErr
+	}
+	exists := statErr == nil
+	if viaLink && exists && (existing.Mode&unix.S_IFMT != unix.S_IFREG || existing.Uid != uint32(os.Geteuid())) {
+		return fmt.Errorf("%w: %s is a link to a file that is not a regular file owned by the user running retnd; make that user own the file, or replace the link with the file", ErrSymlink, path)
+	}
+	sweepBeside(dirFD, name)
+	err = replaceBeside(dirFD, name, data, perm)
+	if err != nil && exists && (errors.Is(err, unix.EACCES) || errors.Is(err, unix.EPERM)) {
+		err = rewriteInPlace(dirFD, name, data)
+	}
+	if err != nil {
+		return err
+	}
+	return unix.Fsync(dirFD)
+}
+
+func walkTrustedLinks(abs string) (int, string, bool, error) {
+	cur, err := unix.Open("/", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return -1, "", false, err
+	}
+	pending := pathParts(abs)
+	hops := 0
+	viaLink := false
+	fail := func(err error) (int, string, bool, error) {
+		_ = unix.Close(cur)
+		return -1, "", false, err
+	}
+	for len(pending) > 0 {
+		part := pending[0]
+		pending = pending[1:]
+		last := len(pending) == 0
+		if part == ".." {
+			up, err := unix.Openat(cur, "..", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+			if err != nil {
+				return fail(err)
+			}
+			_ = unix.Close(cur)
+			cur = up
+			continue
+		}
+		var st unix.Stat_t
+		if err := unix.Fstatat(cur, part, &st, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+			if errors.Is(err, unix.ENOENT) && last && !viaLink {
+				return cur, part, false, nil
+			}
+			if errors.Is(err, unix.ENOENT) && last && viaLink {
+				return fail(fmt.Errorf("%w: %s is reached through a link that points at nothing; fix or remove the link", ErrSymlink, abs))
+			}
+			return fail(err)
+		}
+		if st.Mode&unix.S_IFMT == unix.S_IFLNK {
+			hops++
+			if last {
+				viaLink = true
+			}
+			if hops > maxLinkHops {
+				return fail(fmt.Errorf("%w: %s goes through more than %d links", ErrSymlink, abs, maxLinkHops))
+			}
+			if st.Uid != 0 && st.Uid != uint32(os.Geteuid()) {
+				return fail(fmt.Errorf("%w: %s goes through a link owned by user %d, who is neither root nor the user running retnd; retnd follows only links those two own, so remove the link or make the right user own it", ErrSymlink, abs, st.Uid))
+			}
+			buf := make([]byte, 4096)
+			n, err := unix.Readlinkat(cur, part, buf)
+			if err != nil {
+				return fail(err)
+			}
+			dest := string(buf[:n])
+			if strings.HasPrefix(dest, "/") {
+				root, err := unix.Open("/", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+				if err != nil {
+					return fail(err)
+				}
+				_ = unix.Close(cur)
+				cur = root
+			}
+			pending = append(pathParts(dest), pending...)
+			continue
+		}
+		if last {
+			return cur, part, viaLink, nil
+		}
+		next, err := unix.Openat(cur, part, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+		if err != nil {
+			return fail(err)
+		}
+		_ = unix.Close(cur)
+		cur = next
+	}
+	return fail(fmt.Errorf("%s does not name a file", abs))
+}
+
+func pathParts(p string) []string {
+	var parts []string
+	for _, part := range strings.Split(p, "/") {
+		if part != "" && part != "." {
+			parts = append(parts, part)
+		}
+	}
+	return parts
+}
+
+func replaceBeside(dirFD int, name string, data []byte, perm os.FileMode) error {
+	var fd int
+	var tmp string
+	var err error
+	for i := 0; i < 100; i++ {
+		n, randErr := rand.Int(rand.Reader, big.NewInt(1_000_000_000))
+		if randErr != nil {
+			return randErr
+		}
+		tmp = tempName(name, n.Int64())
+		fd, err = unix.Openat(dirFD, tmp, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, uint32(perm))
+		if !errors.Is(err, unix.EEXIST) {
+			break
+		}
+	}
+	if err != nil {
+		return err
+	}
+	f := os.NewFile(uintptr(fd), tmp)
+	fail := func(err error) error {
+		_ = f.Close()
+		_ = unix.Unlinkat(dirFD, tmp, 0)
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		return fail(err)
+	}
+	if err := f.Sync(); err != nil {
+		return fail(err)
+	}
+	if err := f.Close(); err != nil {
+		_ = unix.Unlinkat(dirFD, tmp, 0)
+		return err
+	}
+	if err := unix.Renameat(dirFD, tmp, dirFD, name); err != nil {
+		_ = unix.Unlinkat(dirFD, tmp, 0)
+		return err
+	}
+	return nil
+}
+
+func rewriteInPlace(dirFD int, name string, data []byte) error {
+	fd, err := unix.Openat(dirFD, name, unix.O_WRONLY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return err
+	}
+	f := os.NewFile(uintptr(fd), name)
+	defer func() { _ = f.Close() }()
+	var st unix.Stat_t
+	if err := unix.Fstat(fd, &st); err != nil {
+		return err
+	}
+	if st.Mode&unix.S_IFMT != unix.S_IFREG || st.Uid != uint32(os.Geteuid()) {
+		return fmt.Errorf("%w: %s is not a regular file owned by the user running retnd", ErrSymlink, name)
+	}
+	if err := f.Truncate(0); err != nil {
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		return err
+	}
+	return f.Sync()
+}
+
+func sweepBeside(dirFD int, base string) {
+	fd, err := unix.Openat(dirFD, ".", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return
+	}
+	d := os.NewFile(uintptr(fd), ".")
+	defer func() { _ = d.Close() }()
+	names, err := d.Readdirnames(-1)
+	if err != nil {
+		return
+	}
+	for _, n := range names {
+		if !isOurTempName(n, base) {
+			continue
+		}
+		fd, err := unix.Openat(dirFD, n, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+		if err != nil {
+			continue
+		}
+		f := os.NewFile(uintptr(fd), n)
+		info, err := f.Stat()
+		_ = f.Close()
+		if err == nil && info.Mode().IsRegular() && ownedByUs(info) && time.Since(info.ModTime()) > staleTempAge {
+			_ = unix.Unlinkat(dirFD, n, 0)
+		}
+	}
+}

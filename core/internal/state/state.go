@@ -114,7 +114,6 @@ var ErrHeldByAnotherProcess = errors.New("another process is holding the state d
 // "the journal says COMMITTED" meaning "this survives a crash right now",
 // so this journal pays the fsync-per-commit cost of synchronous=FULL
 // instead of the weaker default.
-
 func Open(ctx context.Context, path string) (*Journal, error) {
 	// The registered driver, reached through a handle that never connects,
 	// so the journal's own handle can open it through the wrapper that

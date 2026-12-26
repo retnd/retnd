@@ -72,7 +72,7 @@ func createTemp(dir, base string, perm os.FileMode) (*os.File, string, error) {
 		if err != nil {
 			return nil, "", err
 		}
-		name := filepath.Join(dir, fmt.Sprintf("%s.%d.tmp", base, n.Int64()))
+		name := filepath.Join(dir, tempName(base, n.Int64()))
 		f, err := OpenNoFollow(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
 		if err == nil {
 			return f, name, nil
@@ -102,6 +102,12 @@ func removeStaleTemps(dir, base string) {
 	}
 }
 
+const tempMarker = "retnd-"
+
+func tempName(base string, n int64) string {
+	return fmt.Sprintf("%s.%s%d.tmp", base, tempMarker, n)
+}
+
 func isOurTempName(name, base string) bool {
 	rest, ok := strings.CutPrefix(name, base+".")
 	if !ok {
@@ -110,7 +116,11 @@ func isOurTempName(name, base string) bool {
 	if rest == "tmp" {
 		return true
 	}
-	digits, ok := strings.CutSuffix(rest, ".tmp")
+	marked, ok := strings.CutPrefix(rest, tempMarker)
+	if !ok {
+		return false
+	}
+	digits, ok := strings.CutSuffix(marked, ".tmp")
 	if !ok || digits == "" {
 		return false
 	}
@@ -120,20 +130,4 @@ func isOurTempName(name, base string) bool {
 		}
 	}
 	return true
-}
-
-func ResolveOwnLink(path string) (string, error) {
-	info, err := os.Lstat(path)
-	if err != nil || info.Mode()&os.ModeSymlink == 0 {
-		return path, nil
-	}
-	target, err := filepath.EvalSymlinks(path)
-	if err != nil {
-		return "", fmt.Errorf("%w: %s is a link whose target cannot be resolved (%v); fix or remove the link", ErrSymlink, path, err)
-	}
-	targetInfo, err := os.Stat(target)
-	if err != nil || !targetInfo.Mode().IsRegular() || !ownedByUs(targetInfo) {
-		return "", fmt.Errorf("%w: %s is a link to %s, which is not a regular file owned by the user running retnd; make that user own the file, or replace the link with the file", ErrSymlink, path, target)
-	}
-	return target, nil
 }
