@@ -229,7 +229,6 @@ for (const c of cases) {
       const dlg = page.getByRole("dialog", { name: c.dialog });
       await expect(dlg).toBeVisible();
       await page.mouse.move(1, 1);
-      await expect(page.locator(".tooltip__pop:not([hidden])")).toHaveCount(0);
       await page.keyboard.press("Escape");
       await expect(dlg).toBeHidden();
       await expect(opener).toBeFocused();

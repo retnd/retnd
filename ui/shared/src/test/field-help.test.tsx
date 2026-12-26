@@ -245,7 +245,8 @@ describe("FieldHelp pop-up", () => {
     expect(popup()).toBeVisible();
   });
 
-  it("gets out of the way when the control's value changes without any click at all", () => {
+  it("gets out of the way when the control's value changes without any click at all", async () => {
+    const user = userEvent.setup();
     render(<Harness />);
 
     // Found on the wizard's private-key textarea: focusing a field opens
@@ -254,10 +255,45 @@ describe("FieldHelp pop-up", () => {
     // directly, never a click. Without this, a pop-up opened purely by
     // focus can sit open indefinitely over whatever the operator reaches
     // for next, since nothing else was ever going to dismiss it.
-    fireEvent.focus(field());
+    await user.tab();
     expect(popup()).toBeVisible();
 
     fireEvent.change(field(), { target: { value: "14" } });
+    expect(popup()).not.toBeVisible();
+  });
+
+  it("does not open when a script or a press in the field puts focus there", () => {
+    render(<Harness />);
+
+    fireEvent.keyDown(document.body, { key: "Enter" });
+    act(() => field().focus());
+    expect(popup()).not.toBeVisible();
+
+    elsewhere().focus();
+    fireEvent.mouseDown(field());
+    act(() => field().focus());
+    expect(popup()).not.toBeVisible();
+  });
+
+  it("does not open for a pointer that has not moved since the field appeared, and opens once it does", () => {
+    render(<Harness />);
+    const wrapper = field().closest(".fieldhelp") as HTMLElement;
+
+    fireEvent.mouseEnter(wrapper);
+    expect(popup()).not.toBeVisible();
+
+    fireEvent.mouseMove(document, { clientX: 5, clientY: 5 });
+    fireEvent.mouseMove(wrapper, { clientX: 5, clientY: 5 });
+    expect(popup()).toBeVisible();
+  });
+
+  it("closes only the pop-up on the first Escape when the pointer opened it on purpose", async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+
+    await user.hover(field());
+    expect(popup()).toBeVisible();
+    await user.keyboard("{Escape}");
     expect(popup()).not.toBeVisible();
   });
 
