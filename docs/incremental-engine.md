@@ -349,11 +349,16 @@ change them.
 The formula is what the process holds, not what a container needs: a container also counts
 the files the run writes and reads through the page cache and the temporary files, and a
 container sitting at its limit has no room for a spike. So size it with headroom. On the
-numbers above and the runs inside capped containers on 2026-12-26 (diagnosis runs, two of
-each, not a benchmark), 512 MiB covers about 200,000 files and directories (not run, from
-the line), 1 GiB about 500,000 (two runs of 500,000, both finished, peaking at about 505
-and 471 MiB), and a tree of a million wants 2 GiB. A million entries in 1.5 GiB was
-killed in one of two runs and in 1 GiB in one of two, and 2 GiB has not been run.
+numbers above and the runs inside capped containers on 2026-12-26 (diagnosis runs with 4
+CPUs and no swap, two or three of each, not a benchmark), 512 MiB covers about 200,000
+files and directories (three runs, all finished, peaking at 313 to 356 MiB), 1 GiB about
+500,000 (two runs of 500,000, both finished, peaking at about 505 and 471 MiB), and a tree
+of a million wants 2 GiB (three runs, all finished, peaking at 767 to 821 MiB). A million
+entries in 1.5 GiB was killed in one of two runs and in 1 GiB in one of two. A tree where
+nearly every entry is a directory needs more room: at 200,000 entries in 512 MiB one of
+three runs was killed during the restore, 100,000 in 512 MiB and 200,000 in 1 GiB finished
+three times out of three, and so did a million in 2 GiB, peaking at 857, 918
+and 956 MiB.
 
 When a tree does not fit, the kernel kills the process, and retnd writes no line of its
 own first, because the kernel gives it no chance to. Look for the exit status 137 or the
@@ -1282,8 +1287,8 @@ Stated as limitations rather than left to be discovered:
   on a reference host and quoted where the engine is chosen. The run (#1706) was
   recorded once on MERCURY (arm64, 8 CPUs, its Docker disk on an external drive) and
   the numbers above are its medians. No NAS-class disk was measured, memory past one
-  million entries is a straight line through two points, and nothing has been
-  recorded inside a capped container. The enumeration figures in ADR 0008 were taken
+  million entries is a straight line through two points, and no benchmark has been
+  recorded inside a capped container (the capped runs above are diagnosis runs). The enumeration figures in ADR 0008 were taken
   on a laptop and are not a NAS-class answer.
 - **Going back to 0.8.1 needs the journal copy.**
   0.8.1 refuses a `state.db` this build has migrated (migrations 0024 to
