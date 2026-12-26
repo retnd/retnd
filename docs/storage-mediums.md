@@ -419,6 +419,87 @@ observable at write time tells those buckets apart, so a medium that passes here
 can still end up holding objects that need a restore. The manager catches that
 when a read is attempted rather than assuming it away.
 
+### An upload never replaces an object I have no record of
+
+Before this, an upload to a medium wrote over whatever was at the key. The key is
+the same every time for one artifact (`<prefix>/<source>/<set>/<name>`), so that
+was fine while the only thing that could be there was an earlier try of the same
+move. It stopped being fine when a journal could be lost, rolled back to an older
+backup, or shared: an installation that has no row for an object that is already
+at its key would upload over it, and the set read complete. That includes the
+route back to 0.8.1 in the incremental runbooks (a name the source writes again
+after the way back is a new artifact to the journal), and a second installation
+pointed at the same bucket and prefix.
+
+Now every write to a medium goes through one check, for plaintext and encrypted
+copies alike, for a copy from local disk, from another medium (the home moves,
+tier moves, re-encryption and encrypting an existing copy are all this move), and
+for the recovery target (which already refused an occupied key, and still does).
+
+| What is at the key | What I do |
+| --- | --- |
+| Nothing | Claim the key in the journal, then write it. On S3 the write is conditional (`If-None-Match: *`), so the check and the write are one step: if somebody else's object lands in between, the write is refused by the endpoint and nothing is replaced. |
+| My own unfinished earlier attempt (the move row holds my claim: a crash or a lost answer in the middle of an upload) | Write again, as before. Encrypted copies are written again too, and the new ciphertext differs from the old one, which is fine because it is verified by decrypting. No extra request. |
+| An object the journal has a placement row for, on that medium at that key | Write again, as before. |
+| An object of the same size with no row, plaintext only, whose bytes hash to the digest recorded for the artifact | The same copy. I write it again as before. Finding out costs one read of the object. |
+| Anything else (other bytes, another size, or an encrypted set where I cannot tell by reading) | **Refused.** Nothing is written and nothing is deleted. |
+
+A refusal ends the move as ABANDONED with the reason on the row ("the destination
+key is taken by an object this journal has no record of ..."). The local copy
+stays and stays ACTIVE, the source of a medium to medium move is not touched and
+is not downloaded (the check comes before any staging), no placement is written,
+and the object on the medium is never marked damaged, because nothing says it is.
+The cycle report counts it as refused and the move line in the event log says
+why. I do not ask again for six hours (the journal remembers, so a restart does
+not reset it), so a refused artifact costs one request and one journal row per
+six hours, with no upload and no egress. The one exception is the read-back for
+plaintext, which only happens when the object has the artifact's size, and only
+once for an object that does not change (I remember its last-written time).
+
+I chose a refusal over storing the copy under another free key. A second key per
+artifact is a second naming scheme that recovery, scrub and anything that reads
+the bucket without me would have to know about, and it hides the real question:
+somebody else's object is sitting where this artifact belongs.
+
+What to do with a refusal:
+
+- The object is an older backup you want to keep: copy it to another key or
+  bucket with the provider's tools, then remove it from this key. The next cycle
+  after the six hours uploads the artifact.
+- The object is not needed: delete it, with the same wait.
+- You want to leave it: do nothing. The artifact stays on local disk only, and
+  the move line keeps saying so.
+- `retnd catalog rebuild` brings back the artifact rows and the local copies. It
+  reports copies on mediums and does not adopt them (a sidecar is a proposal), so
+  it does not clear a refusal by itself. A plaintext copy that is the very same
+  bytes is recognised by the read-back above, with no operator step.
+
+**What this does not close.** The condition is the endpoint's, so it holds where
+the endpoint honours `If-None-Match` on a write (AWS S3 and MinIO do). An endpoint
+that answers the header with `NotImplemented` gets the write without it, and then
+only the check just before holds: a writer that lands between my one request and
+my upload can be replaced. A local-directory medium has no conditional write at
+all and gets the same check just before. `retnd scrub` already lists objects no
+placement names (`scrub_unknown_object`), so a stranger on the medium is visible
+without waiting for a move to trip over it.
+
+**Versioned buckets and object lock.** The check looks at the current version of
+the key. A current object (locked or not) is refused, and every version stays as
+it was. If the current version is a delete marker the key reads as free: I write a
+new version on top and the older ones stay, noncurrent but readable by version id
+(MinIO, tested; I have not run this against AWS itself). A locked object stays
+locked: I never delete from the medium a key I have not claimed, and a refused move
+sends no delete at all. A copy I did write into a bucket with a default retention
+is locked by that retention like any object, so discarding a failed copy there can
+only add a delete marker.
+
+**What it costs.** One HEAD per upload, for the first try of a move. A resumed
+move already holds its claim and asks nothing, a refused artifact costs one HEAD
+per six hours. On S3 the HEAD is billed like a GET (the storage cost comparison
+takes your own count of operations, so nothing in it changes, and no figure on a
+medium or a restore is a price). The request is made by the same transport that
+makes the others; no new host, no new data leaves this machine.
+
 ## The disclosure, and what you are agreeing to
 
 Mapping a tier of a backup-affecting chain to a non-local medium is a
@@ -463,7 +544,9 @@ The rules that matter:
 
   - On a move that runs start to finish in one pass, it is the read that reached
     VERIFIED moments earlier, plus two HEAD requests: one taken immediately
-    before that read, and one immediately before the delete. If the object's
+    before that read, and one immediately before the delete (a third HEAD,
+    before the upload, says the key is free; see "An upload never replaces an
+    object I have no record of"). If the object's
     size, last-modified time or storage class has moved between the two, or the
     endpoint reports no last-modified time at all, or more than two minutes have
     passed, the manager downloads the object again rather than act on the older

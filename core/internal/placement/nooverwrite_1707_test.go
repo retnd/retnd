@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/retnd/retnd/core/internal/placement"
 	"github.com/retnd/retnd/core/internal/state"
@@ -32,7 +33,7 @@ func requireStrangerUntouched(t *testing.T, f *fixture, key string) {
 	}
 }
 
-func requireRefusedAndSourceKept(t *testing.T, f *fixture, report placement.CycleReport) {
+func requireRefusedAndSourceKept(t *testing.T, f *fixture, report placement.CycleReport, destination string) {
 	t.Helper()
 	f.guard.fail()
 	if report.Completed != 0 {
@@ -45,11 +46,8 @@ func requireRefusedAndSourceKept(t *testing.T, f *fixture, report placement.Cycl
 	if mv.Error == "" {
 		t.Error("the refusal left no reason on the move row")
 	}
-	if _, ok := f.placement(testMedium); ok {
-		rec, _ := f.placement(testMedium)
-		if rec.Status == state.PlacementActive {
-			t.Error("the journal now claims an ACTIVE copy on the medium that this engine never wrote")
-		}
+	if rec, ok := f.placement(destination); ok && rec.Status == state.PlacementActive {
+		t.Error("the journal now claims an ACTIVE copy on the medium that this engine never wrote")
 	}
 }
 
@@ -60,7 +58,7 @@ func TestAnOccupiedKeyNoRowKnowsIsNotOverwrittenByAPlaintextMove_1707(t *testing
 	report := f.runCycle()
 
 	requireStrangerUntouched(t, f, f.key)
-	requireRefusedAndSourceKept(t, f, report)
+	requireRefusedAndSourceKept(t, f, report, testMedium)
 	if !f.localExists() {
 		t.Fatal("the local copy was retired although nothing of ours is on the medium")
 	}
@@ -76,7 +74,7 @@ func TestAnOccupiedKeyNoRowKnowsIsNotOverwrittenByAnEncryptedMove_1707(t *testin
 	report := f.runCycle()
 
 	requireStrangerUntouched(t, f.fixture, f.key)
-	requireRefusedAndSourceKept(t, f.fixture, report)
+	requireRefusedAndSourceKept(t, f.fixture, report, testMedium)
 	if !f.localExists() {
 		t.Fatal("the local copy was retired although nothing of ours is on the medium")
 	}
@@ -105,7 +103,7 @@ func TestAnOccupiedKeyNoRowKnowsIsNotOverwrittenByAMediumToMediumMove_1707(t *te
 	if !f.medium.has(f.key) {
 		t.Fatal("the source object on the first medium is gone")
 	}
-	requireRefusedAndSourceKept(t, f.fixture, report)
+	requireRefusedAndSourceKept(t, f.fixture, report, mediumB)
 	if left := f.stagingLeftovers(); len(left) != 0 {
 		t.Errorf("a refused move left %v in the staging area", left)
 	}
@@ -131,11 +129,11 @@ func TestARefusedMoveIsNotAttemptedAgainEveryCycle_1707(t *testing.T) {
 type interruptedUploads struct {
 	placement.MediumStore
 	f      *fakeMedium
-	break_ bool
+	broken bool
 }
 
 func (s *interruptedUploads) UploadFromLocal(ctx context.Context, medium transport.Medium, localPath, key string, opts transport.UploadOptions) (transport.UploadResult, error) {
-	if s.break_ {
+	if s.broken {
 		s.f.mu.Lock()
 		s.f.putLocked(key, []byte("half of an earlier attempt"))
 		s.f.mu.Unlock()
@@ -146,7 +144,7 @@ func (s *interruptedUploads) UploadFromLocal(ctx context.Context, medium transpo
 
 func TestOurOwnInterruptedAttemptIsStillResumedOverItsHalfWrittenObject_1707(t *testing.T) {
 	f := newFixture(t, fixtureOpts{})
-	crash := &interruptedUploads{MediumStore: f.engine.Store, f: f.medium, break_: true}
+	crash := &interruptedUploads{MediumStore: f.engine.Store, f: f.medium, broken: true}
 	f.engine.Store = crash
 
 	f.runCycle()
@@ -154,7 +152,7 @@ func TestOurOwnInterruptedAttemptIsStillResumedOverItsHalfWrittenObject_1707(t *
 		t.Fatalf("the first attempt left %q at the key", got)
 	}
 
-	crash.break_ = false
+	crash.broken = false
 	report, err := f.engine.RunCycle(f.ctx, nil)
 	if err != nil {
 		t.Fatalf("RunCycle: %v", err)
@@ -174,11 +172,11 @@ func TestOurOwnInterruptedAttemptIsStillResumedOverItsHalfWrittenObject_1707(t *
 
 func TestOurOwnInterruptedEncryptedAttemptIsResumedAndTheCiphertextMayDiffer_1707(t *testing.T) {
 	f := newEncryptedFixture(t, fixtureOpts{})
-	crash := &interruptedUploads{MediumStore: f.engine.Store, f: f.medium, break_: true}
+	crash := &interruptedUploads{MediumStore: f.engine.Store, f: f.medium, broken: true}
 	f.engine.Store = crash
 
 	f.runCycle()
-	crash.break_ = false
+	crash.broken = false
 	report, err := f.engine.RunCycle(f.ctx, nil)
 	if err != nil {
 		t.Fatalf("RunCycle: %v", err)
@@ -190,5 +188,148 @@ func TestOurOwnInterruptedEncryptedAttemptIsResumedAndTheCiphertextMayDiffer_170
 	}
 	if got := f.medium.bytesAt(f.key); !bytes.HasPrefix(got, []byte("age-encryption.org/v1\n")) {
 		t.Error("the object at the key is not the resumed ciphertext")
+	}
+}
+
+type racingWriter struct {
+	placement.MediumStore
+	f *fakeMedium
+}
+
+func (s *racingWriter) UploadFromLocal(ctx context.Context, medium transport.Medium, localPath, key string, opts transport.UploadOptions) (transport.UploadResult, error) {
+	s.f.mu.Lock()
+	s.f.putLocked(key, someoneElsesBytes)
+	s.f.mu.Unlock()
+	return s.MediumStore.UploadFromLocal(ctx, medium, localPath, key, opts)
+}
+
+func TestAnObjectThatAppearsBetweenTheCheckAndTheUploadIsNotReplaced_1707(t *testing.T) {
+	f := newFixture(t, fixtureOpts{})
+	f.engine.Store = &racingWriter{MediumStore: f.engine.Store, f: f.medium}
+
+	report := f.runCycle()
+
+	if got := f.medium.bytesAt(f.key); !bytes.Equal(got, someoneElsesBytes) {
+		t.Fatal("the object that arrived while the upload was being sent was replaced")
+	}
+	if n := f.medium.deleteCount(); n != 0 {
+		t.Errorf("%d objects were deleted while backing out of a lost race", n)
+	}
+	requireRefusedAndSourceKept(t, f, report, testMedium)
+	if claimed, err := f.journal.DestinationClaimed(f.ctx, f.onlyMove().ID); err != nil || claimed {
+		t.Errorf("the claim on a key somebody else holds was kept (claimed=%v, err=%v), so a retry would overwrite it", claimed, err)
+	}
+}
+
+func TestAFirstUploadAsksForAKeyThatIsFreeAndAResumeDoesNot_1707(t *testing.T) {
+	f := newFixture(t, fixtureOpts{})
+	crash := &interruptedUploads{MediumStore: f.engine.Store, f: f.medium, broken: true}
+	f.engine.Store = crash
+
+	f.runCycle()
+	crash.broken = false
+	if _, err := f.engine.RunCycle(f.ctx, nil); err != nil {
+		t.Fatalf("RunCycle: %v", err)
+	}
+
+	f.medium.mu.Lock()
+	defer f.medium.mu.Unlock()
+	if len(f.medium.uploadOptions) != 1 {
+		t.Fatalf("the medium saw %d completed uploads, want the 1 that resumed", len(f.medium.uploadOptions))
+	}
+	if f.medium.uploadOptions[0].OnlyIfAbsent {
+		t.Error("the resumed upload asked for a free key, but its own earlier attempt is sitting there")
+	}
+}
+
+func TestANormalFirstUploadAsksForAKeyThatIsFree_1707(t *testing.T) {
+	f := newFixture(t, fixtureOpts{})
+
+	f.runCycle()
+
+	f.medium.mu.Lock()
+	defer f.medium.mu.Unlock()
+	if len(f.medium.uploadOptions) != 1 || !f.medium.uploadOptions[0].OnlyIfAbsent {
+		t.Errorf("the first upload's options were %+v, want one upload asking for a free key", f.medium.uploadOptions)
+	}
+}
+
+func TestARefusedMoveAsksAgainOnceTheWindowHasPassedAndTheKeyIsFree_1707(t *testing.T) {
+	f := newFixture(t, fixtureOpts{})
+	seedStranger(f, f.key)
+	f.runCycle()
+
+	f.medium.mu.Lock()
+	delete(f.medium.objects, f.key)
+	f.medium.mu.Unlock()
+	f.runCycle()
+	if f.medium.uploadCount() != 0 {
+		t.Fatal("the engine asked again inside the window")
+	}
+
+	f.clock = f.clock.Add(7 * time.Hour)
+	report := f.runCycle()
+	f.guard.fail()
+	if report.Completed != 1 {
+		t.Fatalf("the move did not complete once the key was free and the window had passed: %+v", report)
+	}
+	if got := f.medium.bytesAt(f.key); !bytes.Equal(got, f.content) {
+		t.Error("the artifact is not at the key")
+	}
+}
+
+func TestTheSameBytesAtAKeyNoRowKnowsAreTheSameCopyAndTheMoveGoesOnAsBefore_1707(t *testing.T) {
+	f := newFixture(t, fixtureOpts{})
+	f.medium.mu.Lock()
+	f.medium.putLocked(f.key, f.content)
+	f.medium.mu.Unlock()
+
+	report := f.runCycle()
+	f.guard.fail()
+
+	if report.Completed != 1 {
+		t.Fatalf("an object with the artifact's own bytes at the key stopped the move: %+v", report.Outcomes)
+	}
+	if got := f.medium.bytesAt(f.key); !bytes.Equal(got, f.content) {
+		t.Error("the object at the key no longer holds the artifact")
+	}
+}
+
+func TestAnObjectOfTheSameSizeIsReadBackOnceAndNeverAgainWhileItIsUnchanged_1707(t *testing.T) {
+	f := newFixture(t, fixtureOpts{})
+	other := bytes.Repeat([]byte("x"), len(f.content))
+	f.medium.mu.Lock()
+	f.medium.putLocked(f.key, other)
+	f.medium.mu.Unlock()
+
+	report := f.runCycle()
+	if got := f.medium.bytesAt(f.key); !bytes.Equal(got, other) {
+		t.Fatal("an object of the same size but other bytes was replaced")
+	}
+	requireRefusedAndSourceKept(t, f, report, testMedium)
+	if n := f.medium.openCount(); n != 1 {
+		t.Fatalf("the object was read back %d times to compare it, want 1", n)
+	}
+
+	for i := 0; i < 3; i++ {
+		f.clock = f.clock.Add(7 * time.Hour)
+		f.runCycle()
+	}
+	if n := f.medium.openCount(); n != 1 {
+		t.Errorf("an unchanged object was read back %d times over four windows, want 1", n)
+	}
+	if got := f.medium.bytesAt(f.key); !bytes.Equal(got, other) {
+		t.Error("the object was replaced in a later window")
+	}
+}
+
+func TestAnObjectOfAnotherSizeIsRefusedWithoutReadingAByteOfIt_1707(t *testing.T) {
+	f := newFixture(t, fixtureOpts{})
+	seedStranger(f, f.key)
+
+	f.runCycle()
+
+	if n := f.medium.openCount(); n != 0 {
+		t.Errorf("an object of another size was read back %d times", n)
 	}
 }

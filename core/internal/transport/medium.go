@@ -188,9 +188,8 @@ type RestoreState struct {
 
 // UploadOptions carries the per-upload choices a caller makes.
 type UploadOptions struct {
-	// StorageClass overrides the medium's own configured class for this
-	// one object. Empty means the medium's class.
 	StorageClass string
+	OnlyIfAbsent bool
 }
 
 // UploadResult reports what an upload actually did.
@@ -257,49 +256,6 @@ type MediumStore interface {
 	// on the strength of a network failure.
 	StatObject(ctx context.Context, medium Medium, key string) (ObjectInfo, error)
 
-	// UploadFromLocal writes the file at localPath to key.
-	//
-	// It is addressed by a local PATH rather than by an io.Reader on
-	// purpose: the local file is what exists, rclone can stream it itself
-	// with its own retry and multipart handling, and a reader would put
-	// this process in the middle of every byte for no gain.
-	//
-	// # It CONVERGES on an occupied key, it does not refuse one
-	//
-	// This is the one obligation on this interface that could
-	// defensibly have gone the other way, so it is stated rather than
-	// left to an implementation to pick. artifactstore.Store.Put refuses
-	// an occupied path, and the argument for doing the same here is real:
-	// overwriting an artifact's only remaining copy is not recoverable.
-	//
-	// It goes the other way because of what a MOVE is. A move interrupted
-	// between "the upload started" and "the journal recorded that it
-	// finished" leaves the engine unable to tell whether the object is
-	// there, whole, or half-written, and the recovery it wants is to run
-	// the upload again. Under a refusal that restart is a Conflict the
-	// engine has to resolve by statting, comparing and possibly DELETING
-	// from the medium before retrying, which is a delete on a recovery
-	// path: precisely the code FR-3 split copy, verify and delete apart to
-	// avoid having.
-	//
-	// What makes converging safe is the other two rules on this
-	// interface. The key is deterministic and derived from the artifact
-	// (see MediumKey), so the only thing that can be sitting at it is an
-	// earlier attempt at the SAME artifact, never a stranger; and FR-31's
-	// verification runs after the upload and before anything deletes a
-	// local copy, so a converged upload is still proved before it is
-	// trusted. Two artifacts that would collide on one key collide on
-	// their basename inside one backup set, which internal/discovery
-	// already refuses by name, upstream of here.
-	//
-	// The contract suite pins this: two uploads to one key leave exactly
-	// one object holding the second upload's bytes
-	// (contract.RunMedium's upload_converges_on_the_same_key).
-	//
-	// What it does NOT make safe is two genuinely CONCURRENT uploads to
-	// one key, which need a conditional put rclone v1.75 does not expose.
-	// The move engine's single-writer journal is what excludes those, and
-	// that exclusion lives there rather than here.
 	UploadFromLocal(ctx context.Context, medium Medium, localPath, key string, opts UploadOptions) (UploadResult, error)
 
 	// OpenObject reads the object's bytes back, for read-back

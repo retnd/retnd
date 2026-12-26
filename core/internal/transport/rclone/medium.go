@@ -374,12 +374,6 @@ func (a *Adapter) StatObject(ctx context.Context, medium transport.Medium, key s
 	return toObjectInfo(ctx, o), nil
 }
 
-// UploadFromLocal copies the file at localPath to key on the medium.
-//
-// Copy, never Move, and never a delete of the source: the local copy is
-// the one guaranteed intact until the move engine has durably recorded
-// that the destination verified (FR-30). This method has no opinion about
-// when that is; it just never takes the decision away.
 func (a *Adapter) UploadFromLocal(ctx context.Context, medium transport.Medium, localPath, key string, opts transport.UploadOptions) (transport.UploadResult, error) {
 	ctx = mediumContext(ctx)
 	if key == "" {
@@ -408,15 +402,44 @@ func (a *Adapter) UploadFromLocal(ctx context.Context, medium transport.Medium, 
 		return transport.UploadResult{}, WrapCtx(ctx, "upload_from_local", err)
 	}
 
-	var dst fs.Object
-	if err := copyWithProgress(ctx, srcObj.Size(), func(ctx context.Context) error {
-		var copyErr error
-		dst, copyErr = operations.Copy(ctx, dstFs, nil, key, srcObj)
-		return copyErr
-	}); err != nil {
+	conditional := opts.OnlyIfAbsent && medium.Type == transport.MediumTypeS3
+	if opts.OnlyIfAbsent && !conditional {
+		if _, err := dstFs.NewObject(ctx, key); err == nil {
+			return transport.UploadResult{}, transport.NewError(transport.Conflict, "upload_from_local",
+				fmt.Errorf("%q already holds an object at %q", medium.ID, key))
+		} else if !errors.Is(err, fs.ErrorObjectNotFound) && !errors.Is(err, fs.ErrorDirNotFound) {
+			return transport.UploadResult{}, WrapCtx(ctx, "upload_from_local", err)
+		}
+	}
+
+	dst, err := a.copyToKey(ctx, dstFs, key, srcObj, conditional)
+	if conditional && err != nil && endpointIgnoresConditionalPut(err) {
+		dst, err = a.copyToKey(ctx, dstFs, key, srcObj, false)
+	}
+	if err != nil {
 		return transport.UploadResult{}, WrapCtx(ctx, "upload_from_local", err)
 	}
 	return transport.UploadResult{Key: key, BytesUploaded: dst.Size()}, nil
+}
+
+func (a *Adapter) copyToKey(ctx context.Context, dstFs fs.Fs, key string, srcObj fs.Object, onlyIfAbsent bool) (fs.Object, error) {
+	if onlyIfAbsent {
+		var cfg *fs.ConfigInfo
+		ctx, cfg = fs.AddConfig(ctx)
+		cfg.UploadHeaders = append(append([]*fs.HTTPOption(nil), cfg.UploadHeaders...), &fs.HTTPOption{Key: "If-None-Match", Value: "*"})
+	}
+	var dst fs.Object
+	err := copyWithProgress(ctx, srcObj.Size(), func(ctx context.Context) error {
+		var copyErr error
+		dst, copyErr = operations.Copy(ctx, dstFs, nil, key, srcObj)
+		return copyErr
+	})
+	return dst, err
+}
+
+func endpointIgnoresConditionalPut(err error) bool {
+	code, ok := apiErrorCode(err)
+	return ok && code == "NotImplemented"
 }
 
 // OpenObject returns a reader over the object's bytes; the caller closes

@@ -268,8 +268,8 @@ CONTROLS = [
     Control(
         "NV the encrypted copy uploaded under a forked object key",
         ("NV.21",),
-        [(PLACE_ENC_N, "res, uploadErr := e.Store.UploadFromLocal(ctx, medium, pass.Path, mv.DestinationKey, transport.UploadOptions{})",
-          "res, uploadErr := e.Store.UploadFromLocal(ctx, medium, pass.Path, mv.DestinationKey+\".age\", transport.UploadOptions{}) " + PLANT.strip())],
+        [(PLACE_ENC_N, "res, uploadErr := e.Store.UploadFromLocal(ctx, medium, pass.Path, mv.DestinationKey, e.uploadOptions(ctx))",
+          "res, uploadErr := e.Store.UploadFromLocal(ctx, medium, pass.Path, mv.DestinationKey+\".age\", e.uploadOptions(ctx)) " + PLANT.strip())],
         "./internal/placement/",
         ["TestAnEncryptedCopyIsRehomedAsTheSameCiphertextAndRecordedUnderTheSameKey_992"],
     ),

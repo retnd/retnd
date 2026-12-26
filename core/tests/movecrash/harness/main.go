@@ -116,6 +116,7 @@ func run() error {
 
 		killAfterPhase       = flag.String("kill-after-phase", "", "die the instant a phase write with this target commits")
 		killAfterPlan        = flag.Bool("kill-after-plan", false, "die the instant the durable intent to move is recorded, before any phase write")
+		killAfterClaim       = flag.Bool("kill-after-claim", false, "die the instant the claim on the destination key is durably recorded, before the upload starts")
 		killAfterConsent     = flag.Bool("kill-after-consent", false, "die the instant the operator's opt-in for a move is durably recorded, before any phase write")
 		killAfterCopy        = flag.Bool("kill-after-copy", false, "die the instant a copy to the medium returns, before anything is journaled")
 		killAfterSourceWipe  = flag.Bool("kill-after-source-delete", false, "die the instant a local file is removed, before anything is journaled")
@@ -196,7 +197,7 @@ func run() error {
 	}
 
 	engine := &placement.Engine{
-		Journal: &killerJournal{Journal: journal, killAfter: *killAfterPhase, killAfterPlan: *killAfterPlan, killAfterConsent: *killAfterConsent, guard: g},
+		Journal: &killerJournal{Journal: journal, killAfter: *killAfterPhase, killAfterPlan: *killAfterPlan, killAfterClaim: *killAfterClaim, killAfterConsent: *killAfterConsent, guard: g},
 		Store: &killerStore{
 			MediumStore: adapter, guard: g,
 			killAfterCopy: *killAfterCopy, corruptAfterCopy: *corruptAfterCopy,
@@ -310,6 +311,7 @@ type killerJournal struct {
 	*state.Journal
 	killAfter        string
 	killAfterPlan    bool
+	killAfterClaim   bool
 	killAfterConsent bool
 	guard            *invariantGuard
 	fired            bool
@@ -325,6 +327,17 @@ func (j *killerJournal) RecordEncryptExisting(ctx context.Context, moveID int64,
 	if !j.fired && j.killAfterConsent {
 		j.fired = true
 		selfDestruct("the operator's opt-in for a move committed")
+	}
+	return nil
+}
+
+func (j *killerJournal) ClaimDestination(ctx context.Context, moveID int64, at time.Time) error {
+	if err := j.Journal.ClaimDestination(ctx, moveID, at); err != nil {
+		return err
+	}
+	if !j.fired && j.killAfterClaim {
+		j.fired = true
+		selfDestruct("the claim on the destination key committed")
 	}
 	return nil
 }

@@ -88,7 +88,8 @@ func TestTheCrashMatrixAgainstARealS3Endpoint(t *testing.T) {
 		// after the restart.
 		sourceSurvives bool
 		// setup runs before the crash.
-		setup func(t *testing.T, w *crashWorld)
+		setup      func(t *testing.T, w *crashWorld)
+		afterCrash func(t *testing.T, w *crashWorld)
 		// corruptOnRestart makes the restarting process's own endpoint
 		// keep something other than what it was handed, so a bad
 		// destination stays bad across the restart.
@@ -113,13 +114,23 @@ func TestTheCrashMatrixAgainstARealS3Endpoint(t *testing.T) {
 			want:   placement.Done,
 		},
 		{
-			name: "C3b a copy-phase row with a half-written object already at the key",
-			kill: []string{"-plan", "-kill-after-phase=COPYING"},
-			setup: func(t *testing.T, w *crashWorld) {
+			name: "C3b a claimed copy-phase row with a half-written object at the key",
+			kill: []string{"-plan", "-kill-after-claim"},
+			afterCrash: func(t *testing.T, w *crashWorld) {
 				w.plantPartialObject(t, "half an artifact and no more")
 			},
 			proves: "the deterministic key means a resumed upload replaces the interrupted object rather than leaving a second one on the bucket",
 			want:   placement.Done,
+		},
+		{
+			name: "C3c a planned row whose key holds an object nobody claimed",
+			kill: []string{"-plan", "-kill-after-plan"},
+			setup: func(t *testing.T, w *crashWorld) {
+				w.plantPartialObject(t, "somebody else's bytes")
+			},
+			proves:         "an object that no claim and no placement row names is not ours to replace: the move is abandoned, the local copy stays and the object is untouched",
+			want:           placement.Abandoned,
+			sourceSurvives: true,
 		},
 		{
 			name:   "C4 after the upload is journaled but before anything looks at it",
@@ -179,6 +190,9 @@ func TestTheCrashMatrixAgainstARealS3Endpoint(t *testing.T) {
 			}
 			if v := res.violations(); len(v) > 0 {
 				t.Fatalf("the crashed process reported invariant violations: %v", v)
+			}
+			if cell.afterCrash != nil {
+				cell.afterCrash(t, w)
 			}
 
 			// 1. The invariant held at the instant of the crash, judged

@@ -154,6 +154,7 @@ type fakeMedium struct {
 
 	uploads, opens, stats, checksums, deletes, restoreStatuses int
 	uploadedKeys                                               []string
+	uploadOptions                                              []transport.UploadOptions
 }
 
 func newFakeMedium() *fakeMedium {
@@ -204,11 +205,15 @@ func (f *fakeMedium) touchLocked(key string) {
 	f.modTimes[key] = f.endpointClock
 }
 
-func (f *fakeMedium) UploadFromLocal(_ context.Context, _ transport.Medium, localPath, key string, _ transport.UploadOptions) (transport.UploadResult, error) {
+func (f *fakeMedium) UploadFromLocal(_ context.Context, _ transport.Medium, localPath, key string, opts transport.UploadOptions) (transport.UploadResult, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.uploads++
 	f.uploadedKeys = append(f.uploadedKeys, key)
+	f.uploadOptions = append(f.uploadOptions, opts)
+	if _, taken := f.objects[key]; taken && opts.OnlyIfAbsent {
+		return transport.UploadResult{}, &transport.Error{Category: transport.Conflict, Op: "upload", Cause: errors.New("the key is taken")}
+	}
 	if f.uploadErr != nil {
 		return transport.UploadResult{}, f.uploadErr
 	}
