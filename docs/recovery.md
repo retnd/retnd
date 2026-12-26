@@ -739,7 +739,7 @@ What it does that a shell loop over single recoveries does not:
   the terminal, **Cancel the recovery** in the browser) that discards the file being read
   and leaves nothing that looks finished, and one result summary: recovered, failed,
   skipped, needs a thaw, quarantined, lost.
-- **A manifest.** `recovery-manifest.json` is written beside the files, listing every row of
+- **A manifest.** `recovery-manifest.json` is written beside the files (`manifest-<operation id>.json` when the target is the source host), listing every row of
   the request (recovered or not) with its status, size and SHA-256. It and the summary are
   built from the same rows, so they agree with each other, and the files named in it are
   the files on disk. A cancelled run still writes it, with `"outcome": "cancelled"`.

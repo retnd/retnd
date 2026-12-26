@@ -101,6 +101,7 @@
           "RETENTION_PLAN_STALE",
           "RETENTION_PLAN_NOT_FOUND",
           "RETENTION_APPLY_BUSY",
+          "RETENTION_READ_STILL_RUNNING",
           "BACKUP_SET_NOT_FOUND",
           "OPERATION_NOT_FOUND",
           "OPERATION_ALREADY_RUNNING",
@@ -250,6 +251,7 @@
           "RETENTION_PLAN_STALE": "wire",
           "RETENTION_PLAN_NOT_FOUND": "wire",
           "RETENTION_APPLY_BUSY": "wire",
+          "RETENTION_READ_STILL_RUNNING": "wire",
           "BACKUP_SET_NOT_FOUND": "wire",
           "OPERATION_NOT_FOUND": "wire",
           "OPERATION_ALREADY_RUNNING": "wire",
@@ -417,6 +419,7 @@
           "conflict": [
             "RETENTION_PLAN_STALE",
             "RETENTION_APPLY_BUSY",
+            "RETENTION_READ_STILL_RUNNING",
             "OPERATION_ALREADY_RUNNING",
             "BACKUP_SET_HELD_FOR_EDITING",
             "IDEMPOTENCY_KEY_CONFLICT",
@@ -6513,6 +6516,16 @@
           "operation_id": {
             "type": "string",
             "description": "Set on apply, absent on preview: the durable operation the apply was recorded under.",
+            "x-go-omitempty": true
+          },
+          "restore_point_read": {
+            "type": "string",
+            "description": "One sentence about the restore point that stays and the full read of it that every apply makes before the first delete. On a preview it says what the apply will read, its size and how long that takes at the configured rate, and what the last reads found. On an apply it says what the read found. Absent when the plan deletes nothing.",
+            "x-go-omitempty": true
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Set on an apply that was still reading its restore point when the call answered 202: nothing is deleted yet, and operation_id is what to follow.",
             "x-go-omitempty": true
           }
         },
@@ -12934,10 +12947,11 @@
               "scrub",
               "recovery_test",
               "validator",
+              "snapshot_read",
               "transfer",
               "delete_gate"
             ],
-            "description": "What the read was for. reconcile, scrub, recovery_test and validator share the paced read bucket; transfer and delete_gate are counted but not paced."
+            "description": "What the read was for. reconcile, scrub, recovery_test, validator and snapshot_read share the paced read bucket; transfer and delete_gate are counted but not paced."
           },
           "bytes": {
             "type": "integer",
@@ -21142,6 +21156,16 @@
               }
             }
           },
+          "202": {
+            "description": "Accepted. The apply was still reading its restore point after a second and carries on in the background; the body is the plan as previewed with running and operation_id set, and nothing is deleted yet. Follow GET /operations/{id} until it is completed or failed. A failed operation whose error starts with RETENTION_PLAN_STALE: found the backup set changed while its restore point was being read, and deleted nothing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SnapshotRetentionResponse"
+                }
+              }
+            }
+          },
           "400": {
             "description": "Refused: INVALID_REQUEST, BACKUP_SET_NOT_INCREMENTAL.",
             "content": {
@@ -21200,7 +21224,7 @@
             ]
           },
           "409": {
-            "description": "Refused: RETENTION_PLAN_STALE, RETENTION_APPLY_BUSY, INCREMENTAL_ENGINE_DISABLED. EPIC K's production feature gate (#789): this DEPLOYMENT is configured not to run the incremental engine, so nothing here may open a repository. It is distinct from BACKUP_SET_NOT_INCREMENTAL, which is about the SET being the wrong kind: this one is answered by enabling incremental_engine.enabled in the deployment's configuration (or RETND_INCREMENTAL_ENGINE=1 in the engine process's environment), never by changing the request. Artifact backup sets are unaffected by it.",
+            "description": "Refused: RETENTION_PLAN_STALE, RETENTION_APPLY_BUSY, RETENTION_READ_STILL_RUNNING (a read of the restore point that was given up on is still blocked in the storage, so no new read is started), INCREMENTAL_ENGINE_DISABLED. EPIC K's production feature gate (#789): this DEPLOYMENT is configured not to run the incremental engine, so nothing here may open a repository. It is distinct from BACKUP_SET_NOT_INCREMENTAL, which is about the SET being the wrong kind: this one is answered by enabling incremental_engine.enabled in the deployment's configuration (or RETND_INCREMENTAL_ENGINE=1 in the engine process's environment), never by changing the request. Artifact backup sets are unaffected by it.",
             "content": {
               "application/json": {
                 "schema": {
@@ -21211,6 +21235,7 @@
             "x-error-codes": [
               "RETENTION_PLAN_STALE",
               "RETENTION_APPLY_BUSY",
+              "RETENTION_READ_STILL_RUNNING",
               "INCREMENTAL_ENGINE_DISABLED"
             ]
           },

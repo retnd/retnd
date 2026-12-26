@@ -929,8 +929,8 @@ allowed on purpose, because the common correct target is on a private network.
 is prefixed `retnd_` and exists under that one name: `retnd_process_info`,
 `retnd_backup_set_state`, `retnd_workflow_runner_reachable`, `retnd_workflow_runs_total`
 and the rest, 57 families plus `retnd_scrape_rejected_total`. With drives switched on
-the scrape also carries 24 `retnd_drive_*` families, and it always carries the 2
-`retnd_cycle_*` ones. The four
+the scrape also carries up to 24 `retnd_drive_*` families (a drive that reports less carries fewer), and once a poll cycle has visited a backup set it carries the 2
+`retnd_cycle_*` ones; before that it carries neither. The 57 is a fully loaded scrape, so a deployment with no workflow runs or nothing to report carries fewer. The four
 `retnd_repository_maintenance_*` gauges are among the 57, one series per repository domain, and
 they are absent when no repository domain is declared. No family is emitted a second time
 under an old prefix, so a query cannot double-count.

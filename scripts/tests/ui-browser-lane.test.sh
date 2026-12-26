@@ -15,6 +15,7 @@
 # watch) is shell that only runs in the Playwright image; the pull request
 # that added the lane shows it running there.
 set -uo pipefail
+unset RETND_RUN_ID
 
 repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
 lane="$repo_root/scripts/e2e/ui-browser.sh"

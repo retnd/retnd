@@ -52,9 +52,10 @@ with audit rather than authority:
 
 ## How it is bounded
 
-- **It reads, never writes the source.** The route pair is registered without
+- **It deletes and overwrites nothing; to the source host it only adds.** The route pair is registered without
   the destructive gate on purpose, because a recovery deletes and overwrites
-  nothing. The recovery path has no call to delete an object or to list a
+  nothing. With target kind `source` it writes a new folder (and, for several backups, a manifest)
+  under the source's path over SFTP and never over an existing file. The recovery path has no call to delete an object or to list a
   destination, and the destination double used in the tests returns an error
   from both, so a recovery that reached for either would fail its own test. A
   staging output gets a unique name and so never replaces a file. An upload

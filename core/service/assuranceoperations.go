@@ -51,6 +51,8 @@ var ErrScrubRunning = errors.New("service: a scrub of this backup set is already
 const (
 	opKindScrub        = "scrub"
 	opKindRecoveryTest = "recovery_test"
+
+	opKindSnapshotRetention = "snapshot_retention_apply"
 )
 
 // assuranceOp is one running scrub or recovery test.

@@ -331,6 +331,10 @@ func (o observedDeletes) LookupSnapshot(ctx context.Context, id backupengine.Sna
 	return o.repo.LookupSnapshot(ctx, id)
 }
 
+func (o observedDeletes) Verify(ctx context.Context, id backupengine.SnapshotID, req backupengine.VerifyRequest) (backupengine.VerifyReport, error) {
+	return o.repo.Verify(ctx, id, req)
+}
+
 func (o observedDeletes) DeleteSnapshot(ctx context.Context, id backupengine.SnapshotID) error {
 	o.watch.enter("delete")
 	defer o.watch.leave("delete")

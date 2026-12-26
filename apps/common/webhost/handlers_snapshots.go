@@ -150,6 +150,9 @@ type snapshotRetentionResponse struct {
 	KeepCount         int    `json:"keep_count"`
 	DeleteCount       int    `json:"delete_count"`
 	OperationID       string `json:"operation_id,omitempty"`
+
+	RestorePointRead string `json:"restore_point_read,omitempty"`
+	Running          bool   `json:"running,omitempty"`
 }
 
 // listBackupSetSnapshots is GET .../snapshots. Read-only (§50), so no
@@ -249,11 +252,16 @@ func (h *handlers) applySnapshotRetention(w http.ResponseWriter, r *http.Request
 		Source: chi.URLParam(r, "source"),
 		Set:    chi.URLParam(r, "set"),
 		Actor:  actorFromContext(r.Context()),
+		Detach: true,
 	})
 	switch {
 	case err == nil:
-		writeJSON(w, http.StatusOK, toSnapshotRetentionResponse(applied))
-	case errors.Is(err, service.ErrRetentionPlanStale), errors.Is(err, service.ErrRetentionApplyBusy),
+		status := http.StatusOK
+		if applied.Running {
+			status = http.StatusAccepted
+		}
+		writeJSON(w, status, toSnapshotRetentionResponse(applied))
+	case errors.Is(err, service.ErrRetentionPlanStale), errors.Is(err, service.ErrRetentionApplyBusy), errors.Is(err, service.ErrSnapshotReadStillRunning),
 		errors.Is(err, service.ErrRetentionPlanNotFound), errors.Is(err, service.ErrInvalidRequest):
 		h.writeRetentionServiceError(w, r, err, "failed to apply snapshot retention")
 	default:
@@ -274,6 +282,8 @@ func toSnapshotRetentionResponse(preview service.SnapshotRetentionPreview) snaps
 		KeepCount:         preview.KeepCount,
 		DeleteCount:       preview.DeleteCount,
 		OperationID:       preview.OperationID,
+		RestorePointRead:  preview.RestorePointRead,
+		Running:           preview.Running,
 	}
 	for _, v := range preview.Verdicts {
 		verdict := snapshotRetentionVerdictResponse{
