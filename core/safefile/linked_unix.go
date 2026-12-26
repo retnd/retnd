@@ -40,7 +40,8 @@ func writeOwnLinked(path string, data []byte, perm os.FileMode) error {
 	if err := unix.Fstat(dirFD, &dir); err != nil {
 		return err
 	}
-	if viaLink && os.Geteuid() == 0 && (dir.Uid != 0 || dir.Mode&0o022 != 0) {
+	strict := os.Geteuid() == 0
+	if viaLink && strict && !onlyRootWrites(dir) {
 		return fmt.Errorf("%w: %s is a link to a file in a folder that another user can write to; retnd running as root does not write there, so move the file to a folder only root can write to, or replace the link with the file", ErrSymlink, path)
 	}
 	var existing unix.Stat_t
@@ -49,8 +50,8 @@ func writeOwnLinked(path string, data []byte, perm os.FileMode) error {
 		return statErr
 	}
 	exists := statErr == nil
-	if viaLink && exists && (existing.Mode&unix.S_IFMT != unix.S_IFREG || existing.Uid != uint32(os.Geteuid())) {
-		return fmt.Errorf("%w: %s is a link to a file that is not a regular file owned by the user running retnd; make that user own the file, or replace the link with the file", ErrSymlink, path)
+	if viaLink && strict && exists && (existing.Mode&unix.S_IFMT != unix.S_IFREG || existing.Uid != 0) {
+		return fmt.Errorf("%w: %s is a link to something that is not a regular file owned by root; retnd running as root does not write there, so replace the link with the file", ErrSymlink, path)
 	}
 	sweepBeside(dirFD, name)
 	err = replaceBeside(dirFD, name, data, perm)
@@ -60,17 +61,34 @@ func writeOwnLinked(path string, data []byte, perm os.FileMode) error {
 	if err != nil {
 		return err
 	}
-	return unix.Fsync(dirFD)
+	return syncFolder(dirFD)
+}
+
+func onlyRootWrites(st unix.Stat_t) bool {
+	return st.Uid == 0 && st.Mode&0o022 == 0
+}
+
+func syncFolder(dirFD int) error {
+	fd, err := unix.Openat(dirFD, ".", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	if err != nil {
+		if errors.Is(err, unix.EACCES) {
+			return nil
+		}
+		return err
+	}
+	defer func() { _ = unix.Close(fd) }()
+	return unix.Fsync(fd)
 }
 
 func walkTrustedLinks(abs string) (int, string, bool, error) {
-	cur, err := unix.Open("/", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	cur, err := unix.Open("/", folderFlags, 0)
 	if err != nil {
 		return -1, "", false, err
 	}
 	pending := pathParts(abs)
 	hops := 0
 	viaLink := false
+	strict := os.Geteuid() == 0
 	fail := func(err error) (int, string, bool, error) {
 		_ = unix.Close(cur)
 		return -1, "", false, err
@@ -80,7 +98,7 @@ func walkTrustedLinks(abs string) (int, string, bool, error) {
 		pending = pending[1:]
 		last := len(pending) == 0
 		if part == ".." {
-			up, err := unix.Openat(cur, "..", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+			up, err := unix.Openat(cur, "..", folderFlags, 0)
 			if err != nil {
 				return fail(err)
 			}
@@ -90,11 +108,8 @@ func walkTrustedLinks(abs string) (int, string, bool, error) {
 		}
 		var st unix.Stat_t
 		if err := unix.Fstatat(cur, part, &st, unix.AT_SYMLINK_NOFOLLOW); err != nil {
-			if errors.Is(err, unix.ENOENT) && last && !viaLink {
-				return cur, part, false, nil
-			}
-			if errors.Is(err, unix.ENOENT) && last && viaLink {
-				return fail(fmt.Errorf("%w: %s is reached through a link that points at nothing; fix or remove the link", ErrSymlink, abs))
+			if errors.Is(err, unix.ENOENT) && last {
+				return cur, part, viaLink, nil
 			}
 			return fail(err)
 		}
@@ -106,8 +121,17 @@ func walkTrustedLinks(abs string) (int, string, bool, error) {
 			if hops > maxLinkHops {
 				return fail(fmt.Errorf("%w: %s goes through more than %d links", ErrSymlink, abs, maxLinkHops))
 			}
-			if st.Uid != 0 && st.Uid != uint32(os.Geteuid()) {
-				return fail(fmt.Errorf("%w: %s goes through a link owned by user %d, who is neither root nor the user running retnd; retnd follows only links those two own, so remove the link or make the right user own it", ErrSymlink, abs, st.Uid))
+			if strict {
+				var holder unix.Stat_t
+				if err := unix.Fstat(cur, &holder); err != nil {
+					return fail(err)
+				}
+				if !onlyRootWrites(holder) {
+					return fail(fmt.Errorf("%w: %s goes through a link in a folder that another user can change; retnd running as root follows a link only in a folder that only root can write to, so move the link there or replace it with the file", ErrSymlink, abs))
+				}
+				if st.Uid != 0 {
+					return fail(fmt.Errorf("%w: %s goes through a link owned by user %d; retnd running as root follows only links root owns, so remove the link or replace it with the file", ErrSymlink, abs, st.Uid))
+				}
 			}
 			buf := make([]byte, 4096)
 			n, err := unix.Readlinkat(cur, part, buf)
@@ -116,7 +140,7 @@ func walkTrustedLinks(abs string) (int, string, bool, error) {
 			}
 			dest := string(buf[:n])
 			if strings.HasPrefix(dest, "/") {
-				root, err := unix.Open("/", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+				root, err := unix.Open("/", folderFlags, 0)
 				if err != nil {
 					return fail(err)
 				}
@@ -129,7 +153,7 @@ func walkTrustedLinks(abs string) (int, string, bool, error) {
 		if last {
 			return cur, part, viaLink, nil
 		}
-		next, err := unix.Openat(cur, part, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+		next, err := unix.Openat(cur, part, folderFlags, 0)
 		if err != nil {
 			return fail(err)
 		}
@@ -201,8 +225,8 @@ func rewriteInPlace(dirFD int, name string, data []byte) error {
 	if err := unix.Fstat(fd, &st); err != nil {
 		return err
 	}
-	if st.Mode&unix.S_IFMT != unix.S_IFREG || st.Uid != uint32(os.Geteuid()) {
-		return fmt.Errorf("%w: %s is not a regular file owned by the user running retnd", ErrSymlink, name)
+	if st.Mode&unix.S_IFMT != unix.S_IFREG {
+		return fmt.Errorf("%w: %s is not a regular file", ErrSymlink, name)
 	}
 	if err := f.Truncate(0); err != nil {
 		return err
