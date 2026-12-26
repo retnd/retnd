@@ -165,6 +165,7 @@
           "RECOVERY_NO_COPY",
           "RECOVERY_COPY_NOT_FOUND",
           "RECOVERY_NOT_READABLE",
+          "RECOVERY_COPY_ENCRYPTED",
           "RECOVERY_LOCAL_COPY_CORRUPT",
           "RECOVERY_REMOTE_COPY_CORRUPT",
           "RECOVERY_NO_DIGEST",
@@ -313,6 +314,7 @@
           "RECOVERY_NO_COPY": "wire",
           "RECOVERY_COPY_NOT_FOUND": "wire",
           "RECOVERY_NOT_READABLE": "wire",
+          "RECOVERY_COPY_ENCRYPTED": "wire",
           "RECOVERY_LOCAL_COPY_CORRUPT": "wire",
           "RECOVERY_REMOTE_COPY_CORRUPT": "wire",
           "RECOVERY_NO_DIGEST": "wire",
@@ -450,6 +452,7 @@
             "RECOVERY_COST_NOT_ACKNOWLEDGED",
             "RECOVERY_NO_COPY",
             "RECOVERY_NOT_READABLE",
+            "RECOVERY_COPY_ENCRYPTED",
             "RECOVERY_NO_DIGEST",
             "RECOVERY_GRANT_USED",
             "RECOVERY_GRANT_EXPIRED",
@@ -24325,7 +24328,7 @@
             ]
           },
           "409": {
-            "description": "Refused: RECOVERY_COST_NOT_ACKNOWLEDGED, RECOVERY_NO_COPY, RECOVERY_NOT_READABLE, RECOVERY_NO_DIGEST, RECOVERY_USE_SNAPSHOT_RESTORE, RECOVERY_SOURCE_HOST_UNAVAILABLE, RECOVERY_SOURCE_HOST_READ_ONLY, RECOVERY_SOURCE_HOST_NOT_ACKNOWLEDGED. The first names the cost and starts nothing. The last is a backup set stored by the kopia engine, whose backups are restore points: use `retnd snapshot restore`. RECOVERY_SOURCE_HOST_NOT_ACKNOWLEDGED is a source target (issue #1191) whose target.acknowledged_destination is missing or no longer matches the destination as configured. RECOVERY_SOURCE_HOST_PROBE_LEFT_FILE is a write check that left its probe file on the source host; retnd does not treat that host as writable until the file named in the message is gone.",
+            "description": "Refused: RECOVERY_COST_NOT_ACKNOWLEDGED, RECOVERY_NO_COPY, RECOVERY_NOT_READABLE, RECOVERY_COPY_ENCRYPTED, RECOVERY_NO_DIGEST, RECOVERY_USE_SNAPSHOT_RESTORE, RECOVERY_SOURCE_HOST_UNAVAILABLE, RECOVERY_SOURCE_HOST_READ_ONLY, RECOVERY_SOURCE_HOST_NOT_ACKNOWLEDGED. The first names the cost and starts nothing. The last is a backup set stored by the kopia engine, whose backups are restore points: use `retnd snapshot restore`. RECOVERY_SOURCE_HOST_NOT_ACKNOWLEDGED is a source target (issue #1191) whose target.acknowledged_destination is missing or no longer matches the destination as configured. RECOVERY_SOURCE_HOST_PROBE_LEFT_FILE is a write check that left its probe file on the source host; retnd does not treat that host as writable until the file named in the message is gone.",
             "content": {
               "application/json": {
                 "schema": {
@@ -24337,6 +24340,7 @@
               "RECOVERY_COST_NOT_ACKNOWLEDGED",
               "RECOVERY_NO_COPY",
               "RECOVERY_NOT_READABLE",
+              "RECOVERY_COPY_ENCRYPTED",
               "RECOVERY_NO_DIGEST",
               "RECOVERY_USE_SNAPSHOT_RESTORE",
               "RECOVERY_SOURCE_HOST_UNAVAILABLE",
@@ -24730,7 +24734,7 @@
             ]
           },
           "409": {
-            "description": "Refused: RECOVERY_NOT_READABLE, RECOVERY_NO_DIGEST, RECOVERY_BUSY, RECOVERY_TARGET_EXISTS, RECOVERY_SOURCE_HOST_UNAVAILABLE, RECOVERY_SOURCE_HOST_READ_ONLY. RECOVERY_BUSY is a second request for a server-side (staging or storage) target while the first is still carrying it out; a download has no such state.",
+            "description": "Refused: RECOVERY_NOT_READABLE, RECOVERY_COPY_ENCRYPTED, RECOVERY_NO_DIGEST, RECOVERY_BUSY, RECOVERY_TARGET_EXISTS, RECOVERY_SOURCE_HOST_UNAVAILABLE, RECOVERY_SOURCE_HOST_READ_ONLY. RECOVERY_BUSY is a second request for a server-side (staging or storage) target while the first is still carrying it out; a download has no such state.",
             "content": {
               "application/json": {
                 "schema": {
@@ -24740,6 +24744,7 @@
             },
             "x-error-codes": [
               "RECOVERY_NOT_READABLE",
+              "RECOVERY_COPY_ENCRYPTED",
               "RECOVERY_NO_DIGEST",
               "RECOVERY_BUSY",
               "RECOVERY_TARGET_EXISTS",
