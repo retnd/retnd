@@ -1066,12 +1066,23 @@ MARS (amd64) against 0.8.1 built from a2b0ee26, and the compose commands with th
 
 **Two things to know before you start.**
 
-- **`retnd` below** is `~/retnd/bin/retnd` on an installer deployment. By hand it is
-  `docker compose -p retnd --env-file .env -f compose.yaml -f compose.image.yaml run --rm --no-deps --entrypoint /retnd retnd`
-  with the stack stopped. It runs the image that `compose.image.yaml` names.
+- **`retnd` below** has to be a command in the shell you paste the blocks into. Only a `--cli-only` install has one. Paste this
+  first, in every new shell (it leaves a `retnd` that is already there alone). It runs the image that `compose.image.yaml` names:
+
+```sh runbook6-command
+mkdir -p ~/retnd/bin
+[ -e ~/retnd/bin/retnd ] || cat > ~/retnd/bin/retnd <<'EOF'
+#!/bin/sh
+cd ~/retnd && exec docker compose -p retnd --env-file .env -f compose.yaml -f compose.image.yaml run --rm --no-deps --entrypoint /retnd retnd "$@"
+EOF
+chmod +x ~/retnd/bin/retnd
+export PATH="$HOME/retnd/bin:$PATH"
+```
+
 - **The image.** Write down the tag you run now (`grep image: compose.image.yaml`). To go back, set both `image:` lines of
   `compose.image.yaml` to `ghcr.io/retnd/retnd:0.8.1` and `VERSION=0.8.1` in `.env`. To go forward, set them back to the tag you wrote down.
   The stack is stopped and started with `docker compose -p retnd --env-file .env -f compose.yaml -f compose.image.yaml stop` and `up -d`.
+  On a `--cli-only` install there is one `image:` line, and the start is `up -d --no-build retnd` (a plain `up -d` starts nothing there).
 
 #### Rolling back
 
@@ -1131,10 +1142,14 @@ EOF
    medium may also say it "reports and does not adopt" the copy there, which is expected.
 
 ```sh runbook6-rebuild
-retnd check
-retnd catalog rebuild --dry-run
-retnd catalog rebuild
+retnd check </dev/null
+retnd catalog rebuild --dry-run </dev/null
+retnd catalog rebuild </dev/null
 ```
+
+   The output has to end with `catalog rebuild complete: ...` and exit 0. If that line isn't there, the rebuild did not run: run the
+   block again. If it exits 1 and names a `.manifest.json` it can't read, that one file still has no row. When its copy is on a medium,
+   copy the object to another name in the bucket before you start anything, or the source writing that name again replaces it.
 
 5. **Start 0.8.1.** Artifact sets keep running and read HEALTHY. A file whose source this build already removed is back in
    the journal, so nothing is lost. A set that sends copies to a medium reads FAILING, and its files since the upgrade read
@@ -1155,7 +1170,9 @@ Use this when you change your mind, and also to leave a rollback that was made f
 1. **Stop 0.8.1.** Put the new image tag back (see "Two things to know") and put **back the keys you took out in step 3**, above all
    `maintenance` under a repository domain and `repository_maintenance` if you had turned the schedule off: without them this build
    starts with its defaults and not with what you chose. Keep a copy of the config before you edit it.
-2. **Put the migrated journal back.** It keeps the 0.8.1 journal as `state.db.rolled-back`. It can be stopped at any line and run
+2. **Put the migrated journal back.** Only after a rollback. If the state directory holds a `state.db.superseded` that this rollback
+   did not make (`ls -l`), move it somewhere else first: the block would take it for the migrated journal. It keeps the 0.8.1 journal
+   as `state.db.rolled-back`. It can be stopped at any line and run
    again, and it refuses, changing nothing, when a build was started halfway and made its own `state.db` or `state.db-wal`:
 
 ```sh runbook6-forward
@@ -1178,8 +1195,8 @@ fi
 if [ ! -e state.db.after-upgrade ]; then
   if [ -e state.db.rolled-back ]; then
     if [ -e state.db.after-upgrade-wal ]; then
-      if [ -e state.db-wal ]; then
-        echo "state.db.after-upgrade-wal is still here and a build has made its own state.db-wal since. Keep both, and ask for help before you start anything. Nothing was changed." >&2
+      if [ -e state.db-wal ] || [ state.db -nt state.db.after-upgrade-wal ]; then
+        echo "state.db.after-upgrade-wal is still here and a build has used state.db without it since. Putting it back now would break state.db. Move state.db.after-upgrade-wal somewhere else and go on with step 3: the rebuild gives the files it held their rows back. Nothing was changed." >&2
         exit 1
       fi
       mv state.db.after-upgrade-wal state.db-wal
@@ -1217,7 +1234,13 @@ needs a look:
   a file whose source is gone included.
 - **A set that sends copies to a medium.** After the rebuild the files 0.8.1 took meanwhile read QUARANTINED_LOST, and `retnd encryption verify` says
   it has no encrypted copy to check for them, because the journal holds no record of the object. Leave them. The object on the
-  medium is the only copy, and writing the name again at the source leaves it alone (I checked by hash). Files from before the
+  medium is the only copy, and writing the name again at the source leaves it alone (I checked by hash). It also means the new file
+  isn't backed up, so give it another name. The set reads FAILING while such a file is in it. To open the copy, download the object
+  (its key is `location` in `<name>.manifest.json` in the set's directory, and that manifest exists only there, so keep it). In a set
+  without encryption the object is the file. In an encrypted set put it in the state directory as `object` and run
+  `retnd encryption key export <key_id> --out /data/state/bundle.json` (`key_id` is in the manifest) and
+  `retnd encryption decrypt /data/state/object --bundle /data/state/bundle.json --sidecar /data/backups/<set>/<name>.manifest.json --out /data/state/<name>`.
+  Move the bundle off this machine afterwards. Files from before the
   rollback verify as before (`retnd encryption verify <id> --medium <id> --allow-egress`). If 0.8.1 pruned a file (`retention apply`), the
   new journal still lists it COMPLETE and the object is gone: `encryption verify` says "not found".
 - **A read-only set.** The file 0.8.1 took reads REMOTE_RETAINED after the rebuild, or FAILED if it went FAILED under 0.8.1:
@@ -1240,7 +1263,8 @@ Every step can be run again.
 - **After the migrated `state.db` was moved aside, then a build started:** it made an empty `state.db`, and the swap refuses and says
   why while `state.db.rollback-new` is there. Move that `state.db` (and its `-wal` and `-shm`) aside, run the swap again, then the rebuild.
 - **Inside or after step 4:** run the rebuild again. It only adds what is missing.
-- **Inside going forward:** run the block again, then the rebuild.
+- **Inside going forward:** run the block again, then the rebuild. If you started this build without the rebuild, stop it and run the
+  rebuild now: until the source writes one of those names again nothing is lost.
 
 #### If 0.8.1 already ran a cycle before the rebuild
 
@@ -1266,8 +1290,8 @@ for f in "$NAME" "$NAME.manifest.json"; do
   fi
   if [ -e "$SET_DIR/$f" ]; then mv -n "$SET_DIR/$f" "$ASIDE/$f"; fi
 done
-retnd retry "$SOURCE/$SET/$NAME"
-retnd run
+retnd retry "$SOURCE/$SET/$NAME" </dev/null
+retnd run </dev/null
 EOF
 ```
 
