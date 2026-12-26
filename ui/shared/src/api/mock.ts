@@ -375,6 +375,7 @@ export const SCENARIOS = [
   "retention-apply-stale",
   "snapshot-read-held",
   "retention-apply-busy",
+  "retention-read-still-running",
   "retention-apply-nothing",
   "retention-apply-expired",
   "maintenance-unclaimed",
@@ -2896,7 +2897,7 @@ function defaultSettings(): AppSettings {
           "reports no progress while it waits.",
         retrievalDisclosure:
           "Reading a copy back off a storage medium is billed by your provider. " +
-          "I hold no price list and no knowledge of your rates, so I report the bytes and the " +
+          "I do not know your rates, so I report the bytes and the " +
           "storage class and stop there rather than showing you a number I made up."
       },
       retention: {
@@ -5482,7 +5483,7 @@ export function createMockApi(
         windowDays: req.windowDays,
         wait: "AWS publishes a standard restore from DEEP_ARCHIVE as taking up to twelve hours, and a bulk one up to forty eight; S3 reports a restore as in progress or finished and never reports a percentage or a finishing time",
         billing:
-          "the provider bills for retrieving an object from DEEP_ARCHIVE, and this product has no price list, so it cannot and will not tell you the amount"
+          "the provider bills for retrieving an object from DEEP_ARCHIVE, and this product does not know your rates, so it cannot and will not tell you the amount"
       }),
     // Six steps, not a verdict (issues #592 and #596). A mock that
     // answered {ok: true} alone would let a surface that renders nothing
@@ -5749,6 +5750,8 @@ export function createMockApi(
       if (incrementalRefusal) return incrementalRefusal;
       if (gateShut) return gateRefusal();
       await insecureTransportCheck();
+      if (scenario === "retention-read-still-running")
+        return mockRefusal("RETENTION_READ_STILL_RUNNING", "An earlier read of this backup set's restore point was given up on and is still running, so no new read is started until the storage answers it or the daemon restarts.", "cid_mockstill");
       if (scenario === "retention-apply-busy")
         return mockRefusal("RETENTION_APPLY_BUSY", "another apply is running for this backup set", "cid_mockbusy");
       if (scenario === "retention-apply-stale" || planId !== "snapplan_" + snapshotPlanTick)

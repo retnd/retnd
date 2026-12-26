@@ -134,7 +134,7 @@ without touching material (FR-64). For sio all of that plumbing would be invente
 ## Decision
 
 1. **The format is age v1** as specified at `https://c2sp.org/age`, written and read through
-   **`filippo.io/age` v1.3.x** (BSD-3-Clause). Each stored copy records `format_id = "age/v1"`
+   **`filippo.io/age` v1.3.x** (BSD-3-Clause) (*correction, 2026-12-25: `core/go.mod` is on v1.4.0*). Each stored copy records `format_id = "age/v1"`
    and `format_version = 1` in `placement_encryption` (migration 0015). The format is a
    property of the build, never a config field, and a second format is a new id and version
    per copy, not a knob.
@@ -273,7 +273,7 @@ its recorded key while that key is retained. Retiring a key is refused while any
 names it (#992; `idx_placement_encryption_key` is what makes that question cheap).
 
 Re-wrapping history to a new key means rewriting the header, and so rewriting the object. The
-epic cuts re-encryption of historical copies, and so does this ADR. The format leaves the door
+epic cuts re-encryption of historical copies, and so does this ADR (*correction, 2026-12-25: EPIC T and EPIC V later shipped `reencrypt` and `encrypt-existing`, which rewrite the object under a new key; see ADR 0033 and `docs/encrypted-copies.md`*). The format leaves the door
 open (a header holds several recipient stanzas, so a later decision could write each new copy
 to two recipients, or re-wrap in place with the old identity), and neither requires a schema
 change.
@@ -320,7 +320,9 @@ direct dependency and sio would have added one module, which is the size differe
 ## Consequences
 
 - A clean-machine recovery needs the bundle (the identity), the object, and either the shipped
-  binary or the `age` CLI: `age -d -i key.txt copy.age > artifact`. The procedure goes in
+  binary (`retnd encryption decrypt`, which also checks the recorded digests) or the `age` CLI
+  (`age -d -i key.txt copy.age > artifact`; an `age-pq/v1` key needs age 1.3 or newer, an
+  `age/v1` key opens with any release). The procedure goes in
   `docs/recovery-without-a-terminal.md` through #992 and #997.
 - Object names stay visible. `MediumKey`'s FR-28 layout does not change: age encrypts content,
   not names, and the documents say so.
@@ -359,11 +361,12 @@ to both.**
 | Thing | Name | Owner |
 |---|---|---|
 | Format id and version | `"age/v1"`, `1` (recorded per copy) | #991 writes, #989 stores |
-| Go library | `filippo.io/age` v1.3.x, imported only by `core/internal/keycustody` (identity generation and parsing) and `core/internal/copycrypt` (the byte path) (*correction, 2026-11-13: production code imports it in `core/internal/copycrypt` alone; `keycustody` reaches it through `copycrypt`, and imports it directly only in a test*) | #990, #991 |
+| Go library | `filippo.io/age` v1.3.x (*correction, 2026-12-25: v1.4.0 in `core/go.mod`*), imported only by `core/internal/keycustody` (identity generation and parsing) and `core/internal/copycrypt` (the byte path) (*correction, 2026-11-13: production code imports it in `core/internal/copycrypt` alone; `keycustody` reaches it through `copycrypt`, and imports it directly only in a test*) | #990, #991 |
 | Key custody package | `core/internal/keycustody` | #990 |
 | Byte-path package | `core/internal/copycrypt`: streaming `Encrypt` into an `io.Writer` and decrypt-verify into a digest, plus the staging-pass helper the engine calls | #991 |
 | Config (top level) | `retained_copy_encryption:` with `mode` (`off\|required`) and `key_provider` (`managed: true` or `external: {file\|env\|command}`) | #989 |
 | Config (per set) | same key under a backup set, `mode` (`inherit\|off\|required`) and `key_provider`; nothing else | #989 |
+| Config note | *2026-12-25: the top-level block later gained `suite` (ADR 0033) and `previous_external_keys` (EPIC V, decrypt-only references to superseded external keys); the per-set block is unchanged* | |
 | Config Go types | `config.RetainedCopyEncryptionBlock`, `RetainedCopyEncryptionOverride`, `RetainedCopyKeyProvider`, resolved `config.RetainedCopyEncryption` (field `Config.RetainedCopyEncryption`, `BackupSet.RetainedCopyEncryption`), `Enabled()` | #989 |
 | Consumers read | the resolved fields only, never the pointer fields | everyone |
 | Tables (migration `0015`) | `encryption_keys(id, provider, recipient, status, created_at, retired_at)`, `placement_encryption(placement_id, format_id, format_version, key_id, stored_hash, stored_hash_alg, stored_size)`, `recovery_bundle_exports(key_id, digest, exported_at)`, `recovery_bundle_confirmations(key_id, bundle_digest, confirmed_at, confirmed_by)` (a confirmation references an export of the same key and digest) | #989 |
