@@ -28,6 +28,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -338,6 +339,49 @@ func runLabelOf(t *testing.T, ref string) string {
 	return strings.TrimSpace(string(out))
 }
 
+func TestAMarkerImageIdIsTheIdTheDaemonListsInspectsAndDates(t *testing.T) {
+	requireDocker(t)
+
+	label := "selftest-id-" + runID
+	id := buildMarkerImage(t, "id-run", label, time.Now())
+
+	if got := imageIDOf(t, id); got != id {
+		t.Errorf("inspecting %s reports id %s, so the id a build returns is not the id the daemon calls the image", id, got)
+	}
+	if !indexIDs(listLabelledImages(label))[id] {
+		t.Errorf("listing %s=%s did not include %s", imageLabelKey, label, id)
+	}
+	if _, ok := bornOf([]string{id})[id]; !ok {
+		t.Errorf("bornOf could not date %s, which carries a valid %s label", id, bornLabelKey)
+	}
+}
+
+func TestTheSweepReclaimsAnImageWithALayerAndLeavesTheNextRunsAlone(t *testing.T) {
+	requireDocker(t)
+
+	label := "selftest-layered-" + runID
+	body := "FROM scratch\nCOPY payload /payload\n"
+	stale := buildLabelledImageFrom(t, body,
+		imageLabelKey, label,
+		runLabelKey, "layered-stale",
+		bornLabelKey, strconv.FormatInt(time.Now().Add(-time.Hour).UnixNano(), 10),
+	)
+	fresh := buildLabelledImageFrom(t, body,
+		imageLabelKey, label,
+		runLabelKey, "layered-fresh",
+		bornLabelKey, strconv.FormatInt(time.Now().Add(time.Hour).UnixNano(), 10),
+	)
+
+	sweepImagesOlderThan(label, time.Now())
+
+	if imageExists(t, stale) {
+		t.Errorf("a sweep of %s=%s left %s, born an hour before its cutoff", imageLabelKey, label, stale)
+	}
+	if !imageExists(t, fresh) {
+		t.Errorf("a sweep of %s=%s removed %s, born an hour after its cutoff", imageLabelKey, label, fresh)
+	}
+}
+
 // retag points name at the image ref currently resolves to, the way the
 // suite used to point `retnd:dockercli-test` at its own build.
 func retag(t *testing.T, ref, name string) {
@@ -366,31 +410,36 @@ func buildMarkerImage(t *testing.T, run, label string, born time.Time) string {
 	)
 }
 
-// buildLabelledImage builds a layerless image carrying exactly the
-// key/value label pairs given, and returns its full id. Taking the pairs
-// rather than a fixed set is what lets a test build the one case that
-// matters most to sweepImages: an image carrying no sweep label at all,
-// which must survive every sweep.
 func buildLabelledImage(t *testing.T, labels ...string) string {
 	t.Helper()
+	return buildLabelledImageFrom(t, "FROM scratch\n", labels...)
+}
+
+var markerImages atomic.Int64
+
+func buildLabelledImageFrom(t *testing.T, dockerfileBody string, labels ...string) string {
+	t.Helper()
 	if len(labels)%2 != 0 {
-		t.Fatalf("buildLabelledImage got %d label arguments, want key/value pairs", len(labels))
+		t.Fatalf("buildLabelledImageFrom got %d label arguments, want key/value pairs", len(labels))
 	}
 
 	dir := t.TempDir()
 	dockerfile := filepath.Join(dir, "Dockerfile")
-	if err := os.WriteFile(dockerfile, []byte("FROM scratch\n"), 0o644); err != nil {
+	if err := os.WriteFile(dockerfile, []byte(dockerfileBody), 0o644); err != nil {
 		t.Fatalf("WriteFile Dockerfile: %v", err)
 	}
+	if err := os.WriteFile(filepath.Join(dir, "payload"), []byte(runID), 0o644); err != nil {
+		t.Fatalf("WriteFile payload: %v", err)
+	}
 
-	args := []string{"build", "-q", "-f", dockerfile}
+	name := fmt.Sprintf("retnd-dockercli-marker-%s:%d", runID, markerImages.Add(1))
+	args := []string{"build", "-q", "-t", name, "-f", dockerfile}
 	for i := 0; i < len(labels); i += 2 {
 		args = append(args, "--label", labels[i]+"="+labels[i+1])
 	}
 	args = append(args, dir)
 
-	out, err := exec.Command("docker", args...).Output()
-	if err != nil {
+	if _, err := exec.Command("docker", args...).Output(); err != nil {
 		var exit *exec.ExitError
 		stderr := ""
 		if errors.As(err, &exit) {
@@ -398,10 +447,7 @@ func buildLabelledImage(t *testing.T, labels ...string) string {
 		}
 		t.Fatalf("docker build of a marker image labelled %v: %v\n%s", labels, err, stderr)
 	}
-	id := strings.TrimSpace(string(out))
-	if id == "" {
-		t.Fatalf("docker build -q produced no image id for a marker image labelled %v", labels)
-	}
+	id := imageIDOf(t, name)
 	t.Cleanup(func() { _ = exec.Command("docker", "rmi", "-f", id).Run() })
 	return id
 }

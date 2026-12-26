@@ -93,8 +93,10 @@
 # are set the library's name wins. The Go steps are quiet by nature (go vet
 # and golangci-lint print nothing until they finish, go test nothing until a
 # package does), so their quiet limit has a floor: 20 minutes for vet and
-# lint, and for go test 2 minutes past its own -timeout (22, and 47 for the
-# Docker-backed packages, whose cap is at least 50), so a real hang ends in
+# lint, and for go test 2 minutes past its own -timeout (22, 47 for the
+# Docker-backed packages, whose cap is at least 50, and 17 for tests/dockercli,
+# which runs under 15 minutes because its image sweep needs a package timeout
+# shorter than the 30 minute cutoff), so a real hang ends in
 # Go's timeout panic with its goroutine dump instead of a kill.
 set -e
 
@@ -503,13 +505,16 @@ EOF
 
   plain=""
   dock=""
+  dock_sweep=""
   for rel in $pkgs; do
     case "$rel" in
       ./cmd/gotestwatch)
         gate_note_skip "$module cmd/gotestwatch: it is compiled and run under its own exit-status contract by the full gate (#533), not by go test"
         ;;
       *)
-        if printf '%s\n' "$rel" | grep -Eq "$docker_re"; then
+        if [ "$rel" = ./tests/dockercli ]; then
+          dock_sweep="$rel"
+        elif printf '%s\n' "$rel" | grep -Eq "$docker_re"; then
           dock="$dock $rel"
         else
           plain="$plain $rel"
@@ -527,6 +532,11 @@ EOF
       --stall-min "$(fast_min_at_least "$fast_stall_min" 47)" --cap-min "$(fast_min_at_least "$fast_cap_min" 50)"
     # shellcheck disable=SC2086
     (cd "$module" && GOWORK=off go test -p 2 -timeout 45m $dock)
+  fi
+  if [ -n "$dock_sweep" ]; then
+    fast_docker_step "$module go test, Docker-backed touched packages: $dock_sweep" \
+      --stall-min "$(fast_min_at_least "$fast_stall_min" 17)" --cap-min "$(fast_min_at_least "$fast_cap_min" 20)"
+    (cd "$module" && GOWORK=off go test -p 2 -timeout 15m "$dock_sweep")
   fi
 done
 

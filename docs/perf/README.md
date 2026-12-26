@@ -182,12 +182,99 @@ Derived from `gate.json` and `baselines/darwin-arm64-mac17-2.json`:
 | `transfer_mb_per_second` | 746.867 MB/s | below 448.120 MB/s | **448.120 MB/s (-40%)** |
 | `idle_rss_bytes` | 106,725,376 | above 117,397,913.6 | 117,397,913.6 (+10%) |
 | `config_write_p95_ms` | 11.586 ms | above 12.745 ms | 12.745 ms (+10%) |
-| `image_size_bytes` | 107,583,421 | above 112,962,592.05 | 112,962,592.05 (+5%) |
+| `image_size_bytes` | 114,150,977 | above 119,858,525.85 | 119,858,525.85 (+5%) |
 
 `api_read_p95_ms` is the only row with two conditions, and because both have to
 hold, the wider of the two is what is enforced. Here that is the floor, so read
 the last column rather than the ratio: 0.218 ms, not 0.185 ms. Every other row
 has a single condition and the two columns agree.
+
+## What moved between `57107cd8` and `0e2a1374`: the image only
+
+`TestTheBuiltImageIsInsideTheRecordedSizeBudget` went red on main `0e2a1374` at
+114,150,977 bytes, 1.0610x the 107,583,421 record, against a ceiling of 1.05x
+(#1707). It showed up while I was getting the dockercli package through the
+commit hook on this Mac, which had been red on it for a while without a commit
+to the package to say so. Same routine as the last two times: account first,
+re-cut second, image only.
+
+The control first. I built `git archive` of three commits with
+`docker build --platform linux/arm64 -f container/Dockerfile` on this Mac
+(`Mac17,2`, the designated host, Docker Desktop on overlay2, so `.Size` is the
+uncompressed figure the record uses), then copied the components out with
+`docker create` plus `docker cp` and sized them with `stat`. `57107cd8` comes
+back at 107,583,421, the record to the byte, and its components match the table
+in the section below. The `.Size` is deterministic: the three builds were made
+while the machine's load was anywhere between 5 and 26, which cannot move it.
+
+| component | `57107cd8` | `v0.8.1` | `0e2a1374` | delta |
+|---|---|---|---|---|
+| `retnd` | 48,169,120 | 49,217,696 | 50,790,560 | +2,621,440 |
+| `retnd-web` | 49,610,912 | 50,790,560 | 52,428,960 | +2,818,048 |
+| `/ui/bundles`, five adapter bundles | 7,627,576 | 7,930,326 | 8,755,536 | +1,127,960 |
+| `/licenses` | 61,835 | 61,570 | 61,943 | +108 |
+| distroless base layers | 2,113,978 | 2,113,978 | 2,113,978 | 0 |
+| **image** | **107,583,421** | **110,114,130** | **114,150,977** | **+6,567,556** |
+
+All three columns sum to their image exactly. 2,530,709 of the move had already
+happened by v0.8.1 (1.0235x, inside the budget), and 4,036,847 landed after it.
+
+**Nothing in it is dead weight.** I looked for what has no business in the
+image and found none. Both binaries are still `-s -w -trimpath`, so there is no
+symbol table, DWARF or build path in them. The runtime layers are the two
+binaries, the bundles, the licences and the distroless base, the same set as
+before. The 85 bundle files are the same 85 files at both ends: no source maps,
+no test data, no second copy of a binary. The five bundles carry five
+near-identical 1.5 MB main chunks, but that is the adapter design and it was
+already true at `57107cd8`.
+
+**Where the bytes in each binary went**, from section sizes of the shipped
+binaries and from `go tool nm -size` on an unstripped `retnd` built from the
+same two trees (bss left out, because it takes no room in the file):
+
+- `.gopclntab` grows 1,006,735 in `retnd` and 990,326 in `retnd-web`. That is the
+  function and line tables, and they grow with the amount of code, so most of
+  what follows shows up here again.
+- `.data` grows about 452,000 in each, and 329,611 of that is two embedded
+  catalogues: `core/internal/drives/ratings.json` (174,591) and
+  `core/internal/storagecost/prices.json` (155,020), from the drive life and
+  storage cost work. Minifying both would save about 58,000 a binary, under 2%
+  of the move, so I left reviewed data files as they are.
+- Product Go under `core/` is +1,117,819 of symbol bytes in `retnd`. The biggest
+  movers are `core/internal/drives` (+232,535, new), `core/service` (+190,328),
+  `core/internal/storagecost` (+181,684, new), `core/internal/app` (+104,400),
+  `main` (+73,112), `core/internal/state` (+57,680) and
+  `core/internal/snapshotretention` (+32,720).
+- Dependencies are a net wash in symbols: the AWS SDK v2 bump from v1.47.4 to
+  v1.51.1 is -482,769 (the s3 service package shrank by 1,077,880 while its
+  generated `types` and `schemas` packages grew by about 510,000), and
+  the rest (zstd, minio, rclone, msgp, `mvdan.cc/sh`, `x/text/cases`, the MCP
+  SDK, sqlite) come to +215,845. The module set is the same bar three: `go-http-auth`
+  is gone, `azblob`'s `storage/internal` and `otel/log` are new.
+- `go-runewidth` went from v0.0.24 to v0.0.31 and now carries a 2.2 MB
+  `strictWidthLUT`. It is bss, so it costs no image bytes, but it is worth a
+  look when someone next reads idle RSS.
+- `retnd-web` also grows 403,584 in `.rodata` against 210,208 in `retnd`: the
+  embedded UI is bigger by the same screens the bundles are.
+
+**The bundles grew 1,127,960 because the UI did.** Each main JS chunk went from
+about 1,310,000 bytes at `57107cd8` to about 1,526,400, and the CSS from 41,837 to
+51,062, which is the UI that landed in those 1,700 commits.
+
+**amd64.** The size test skips on any amd64 daemon, because the record is
+arm64, so nobody had looked at that number. I built `0e2a1374` for
+`linux/amd64` on MARS inside a throw-away `docker:29.10.1-dind` with the
+containerd snapshotter off, which gives the same uncompressed `.Size`
+definition: **125,451,841 bytes**. The two binaries are about 56.5 MB and 58 MB
+there, the bundles 8.76 MB. There is no amd64 record to hold that against, and
+closing that needs the designated amd64 host the section below talks about, so
+I only wrote the figure down. On MARS's own daemon (containerd store) `.Size` is
+the compressed size and would be a different number again.
+
+**What I re-cut.** `image_size_bytes` only, at the measured 114,150,977, with
+its own `commit`, `captured_at` and `reason` in the record. The ratio stays at
+1.05, so the new ceiling is 119,858,525.85. The timing medians still describe
+`186ba0c7`.
 
 ## What moved between `7ea6287d` and `57107cd8`: the image only
 
