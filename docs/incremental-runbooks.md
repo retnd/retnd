@@ -987,6 +987,8 @@ on what your `config.yaml` says:
 | `enabled: false` written down | Exactly what you have today | Already there |
 | `RETND_INCREMENTAL_ENGINE` set | It still wins over the file both ways, and on compose it now reaches the engine | Unset it |
 
+The shipped compose file sets no memory limit (the 1Gi in its resources block is advice), so the file itself kills nothing, but a limit you added or a host short of memory does, without a line from retnd: an incremental set of 200,000 to 500,000 files on a machine with 16 or more CPUs can need up to about 1 GiB (250 MiB plus 0.7 KiB per entry, plus up to 24 MiB for each CPU above 4), so allow at least 1.5 GiB before you upgrade.
+
 Two lines of the list are easy to miss. A settings save on 0.8.1 **drops
 `enabled: false`** from the file, and a file that lost it reads as on, so
 check the line is really still there before you upgrade. And a domain declared

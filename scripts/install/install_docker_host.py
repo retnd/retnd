@@ -2862,7 +2862,7 @@ x-canonical-runtime:
       memory_recommended: 1Gi
       memory_sizing: 250 MiB plus 0.7 KiB each; 1Gi about 500,000, 2Gi for 1m
       memory_sizing_cpus: sizes are for 4 CPUs; add up to 24Mi per CPU above 4, or use a cpuset
-      memory_sizing_512Mi: about 200,000 entries, and 100,000 if most are directories
+      memory_sizing_512Mi: about 200,000 entries; 100,000 if most are directories wants 1Gi
       cpu_recommended: "1"
     web-ui:
       memory_idle: 32Mi
@@ -3399,7 +3399,7 @@ services:
 """
 
 # Written by scripts/install/embed_compose.py alongside the blob above.
-EMBEDDED_COMPOSE_SHA256 = "3592972eeb31635ed727c8bdf5e0559c08998f5ed7caa217781af0f7c94919ee"
+EMBEDDED_COMPOSE_SHA256 = "5a2ac089a87479122760c9e7fb61d3ac994ab9aeb876eb98e6e45d0937f2631f"
 
 
 def embedded_compose_bytes() -> bytes:

@@ -359,7 +359,8 @@ entries in 1.5 GiB was killed in one of two runs and in 1 GiB in one of two. A t
 nearly every entry is a directory needs more room: at 200,000 entries in 512 MiB one of
 three runs was killed during the restore, 100,000 in 512 MiB and 200,000 in 1 GiB finished
 three times out of three, and so did a million in 2 GiB, peaking at 857, 918
-and 956 MiB.
+and 956 MiB. (The 100,000 in 512 MiB also finished three times out of three in those runs,
+and was killed in a later run on a 4 CPU cpuset, so see the end of the next paragraph.)
 
 Those runs saw 4 CPUs, and the number of CPUs matters. The embedded engine keeps up to 24
 MiB of idle buffers for every CPU the process can see, and its own verify, restore and
@@ -372,7 +373,14 @@ MiB), 100,000 entries that are nearly all directories in 512 MiB were killed thr
 of three within 11 seconds, 500,000 in 1 GiB finished once in three (peaking at 537 MiB),
 and a million in 2 GiB finished twice in two (peaking at 981 and 1021 MiB). So on a host
 with many CPUs, add up to 24 MiB for every CPU above 4 to the container, or give it a
-cpuset of 4 to 8 CPUs, and read the sizes above as 4 CPU numbers.
+cpuset of 4 to 8 CPUs, and read the sizes above as 4 CPU numbers. I ran both pieces of
+advice on that host the same day. With 28 CPUs visible and 24 MiB for each CPU above 4
+added, 100,000 mostly-directory entries in 1088 MiB (512 plus 576) finished three times out
+of three, peaking at 632, 596 and 599 MiB, and 500,000 in 1600 MiB (1 GiB plus 576)
+finished three times out of three, peaking at 562, 650 and 667 MiB, so the rule is an upper
+bound and not a tight one. With a cpuset of 4 and the plain sizes, 500,000 in 1 GiB finished
+(peaking at 515 MiB), but 100,000 mostly-directory entries in 512 MiB was killed once, so
+give that shape 1 GiB.
 
 When a tree does not fit, the kernel kills the process, and retnd writes no line of its
 own first, because the kernel gives it no chance to. Look for the exit status 137 or the
