@@ -700,7 +700,11 @@ digest to the recorded one; this is the check behind "Verified recoverable".
 
 What this build does **not** do: `retnd recover`, `retnd fetch` and `retnd restore` do not
 decrypt. `retnd recover` reads a medium copy and compares what it reads to the plaintext digest,
-which a ciphertext object cannot match. Opening a copy to a file is its own verb, below.
+which a ciphertext object cannot match, so it refuses an encrypted copy up front with
+`RECOVERY_COPY_ENCRYPTED` instead of reading it: the message names the key id and the object and
+gives the `retnd encryption decrypt` command with the recorded digests filled in, nothing is read
+or billed, and the copy is not marked damaged (a plaintext copy of the same backup is used as
+before). Opening a copy to a file is its own verb, below.
 
 **Without a catalog, or without a deployment at all.** `retnd encryption decrypt` opens one copy
 into one file and reads no configuration and no state database, so the binary, the object, the

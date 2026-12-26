@@ -410,6 +410,12 @@ func (b *BackupService) checkProviderChecksum(ctx context.Context, st *configSta
 			p = candidate
 		}
 	}
+	if enc, encrypted, eerr := b.journal.PlacementEncryption(ctx, plan.rec.Artifact, p.Medium); eerr != nil {
+		return nil
+	} else if encrypted {
+		stored := enc.StoredSize
+		p.Size, p.Hash, p.HashAlg = &stored, enc.StoredHash, enc.StoredHashAlg
+	}
 	res, err := placement.Verify(ctx, store, plan.medium, p, placement.Attested, now())
 	if err != nil {
 		if ctx.Err() != nil {

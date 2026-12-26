@@ -308,6 +308,7 @@ const (
 	RecoveryNoCopy               = "RECOVERY_NO_COPY"
 	RecoveryCopyNotFound         = "RECOVERY_COPY_NOT_FOUND"
 	RecoveryNotReadable          = "RECOVERY_NOT_READABLE"
+	RecoveryCopyEncrypted        = "RECOVERY_COPY_ENCRYPTED"
 	RecoveryLocalCopyCorrupt     = "RECOVERY_LOCAL_COPY_CORRUPT"
 	RecoveryRemoteCopyCorrupt    = "RECOVERY_REMOTE_COPY_CORRUPT"
 	RecoveryNoDigest             = "RECOVERY_NO_DIGEST"
@@ -335,7 +336,7 @@ const (
 // contract and for the tests that hold both surfaces to it.
 func RecoveryCodes() []string {
 	return []string{
-		RecoveryCostNotAcknowledged, RecoveryNoCopy, RecoveryCopyNotFound, RecoveryNotReadable,
+		RecoveryCostNotAcknowledged, RecoveryNoCopy, RecoveryCopyNotFound, RecoveryNotReadable, RecoveryCopyEncrypted,
 		RecoveryLocalCopyCorrupt, RecoveryRemoteCopyCorrupt, RecoveryNoDigest, RecoveryNoSpace,
 		RecoveryBelowReserve, RecoveryGrantUnknown, RecoveryGrantUsed, RecoveryGrantExpired,
 		RecoveryGrantSessionEnded, RecoveryTooManyGrants, RecoveryTargetInvalid, RecoveryTargetExists,
@@ -399,6 +400,10 @@ func mapRecoveryError(err error) error {
 			re.Message += "; the staging cleanup also failed, which needs attention separately: " + ce.Error()
 		}
 		return re
+	case errors.Is(err, export.ErrCopyEncrypted):
+		var er *export.EncryptedRefusal
+		errors.As(err, &er)
+		return &RecoveryError{Code: RecoveryCopyEncrypted, Message: encryptedCopyMessage(er), Cause: err}
 	case errors.Is(err, export.ErrNoDigest):
 		return &RecoveryError{Code: RecoveryNoDigest, Message: export.ErrNoDigest.Error(), Cause: err}
 	case errors.Is(err, export.ErrNoSpace):
@@ -534,6 +539,14 @@ func (b *BackupService) recoveryCopies(ctx context.Context, st *configState, rec
 				c.Access = access
 				c.StorageClass = class
 				c.Chargeable = m.Type != transport.MediumTypeLocalDir
+			}
+		}
+		if !c.Local {
+			if enc, ok, err := b.journal.PlacementEncryption(ctx, rec.Artifact, p.Medium); err == nil && ok {
+				c.Encryption = &export.CopyEncryption{
+					KeyID: enc.KeyID, SuiteID: enc.FormatID, Location: p.Location,
+					PlaintextDigest: rec.LocalHash, StoredDigest: enc.StoredHash,
+				}
 			}
 		}
 		out = append(out, c)
@@ -861,7 +874,7 @@ func (b *BackupService) auditRecovery(ctx context.Context, ev *recoveryEvent, er
 
 func isRefusal(code string) bool {
 	switch code {
-	case RecoveryCostNotAcknowledged, RecoveryNoCopy, RecoveryCopyNotFound, RecoveryNotReadable,
+	case RecoveryCostNotAcknowledged, RecoveryNoCopy, RecoveryCopyNotFound, RecoveryNotReadable, RecoveryCopyEncrypted,
 		RecoveryGrantUnknown, RecoveryGrantUsed, RecoveryGrantExpired, RecoveryGrantSessionEnded,
 		RecoveryTooManyGrants, RecoveryTargetInvalid, RecoveryTargetExists, RecoveryUseSnapshotRestore,
 		RecoveryBelowReserve, RecoveryBusy, RecoveryReadsBusy, RecoveryDestinationBusy, RecoveryDownloadsBusy, recoveryArtifactNotFoundCode, "RECOVERY_RANGE_NOT_SATISFIABLE",

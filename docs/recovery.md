@@ -681,8 +681,12 @@ Two optional features change what a "copy" can be, and `recover` works with both
 
 - **Encrypted retained copies (EPIC N, #967), when present.** `recover` does not decrypt. It
   still requires what it reads to match the artifact's recorded *plaintext* digest, which a
-  ciphertext object cannot, so an encrypted copy is never counted as a recovery. Opening one
-  is `retnd encryption decrypt` ([below](#when-the-catalog-is-gone-and-some-copies-are-encrypted)).
+  ciphertext object cannot, so an encrypted copy is never counted as a recovery. It knows an
+  encrypted copy from its record and refuses it before reading a byte or spending any egress,
+  with `RECOVERY_COPY_ENCRYPTED` (exit 44, HTTP 409): the message names the key, the object and the exact
+  `retnd encryption decrypt` command, and the copy is not marked damaged. A plaintext copy of
+  the same backup, if there is one, is used as before. Opening one is `retnd encryption decrypt`
+  ([below](#when-the-catalog-is-gone-and-some-copies-are-encrypted)).
   With no copy encrypted there is nothing to decrypt and every claim on this page is still
   computable.
 - **Offline and removable media (EPIC P, #955), when present.** Whether a destination that
