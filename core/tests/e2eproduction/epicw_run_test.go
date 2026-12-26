@@ -135,6 +135,12 @@ func runEpicW(t *testing.T, w epicWWorkload) epicWResult {
 	res.maintenanceReclaimed = maintained.Reclaimed
 	res.repositoryBytesAfterMaintenance = repositoryBytes(t, d.loc)
 
+	if w.dropSource {
+		if err := os.RemoveAll(d.srcDir); err != nil {
+			t.Fatalf("dropping the source before the restore: %v", err)
+		}
+	}
+
 	restored := filepath.Join(t.TempDir(), "restore")
 
 	measurePhase(t, "restore", func() {

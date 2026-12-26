@@ -15,9 +15,11 @@ import (
 const epicWRestoreStride = 97
 
 type epicWPhase struct {
-	Name          string  `json:"name"`
-	Seconds       float64 `json:"seconds"`
-	HeapPeakBytes uint64  `json:"heap_peak_bytes"`
+	Name             string  `json:"name"`
+	Seconds          float64 `json:"seconds"`
+	HeapPeakBytes    uint64  `json:"heap_peak_bytes"`
+	DiskReadBytes    int64   `json:"disk_read_bytes"`
+	CacheBeforeBytes *int64  `json:"evicted_cache_left_bytes,omitempty"`
 }
 
 type epicWRecord struct {
@@ -54,20 +56,61 @@ func epicWWorkloads() []epicWWorkload {
 		{name: epicWFullNames[0], entries: 100_000, filesPerGroup: 100, groupDepth: 1, fileBytes: 4 << 10},
 		{name: epicWFullNames[1], entries: 1_000_000, filesPerGroup: 100, groupDepth: 1, fileBytes: 4 << 10},
 		{name: epicWFullNames[2], entries: 1_000_000, filesPerGroup: 1, groupDepth: 9, fileBytes: 4 << 10},
+		{name: epicWCappedNames[1], entries: 3_000_000, filesPerGroup: 100, groupDepth: 1, fileBytes: 4 << 10, dropSource: true},
 	}
 }
 
 func measurePhase(t *testing.T, name string, fn func()) {
 	t.Helper()
 
+	phase := epicWPhase{Name: name}
+
+	if os.Getenv("RETND_W24_EVICT") != "" {
+		left := evictEpicWPageCache(t, os.TempDir())
+		phase.CacheBeforeBytes = &left
+	}
+
+	appendEpicWLine(t, os.Getenv("RETND_W24_PHASES"), phase)
+
+	diskBefore := epicWDiskReadBytes(t)
 	sampler := newHeapSampler()
 	started := time.Now()
 
 	fn()
 
-	elapsed := time.Since(started)
+	phase.Seconds = time.Since(started).Seconds()
+	phase.HeapPeakBytes = sampler.stop()
+	phase.DiskReadBytes = epicWDiskReadBytes(t) - diskBefore
 
-	epicWPhases = append(epicWPhases, epicWPhase{Name: name, Seconds: elapsed.Seconds(), HeapPeakBytes: sampler.stop()})
+	appendEpicWLine(t, os.Getenv("RETND_W24_PHASES"), phase)
+
+	epicWPhases = append(epicWPhases, phase)
+}
+
+func appendEpicWLine(t *testing.T, path string, value any) {
+	t.Helper()
+
+	if path == "" {
+		return
+	}
+
+	line, err := json.Marshal(value)
+	if err != nil {
+		t.Fatalf("encoding a line for %s: %v", path, err)
+	}
+
+	out, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatalf("opening %s: %v", path, err)
+	}
+
+	if _, err := out.Write(append(line, '\n')); err != nil {
+		t.Fatalf("appending to %s: %v", path, err)
+	}
+
+	if err := out.Close(); err != nil {
+		t.Fatalf("closing %s: %v", path, err)
+	}
 }
 
 func finishEpicWRecord(t *testing.T, res epicWResult) {
@@ -75,7 +118,7 @@ func finishEpicWRecord(t *testing.T, res epicWResult) {
 
 	iteration, _ := strconv.Atoi(os.Getenv("RETND_W24_ITERATION"))
 
-	line, err := json.Marshal(epicWRecord{
+	record := epicWRecord{
 		Workload:                        res.workload.name,
 		FileBytes:                       res.workload.fileBytes,
 		Iteration:                       iteration,
@@ -97,33 +140,19 @@ func finishEpicWRecord(t *testing.T, res epicWResult) {
 		RestoredBytes:                   res.restoredBytes,
 		Phases:                          epicWPhases,
 		PeakRSSBytes:                    peakRSSBytes(),
-	})
-	if err != nil {
-		t.Fatalf("encoding the record: %v", err)
 	}
 
 	epicWPhases = nil
 	epicWWorkloadsDone++
 
+	line, err := json.Marshal(record)
+	if err != nil {
+		t.Fatalf("encoding the record: %v", err)
+	}
+
 	t.Logf("W24_RECORD %s", line)
 
-	path := os.Getenv("RETND_W24_RECORD")
-	if path == "" {
-		return
-	}
-
-	out, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
-	if err != nil {
-		t.Fatalf("opening %s: %v", path, err)
-	}
-
-	if _, err := out.Write(append(line, '\n')); err != nil {
-		t.Fatalf("appending to %s: %v", path, err)
-	}
-
-	if err := out.Close(); err != nil {
-		t.Fatalf("closing %s: %v", path, err)
-	}
+	appendEpicWLine(t, os.Getenv("RETND_W24_RECORD"), record)
 }
 
 func TestTheEpicWFullTableIsTheDocumentedOne(t *testing.T) {

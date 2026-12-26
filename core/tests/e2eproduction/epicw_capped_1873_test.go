@@ -32,6 +32,8 @@ type epicWCappedRecord struct {
 	FileBytes           int                `json:"file_bytes"`
 	Iteration           int                `json:"iteration"`
 	Commit              string             `json:"commit"`
+	Host                string             `json:"host"`
+	Disk                string             `json:"disk"`
 	MemoryMaxBytes      int64              `json:"memory_max_bytes"`
 	SwapMaxBytes        int64              `json:"swap_max_bytes"`
 	Outcome             string             `json:"outcome"`
