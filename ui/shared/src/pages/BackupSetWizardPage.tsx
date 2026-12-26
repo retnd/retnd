@@ -245,7 +245,16 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
   const [sourceKind, setSourceKind] = useState<NewSetRemoteType>("sftp");
   const local = sourceKind === "local";
   const defaults = useAsync(() => api.getNewBackupSetDefaults(), [api]);
-  const suggestion = defaults.data?.find((d) => d.remoteType === sourceKind) ?? null;
+  const answered = defaults.data?.find((d) => d.remoteType === sourceKind) ?? null;
+  const suggestion = answered !== null && Object.hasOwn(ENGINE_COPY, answered.engine) ? answered : null;
+  const [defaultsWaitedOut, setDefaultsWaitedOut] = useState(false);
+  useEffect(() => {
+    if (!defaults.loading) return undefined;
+    const timer = setTimeout(() => setDefaultsWaitedOut(true), 8000);
+    return () => clearTimeout(timer);
+  }, [defaults.loading]);
+  const defaultsUnavailable =
+    suggestion === null && (defaults.error !== null || defaults.data !== null || defaultsWaitedOut);
   const [pickedEngine, setEngine] = useState<BackupEngine | null>(null);
   const engine: BackupEngine | null = pickedEngine ?? suggestion?.engine ?? null;
   const incremental = engine === "kopia";
@@ -577,10 +586,7 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
     // green check standing for a connection nobody made to the machine
     // now named on step 1 is the defect this whole gate exists for.
     local || (keySettled && hostTrustedForThisHost && connectionProven),
-    // 3 Engine. A closed choice with a default, so it is answered from
-    // the moment the step exists; what the step is for is making sure
-    // the default was read, and a rail cannot check reading.
-    true,
+    !(local && engine === null),
     !incremental || (domainChoice !== "" && repositoryDomain !== "" && (!declaring || declarationMissing.length === 0)),
     // 5 Source consistency. Incremental only, and a default answer,
     // same as the engine.
@@ -1567,9 +1573,11 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
                 <p data-testid="engine-reason" style={{ margin: "12px 0 0", fontSize: "var(--text-sm)", color: "var(--text-2)" }}>
                   {suggestion.engineReason}
                 </p>
-              ) : defaults.error ? (
+              ) : defaultsUnavailable ? (
                 <p data-testid="engine-defaults-unavailable" style={{ margin: "12px 0 0", fontSize: "var(--text-sm)", color: "var(--text-2)" }}>
-                  No suggestion is available for this source right now, so neither engine is preselected. Both stay selectable, and if you pick none the engine chooses when the set is saved.
+                  {local
+                    ? "No suggestion is available right now. Pick an engine to go on."
+                    : "No suggestion is available for this source right now, so neither engine is preselected. Both stay selectable, and if you pick none the engine chooses when the set is saved."}
                 </p>
               ) : (
                 <p style={{ margin: "12px 0 0", fontSize: "var(--text-sm)", color: "var(--text-3)" }}>
@@ -2314,10 +2322,12 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
               </div>
 
               <p data-testid="review-engine" style={{ margin: "14px 0 0", fontSize: "var(--text-sm)", color: "var(--text-2)" }}>
-                {(engine === null ? "The engine decides" : ENGINE_COPY[engine].name) +
-                  (pickedEngine === null
-                    ? ", chosen from what GET /backup-sets/defaults answered for this source, and fixed once saved."
-                    : ", chosen by you on the Engine step, and fixed once saved.")}
+                {engine === null
+                  ? "The engine decides when the set is saved, and it is fixed once saved."
+                  : ENGINE_COPY[engine].name +
+                    (pickedEngine === null
+                      ? ", chosen from what GET /backup-sets/defaults answered for this source, and fixed once saved."
+                      : ", chosen by you on the Engine step, and fixed once saved.")}
               </p>
 
               {incremental ? (
