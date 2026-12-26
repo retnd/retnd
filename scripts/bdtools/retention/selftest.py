@@ -265,7 +265,7 @@ FLAG_IGNORES_STATE = plant(
     "\t\tto := lifecycle.Quarantined\n\t\tif true {",
 )
 CLEARS_ON_ANY_LISTING = plant(
-    "\tif res.Listed == nil {\n\t\treturn\n\t}\n",
+    "\tif res.Listed == nil || len(res.Errors) > 0 {\n\t\treturn\n\t}\n",
     "",
 )
 RESTART_LEAVES_MEDIUM_INTENT = plant(
@@ -573,7 +573,7 @@ def body(root: Path, dry_run: bool) -> int:
 
         d = mutant("no-row-lookup")
         tracker.swap(d / LOCALCHECK_GO, NO_ROW_LOOKUP[0], NO_ROW_LOOKUP[1])
-        expect_gate_fails(tracker, tally, "a decider that never looks the row up", d, "was deleted on purpose by retention and reads", DELETE_RECORD_PATTERN)
+        expect_gate_fails(tracker, tally, "a decider that never looks the row up", d, "reads QUARANTINED_LOST, want COMPLETE", DELETE_RECORD_PATTERN)
 
         d = mutant("validate-medium-explains-any-failure")
         tracker.swap(d / VALIDATE_MEDIUM_GO, MEDIUM_VALIDATE_EXPLAINS_ANY_FAILURE[0], MEDIUM_VALIDATE_EXPLAINS_ANY_FAILURE[1])
@@ -645,7 +645,7 @@ def body(root: Path, dry_run: bool) -> int:
 
         d = mutant("clears-on-any-listing")
         tracker.swap(d / PIPELINE_GO, CLEARS_ON_ANY_LISTING[0], CLEARS_ON_ANY_LISTING[1])
-        expect_gate_fails(tracker, tally, "a failed listing that clears a flagged row", d, "failed listing", DELETE_RECORD_PATTERN)
+        expect_gate_fails(tracker, tally, "a partial listing that clears a flagged row", d, "is partial", DELETE_RECORD_PATTERN)
 
         d = mutant("restart-leaves-medium-intent")
         tracker.swap(d / SERVICE_RETENTION_GO, RESTART_LEAVES_MEDIUM_INTENT[0], RESTART_LEAVES_MEDIUM_INTENT[1])

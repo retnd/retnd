@@ -151,3 +151,36 @@ func TestADeletedBackupDoesNotSupersedeAFailedOne_1707(t *testing.T) {
 		t.Fatal("precondition: the same row alive supersedes the failed one")
 	}
 }
+
+func TestAPartialListingNeverClearsAFlaggedRow_1707(t *testing.T) {
+	bs := testBackupSet(t, t.TempDir())
+	bs.StaleAfter = mustParseDuration(t, "24h")
+	tr := newRefusingTransport()
+	tr.put("backup.dump", "the first content", epoch.Unix())
+	journal := openJournal(t)
+	svc := New(testConfig(t, testSource("production", bs)), journal, tr, nil)
+	svc.Now = fixedNow(epoch)
+	svc.RunCycle(context.Background())
+	artifact, err := model.NewArtifactID(bs.ID, "backup.dump")
+	if err != nil {
+		t.Fatal(err)
+	}
+	deleteByRetention1707(t, journal, artifact)
+	tr.put("backup.dump", "completely different, newer content", epoch.Add(time.Hour).Unix())
+	svc.Now = fixedNow(epoch.Add(2 * time.Hour))
+	svc.RunCycle(context.Background())
+
+	delete(tr.objects, "backup.dump")
+	tr.put("renamed.dump", "completely different, newer content", epoch.Add(3*time.Hour).Unix())
+	tr.statRefused["renamed.dump"] = true
+	svc.Now = fixedNow(epoch.Add(4 * time.Hour))
+	svc.RunCycle(context.Background())
+
+	rec, err := journal.Get(context.Background(), artifact)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if lifecycle.State(rec.State) != lifecycle.QuarantinedLost {
+		t.Fatalf("state = %s, want it left QUARANTINED_LOST: a listing with an object it could not read is partial", rec.State)
+	}
+}

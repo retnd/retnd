@@ -102,7 +102,7 @@ func (s *Service) flagReusedDeletedNames(ctx context.Context, res discovery.Resu
 }
 
 func (s *Service) clearReusedDeletedNames(ctx context.Context, bs config.BackupSet, records []state.Record, res discovery.Result) {
-	if res.Listed == nil {
+	if res.Listed == nil || len(res.Errors) > 0 {
 		return
 	}
 	for _, rec := range records {
