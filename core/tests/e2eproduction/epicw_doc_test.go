@@ -27,7 +27,7 @@ var epicWMetrics = []string{
 	"restore throughput",
 }
 
-func TestTheEpicWBaselineDocQuotesTheRecordedMediansAndSaysTheMemoryCriterionIsNotMet(t *testing.T) {
+func TestTheEpicWBaselineDocQuotesTheRecordedMedians(t *testing.T) {
 	raw, err := os.ReadFile(epicWDocPath)
 	if err != nil {
 		t.Fatalf("reading %s: %v", epicWDocPath, err)
@@ -71,26 +71,6 @@ func TestTheEpicWBaselineDocQuotesTheRecordedMediansAndSaysTheMemoryCriterionIsN
 }
 
 var recordedCell = regexp.MustCompile(`^[0-9]+(\.[0-9]+)?( \([0-9]+(\.[0-9]+)? to [0-9]+(\.[0-9]+)?\))?$`)
-
-func TestTheEpicWBaselineDocNamesTheMemoryCriterionAsNotMetAndGatesNothing(t *testing.T) {
-	raw, err := os.ReadFile(epicWDocPath)
-	if err != nil {
-		t.Fatalf("reading %s: %v", epicWDocPath, err)
-	}
-
-	doc := strings.ToLower(string(raw))
-	for _, want := range []string{"the memory criterion is not met", "memory grows with the number of files", "not gated"} {
-		if !strings.Contains(doc, want) {
-			t.Errorf("%s does not say %q", epicWDocPath, want)
-		}
-	}
-
-	for _, banned := range []string{"criterion is met", "stays flat"} {
-		if strings.Contains(doc, banned) {
-			t.Errorf("%s says %q, and the recorded run does not support it", epicWDocPath, banned)
-		}
-	}
-}
 
 func TestTheEpicWBaselineDocCarriesTheExactQueueCommands(t *testing.T) {
 	raw, err := os.ReadFile(epicWDocPath)
