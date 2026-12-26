@@ -173,8 +173,6 @@ type Result struct {
 	// nothing in this package has one.
 	Detail string
 
-	// Absent is set on a failed existence check that found nothing at the
-	// key, as opposed to an object that is there and wrong.
 	Absent bool
 
 	// Encryption is set only by a passed content verification of an

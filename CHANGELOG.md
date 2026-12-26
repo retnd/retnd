@@ -21,8 +21,23 @@
   row is explained. No row, a file that is there with wrong bytes, or a copy that was put back after the
   delete is still a loss, and a file removed by hand still reads QUARANTINED_LOST. An apply that cannot write
   the row (a full disk, a locked journal) deletes nothing and says why. After a restart in the middle of an
-  apply, local files it had noted are settled by looking at the disk. Retention previews no longer list a
-  backup whose copies were all deleted.
+  apply, local files it had noted are settled by looking at the disk, and an unfinished note about a copy on
+  a storage medium is dropped, so it can never explain a later loss. A backup whose copies retention deleted
+  is not counted as one that exists: it is left out of scheduled scrubs (55 of them used to starve the real
+  ones), of the health and tier checks, of the retention preview and of recovery tests. `retnd artifacts`, the
+  API (`deleted_by_retention`), and `retnd recover --set` and its plan (own line, outside the lost count and
+  the exit code) say "deleted by retention" for the same state. If the source later writes a new file under
+  a name retention deleted, the old row is marked QUARANTINED_LOST with a sentence naming the file, so the
+  set reads FAILING as it did before rather than HEALTHY with data nobody backed up.
+
+- Known limit: `retnd quarantine reinstate` does not read and decrypt an encrypted copy, so a good encrypted
+  copy that 0.8.1 marked QUARANTINED_LOST by mistake (see the first entry) has no command that brings it back
+  yet. Checking it by content needs the key and, on a medium, egress, and the evidence rules of reinstate are
+  outside this change. Fetch the object and open it by hand with `retnd encryption decrypt` to prove it is
+  fine; the row itself stays until a release adds the check.
+
+- `validate` of an encrypted medium copy proves only that an object of the recorded stored size is there. It
+  says so, and `validate --content` is the one that reads and decrypts it.
 
 - Known limit: `retnd catalog rebuild` reads every `<name>.manifest.json` beside the files, and a retention apply leaves those sidecars
   behind. After a rebuild, backups that retention deleted on purpose have a row again for a copy that is not there, and the next scrub

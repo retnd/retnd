@@ -63,7 +63,7 @@ func (g TierGuard) SourceStillSelected(ctx context.Context, rec state.Record, me
 			set, medium)
 	}
 
-	records, err := g.Service.Journal.ListByBackupSet(ctx, set)
+	records, err := g.Service.existingBackups(ctx, set)
 	if err != nil {
 		return false, "", fmt.Errorf("app: listing %s to decide whether a copy on %q is still wanted: %w", set, medium, err)
 	}

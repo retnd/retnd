@@ -169,7 +169,7 @@ func (s *Service) checkMediumCopies(ctx context.Context, rec state.Record, ps []
 			continue
 		}
 		if !result.Passed && result.Absent {
-			if why, ok := s.retentionDeleted(ctx, rec, p.Medium); ok {
+			if why, ok := s.retentionDeleted(ctx, rec, p.Medium, p.Location); ok {
 				explained = append(explained, why)
 				continue
 			}
@@ -181,6 +181,10 @@ func (s *Service) checkMediumCopies(ctx context.Context, rec state.Record, ps []
 				contentPassed = true
 			}
 		}
+	}
+
+	if !anyPassed && len(explained) > 0 && len(details) == 0 && didNotAnswer == nil && len(unasked) == 0 {
+		return checkOutcome{Passed: true, Reason: strings.Join(explained, "; ")}, nil
 	}
 
 	// Nothing carried the artifact, so the two ways a copy can go unasked
@@ -196,9 +200,6 @@ func (s *Service) checkMediumCopies(ctx context.Context, rec state.Record, ps []
 	// situation: the artifact may be sitting perfectly safely in the
 	// bucket that was never looked in, and quarantining it says the
 	// opposite. Quarantine needs every copy ASKED and every copy failed.
-	if !anyPassed && len(explained) > 0 && len(details) == 0 && didNotAnswer == nil && len(unasked) == 0 {
-		return checkOutcome{Passed: true, Reason: strings.Join(explained, "; ")}, nil
-	}
 	if !anyPassed && (didNotAnswer != nil || len(unasked) > 0) {
 		open := append([]string(nil), details...)
 		if didNotAnswer != nil {
@@ -272,7 +273,11 @@ func (s *Service) verifyMediumCopy(
 				keys = k
 				return placement.VerifyCopy(ctx, s.MediumStore, keys, medium, p, &enc, placement.Content, now)
 			}
-			return placement.VerifyCopy(ctx, s.MediumStore, keys, medium, p, &enc, placement.Existence, now)
+			result, err := placement.VerifyCopy(ctx, s.MediumStore, keys, medium, p, &enc, placement.Existence, now)
+			if err == nil && result.Passed {
+				result.Detail += "; this proves only that an object of the recorded stored size is there, not that its bytes are intact: run validate with --content to read and decrypt it"
+			}
+			return result, err
 		}
 	}
 

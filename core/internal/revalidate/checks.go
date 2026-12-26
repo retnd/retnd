@@ -169,13 +169,8 @@ type copyOutcome struct {
 	// deferred is set when the read stopped at the day's budget with part of
 	// the copy still unread. Nothing is recorded for it: a budget is not a
 	// fact about the copy, and its due time must stay where it was.
-	deferred bool
-	// absent is set on a failed verdict that says the copy is not there at
-	// all, as opposed to there and wrong.
-	absent bool
-	// explained is set when the copy is absent because retention deleted it
-	// on purpose. It is reported and not recorded: the copy it would be
-	// recorded against is gone.
+	deferred  bool
+	absent    bool
 	explained bool
 }
 

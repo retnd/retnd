@@ -69,7 +69,11 @@ const (
 	RecoverManyNeedsThaw     = "needs_thaw"
 	RecoverManyQuarantined   = "quarantined"
 	RecoverManyUnrecoverable = "unrecoverable"
+
+	RecoverManyDeletedByRetention = "deleted_by_retention"
 )
+
+const DeletedByRetentionSentence = "deleted by retention: retention removed every copy of this backup on purpose, as the policy says, so there is nothing to recover and nothing is lost"
 
 // RecoverManyItem is one file of a plan or a result.
 type RecoverManyItem struct {
@@ -112,7 +116,9 @@ type RecoverManyTotals struct {
 	NeedsThaw     int
 	Quarantined   int
 	Unrecoverable int
-	Bytes         int64
+
+	DeletedByRetention int
+	Bytes              int64
 }
 
 // RecoverManyPlan is the pre-flight: what would be recovered, what would not
@@ -447,6 +453,9 @@ func narrowSet(all []Artifact, req RecoverManyRequest) []Artifact {
 func (b *BackupService) planManyItem(ctx context.Context, a Artifact, copySel string) (RecoverManyItem, error) {
 	it := RecoverManyItem{ArtifactID: a.ID, Name: a.Name}
 	switch {
+	case a.DeletedByRetention:
+		it.Status, it.Code, it.Message = RecoverManyDeletedByRetention, "ARTIFACT_DELETED_BY_RETENTION", DeletedByRetentionSentence
+		return it, nil
 	case a.QuarantineIrrecoverable:
 		it.Status, it.Code = RecoverManyUnrecoverable, "ARTIFACT_IRRECOVERABLE"
 		it.Message = "this backup was lost: its only copy is gone and nothing remains to re-ingest it from"
@@ -515,6 +524,8 @@ func totalsOf(items []RecoverManyItem) RecoverManyTotals {
 			t.Quarantined++
 		case RecoverManyUnrecoverable:
 			t.Unrecoverable++
+		case RecoverManyDeletedByRetention:
+			t.DeletedByRetention++
 		}
 	}
 	return t

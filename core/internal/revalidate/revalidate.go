@@ -836,11 +836,6 @@ func checkArtifact(ctx context.Context, deps Deps, cfg config.Revalidation, opts
 	return finding, bytes, nil
 }
 
-// explainDeletedByRetention is the one place a failed verdict can be set
-// aside because retention removed the copy on purpose. Only a copy that is
-// absent is asked about, and only when every failed copy is explained: a
-// copy that is there and wrong, or absent with no record of a delete, leaves
-// the failure standing.
 func explainDeletedByRetention(ctx context.Context, deps Deps, rec state.Record, copies []copyOutcome) string {
 	explainer, ok := deps.Journal.(state.AbsenceExplainer)
 	if !ok {
@@ -861,7 +856,13 @@ func explainDeletedByRetention(ctx context.Context, deps Deps, rec state.Record,
 		if _, active := rec.LocalPlacement(); medium == state.MediumLocal && !active {
 			medium = ""
 		}
-		d, explained, err := explainer.ExplainAbsence(ctx, rec, medium, deps.now())
+		location := ""
+		for _, p := range rec.Placements {
+			if p.Medium == medium && p.Status == state.PlacementActive {
+				location = p.Location
+			}
+		}
+		d, explained, err := explainer.ExplainAbsence(ctx, rec, medium, location, deps.now())
 		if err != nil || !explained {
 			return ""
 		}

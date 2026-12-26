@@ -230,7 +230,7 @@ func (s *Service) pruneApply(ctx context.Context, set model.BackupSetID, at time
 		}
 		if quarantined != nil {
 			setAside = append(setAside, *quarantined)
-			if records, err = s.recordsForRetention(ctx, set); err != nil {
+			if records, err = s.existingBackups(ctx, set); err != nil {
 				return PrunePlan{}, fmt.Errorf("app: prune apply: listing %s: %w", set, err)
 			}
 			if readOnlyWhatWasRead {
@@ -262,38 +262,12 @@ func (s *Service) pruneApply(ctx context.Context, set model.BackupSetID, at time
 	return PrunePlan{Set: set, Verdicts: verdicts, Records: records, RetentionIsOverride: bs.RetentionIsOverride(), Retention: bs.Retention, HomePlan: homePlan, Slots: slots, SetAside: setAside}, nil
 }
 
-func (s *Service) recordsForRetention(ctx context.Context, set model.BackupSetID) ([]state.Record, error) {
+func (s *Service) existingBackups(ctx context.Context, set model.BackupSetID) ([]state.Record, error) {
 	records, err := s.Journal.ListByBackupSet(ctx, set)
 	if err != nil {
 		return nil, err
 	}
-	deletions, ok := s.Journal.(interface {
-		RetentionDeletedArtifacts(ctx context.Context, set model.BackupSetID) (map[model.ArtifactID]bool, error)
-	})
-	if !ok {
-		return records, nil
-	}
-	deleted, err := deletions.RetentionDeletedArtifacts(ctx, set)
-	if err != nil {
-		return nil, err
-	}
-	kept := records[:0:0]
-	for _, rec := range records {
-		if deleted[rec.Artifact] && !hasActiveCopy(rec) {
-			continue
-		}
-		kept = append(kept, rec)
-	}
-	return kept, nil
-}
-
-func hasActiveCopy(rec state.Record) bool {
-	for _, p := range rec.Placements {
-		if p.Status == state.PlacementActive {
-			return true
-		}
-	}
-	return false
+	return state.ExistingBackups(records), nil
 }
 
 type loggedDeletions struct {
@@ -513,7 +487,7 @@ func (s *Service) confirmRestorePoint(ctx context.Context, at time.Time, src con
 // set an operator has since removed, but FR-20 has nothing to check
 // containment against for one, so preview/apply refuse rather than guess.
 func (s *Service) pruneInputsFor(ctx context.Context, set model.BackupSetID) ([]state.Record, config.BackupSet, error) {
-	records, err := s.recordsForRetention(ctx, set)
+	records, err := s.existingBackups(ctx, set)
 	if err != nil {
 		return nil, config.BackupSet{}, fmt.Errorf("app: prune: listing %s: %w", set, err)
 	}

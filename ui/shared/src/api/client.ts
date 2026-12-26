@@ -3625,7 +3625,8 @@ function fromWireRecoverManyItem(i: WireRecoveryManyItem): RecoverManyItem {
 function fromWireRecoverManyTotals(t: WireRecoveryManyTotals): RecoverManyTotals {
   return {
     count: t.count, ready: t.ready, recovered: t.recovered, failed: t.failed, skipped: t.skipped,
-    needsThaw: t.needs_thaw, quarantined: t.quarantined, unrecoverable: t.unrecoverable, bytes: t.bytes
+    needsThaw: t.needs_thaw, quarantined: t.quarantined, unrecoverable: t.unrecoverable, bytes: t.bytes,
+    ...(t.deleted_by_retention ? { deletedByRetention: t.deleted_by_retention } : {})
   };
 }
 
@@ -3705,6 +3706,7 @@ function cancelledResult(plan: RecoverManyPlan, finished: Map<string, RecoverMan
     totals: {
       count: items.length, ready: 0, recovered: count("recovered"), failed: count("failed"), skipped: count("skipped"),
       needsThaw: count("needs_thaw"), quarantined: count("quarantined"), unrecoverable: count("unrecoverable"),
+      ...(count("deleted_by_retention") ? { deletedByRetention: count("deleted_by_retention") } : {}),
       bytes: items.reduce((n, i) => n + (i.status === "recovered" ? (i.bytes ?? 0) : 0), 0)
     }
   };

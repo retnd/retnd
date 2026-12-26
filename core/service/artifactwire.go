@@ -41,6 +41,7 @@ func ArtifactWire(a Artifact) apicontract.Artifact {
 		BackupSetID:             a.BackupSetID,
 		Checksum:                a.Checksum,
 		ChecksumAlgorithm:       a.ChecksumAlgorithm,
+		DeletedByRetention:      a.DeletedByRetention,
 		DiscoveredAt:            wireTime(a.DiscoveredAt),
 		ID:                      a.ID,
 		LocalPath:               a.LocalPath,

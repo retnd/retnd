@@ -165,6 +165,8 @@ type Artifact struct {
 	// case with no remote source left to re-ingest from.
 	Quarantined             bool
 	QuarantineIrrecoverable bool
+
+	DeletedByRetention bool
 	// QuarantineReason is the literal diagnostic sentence recorded on the
 	// journal transition that quarantined this artifact (issue #308): the
 	// same append-only state_transitions.detail text issue #284's CLI
@@ -659,6 +661,8 @@ func toServiceArtifact(rec state.Record, mediums mediumIndex, configured configu
 	default:
 		a.Validation = "failed"
 	}
+
+	a.DeletedByRetention = rec.DeletedByRetention
 
 	switch lifecycle.State(rec.State) {
 	case lifecycle.Quarantined:

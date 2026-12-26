@@ -147,6 +147,7 @@ func TestIssue1831_EveryJournalColumnIsDecidedForTheStalenessCheck(t *testing.T)
 		"Record.Remote.Hash":                          true,
 		"Record.Remote.HashAlg":                       true,
 		"Record.Remote.ModTime":                       true,
+		"Record.DeletedByRetention":                   true,
 		"Record.Remote.Size":                          true,
 		"Record.RemoteDeleteError":                    true,
 		"Record.RemoteDeletedAt":                      true,

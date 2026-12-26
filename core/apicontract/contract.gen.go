@@ -37,7 +37,7 @@ const (
 // hashes api/v1/openapi.json and compares. The full byte-for-byte
 // comparison still lives in scripts/api/check-contract-drift.sh, which is
 // the only thing that can also catch a hand edit to the body of this file.
-const ContractSHA256 = "04daa644b164654dd09a31fe485fdce22f45955a3b8fc5cec496bb28f2fa1a28"
+const ContractSHA256 = "9cc082fc36cb53943fc141aa09d82fce4c96c5eb8e18b5806cdc13f0ab41328c"
 
 // ErrorCode is a stable, machine-readable failure token. The human-readable
 // message beside it on the wire MAY change without notice; this may not.
@@ -2762,6 +2762,7 @@ type Artifact struct {
 	BackupSetID             string            `json:"backup_set_id"`
 	Checksum                string            `json:"checksum,omitempty"`
 	ChecksumAlgorithm       string            `json:"checksum_algorithm,omitempty"`
+	DeletedByRetention      bool              `json:"deleted_by_retention,omitempty"`
 	DiscoveredAt            string            `json:"discovered_at"`
 	ID                      string            `json:"id"`
 	LocalPath               string            `json:"local_path"`
@@ -4744,15 +4745,16 @@ type RecoveryManyResult struct {
 // RecoveryManyTotals is counts of the rows of a plan or a result, and the bytes they come
 // to.
 type RecoveryManyTotals struct {
-	Bytes         int64 `json:"bytes"`
-	Count         int   `json:"count"`
-	Failed        int   `json:"failed"`
-	NeedsThaw     int   `json:"needs_thaw"`
-	Quarantined   int   `json:"quarantined"`
-	Ready         int   `json:"ready"`
-	Recovered     int   `json:"recovered"`
-	Skipped       int   `json:"skipped"`
-	Unrecoverable int   `json:"unrecoverable"`
+	Bytes              int64 `json:"bytes"`
+	Count              int   `json:"count"`
+	DeletedByRetention int   `json:"deleted_by_retention,omitempty"`
+	Failed             int   `json:"failed"`
+	NeedsThaw          int   `json:"needs_thaw"`
+	Quarantined        int   `json:"quarantined"`
+	Ready              int   `json:"ready"`
+	Recovered          int   `json:"recovered"`
+	Skipped            int   `json:"skipped"`
+	Unrecoverable      int   `json:"unrecoverable"`
 }
 
 // RecoveryMintRequest is POST /backups/{source}/{set}/{name}/recovery. Asks for one

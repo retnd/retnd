@@ -74,8 +74,24 @@ func (s *Service) discoverOne(ctx context.Context, source transport.Source, bs c
 	// bracket around the whole pass (startPass/endPass) drops the record.
 	if err == nil {
 		s.unreadableState().observe(bs.ID, res, s.now())
+		s.flagReusedDeletedNames(ctx, res)
 	}
 	return res, err
+}
+
+func (s *Service) flagReusedDeletedNames(ctx context.Context, res discovery.Result) {
+	for _, rec := range res.ReusedDeletedName {
+		_, err := lifecycle.Advance(ctx, s.lifecycleDeps(), state.Transition{
+			Artifact: rec.Artifact,
+			Key:      "reused-deleted-name:" + rec.Artifact.String() + ":" + fmt.Sprint(rec.UpdatedAt.UnixNano()),
+			From:     string(lifecycle.Complete),
+			To:       string(lifecycle.QuarantinedLost),
+			Detail:   fmt.Sprintf("the source now holds a different file named %s, and retention had deleted the backup of the old one on purpose, so the new content is not backed up: rename it at the source or remove the old name from the source, then run a cycle", rec.Artifact.Name),
+		})
+		if err != nil {
+			s.logger().Error(ctx, "reused-deleted-name", fmt.Errorf("flagging %s: %w", rec.Artifact, err))
+		}
+	}
 }
 
 // attemptKey derives the idempotency-key base every lifecycle step this

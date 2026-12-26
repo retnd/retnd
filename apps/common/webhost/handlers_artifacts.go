@@ -67,6 +67,7 @@ type artifactResponse struct {
 	Quarantined             bool   `json:"quarantined"`
 	QuarantineIrrecoverable bool   `json:"quarantine_irrecoverable"`
 	QuarantineReason        string `json:"quarantine_reason,omitempty"`
+	DeletedByRetention      bool   `json:"deleted_by_retention,omitempty"`
 	// Retirement is issue #1528's record of a RETIRED backup; absent for
 	// every other state.
 	Retirement *retirementRecordResponse `json:"retirement,omitempty"`
@@ -189,6 +190,7 @@ func toArtifactResponse(a service.Artifact) artifactResponse {
 		Quarantined:             a.Quarantined,
 		QuarantineIrrecoverable: a.QuarantineIrrecoverable,
 		QuarantineReason:        a.QuarantineReason,
+		DeletedByRetention:      a.DeletedByRetention,
 		RetentionTier:           a.RetentionTier,
 		RetentionPolicy:         retentionPolicyOf(a),
 		Placements:              toPlacementResponses(a.Placements),

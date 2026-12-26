@@ -104,17 +104,17 @@ func TestAnAbsentCopyIsExplainedOnlyByARowWrittenBeforeTheDelete_1707(t *testing
 	ctx := context.Background()
 	rec, _ := j.Get(ctx, artifact)
 
-	if _, ok, err := j.ExplainAbsence(ctx, rec, MediumLocal, time.Now()); err != nil || ok {
+	if _, ok, err := j.ExplainAbsence(ctx, rec, MediumLocal, "", time.Now()); err != nil || ok {
 		t.Fatalf("no row explained an absence: %v, %v", ok, err)
 	}
-	if _, ok, _ := j.ExplainAbsence(ctx, rec, "", time.Now()); ok {
+	if _, ok, _ := j.ExplainAbsence(ctx, rec, "", "", time.Now()); ok {
 		t.Fatal("no row explained the absence of every copy")
 	}
 
 	if _, err := j.RecordRetentionIntent(ctx, artifact, MediumLocal, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	d, ok, err := j.ExplainAbsence(ctx, rec, MediumLocal, time.Now())
+	d, ok, err := j.ExplainAbsence(ctx, rec, MediumLocal, "", time.Now())
 	if err != nil || !ok || !d.Confirmed() {
 		t.Fatalf("an open intent with the copy absent: %+v, %v, %v", d, ok, err)
 	}
@@ -122,7 +122,7 @@ func TestAnAbsentCopyIsExplainedOnlyByARowWrittenBeforeTheDelete_1707(t *testing
 		t.Fatalf("explaining an open intent left the placement %s", got)
 	}
 	rec, _ = j.Get(ctx, artifact)
-	if _, ok, _ := j.ExplainAbsence(ctx, rec, "", time.Now()); !ok {
+	if _, ok, _ := j.ExplainAbsence(ctx, rec, "", "", time.Now()); !ok {
 		t.Fatal("a confirmed delete did not explain every copy being gone")
 	}
 }
@@ -141,7 +141,7 @@ func TestAnOpenIntentIsStaleOnceACheckPassedAfterIt_1707(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec, _ := j.Get(ctx, artifact)
-	if _, ok, err := j.ExplainAbsence(ctx, rec, MediumLocal, time.Now()); err != nil || ok {
+	if _, ok, err := j.ExplainAbsence(ctx, rec, MediumLocal, "", time.Now()); err != nil || ok {
 		t.Fatalf("a stale intent explained a loss: %v, %v", ok, err)
 	}
 	if got := placementOf1707(t, j, artifact).Status; got != PlacementActive {
@@ -164,7 +164,7 @@ func TestAConfirmedRowDoesNotExplainACopyThatCameBackAfterIt_1707(t *testing.T) 
 		t.Fatal(err)
 	}
 	rec, _ := j.Get(ctx, artifact)
-	if _, ok, _ := j.ExplainAbsence(ctx, rec, MediumLocal, time.Now()); ok {
+	if _, ok, _ := j.ExplainAbsence(ctx, rec, MediumLocal, "", time.Now()); ok {
 		t.Fatal("a delete from before the copy was put back explained it vanishing again")
 	}
 }
@@ -222,5 +222,68 @@ func TestMigration0030LeavesEveryExistingRowAsItWas_1707(t *testing.T) {
 	}
 	if rows, err := again.RetentionDeletionsOf(ctx, artifact); err != nil || len(rows) != 0 {
 		t.Fatalf("0030 invented %d rows: %v", len(rows), err)
+	}
+}
+
+func TestAConfirmedRowExplainsNothingOnceTheCopyIsActiveAgain_NoClockCompared_1707(t *testing.T) {
+	j, _, artifact, location := retentionFixture1707(t)
+	ctx := context.Background()
+	id, _ := j.RecordRetentionIntent(ctx, artifact, MediumLocal, time.Now())
+	if err := j.ConfirmRetentionDeletion(ctx, id, time.Now().Add(24*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	size := int64(4096)
+	if _, err := j.RecordTransition(ctx, Transition{
+		Artifact: artifact, Key: "readopt-future", From: "COMPLETE", To: "COMPLETE", OccurredAt: time.Now().UTC(),
+		Placement: &PlacementUpdate{Medium: MediumLocal, Location: location, Size: &size, Hash: "abc123", HashAlg: "sha256", Status: PlacementActive},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rec, _ := j.Get(ctx, artifact)
+	if rec.DeletedByRetention {
+		t.Fatal("a copy that is ACTIVE again was still read as deleted by retention")
+	}
+	if _, ok, _ := j.ExplainAbsence(ctx, rec, MediumLocal, location, time.Now()); ok {
+		t.Fatal("a confirmed delete with a removal time in the future explained a copy that came back and then vanished")
+	}
+}
+
+func TestAnOpenIntentAtAnotherLocationExplainsNothing_1707(t *testing.T) {
+	j, _, artifact, _ := retentionFixture1707(t)
+	ctx := context.Background()
+	if _, err := j.RecordRetentionIntent(ctx, artifact, MediumLocal, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	rec, _ := j.Get(ctx, artifact)
+	if _, ok, _ := j.ExplainAbsence(ctx, rec, MediumLocal, "/somewhere/else/old.dump", time.Now()); ok {
+		t.Fatal("an intent for one path explained the absence of a copy at another")
+	}
+}
+
+func TestARecordIsDeletedByRetentionOnlyWithAConfirmedRowAndNoActiveCopy_1707(t *testing.T) {
+	j, _, artifact, _ := retentionFixture1707(t)
+	ctx := context.Background()
+	rec, _ := j.Get(ctx, artifact)
+	if rec.DeletedByRetention {
+		t.Fatal("a live backup was read as deleted by retention")
+	}
+	id, _ := j.RecordRetentionIntent(ctx, artifact, MediumLocal, time.Now())
+	rec, _ = j.Get(ctx, artifact)
+	if rec.DeletedByRetention {
+		t.Fatal("an open intent was read as a deletion")
+	}
+	if err := j.ConfirmRetentionDeletion(ctx, id, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	rec, _ = j.Get(ctx, artifact)
+	listed, err := j.ListByBackupSet(ctx, artifact.Set)
+	if err != nil || len(listed) != 1 {
+		t.Fatalf("list: %v, %v", listed, err)
+	}
+	if !rec.DeletedByRetention || !listed[0].DeletedByRetention {
+		t.Fatalf("a confirmed delete with no copy left: Get %v, List %v, want both true", rec.DeletedByRetention, listed[0].DeletedByRetention)
+	}
+	if got := ExistingBackups(listed); len(got) != 0 {
+		t.Fatalf("ExistingBackups kept %d deleted backups", len(got))
 	}
 }

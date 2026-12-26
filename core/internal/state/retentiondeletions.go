@@ -210,11 +210,64 @@ func (j *Journal) RetentionDeletedArtifacts(ctx context.Context, set model.Backu
 	return out, rows.Err()
 }
 
-type AbsenceExplainer interface {
-	ExplainAbsence(ctx context.Context, rec Record, medium string, at time.Time) (RetentionDeletion, bool, error)
+func confirmedDeletionsFor(ctx context.Context, q querier, artifactWhere string, args ...any) (map[int64]bool, error) {
+	rows, err := q.QueryContext(ctx,
+		`SELECT DISTINCT d.artifact_id FROM retention_deletions d
+		  WHERE d.removed_at IS NOT NULL
+		    AND d.artifact_id IN (SELECT a.id FROM artifacts a WHERE `+artifactWhere+`)`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("state: read retention deletes: %w", err)
+	}
+	defer rows.Close()
+	out := map[int64]bool{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("state: scan retention delete: %w", err)
+		}
+		out[id] = true
+	}
+	return out, rows.Err()
 }
 
-func (j *Journal) ExplainAbsence(ctx context.Context, rec Record, medium string, at time.Time) (RetentionDeletion, bool, error) {
+var durableStates = map[string]bool{
+	"COMMITTED": true, "REMOTE_DELETE_PENDING": true, "REMOTE_RETAINED": true, "COMPLETE": true,
+}
+
+func deletedByRetention(rec Record, hasConfirmedRow bool) bool {
+	if !hasConfirmedRow || !durableStates[rec.State] {
+		return false
+	}
+	for _, p := range rec.Placements {
+		if p.Status == PlacementActive {
+			return false
+		}
+	}
+	return true
+}
+
+func ExistingBackups(records []Record) []Record {
+	out := make([]Record, 0, len(records))
+	for _, rec := range records {
+		if !rec.DeletedByRetention {
+			out = append(out, rec)
+		}
+	}
+	return out
+}
+
+func (d RetentionDeletion) Sentence() string {
+	if d.RemovedAt == nil {
+		return "retention was deleting the copy on " + d.Medium
+	}
+	return "deleted by retention: the copy on " + d.Medium + " was removed on purpose at " + d.RemovedAt.UTC().Format(time.RFC3339)
+}
+
+type AbsenceExplainer interface {
+	ExplainAbsence(ctx context.Context, rec Record, medium, location string, at time.Time) (RetentionDeletion, bool, error)
+}
+
+func (j *Journal) ExplainAbsence(ctx context.Context, rec Record, medium, location string, at time.Time) (RetentionDeletion, bool, error) {
 	all, err := j.RetentionDeletionsOf(ctx, rec.Artifact)
 	if err != nil {
 		return RetentionDeletion{}, false, err
@@ -228,20 +281,25 @@ func (j *Journal) ExplainAbsence(ctx context.Context, rec Record, medium string,
 		return RetentionDeletion{}, false, nil
 	}
 	for _, d := range all {
-		if d.Medium != medium {
+		if d.Medium != medium || (location != "" && d.Location != location) {
 			continue
 		}
 		if d.Confirmed() {
 			for _, p := range rec.Placements {
-				if p.Medium == medium && p.Status == PlacementActive && p.UpdatedAt.After(*d.RemovedAt) {
+				if p.Medium == medium && p.Status == PlacementActive {
 					return RetentionDeletion{}, false, nil
 				}
 			}
 			return d, true, nil
 		}
 		for _, p := range rec.Placements {
-			if p.Medium == medium && p.Status == PlacementActive && p.AssuranceState == AssurancePassed &&
-				p.LastCheckedAt != nil && p.LastCheckedAt.After(d.DecidedAt) {
+			if p.Medium != medium || p.Status != PlacementActive {
+				continue
+			}
+			if p.Location != d.Location {
+				return RetentionDeletion{}, false, nil
+			}
+			if p.AssuranceState == AssurancePassed && p.LastCheckedAt != nil && p.LastCheckedAt.After(d.DecidedAt) {
 				return RetentionDeletion{}, false, nil
 			}
 		}

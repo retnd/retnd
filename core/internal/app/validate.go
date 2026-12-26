@@ -179,7 +179,7 @@ func (s *Service) ValidateArtifact(ctx context.Context, id model.ArtifactID, opt
 		return result, nil
 	}
 	if checks.Absent {
-		if why, ok := s.retentionDeleted(ctx, rec, checks.AbsentMedium); ok {
+		if why, ok := s.retentionDeleted(ctx, rec, checks.AbsentMedium, ""); ok {
 			result.Checked, result.Passed, result.Reason = false, true, why
 			return result, nil
 		}
@@ -231,12 +231,12 @@ func (s *Service) ValidateArtifact(ctx context.Context, id model.ArtifactID, opt
 // pass the zero value: `quarantine revalidate` and `quarantine reinstate`
 // name no artifact-specific cost the operator has authorised, so neither
 // spends egress, and neither can reach the one class that would.
-func (s *Service) retentionDeleted(ctx context.Context, rec state.Record, medium string) (string, bool) {
+func (s *Service) retentionDeleted(ctx context.Context, rec state.Record, medium, location string) (string, bool) {
 	explainer, ok := s.Journal.(state.AbsenceExplainer)
 	if !ok {
 		return "", false
 	}
-	d, explained, err := explainer.ExplainAbsence(ctx, rec, medium, s.now())
+	d, explained, err := explainer.ExplainAbsence(ctx, rec, medium, location, s.now())
 	if err != nil || !explained {
 		return "", false
 	}

@@ -69,13 +69,14 @@ const STATUS_LABEL: Record<RecoverManyItem["status"], string> = {
   skipped: "Skipped",
   needs_thaw: "Needs a thaw",
   quarantined: "Quarantined",
-  unrecoverable: "Lost"
+  unrecoverable: "Lost",
+  deleted_by_retention: "Deleted by retention"
 };
 /** One picture per status from the shared icon registry, so the state is never
  *  carried by colour alone (the word beside it says it too). */
 const STATUS_ICON: Record<RecoverManyItem["status"], IconName> = {
   ready: "status-idle", recovered: "success", failed: "failure", skipped: "status-idle",
-  needs_thaw: "warning", quarantined: "quarantine", unrecoverable: "failure"
+  needs_thaw: "warning", quarantined: "quarantine", unrecoverable: "failure", deleted_by_retention: "status-idle"
 };
 
 type Phase =
@@ -407,7 +408,7 @@ function PreFlight({ plan, failure, sinceMissing }: { plan: RecoverManyPlan | nu
     <section className="aop" aria-label="Pre-flight" data-testid="preflight">
       <strong>Pre-flight: nothing has been read yet</strong>
       <div data-testid="preflight-summary">
-        {t.count + " backups: " + t.ready + " to recover (" + bytes(t.bytes) + "), " + t.needsThaw + " need a thaw, " + t.quarantined + " quarantined, " + t.unrecoverable + " lost, " + (t.skipped - encrypted) + " not restore points, " + encrypted + " encrypted, open by hand."}
+        {t.count + " backups: " + t.ready + " to recover (" + bytes(t.bytes) + "), " + t.needsThaw + " need a thaw, " + t.quarantined + " quarantined, " + t.unrecoverable + " lost, " + (t.deletedByRetention ? t.deletedByRetention + " deleted by retention, " : "") + (t.skipped - encrypted) + " not restore points, " + encrypted + " encrypted, open by hand."}
       </div>
       {plan.freeBytes !== undefined ? (
         <div style={{ color: "var(--text-2)" }} data-testid="preflight-space">
@@ -474,6 +475,7 @@ function Summary({ result }: { result: RecoverManyResult }) {
         <li>{"Needs a thaw: " + t.needsThaw}</li>
         <li>{"Quarantined: " + t.quarantined}</li>
         <li>{"Lost: " + t.unrecoverable}</li>
+        {t.deletedByRetention ? <li>{"Deleted by retention: " + t.deletedByRetention}</li> : null}
       </ul>
       <div>{"Each recovered file was matched to the digest recorded when it was ingested before it was placed. " + bytes(t.bytes) + " in all."}</div>
       {result.target.kind === "source" && t.recovered > 0 ? (

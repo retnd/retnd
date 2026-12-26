@@ -131,7 +131,7 @@ func (s *Service) BuildHealthReport(ctx context.Context, versionInfo VersionInfo
 	anyUncovered := false
 	for _, src := range s.Config.Sources {
 		for _, bs := range src.BackupSets {
-			records, err := s.Journal.ListByBackupSet(ctx, bs.ID)
+			records, err := s.existingBackups(ctx, bs.ID)
 			if err != nil {
 				return health.Report{}, fmt.Errorf("app: health: listing %s: %w", bs.ID, err)
 			}
@@ -324,7 +324,7 @@ func (s *Service) retainedCount(ctx context.Context, sets []health.BackupSetHeal
 		if configured[id.String()] {
 			continue
 		}
-		records, err := s.Journal.ListByBackupSet(ctx, id)
+		records, err := s.existingBackups(ctx, id)
 		if err != nil {
 			return 0, fmt.Errorf("app: health: listing %s: %w", id, err)
 		}

@@ -161,6 +161,7 @@ PACKAGES = (
     "./internal/state/",
     "./internal/reconcile/",
     "./internal/revalidate/",
+    "./internal/discovery/",
 )
 
 PRUNE_GO = "core/internal/retention/prune.go"
@@ -169,6 +170,9 @@ LASTKNOWNGOOD_GO = "core/internal/retention/lastknowngood.go"
 LOCALCHECK_GO = "core/internal/reconcile/localcheck.go"
 REVALIDATE_GO = "core/internal/revalidate/revalidate.go"
 RETENTIONDELETIONS_GO = "core/internal/state/retentiondeletions.go"
+SELECT_GO = "core/internal/revalidate/select.go"
+DISCOVERY_GO = "core/internal/discovery/discovery.go"
+SERVICE_RETENTION_GO = "core/service/retention.go"
 APP_PRUNE_GO = "core/internal/app/prune.go"
 RETENTIONAPPLY_GO = "core/cmd/retnd/retentionapply.go"
 RETENTIONAPPLYEVIDENCE_TEST_GO = "core/service/retentionapplyevidence_test.go"
@@ -223,8 +227,36 @@ FAILED_REMOVE_KEEPS_INTENT = plant(
     "\t\t\tverdicts[i].Action = PruneRefuse\n\t\t\tverdicts[i].Reason = fmt.Sprintf(\"delete failed",
 )
 PREVIEW_STILL_LISTS_DELETED = plant(
-    "\t\tif deleted[rec.Artifact] && !hasActiveCopy(rec) {",
-    "\t\tif false && deleted[rec.Artifact] && !hasActiveCopy(rec) {",
+    "\tif !hasConfirmedRow || !durableStates[rec.State] {\n\t\treturn false\n\t}",
+    "\tif true {\n\t\treturn false\n\t}",
+)
+SELECT_DUE_KEEPS_DELETED = plant(
+    "\t\tif rec.DeletedByRetention || !eligibleStates[lifecycle.State(rec.State)] {\n\t\t\tcontinue\n\t\t}\n\t\tif key, ok := dueKey(",
+    "\t\tif !eligibleStates[lifecycle.State(rec.State)] {\n\t\t\tcontinue\n\t\t}\n\t\tif key, ok := dueKey(",
+)
+SELECT_ELIGIBLE_KEEPS_DELETED = plant(
+    "\t\tif !rec.DeletedByRetention && eligibleStates[lifecycle.State(rec.State)] {",
+    "\t\tif eligibleStates[lifecycle.State(rec.State)] {",
+)
+EXISTING_BACKUPS_KEEPS_ALL = plant(
+    "\t\tif !rec.DeletedByRetention {\n\t\t\tout = append(out, rec)",
+    "\t\tif true {\n\t\t\tout = append(out, rec)",
+)
+CAME_BACK_STILL_EXPLAINED = plant(
+    "\t\t	\tif p.Medium == medium && p.Status == PlacementActive {\n\t\t\t\t\treturn RetentionDeletion{}, false, nil",
+    "\t\t	\tif false && p.Medium == medium && p.Status == PlacementActive {\n\t\t\t\t\treturn RetentionDeletion{}, false, nil",
+)
+LOCATION_IGNORED = plant(
+    "\t\tif d.Medium != medium || (location != \"\" && d.Location != location) {",
+    "\t\tif d.Medium != medium {",
+)
+REUSED_NAME_NOT_FLAGGED = plant(
+    "func sameObject(recorded, listed state.RemoteIdentity) bool {\n",
+    "func sameObject(recorded, listed state.RemoteIdentity) bool {\n\treturn true\n",
+)
+RESTART_LEAVES_MEDIUM_INTENT = plant(
+    "\t\t\tif err := journal.WithdrawRetentionIntent(context.Background(), intent.ID); err != nil {\n\t\t\t\tlogger.Error(context.Background(), \"settle-interrupted-retention-delete\", err)\n\t\t\t}\n\t\t\tcontinue",
+    "\t\t\tcontinue",
 )
 
 # -- apply-deletes-nothing: the cheapest way to pass every "what
@@ -562,8 +594,36 @@ def body(root: Path, dry_run: bool) -> int:
         expect_gate_fails(tracker, tally, "a failed remove that leaves its intent open", d, "want an intent then a withdraw", DELETE_RECORD_PATTERN)
 
         d = mutant("preview-still-lists-deleted")
-        tracker.swap(d / APP_PRUNE_GO, PREVIEW_STILL_LISTS_DELETED[0], PREVIEW_STILL_LISTS_DELETED[1])
+        tracker.swap(d / RETENTIONDELETIONS_GO, PREVIEW_STILL_LISTS_DELETED[0], PREVIEW_STILL_LISTS_DELETED[1])
         expect_gate_fails(tracker, tally, "a preview that still lists a backup retention deleted", d, "still names a backup that was deleted on purpose", DELETE_RECORD_PATTERN)
+
+        d = mutant("select-due-keeps-deleted")
+        tracker.swap(d / SELECT_GO, SELECT_DUE_KEEPS_DELETED[0], SELECT_DUE_KEEPS_DELETED[1])
+        expect_gate_fails(tracker, tally, "a scrub selection that lets deleted backups take the places", d, "want only the live copy", DELETE_RECORD_PATTERN)
+
+        d = mutant("select-eligible-keeps-deleted")
+        tracker.swap(d / SELECT_GO, SELECT_ELIGIBLE_KEEPS_DELETED[0], SELECT_ELIGIBLE_KEEPS_DELETED[1])
+        expect_gate_fails(tracker, tally, "an eligibility list that includes deleted backups", d, "want only the live copy", DELETE_RECORD_PATTERN)
+
+        d = mutant("existing-backups-keeps-all")
+        tracker.swap(d / RETENTIONDELETIONS_GO, EXISTING_BACKUPS_KEEPS_ALL[0], EXISTING_BACKUPS_KEEPS_ALL[1])
+        expect_gate_fails(tracker, tally, "the one function of existing backups that keeps the deleted ones", d, "ExistingBackups kept", DELETE_RECORD_PATTERN)
+
+        d = mutant("came-back-still-explained")
+        tracker.swap(d / RETENTIONDELETIONS_GO, CAME_BACK_STILL_EXPLAINED[0], CAME_BACK_STILL_EXPLAINED[1])
+        expect_gate_fails(tracker, tally, "a copy that came back and vanished again, explained by the old delete", d, "explained a copy that came back", DELETE_RECORD_PATTERN)
+
+        d = mutant("location-ignored")
+        tracker.swap(d / RETENTIONDELETIONS_GO, LOCATION_IGNORED[0], LOCATION_IGNORED[1])
+        expect_gate_fails(tracker, tally, "an intent for one path explaining the absence of another", d, "another", DELETE_RECORD_PATTERN)
+
+        d = mutant("reused-name-not-flagged")
+        tracker.swap(d / DISCOVERY_GO, REUSED_NAME_NOT_FLAGGED[0], REUSED_NAME_NOT_FLAGGED[1])
+        expect_gate_fails(tracker, tally, "a new file under a deleted name that reads healthy", d, "not backed up", DELETE_RECORD_PATTERN)
+
+        d = mutant("restart-leaves-medium-intent")
+        tracker.swap(d / SERVICE_RETENTION_GO, RESTART_LEAVES_MEDIUM_INTENT[0], RESTART_LEAVES_MEDIUM_INTENT[1])
+        expect_gate_fails(tracker, tally, "an unfinished medium note that survives a restart", d, "want none", DELETE_RECORD_PATTERN)
 
         tracker.stale_summary()
         stale_count = tracker.stale_count

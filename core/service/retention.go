@@ -803,6 +803,9 @@ func settleInterruptedDeletes(journal *state.Journal, logger *obs.Logger, operat
 	}
 	for _, intent := range open {
 		if intent.Medium != state.MediumLocal {
+			if err := journal.WithdrawRetentionIntent(context.Background(), intent.ID); err != nil {
+				logger.Error(context.Background(), "settle-interrupted-retention-delete", err)
+			}
 			continue
 		}
 		_, statErr := os.Stat(intent.Location)
