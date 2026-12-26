@@ -478,6 +478,9 @@ func (b *BackupService) planManyItem(ctx context.Context, a Artifact, copySel st
 			return it, err
 		}
 		it.Status, it.Code, it.Message = RecoverManyUnrecoverable, re.Code, re.Message
+		if re.Code == RecoveryCopyEncrypted {
+			it.Status = RecoverManySkipped
+		}
 		return it, nil
 	}
 	it.Copy = plan.resolved.Copy.Medium

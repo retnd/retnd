@@ -842,6 +842,7 @@ There is no role on `AuthContext`, so every authenticated caller can recover eve
 
 Recovery runs inside written budgets (`core/internal/recovery/budget`, #983), and every one is a refusal at the moment of spend:
 
+- **`409 RECOVERY_COPY_ENCRYPTED`** when the only copy that could be read is encrypted. Recovery does not decrypt: the message names the key, the object and the `retnd encryption decrypt` command, and nothing is read, billed or marked damaged. A plaintext copy of the backup is used instead when there is one.
 - **`429` with `Retry-After`** when a budget is full. `RECOVERY_READS_BUSY` (this host already runs its ceiling of full reads of retained copies), `RECOVERY_DESTINATION_BUSY` (the same, against that one destination) and `RECOVERY_DOWNLOADS_BUSY` (the process already streams its ceiling of downloads). Nothing was read, nothing was billed, and the grant is not spent: ask again with the same link.
 - **`507`** for `RECOVERY_BELOW_RESERVE`, when staging the copy would take the staging filesystem under its free-space reserve, and `RECOVERY_NO_SPACE` when it filled anyway.
 - Two operators asking for the same copy at the same moment share one read: a staged recovery shares the staging read, and a download shares the preparation read that builds its chunk index. Each is handed their own file or stream and writes their own audit row. The preparation read takes a read slot for its duration; the streaming after it takes none, because it is paced by the client and can take hours. It is bounded by the download-stream ceiling instead, which the first request takes and the grant keeps until it is spent.
@@ -940,6 +941,14 @@ reference that could be parsed back. `EncryptionKeyStatus` gains `provider`, `ch
 `resolvability` value `not_checked`, which a key list answers for an external key that no operation has
 resolved yet, because the list runs no command. The re-encryption dry run states the bytes per
 medium and the copies with no recorded size.
+`POST /encryption/policy/reset` (optional body `{give_up_keys}`) is refused with `ENCRYPTION_KEY_IN_USE`
+in the same case for a kept reference or the current external provider, and a `forget_previous` that
+names a reference which does not resolve is refused while ACTIVE copies record a key that no reference
+still yielding a key opens, superseded or not. `give_up_keys`, on either, names the keys whose copies
+the caller gives up for good; the refusal names them. Both are refused with `OPERATION_ALREADY_RUNNING` while a backup cycle holds the run lock, in this
+process or in a one-shot run that holds the copies lock beside the journal. The dry run names a copy in a disabled set, in a set no longer in the
+configuration, or in a backup that is not COMPLETE, as refused with `set_disabled`, `set_not_configured`
+or `backup_not_complete` and the reason, and a run does not touch it.
 
 ### A kopia set says it is satisfied by the repository
 

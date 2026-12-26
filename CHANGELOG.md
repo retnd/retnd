@@ -4,6 +4,8 @@
 
 - An upload to a storage medium no longer replaces an object the journal has no record of, plaintext or encrypted. Before the first upload of a copy I ask the medium whether the key is free (one HEAD request, none for a move that resumes), claim it in the journal (migration 0029, a new table, backfilled for moves that may already have uploaded) and write it; on S3 the write is conditional (`If-None-Match: *`) so the check and the write are one step. The claim carries a random id that goes with the object as metadata (`x-amz-meta-retnd-claim`, nothing secret or personal), so a taken key is written over only when it is mine: my own unfinished earlier attempt (a crash or a lost answer, ciphertext re-copies included, because the id on the object matches), an object a placement row names, or a plaintext object of the artifact's size whose bytes hash to its recorded digest. A claim left behind by a failed upload no longer lets a stranger's object be replaced, and a move planned by 0.8.1 and still copying cannot prove anything is its own, so it goes on only over its plaintext bytes and refuses the rest. Anything else is refused: the move ends ABANDONED with the reason, the local copy stays active, nothing is deleted from the medium, a medium to medium move does not download its source, and I do not ask again for six hours. A refusal is not silent any more: the set reads DEGRADED for as long as it stands (one alert, not one per retry), `retnd status`, `retnd artifacts <id>` and the artifact page name it with the next step, and `retnd run` prints a line naming each file. This closes the case where a lost journal, a journal restored from an older backup, a name the source writes again after the way back to 0.8.1, or a second installation on the same bucket and prefix uploaded over the only copy of an older backup and the set read complete. Discarding a failed destination now needs the claim too. A local-directory medium writes under a temporary name and links it into place, with the claim id in a small side file next to the object. An endpoint that answers 501 to the header is asked once per process and then not again, and one that ignores it silently gets only the check just before the write. Moving a copy home no longer deletes a local file that was already at that name when the verify fails. See "An upload never replaces an object I have no record of" in docs/storage-mediums.md (Part of #1707).
 
+- `retnd recover` (every target, the browser download, a recovery of several and its plan, and the recovery test) now knows an encrypted copy from its record and refuses it before reading a byte, with `RECOVERY_COPY_ENCRYPTED` (exit 44, HTTP 409): it names the key and the object and prints the `retnd encryption decrypt` command, instead of failing with a size or checksum mismatch. Recover still does not decrypt. A plaintext copy of the same backup is used as before, and the encrypted one is never marked damaged. The pre-download check of a destination's own checksum now compares an encrypted copy's ciphertext with its recorded stored digest, not the plaintext digest, so it can no longer report a good encrypted copy as corrupt. Recovering several backups exits 32 and lists a backup that is only encrypted as "encrypted, open by hand" instead of exiting 0 with it counted as skipped; the printed command uses `--identity` for an external key (it has no bundle); a bad or missing plaintext copy beside an encrypted one says the encrypted one exists and how to open it; a journal that cannot say whether a copy is encrypted fails the recovery instead of reading it as plaintext; and the recovery test's reason for it is one short sentence. After an upgrade: a false "failed" that a recovery test of an older version recorded for a backup whose only copy is encrypted keeps holding retention's deletes for it until `retnd encryption verify <source/backup-set/backup> --allow-egress` has run (#1559).
+
 - Snapshot retention now reads the restore point it keeps in full, in the same operation, before it deletes an older snapshot of the same backup set, the way file retention does. Every apply that is about to delete something reads it again: no earlier read, no run's own verification and no operator verification stands in for it. The engine reads every file in it back, checks it and proves its packs are there, paced by `assurance.scrub.max_read_rate` for a local repository and counted as `snapshot_read`; the plan says the apply reads it first, with its size and the time that takes at the configured rate. Any file that fails to read means the read is not good and nothing is deleted; the next apply reads again. A repository that stops answering is incomplete, never damage, and the findings so far stay in the reason. A damaged restore point deletes nothing and is recorded; a read that could not run (cancelled, repository offline, no bytes read for 15 minutes; waiting for the read limiter does not count) deletes nothing and is not recorded as damage. Bad news recorded while the read runs holds that apply: a verification at any level that finds damage and a restore that fails reading content. The snapshot that was read has to still be in the repository and still good before every delete. The plan, the result, `retnd snapshot retention`, the operation result and the page say which, including a failure after the 202 and the reason the deletes were held. The apply answers `202` and goes on in the background when the read takes longer than a second, it does not hold the cycle lock while it reads, an operator can cancel it (a cancel answered before the first delete deletes nothing more), the warning is logged when the 15 minute limit fires, and a second apply for the same set is refused while one is reading. A newer snapshot arriving during the read does not make the confirmed deletes stale, as long as nothing else changed: the snapshot that was read is never deleted by that apply. A restore point whose reads keep not finishing is logged as a `snapshot_restore_point_unfinished` warning (#1844).
 - Snapshot retention refuses a new read of a backup set (on the same storage) while an earlier read that was given up on after the 15 minute limit is still blocked in a storage call, and says so, instead of starting another one on top of it (follow-up to #1844).
 
@@ -55,7 +57,7 @@ Worth reading before you upgrade:
 - Saving the Drives or Storage prices card in Settings writes the new `drives` or `storage_costs`
   key. 0.8.1 and older refuse those as unknown keys, so take them out before rolling back. Nothing
   writes them until you press Save, and an install that never does is untouched.
-- A config that carries the new `drives:` block is refused by 0.8.1 and older as an unknown key. A deployment without the block is untouched and reads no drive. To roll back, delete the block by hand. The new journal table `drive_readings` (migration 0025) stays behind and older releases never read it. See `docs/drive-life.md`.
+- A config that carries the new `drives:` block is refused by 0.8.1 and older as an unknown key. A deployment without the block is untouched and reads no drive. To roll back, delete the block by hand. The new journal table `drive_readings` (migration 0025) belongs to the journal change named below, and that one is a door of its own. See `docs/drive-life.md`.
 
 - A config that carries the new `assurance.priority` key (global, or in a backup set's own `assurance`
   block) is refused by 0.8.1 and older as an unknown key. The key is only written when somebody
@@ -65,8 +67,8 @@ Worth reading before you upgrade:
 - A config that carries the new `assurance.scrub.read_budget_per_day` key is refused by 0.8.1 and
   older as an unknown key. Only a config somebody wrote it into has it, so a deployment that
   never did is untouched; to roll back, delete the key by hand. This release also adds
-  migrations (`0026_scrub_budget_ledger.sql`, `0027_scrub_budget_changed_bytes.sql`) that an older build does not know about, so roll back
-  from a copy of the state directory, as you would for any migration.
+  migrations (`0026_scrub_budget_ledger.sql`, `0027_scrub_budget_changed_bytes.sql`) that an older build does not know about, and the
+  migrations bullet below says how to go back from them.
 
 - A config that carries the new `assurance.scrub.max_read_rate` key is refused by 0.8.1 and older as an
   unknown key. Nothing writes it unless you set it, so a deployment that never did is untouched; to
@@ -120,14 +122,42 @@ Worth reading before you upgrade:
   the bucket, and an older build looks for it under the backup root and finds nothing. Roll back
   only a deployment whose domains don't name a medium, or copy the repository down first. A
   config that doesn't set it is untouched.
-- This release adds migration 0024 (`local_content_checks`, #1821), one additive table. A build
-  older than this one refuses a `state.db` that has been migrated past it, so to roll back put
-  back the `pre-migration-<UTC time>-schema23/` copy of the journal that the upgrade keeps beside
-  `state.db`. Nothing else is rewritten: no backup, hash or manifest changes.
+- This release adds migrations 0024 to 0028 (`local_content_checks` #1821, `drive_readings` #1826, the
+  scrub budget ledger #1823 with its `changed_bytes` column, and the snapshot reads table), all additive.
+  That is a one-way door for the journal: 0.8.1 and older refuse a `state.db` that has been migrated past
+  them with "database schema is newer than this binary's migrations", whatever `config.yaml` says. The way
+  back is the `pre-migration-<UTC time>-schema23/` copy of the journal that the first start that migrates
+  keeps beside `state.db`, and runbook 6 has the steps, with the config keys named above taken out first.
+  Every start that migrates an existing journal keeps that copy first, the daemon and every command alike,
+  opens and integrity-checks it, and refuses to migrate (leaving the journal as it was) when the copy can't
+  be made, for lack of room or because the directory can't be written. Before this, the copy was a
+  courtesy that a full disk skipped, and `retnd check` migrated without one. `retnd check` now leaves a
+  journal that needs a migration alone and says so. A start that dies over and over keeps at most five
+  copies and never pushes out the newest copy of an older schema. The copy needs the journal's size plus
+  about 100 MiB of memory and twice the journal's size free on disk. With too little disk the start refuses
+  and says so. With too little memory the kernel kills it without a message from retnd. The journal is
+  untouched either way (install.md has the numbers).
+- **Going back to 0.8.1 costs something, and runbook 6 says what to do about it** (#1707). The journal goes
+  back to the day you upgraded, and 0.8.1's `snapshot list` shows none of the snapshots taken since, though
+  `snapshot restore --snapshot <id>` still restores any of them. Every file an artifact set backed up since
+  the upgrade is a file 0.8.1 has no row for, so it refuses to overwrite it ("refusing to overwrite an
+  existing final-name file") and the file reads FAILED. Run `retnd catalog rebuild` with 0.8.1 before its
+  first cycle, after the journal is put back, and nothing fails: it gives those files their rows again,
+  including the ones whose source this build already removed. After a first cycle the rebuild still gives
+  back a file whose source is gone, and a file that already went FAILED needs the per-file step in
+  the runbook. The journal you put back has to be owned by `PUID:PGID`, or 0.8.1 can't open it. Run it for every set. A set
+  that isn't read-only and sends copies to a medium, encrypted or not, reads QUARANTINED_LOST under 0.8.1 for the files
+  backed up since the upgrade (a label, nothing is deleted), and going forward again puts the migrated journal back, which
+  clears it. Skipping the rebuild for those sets loses data: 0.8.1 has no row for the name, and when the source writes it
+  again it uploads over the only copy on the medium. What 0.8.1 backed up meanwhile is not in the migrated journal, and
+  the runbook says what to do about it per kind of set. Going forward needs the same rebuild, run with this build before it starts: without it the new build has no row for a name 0.8.1 took, and uploads over the copy on the medium when the source writes the name again.
 
 ### Added
 
 - **A release is refused while EPIC V is open** (#1517). `require-epic-v-closed` in `release.yml` runs `scripts/release/check-epic-v-closed.sh` next to the EPIC N, T and U checks, and `publish` needs it. Nothing about a running deployment changes.
+- **Forgetting a kept key reference is safe to repeat, and `policy reset` checks the same thing** (#1517). `retnd encryption policy patch --forget-previous` now takes the reference as `encryption policy` lists it (`file /path`), so a second run finds it already gone and says so instead of dropping the next one; a number is accepted only when two kept references share a description. A reference that does not resolve is refused while ACTIVE copies record a key no other reference opens, superseded or not, where it used to go without a count, and `encryption policy reset` drops the kept references and the current external provider only under that same check and with the same `ENCRYPTION_KEY_IN_USE` refusal. Giving those copies up for good is its own confirmation that names the keys (`--give-up-copies-of`, `give_up_keys`, and a checkbox in the Forget and Remove-block dialogs), and both wait while a backup cycle is running. If the reference itself still resolves, the page can't confirm this; use the command in the message. `--mode` beside a `--forget-previous` of a reference that is not kept still changes the mode.
+- **Forget and reset also hold off a run in another process, and the dialogs say one true thing** (#1517). `policy patch --forget-previous` and `policy reset` answer `OPERATION_ALREADY_RUNNING` (now listed for both routes in `api/v1/openapi.json`) while a `retnd run` or `fetch` without an engine is writing copies, so a copy can no longer be recorded under a key nobody references. They take a lock beside the journal (made with the state directory's owner, never through a link, and never replaced if it can't be opened); it covers one-shot verbs and the engine, not a long-lived process that loaded its configuration earlier. If a run can't open the lock it says so on stderr and in the log (`copies_lock_unavailable`) and goes ahead, because a backup that doesn't start is worse than a reset that has to be asked again; a forget or reset that can't take it is refused with `OPERATION_ALREADY_RUNNING` naming the file, and on a platform without file locks they are always refused. The Settings dialogs clear the tick after any refusal, so the repeat is a new decision; the server also refuses (not the command line without an engine) a give-up once for a key whose file came back since it was last checked. A kept reference whose file now holds another key is refused like one that doesn't resolve, naming the old key. A forget or reset run without an engine now writes the same `api_action` audit line. Settings: Forget is on, asking you to confirm, when the key file goes away under a running engine, and "Remove block" lists only the keys its remaining references open, with one sentence per case.
+- **The re-encryption dry run after a compromise is the whole list** (#1517). A copy in a disabled set, in a set no longer in the configuration, or in a backup that is not COMPLETE, is named as refused (`set_disabled`, `set_not_configured`, `backup_not_complete`) with the reason, in the terminal, the Re-encrypt dialog and `GET /api/v1/encryption/reencrypt`; a run still does not move it. The compromise procedure now says a run moves at most `max_moves_per_cycle` backups and how to tell it is finished.
 
 - **A tree of the Settings panels in the side panel** (#1820). On Settings, the entry in the left
   panel opens a list of every panel on the page. A click or Enter scrolls to the panel and moves
@@ -222,6 +252,8 @@ Worth reading before you upgrade:
   started, and one that ends on its own leaves another run's servers alone.
   The arm64 half is one run by hand on the Mac at the release tree, recorded in the release PR.
 
+- **A release is refused while EPIC W is open** (#1707). `require-epic-w-closed` in `release.yml` runs `scripts/release/check-epic-w-closed.sh` next to the other EPIC closing checks, and `publish` needs it. It refuses while a matrix row is BLOCKED or a box of the epic's Phase 2 exit gate is unticked, and a PARTIAL or BY HAND row has to be named under "Known limits at the close" in the epic's document. Nothing about a running deployment changes.
+
 - **The first create can declare the repository domain it names** (#1707). A fresh install
   couldn't take the default engine: a local source defaults to kopia, kopia needs a domain, and
   a deployment with no config.yaml had no way to declare one. Now `backup-set create` (and
@@ -292,9 +324,9 @@ Worth reading before you upgrade:
   save now resolves the reference it keeps in the same call and answers with `last_key_id`, and
   the alert pass and every cycle record which key a kept reference yields, so it's back after a
   restart too. If the old reference doesn't resolve, the save still goes through and the reference
-  reads "not resolved yet". The card keeps Forget off while a kept reference hasn't resolved,
-  because not knowing what it opens isn't the same as it opening nothing; the CLI's
-  `--forget-previous` still forgets one that resolves to nothing. `last_key_id` was already in the
+  reads "not resolved yet". A kept reference that hasn't resolved can be forgotten only by naming the
+  keys whose copies are given up for good (the dialog's confirmation, `--give-up-copies-of`),
+  because not knowing what it opens isn't the same as it opening nothing. `last_key_id` was already in the
   contract, only its description changed.
 - **The policy names the key each provider yields** (#1516). `key_provider` (the deployment's, and
   each set's `key_provider` and `effective_key_provider`) now carries `last_key_id` for an external
@@ -322,7 +354,7 @@ Worth reading before you upgrade:
   and for a managed key, which `key rotate` supersedes. `--keep-previous` on `policy patch` and
   `backup-set` (`keep_previous` on the API) keeps the reference a new one replaces under
   `retained_copy_encryption.previous_external_keys`, read only for decrypting, and
-  `--forget-previous N` (`forget_previous`) drops one, refused while it still opens ACTIVE
+  `--forget-previous REFERENCE` (`forget_previous`) drops one, refused while it still opens ACTIVE
   copies. The key list gains `provider`, the policy view lists the kept references as
   descriptions, the retire refusal for an active external key names `supersede`, the feed says
   `key_superseded`, and `keycustody.Store.RotateExternal`, which nothing called, is gone. The

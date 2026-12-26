@@ -50,7 +50,9 @@ func (e *fakeEngine) serveEncryption(w http.ResponseWriter, r *http.Request, pat
 		answerEncryption(w, "patchEncryptionPolicy", got, err)
 		return true
 	case path == "/encryption/policy/reset" && r.Method == http.MethodPost:
-		got, err := e.svc.ResetEncryptionPolicy(r.Context())
+		var body apicontract.EncryptionPolicyReset
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		got, err := e.svc.ResetEncryptionPolicy(r.Context(), body)
 		answerEncryption(w, "resetEncryptionPolicy", got, err)
 		return true
 	case path == keys && r.Method == http.MethodPost:

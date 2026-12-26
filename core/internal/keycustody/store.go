@@ -158,8 +158,12 @@ func (s *Store) noteExternalResolved(ref secretref.Ref, keyID string) {
 		if s.refKeys == nil {
 			s.refKeys = map[string]string{}
 		}
+		previous := s.refKeys[k]
 		s.refKeys[k] = keyID
 		s.suitesMu.Unlock()
+		if previous != "" && previous != keyID {
+			s.noteExternalCheck(previous, errors.New("the reference now yields a different key"))
+		}
 	}
 	s.noteExternalCheck(keyID, nil)
 }

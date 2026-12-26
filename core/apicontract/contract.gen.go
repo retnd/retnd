@@ -37,7 +37,7 @@ const (
 // hashes api/v1/openapi.json and compares. The full byte-for-byte
 // comparison still lives in scripts/api/check-contract-drift.sh, which is
 // the only thing that can also catch a hand edit to the body of this file.
-const ContractSHA256 = "1f96c31d70e6992baea8430670ecd45b19ca6340198628c314fa5949e9c4b9d0"
+const ContractSHA256 = "a49f9b61ce20faea02a123dd095bc263f6e5b005d9c13b5d19f84139084c3e11"
 
 // ErrorCode is a stable, machine-readable failure token. The human-readable
 // message beside it on the wire MAY change without notice; this may not.
@@ -136,6 +136,7 @@ const (
 	ErrorCodeRecoveryNoCopy                         ErrorCode = "RECOVERY_NO_COPY"
 	ErrorCodeRecoveryCopyNotFound                   ErrorCode = "RECOVERY_COPY_NOT_FOUND"
 	ErrorCodeRecoveryNotReadable                    ErrorCode = "RECOVERY_NOT_READABLE"
+	ErrorCodeRecoveryCopyEncrypted                  ErrorCode = "RECOVERY_COPY_ENCRYPTED"
 	ErrorCodeRecoveryLocalCopyCorrupt               ErrorCode = "RECOVERY_LOCAL_COPY_CORRUPT"
 	ErrorCodeRecoveryRemoteCopyCorrupt              ErrorCode = "RECOVERY_REMOTE_COPY_CORRUPT"
 	ErrorCodeRecoveryNoDigest                       ErrorCode = "RECOVERY_NO_DIGEST"
@@ -282,6 +283,7 @@ var WireErrorCodes = []ErrorCode{
 	ErrorCodeRecoveryNoCopy,
 	ErrorCodeRecoveryCopyNotFound,
 	ErrorCodeRecoveryNotReadable,
+	ErrorCodeRecoveryCopyEncrypted,
 	ErrorCodeRecoveryLocalCopyCorrupt,
 	ErrorCodeRecoveryRemoteCopyCorrupt,
 	ErrorCodeRecoveryNoDigest,
@@ -452,6 +454,7 @@ var ErrorCodes = []ErrorCode{
 	ErrorCodeRecoveryNoCopy,
 	ErrorCodeRecoveryCopyNotFound,
 	ErrorCodeRecoveryNotReadable,
+	ErrorCodeRecoveryCopyEncrypted,
 	ErrorCodeRecoveryLocalCopyCorrupt,
 	ErrorCodeRecoveryRemoteCopyCorrupt,
 	ErrorCodeRecoveryNoDigest,
@@ -522,7 +525,7 @@ var ErrorCodes = []ErrorCode{
 var ErrorClasses = map[string][]ErrorCode{
 	"authentication": {ErrorCodeUnauthenticated, ErrorCodeBootstrapTokenInvalid, ErrorCodeResetTokenInvalid, ErrorCodeVerifyTokenInvalid, ErrorCodeAgentTokenInvalid},
 	"authorization":  {ErrorCodeEnrollmentClosed, ErrorCodeDestructiveOperationsDisabled, ErrorCodeCSRFTokenMissing, ErrorCodeCSRFTokenMismatch, ErrorCodeRecoveryGrantSessionEnded, ErrorCodeStepUpRequired, ErrorCodeStepUpFailed, ErrorCodeInsecureTransportAckRequired, ErrorCodeAgentScopeInsufficient, ErrorCodeAgentRouteDenied, ErrorCodeAgentHttpTransportOff, ErrorCodeAgentRetireAckRefused},
-	"conflict":       {ErrorCodeRetentionPlanStale, ErrorCodeRetentionApplyBusy, ErrorCodeRetentionReadStillRunning, ErrorCodeOperationAlreadyRunning, ErrorCodeBackupSetHeldForEditing, ErrorCodeIdempotencyKeyConflict, ErrorCodeConfigRevisionStale, ErrorCodeAlreadyConfigured, ErrorCodeArtifactNotQuarantined, ErrorCodeArtifactIrrecoverable, ErrorCodeReinstatementRefused, ErrorCodeBackupSetRepointNotAcknowledged, ErrorCodeBackupSetHistoryRepointNotAcknowledged, ErrorCodeBackupSetHostKeyChangeNotAcknowledged, ErrorCodeArtifactNotFailed, ErrorCodeBackupSetConnectionNotProven, ErrorCodeBackupSetSourceNotWritable, ErrorCodeBackupSetTwinSourceNotWalkable, ErrorCodeMediumIsDefault, ErrorCodeMediumConnectionNotProven, ErrorCodeSnapshotNotHoldable, ErrorCodeIncrementalEngineDisabled, ErrorCodeRepositoryDomainExists, ErrorCodeRepositoryDomainMaintainedElsewhere, ErrorCodeRepositorySecretsDirectoryUnsafe, ErrorCodeRepositoryPassphraseExists, ErrorCodeRepositoryPassphraseNotGenerated, ErrorCodeRepositoryPassphraseNotExported, ErrorCodeWorkflowsNotConfigured, ErrorCodeWorkflowScriptRejected, ErrorCodeRecoveryCostNotAcknowledged, ErrorCodeRecoveryNoCopy, ErrorCodeRecoveryNotReadable, ErrorCodeRecoveryNoDigest, ErrorCodeRecoveryGrantUsed, ErrorCodeRecoveryGrantExpired, ErrorCodeRecoveryTargetExists, ErrorCodeRecoveryUseSnapshotRestore, ErrorCodeRecoveryBusy, ErrorCodeDirectoryNotReadable, ErrorCodeRestoreTargetNotAcknowledged, ErrorCodeSnapshotHoldReleaseNotAcknowledged, ErrorCodeRecoverySourceHostUnavailable, ErrorCodeRecoverySourceHostReadOnly, ErrorCodeRecoverySourceHostNotAcknowledged, ErrorCodeRecoverySourceHostProbeLeftFile, ErrorCodeValidatorExists, ErrorCodeValidatorPatternConflict, ErrorCodeValidatorLimitReached, ErrorCodeValidatorScriptChanged, ErrorCodeEncryptionKeyInUse, ErrorCodeEncryptionKeyState, ErrorCodeEncryptionKeyUnresolvable, ErrorCodeAgentConfirmationRequired, ErrorCodeAgentConfirmationExpired, ErrorCodeAgentConfirmationDecided, ErrorCodeAgentConfirmationTokenEnded, ErrorCodeRetireOwnCopyAtFinalName, ErrorCodeRetireSourcePresent, ErrorCodeRetireSourceUnconfirmed, ErrorCodeRetireNoSuccessor, ErrorCodeRetireSuccessorInvalid, ErrorCodeRetryOwnCopyUnverified, ErrorCodeRetryOwnCopyMismatch, ErrorCodeEditHoldGone},
+	"conflict":       {ErrorCodeRetentionPlanStale, ErrorCodeRetentionApplyBusy, ErrorCodeRetentionReadStillRunning, ErrorCodeOperationAlreadyRunning, ErrorCodeBackupSetHeldForEditing, ErrorCodeIdempotencyKeyConflict, ErrorCodeConfigRevisionStale, ErrorCodeAlreadyConfigured, ErrorCodeArtifactNotQuarantined, ErrorCodeArtifactIrrecoverable, ErrorCodeReinstatementRefused, ErrorCodeBackupSetRepointNotAcknowledged, ErrorCodeBackupSetHistoryRepointNotAcknowledged, ErrorCodeBackupSetHostKeyChangeNotAcknowledged, ErrorCodeArtifactNotFailed, ErrorCodeBackupSetConnectionNotProven, ErrorCodeBackupSetSourceNotWritable, ErrorCodeBackupSetTwinSourceNotWalkable, ErrorCodeMediumIsDefault, ErrorCodeMediumConnectionNotProven, ErrorCodeSnapshotNotHoldable, ErrorCodeIncrementalEngineDisabled, ErrorCodeRepositoryDomainExists, ErrorCodeRepositoryDomainMaintainedElsewhere, ErrorCodeRepositorySecretsDirectoryUnsafe, ErrorCodeRepositoryPassphraseExists, ErrorCodeRepositoryPassphraseNotGenerated, ErrorCodeRepositoryPassphraseNotExported, ErrorCodeWorkflowsNotConfigured, ErrorCodeWorkflowScriptRejected, ErrorCodeRecoveryCostNotAcknowledged, ErrorCodeRecoveryNoCopy, ErrorCodeRecoveryNotReadable, ErrorCodeRecoveryCopyEncrypted, ErrorCodeRecoveryNoDigest, ErrorCodeRecoveryGrantUsed, ErrorCodeRecoveryGrantExpired, ErrorCodeRecoveryTargetExists, ErrorCodeRecoveryUseSnapshotRestore, ErrorCodeRecoveryBusy, ErrorCodeDirectoryNotReadable, ErrorCodeRestoreTargetNotAcknowledged, ErrorCodeSnapshotHoldReleaseNotAcknowledged, ErrorCodeRecoverySourceHostUnavailable, ErrorCodeRecoverySourceHostReadOnly, ErrorCodeRecoverySourceHostNotAcknowledged, ErrorCodeRecoverySourceHostProbeLeftFile, ErrorCodeValidatorExists, ErrorCodeValidatorPatternConflict, ErrorCodeValidatorLimitReached, ErrorCodeValidatorScriptChanged, ErrorCodeEncryptionKeyInUse, ErrorCodeEncryptionKeyState, ErrorCodeEncryptionKeyUnresolvable, ErrorCodeAgentConfirmationRequired, ErrorCodeAgentConfirmationExpired, ErrorCodeAgentConfirmationDecided, ErrorCodeAgentConfirmationTokenEnded, ErrorCodeRetireOwnCopyAtFinalName, ErrorCodeRetireSourcePresent, ErrorCodeRetireSourceUnconfirmed, ErrorCodeRetireNoSuccessor, ErrorCodeRetireSuccessorInvalid, ErrorCodeRetryOwnCopyUnverified, ErrorCodeRetryOwnCopyMismatch, ErrorCodeEditHoldGone},
 	"internal":       {ErrorCodeInternal, ErrorCodeInternalError, ErrorCodeAgentAuditUnavailable, ErrorCodeRecoveryLocalCopyCorrupt, ErrorCodeRecoveryRemoteCopyCorrupt, ErrorCodeRecoveryNoSpace, ErrorCodeRecoveryBelowReserve, ErrorCodeRecoveryFailed, ErrorCodeRecoverySourceHostNoSpace},
 	"not-found":      {ErrorCodeBackupSetNotFound, ErrorCodeOperationNotFound, ErrorCodeRetentionPlanNotFound, ErrorCodeArtifactNotFound, ErrorCodeMediumNotFound, ErrorCodeSnapshotNotFound, ErrorCodeSnapshotHoldNotFound, ErrorCodeRepositoryDomainNotFound, ErrorCodeWorkflowEnvNotFound, ErrorCodeWorkflowRunNotFound, ErrorCodeWorkflowStepNotFound, ErrorCodeRecoveryCopyNotFound, ErrorCodeRecoveryGrantUnknown, ErrorCodeDirectoryNotFound, ErrorCodeValidatorNotFound, ErrorCodeEncryptionKeyNotFound, ErrorCodeAgentTokenNotFound, ErrorCodeAgentConfirmationNotFound, ErrorCodeAsideFileNotFound},
 	"throttling":     {ErrorCodeRateLimited, ErrorCodeRecoveryTooManyGrants, ErrorCodeRecoveryReadsBusy, ErrorCodeRecoveryDestinationBusy, ErrorCodeRecoveryDownloadsBusy, ErrorCodeAgentConfirmationLimit, ErrorCodeAgentRateLimited},
@@ -1533,7 +1536,7 @@ var Endpoints = []Endpoint{
 			401: {ErrorCodeUnauthenticated},
 			403: {ErrorCodeCSRFTokenMissing, ErrorCodeCSRFTokenMismatch, ErrorCodeDestructiveOperationsDisabled, ErrorCodeInsecureTransportAckRequired, ErrorCodeStepUpRequired, ErrorCodeStepUpFailed},
 			404: {ErrorCodeArtifactNotFound, ErrorCodeRecoveryCopyNotFound},
-			409: {ErrorCodeRecoveryCostNotAcknowledged, ErrorCodeRecoveryNoCopy, ErrorCodeRecoveryNotReadable, ErrorCodeRecoveryNoDigest, ErrorCodeRecoveryUseSnapshotRestore, ErrorCodeRecoverySourceHostUnavailable, ErrorCodeRecoverySourceHostReadOnly, ErrorCodeRecoverySourceHostNotAcknowledged, ErrorCodeRecoverySourceHostProbeLeftFile},
+			409: {ErrorCodeRecoveryCostNotAcknowledged, ErrorCodeRecoveryNoCopy, ErrorCodeRecoveryNotReadable, ErrorCodeRecoveryCopyEncrypted, ErrorCodeRecoveryNoDigest, ErrorCodeRecoveryUseSnapshotRestore, ErrorCodeRecoverySourceHostUnavailable, ErrorCodeRecoverySourceHostReadOnly, ErrorCodeRecoverySourceHostNotAcknowledged, ErrorCodeRecoverySourceHostProbeLeftFile},
 			429: {ErrorCodeRecoveryTooManyGrants, ErrorCodeRateLimited},
 			500: {ErrorCodeInternal, ErrorCodeRecoveryFailed},
 			501: {ErrorCodeRecoveryUnavailable},
@@ -1748,7 +1751,7 @@ var Endpoints = []Endpoint{
 			400: {ErrorCodeInvalidRequest},
 			401: {ErrorCodeUnauthenticated},
 			403: {ErrorCodeCSRFTokenMissing, ErrorCodeCSRFTokenMismatch},
-			409: {ErrorCodeEncryptionKeyInUse},
+			409: {ErrorCodeEncryptionKeyInUse, ErrorCodeOperationAlreadyRunning},
 			500: {ErrorCodeInternal},
 			503: {ErrorCodeEncryptionUnavailable, ErrorCodeNotConfigured},
 		},
@@ -1756,10 +1759,11 @@ var Endpoints = []Endpoint{
 	{
 		ID: "resetEncryptionPolicy", Method: "POST", Path: "/encryption/policy/reset",
 		Authenticated: true, CSRFRequired: true, IdempotencyKey: "none", DestructiveGate: false, InsecureTransportAck: false, Concurrency: "",
-		RequestSchema: "", ResponseSchema: "EncryptionPolicy", SuccessStatus: 200,
+		RequestSchema: "EncryptionPolicyReset", ResponseSchema: "EncryptionPolicy", SuccessStatus: 200,
 		ErrorCodes: map[int][]ErrorCode{
 			401: {ErrorCodeUnauthenticated},
 			403: {ErrorCodeCSRFTokenMissing, ErrorCodeCSRFTokenMismatch},
+			409: {ErrorCodeEncryptionKeyInUse, ErrorCodeOperationAlreadyRunning},
 			500: {ErrorCodeInternal},
 			503: {ErrorCodeEncryptionUnavailable, ErrorCodeNotConfigured},
 		},
@@ -1932,7 +1936,7 @@ var Endpoints = []Endpoint{
 			401: {ErrorCodeUnauthenticated},
 			403: {ErrorCodeRecoveryGrantSessionEnded, ErrorCodeDestructiveOperationsDisabled},
 			404: {ErrorCodeArtifactNotFound, ErrorCodeRecoveryCopyNotFound, ErrorCodeRecoveryGrantUnknown},
-			409: {ErrorCodeRecoveryNotReadable, ErrorCodeRecoveryNoDigest, ErrorCodeRecoveryBusy, ErrorCodeRecoveryTargetExists, ErrorCodeRecoverySourceHostUnavailable, ErrorCodeRecoverySourceHostReadOnly, ErrorCodeRecoverySourceHostNotAcknowledged},
+			409: {ErrorCodeRecoveryNotReadable, ErrorCodeRecoveryCopyEncrypted, ErrorCodeRecoveryNoDigest, ErrorCodeRecoveryBusy, ErrorCodeRecoveryTargetExists, ErrorCodeRecoverySourceHostUnavailable, ErrorCodeRecoverySourceHostReadOnly, ErrorCodeRecoverySourceHostNotAcknowledged},
 			410: {ErrorCodeRecoveryGrantUsed, ErrorCodeRecoveryGrantExpired},
 			416: {ErrorCodeInvalidRequest},
 			429: {ErrorCodeRecoveryReadsBusy, ErrorCodeRecoveryDestinationBusy, ErrorCodeRecoveryDownloadsBusy},
@@ -3703,10 +3707,13 @@ type EncryptionCopy struct {
 // EncryptionForgetPrevious is one entry of previous_external_keys to remove. source must equal
 // that entry's description, so two edits racing cannot remove the
 // wrong one. Refused with ENCRYPTION_KEY_IN_USE while the entry
-// still opens ACTIVE copies.
+// still opens ACTIVE copies, or does not resolve while ACTIVE copies
+// record a key no resolvable reference opens; give_up_keys names the
+// keys whose copies the caller gives up for good.
 type EncryptionForgetPrevious struct {
-	Index  int    `json:"index"`
-	Source string `json:"source"`
+	GiveUpKeys []string `json:"give_up_keys"`
+	Index      int      `json:"index"`
+	Source     string   `json:"source"`
 }
 
 // EncryptionKeptReference is one reference kept for reading under previous_external_keys, read
@@ -3793,6 +3800,13 @@ type EncryptionPolicyPatch struct {
 	KeyProvider    *EncryptionKeyProvider    `json:"key_provider,omitempty"`
 	Mode           string                    `json:"mode,omitempty"`
 	Suite          string                    `json:"suite,omitempty"`
+}
+
+// EncryptionPolicyReset is the optional body of POST /encryption/policy/reset. give_up_keys
+// is the same confirmation forget_previous carries: the ids of the
+// keys whose ACTIVE copies the caller accepts will stop opening.
+type EncryptionPolicyReset struct {
+	GiveUpKeys []string `json:"give_up_keys"`
 }
 
 // EncryptionProviderProbe is whether a key provider resolves right now. source is a
@@ -4902,11 +4916,12 @@ type RecoveryTestStarted struct {
 // reason code of a refusal (already_current, source_key_unavailable,
 // same_medium, no_destination, not_required, key_unavailable,
 // destination_unverifiable, no_room, source_unreadable,
-// local_copy_gone, tier_still_selects or not_eligible) and reason is
-// the sentence the run would refuse with. path is how a run would
-// write the new copy: move (read the old remote copy through its own
-// key) or upload_from_local (read the artifact's ACTIVE local copy,
-// only when from_local was asked for).
+// local_copy_gone, tier_still_selects, not_eligible, set_disabled,
+// set_not_configured or backup_not_complete) and reason is the
+// sentence the run would refuse with. path is how a run would write
+// the new copy: move (read the old remote copy through its own key)
+// or upload_from_local (read the artifact's ACTIVE local copy, only
+// when from_local was asked for).
 type ReencryptCandidate struct {
 	ArtifactID        string `json:"artifact_id"`
 	DestinationMedium string `json:"destination_medium,omitempty"`
@@ -6851,6 +6866,7 @@ var SchemaTypes = map[string]any{
 	"EncryptionOverride":                 EncryptionOverride{},
 	"EncryptionPolicy":                   EncryptionPolicy{},
 	"EncryptionPolicyPatch":              EncryptionPolicyPatch{},
+	"EncryptionPolicyReset":              EncryptionPolicyReset{},
 	"EncryptionProviderProbe":            EncryptionProviderProbe{},
 	"EncryptionProviderTestRequest":      EncryptionProviderTestRequest{},
 	"EncryptionSetPolicy":                EncryptionSetPolicy{},

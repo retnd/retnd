@@ -15,7 +15,7 @@
     },
     {
       "path": "ui/shared/src/encryption/encryptionCommands.ts",
-      "sha256": "2e566338a74ede6d3890937f92aaa0629d26120cdea54ef3760e0eeefb177ede"
+      "sha256": "57489a3b3ec34123b830c63fa3ebbc34b8d7e99196fefd884d8f3721d0eb88cd"
     },
     {
       "path": "ui/shared/src/hooks/runCommands.ts",
@@ -51,7 +51,7 @@
     },
     {
       "path": "ui/shared/src/test/cliTwins.test.ts",
-      "sha256": "85714c61a655e90897d8258599e4de76b96f6194aec0d441b372c6e8d9456eb2"
+      "sha256": "633fa2cfcb985d85c99ef1b60b7d97d22d4bdc4c78ef0a680060c920286ce1a7"
     }
   ],
   "twins": [
@@ -503,13 +503,25 @@
       "module": "encryption/encryptionCommands",
       "fn": "policyPatchCommand",
       "case": "forgetting a kept reference",
-      "line": "retnd encryption policy patch --forget-previous 1"
+      "line": "retnd encryption policy patch --forget-previous 'file /etc/retnd/keys/age-2026.txt'"
+    },
+    {
+      "module": "encryption/encryptionCommands",
+      "fn": "policyPatchCommand",
+      "case": "forgetting a kept reference, giving up its copies",
+      "line": "retnd encryption policy patch --forget-previous 'file /etc/retnd/keys/age-2026.txt' --give-up-copies-of xk-2026-03-20-a"
     },
     {
       "module": "encryption/encryptionCommands",
       "fn": "policyResetCommand",
       "case": "the policy",
       "line": "retnd encryption policy reset"
+    },
+    {
+      "module": "encryption/encryptionCommands",
+      "fn": "policyResetCommand",
+      "case": "the policy, giving up copies",
+      "line": "retnd encryption policy reset --give-up-copies-of xk-2026-03-20-a,xk-2026-06-14-a"
     },
     {
       "module": "encryption/encryptionCommands",

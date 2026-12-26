@@ -53,7 +53,7 @@ func TestThePolicyReadAsksTheServingEngine_1516(t *testing.T) {
 	if len(got.PreviousExternalKeys) != 1 || got.PreviousExternalKeys[0].LastKeyID == "" {
 		t.Fatalf("kept list = %+v, want the old reference with the key the engine saw it yield", got.PreviousExternalKeys)
 	}
-	if code, out := runCapturing(t, "encryption", "policy", "patch", "--forget-previous", "0", "--json", "--config", cliConfig); code != exitOK {
+	if code, out := runCapturing(t, "encryption", "policy", "patch", "--forget-previous", got.PreviousExternalKeys[0].Source, "--json", "--config", cliConfig); code != exitOK {
 		t.Fatalf("patch --forget-previous 0 exited %d, so the index was looked up somewhere other than the engine: %s", code, out)
 	}
 	if code, out := runCapturing(t, "encryption", "backup-set", cliSet, "--json", "--config", cliConfig); code != exitOK {

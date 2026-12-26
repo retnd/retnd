@@ -38,24 +38,22 @@ func TestIssue1637_AKeptCopyIsReportedWithItsPath(t *testing.T) {
 	}
 }
 
-func TestIssue1637_ACopyThatWasNotKeptIsReportedWithWhy(t *testing.T) {
+func TestIssue1637_ACopyThatCannotBeKeptIsAReasonNotToMigrate(t *testing.T) {
 	defer func(prev func(string) (uint64, bool)) { premigrationFreeBytes = prev }(premigrationFreeBytes)
 	premigrationFreeBytes = func(string) (uint64, bool) { return 1, true }
 
-	svc, dir := openAfterRewind(t)
-
-	report, err := svc.Health(context.Background())
-	if err != nil {
-		t.Fatalf("Health: %v", err)
+	dir := t.TempDir()
+	dbPath := seedJournalBeforeMigration23(t, dir)
+	_, cleanup, err := Open(context.Background(), writeConfigFileFor(t, dir, dbPath))
+	if err == nil {
+		_ = cleanup()
+		t.Fatal("Open migrated a journal it could not keep a copy of")
+	}
+	if !strings.Contains(err.Error(), "free space") {
+		t.Errorf("the refusal = %q, want a sentence that says there was not enough free space", err)
 	}
 	if got := retainedCopies(t, dir); len(got) != 0 {
-		t.Fatalf("copies on disk = %v, want none when there was no room", got)
-	}
-	if report.PreMigrationCopyPath != "" {
-		t.Errorf("PreMigrationCopyPath = %q, want empty when nothing was kept", report.PreMigrationCopyPath)
-	}
-	if !strings.Contains(report.PreMigrationCopyProblem, "free space") {
-		t.Errorf("PreMigrationCopyProblem = %q, want a sentence that says there was not enough free space", report.PreMigrationCopyProblem)
+		t.Errorf("copies on disk = %v, want none when there was no room", got)
 	}
 }
 

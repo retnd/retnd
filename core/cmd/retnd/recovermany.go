@@ -226,8 +226,12 @@ func cmdRecoverMany(a manyArgs) int {
 	if rerr != nil {
 		return reportRecoverError(rerr, false)
 	}
+	return manyExit(res)
+}
+
+func manyExit(res service.RecoverManyResult) int {
 	t := res.Totals
-	if t.Failed+t.NeedsThaw+t.Quarantined+t.Unrecoverable > 0 {
+	if t.Failed+t.NeedsThaw+t.Quarantined+t.Unrecoverable+encryptedItems(res.Items) > 0 {
 		return exitRecoverPartial
 	}
 	return exitOK
@@ -276,8 +280,7 @@ func manyItemJSON(it service.RecoverManyItem) map[string]any {
 
 func manyTotalsJSON(t service.RecoverManyTotals) map[string]any {
 	return map[string]any{
-		"count": t.Count, "ready": t.Ready, "recovered": t.Recovered, "failed": t.Failed, "skipped": t.Skipped,
-		"needs_thaw": t.NeedsThaw, "quarantined": t.Quarantined, "unrecoverable": t.Unrecoverable, "bytes": t.Bytes,
+		"count": t.Count, "ready": t.Ready, "recovered": t.Recovered, "failed": t.Failed, "skipped": t.Skipped, "needs_thaw": t.NeedsThaw, "quarantined": t.Quarantined, "unrecoverable": t.Unrecoverable, "bytes": t.Bytes,
 	}
 }
 
@@ -342,8 +345,9 @@ func printManyPlan(p service.RecoverManyPlan, refused bool) {
 	}
 	t := p.Totals
 	fmt.Printf("pre-flight%s: %s -> %s\n", note, what, p.Folder)
-	fmt.Printf("  files:               %d (ready %d, needs a thaw %d, quarantined %d, lost %d, not a restore point %d)\n",
-		t.Count, t.Ready, t.NeedsThaw, t.Quarantined, t.Unrecoverable, t.Skipped)
+	encrypted := encryptedItems(p.Items)
+	fmt.Printf("  files:               %d (ready %d, needs a thaw %d, quarantined %d, lost %d, not a restore point %d, encrypted and to open by hand %d)\n",
+		t.Count, t.Ready, t.NeedsThaw, t.Quarantined, t.Unrecoverable, t.Skipped-encrypted, encrypted)
 	fmt.Printf("  size:                %d bytes", t.Bytes)
 	if p.UnknownSizes > 0 {
 		fmt.Printf(" (%d files have no recorded size)", p.UnknownSizes)
@@ -395,11 +399,23 @@ func printManyItem(p service.RecoverManyProgress) {
 	fmt.Printf("%s  (%d of %d bytes)\n", line, p.DoneBytes, p.TotalBytes)
 }
 
+func encryptedItems(items []service.RecoverManyItem) int {
+	n := 0
+	for _, it := range items {
+		if it.Code == service.RecoveryCopyEncrypted {
+			n++
+		}
+	}
+	return n
+}
+
 func printManyResult(r service.RecoverManyResult) {
 	t := r.Totals
+	encrypted := encryptedItems(r.Items)
 	fmt.Printf("recovered: %d\n", t.Recovered)
 	fmt.Printf("failed: %d\n", t.Failed)
-	fmt.Printf("skipped: %d\n", t.Skipped)
+	fmt.Printf("skipped: %d\n", t.Skipped-encrypted)
+	fmt.Printf("encrypted, open by hand: %d\n", encrypted)
 	fmt.Printf("needs a thaw: %d\n", t.NeedsThaw)
 	fmt.Printf("quarantined: %d\n", t.Quarantined)
 	fmt.Printf("lost: %d\n", t.Unrecoverable)
@@ -408,6 +424,10 @@ func printManyResult(r service.RecoverManyResult) {
 		switch it.Status {
 		case service.RecoverManyFailed, service.RecoverManyNeedsThaw, service.RecoverManyQuarantined, service.RecoverManyUnrecoverable:
 			fmt.Printf("  %s: %s (%s)\n", it.Status, it.ArtifactID, firstNonBlank(it.Message, it.Code))
+		case service.RecoverManySkipped:
+			if it.Code == service.RecoveryCopyEncrypted {
+				fmt.Printf("  encrypted, open by hand: %s (%s)\n", it.ArtifactID, it.Message)
+			}
 		}
 	}
 	switch {

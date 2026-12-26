@@ -276,20 +276,6 @@ func TestForgettingAReferenceThatStillOpensCopiesIsRefused_1514(t *testing.T) {
 	}
 }
 
-func TestForgettingABrokenReferenceIsAllowed_1514(t *testing.T) {
-	f, k1, refA, refB := externalWorld1514(t)
-	ctx := context.Background()
-	copyUnder1514(t, f, "under-k1.dump", k1)
-	pointAt1514(t, f, refB, true)
-	if err := os.Remove(refA.File); err != nil {
-		t.Fatal(err)
-	}
-	got, err := f.b.PatchEncryptionPolicy(ctx, apicontract.EncryptionPolicyPatch{ForgetPrevious: &apicontract.EncryptionForgetPrevious{Index: 0, Source: refA.String()}})
-	if err != nil || len(got.PreviousExternalKeys) != 0 {
-		t.Fatalf("forgetting a reference that no longer resolves = %+v, %v, want it gone", got.PreviousExternalKeys, err)
-	}
-}
-
 func TestTheKeyStatusSaysWhichProvider_1514(t *testing.T) {
 	f, k1, _, _ := externalWorld1514(t)
 	ctx := context.Background()

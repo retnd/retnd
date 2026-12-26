@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"os"
 
 	"github.com/retnd/retnd/core/internal/config"
 	"github.com/retnd/retnd/core/internal/state"
@@ -37,7 +38,9 @@ import (
 //     the first time something downstream happens to touch the field.
 //  2. state.Open against the configured database path: opens (creating if
 //     necessary) the FR-9 lifecycle journal and runs its migrations. This
-//     is a real, meaningful check, not a formality: it proves the
+//     is a real, meaningful check, not a formality (an existing journal
+//     that still needs a migration is left alone, because only the service's
+//     startup sequence keeps the pre-migration copy first): it proves the
 //     configured state.database path is writable, that SQLite's WAL mode
 //     and synchronous=FULL pragmas apply cleanly, and that this binary's
 //     embedded migrations either already match what is on disk or apply
@@ -59,6 +62,19 @@ func Check(ctx context.Context, configPath string) (*config.Config, error) {
 	cfg, err := config.LoadAndValidate(config.ResolvePath(configPath))
 	if err != nil {
 		return nil, fmt.Errorf("config: %w", err)
+	}
+
+	if _, statErr := os.Stat(cfg.State.Database); statErr == nil {
+		pending, err := state.PendingMigration(ctx, cfg.State.Database)
+		if err != nil {
+			return cfg, fmt.Errorf("state: %w", err)
+		}
+		if err := state.VerifyLedger(ctx, cfg.State.Database); err != nil {
+			return cfg, fmt.Errorf("state: %w", err)
+		}
+		if pending {
+			return cfg, nil
+		}
 	}
 
 	j, err := state.Open(ctx, cfg.State.Database)

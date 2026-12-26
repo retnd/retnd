@@ -379,6 +379,7 @@ func TestEveryRefusalHasItsOwnStatusAndGoesOutUnderItsOwnCode(t *testing.T) {
 		service.RecoveryReadsBusy:           http.StatusTooManyRequests,
 		service.RecoveryDestinationBusy:     http.StatusTooManyRequests,
 		service.RecoveryDownloadsBusy:       http.StatusTooManyRequests,
+		service.RecoveryCopyEncrypted:       http.StatusConflict,
 		// Issues #1191 and #1193.
 		service.RecoverySourceHostUnavailable:     http.StatusConflict,
 		service.RecoverySourceHostReadOnly:        http.StatusConflict,
