@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -35,6 +36,25 @@ type Reading struct {
 	Attempts   int
 	StartID    int64
 	Limited    bool
+}
+
+var ErrReadStillRunning = errors.New("An earlier read of this backup set's restore point was given up on and is still running, so no new read is started until the storage answers it or the daemon restarts.") //nolint:staticcheck
+
+var abandonedReads sync.Map
+
+func abandonedKey(bs config.BackupSet) string { return bs.UUID + "|" + string(bs.Repository.Domain) }
+
+func (p Pruner) abandonedStillRunning(bs config.BackupSet) bool {
+	running, ok := abandonedReads.Load(abandonedKey(bs))
+	if !ok {
+		return false
+	}
+	select {
+	case <-running.(chan struct{}):
+		return false
+	default:
+		return true
+	}
 }
 
 var ErrReadFirst = errors.New("snapshotretention: the restore point has to be read before anything is deleted")
@@ -206,6 +226,9 @@ func (p Pruner) RestorePointRead(ctx context.Context, now time.Time, bs config.B
 		fmt.Fprintf(&b, " (at %s/s)", humanBytes(rate))
 	}
 	b.WriteString(". If it cannot be read in full or is damaged, nothing in this backup set is deleted.")
+	if p.abandonedStillRunning(bs) {
+		b.WriteString(" An earlier read of it that was given up on is still running, so an apply is refused until the storage answers it.")
+	}
 	if bad := summary.LastBadAt; bad != nil && (summary.LastGoodAt == nil || summary.LastBadID > summary.LastGoodID) {
 		fmt.Fprintf(&b, " The last read of it found damage on %s: %s.", stamp(*bad), summary.LastBadReason)
 	}
@@ -228,6 +251,14 @@ func (p Pruner) ReadRestorePoint(ctx context.Context, now time.Time, bs config.B
 	summary, err := p.Catalog.SnapshotReadSummary(ctx, run.RunID)
 	if err != nil {
 		return Reading{}, fmt.Errorf("snapshotretention: reading the record of reads of run %s: %w", run.RunID, err)
+	}
+	if running, ok := abandonedReads.Load(abandonedKey(bs)); ok {
+		select {
+		case <-running.(chan struct{}):
+			abandonedReads.Delete(abandonedKey(bs))
+		default:
+			return Reading{}, ErrReadStillRunning
+		}
 	}
 	reading := Reading{Run: run.RunID, Snapshot: backupengine.SnapshotID(run.SnapshotID), StartID: summary.LastID}
 
@@ -263,7 +294,9 @@ func (p Pruner) ReadRestorePoint(ctx context.Context, now time.Time, bs config.B
 	}
 	answer := make(chan verified, 1)
 	panicked := make(chan any, 1)
+	finished := make(chan struct{})
 	go func() {
+		defer close(finished)
 		defer func() {
 			if r := recover(); r != nil {
 				panicked <- r
@@ -280,6 +313,7 @@ func (p Pruner) ReadRestorePoint(ctx context.Context, now time.Time, bs config.B
 		select {
 		case got = <-answer:
 		case <-time.After(abandonGrace):
+			abandonedReads.Store(abandonedKey(bs), finished)
 			got = verified{err: fmt.Errorf("the repository did not answer after the read was stopped: %w", context.Cause(readCtx))}
 		}
 	}

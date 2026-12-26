@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -109,7 +110,7 @@ func TestSnapshotRetention_ACloseDuringTheReadDeletesNothing_1844(t *testing.T) 
 func TestSnapshotRetention_TheLimitIsLoggedWhileTheStorageCallIsStillStuck_1844(t *testing.T) {
 	svc, engine := openSnapshotApplyService(t)
 	ctx := context.Background()
-	var log bytes.Buffer
+	var log lockedBuffer1844
 	svc.logger = obs.New(&log, obs.LevelInfo)
 	svc.state.Load().inner.SnapshotReadIdleLimit = 50 * time.Millisecond
 	release := make(chan struct{})
@@ -137,4 +138,21 @@ func TestSnapshotRetention_TheLimitIsLoggedWhileTheStorageCallIsStillStuck_1844(
 	if got := engine.deletedIDs(); len(got) != 0 {
 		t.Errorf("deleted %v", got)
 	}
+}
+
+type lockedBuffer1844 struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *lockedBuffer1844) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *lockedBuffer1844) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
 }

@@ -101,6 +101,7 @@
           "RETENTION_PLAN_STALE",
           "RETENTION_PLAN_NOT_FOUND",
           "RETENTION_APPLY_BUSY",
+          "RETENTION_READ_STILL_RUNNING",
           "BACKUP_SET_NOT_FOUND",
           "OPERATION_NOT_FOUND",
           "OPERATION_ALREADY_RUNNING",
@@ -250,6 +251,7 @@
           "RETENTION_PLAN_STALE": "wire",
           "RETENTION_PLAN_NOT_FOUND": "wire",
           "RETENTION_APPLY_BUSY": "wire",
+          "RETENTION_READ_STILL_RUNNING": "wire",
           "BACKUP_SET_NOT_FOUND": "wire",
           "OPERATION_NOT_FOUND": "wire",
           "OPERATION_ALREADY_RUNNING": "wire",
@@ -417,6 +419,7 @@
           "conflict": [
             "RETENTION_PLAN_STALE",
             "RETENTION_APPLY_BUSY",
+            "RETENTION_READ_STILL_RUNNING",
             "OPERATION_ALREADY_RUNNING",
             "BACKUP_SET_HELD_FOR_EDITING",
             "IDEMPOTENCY_KEY_CONFLICT",
@@ -21241,7 +21244,7 @@
             ]
           },
           "409": {
-            "description": "Refused: RETENTION_PLAN_STALE, RETENTION_APPLY_BUSY, INCREMENTAL_ENGINE_DISABLED. EPIC K's production feature gate (#789): this DEPLOYMENT is configured not to run the incremental engine, so nothing here may open a repository. It is distinct from BACKUP_SET_NOT_INCREMENTAL, which is about the SET being the wrong kind: this one is answered by enabling incremental_engine.enabled in the deployment's configuration (or RETND_INCREMENTAL_ENGINE=1 in the engine process's environment), never by changing the request. Artifact backup sets are unaffected by it.",
+            "description": "Refused: RETENTION_PLAN_STALE, RETENTION_APPLY_BUSY, RETENTION_READ_STILL_RUNNING (a read of the restore point that was given up on is still blocked in the storage, so no new read is started), INCREMENTAL_ENGINE_DISABLED. EPIC K's production feature gate (#789): this DEPLOYMENT is configured not to run the incremental engine, so nothing here may open a repository. It is distinct from BACKUP_SET_NOT_INCREMENTAL, which is about the SET being the wrong kind: this one is answered by enabling incremental_engine.enabled in the deployment's configuration (or RETND_INCREMENTAL_ENGINE=1 in the engine process's environment), never by changing the request. Artifact backup sets are unaffected by it.",
             "content": {
               "application/json": {
                 "schema": {
@@ -21252,6 +21255,7 @@
             "x-error-codes": [
               "RETENTION_PLAN_STALE",
               "RETENTION_APPLY_BUSY",
+              "RETENTION_READ_STILL_RUNNING",
               "INCREMENTAL_ENGINE_DISABLED"
             ]
           },

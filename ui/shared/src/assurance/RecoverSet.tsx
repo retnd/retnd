@@ -344,7 +344,7 @@ export function RecoverSetDialog({
                     {shown!.chargeableCount + " of these " + shown!.totals.count + " files cost money to read (" + bytes(shown!.chargeableBytes) + " in all)."}
                   </strong>
                   <div style={{ marginTop: 4 }}>
-                    A copy on a billed destination is downloaded, and a copy on an archive class needs the provider to restore it first, which takes hours. retnd holds no price list, so it shows no amount. One answer covers the whole set, and nothing starts until you give it.
+                    A copy on a billed destination is downloaded, and a copy on an archive class needs the provider to restore it first, which takes hours. retnd does not know your rates, so it shows no amount. One answer covers the whole set, and nothing starts until you give it.
                   </div>
                   <label style={{ display: "inline-flex", gap: 6, alignItems: "center", marginTop: 8 }}>
                     <input type="checkbox" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} />

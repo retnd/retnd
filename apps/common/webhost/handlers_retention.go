@@ -362,6 +362,8 @@ func (h *handlers) writeRetentionServiceError(w http.ResponseWriter, r *http.Req
 		// the same plan_id rather than tell the operator to re-preview
 		// (see that sentinel's own doc, core/service/retention.go).
 		writeError(w, http.StatusConflict, "RETENTION_APPLY_BUSY", err.Error())
+	case errors.Is(err, service.ErrSnapshotReadStillRunning):
+		writeError(w, http.StatusConflict, "RETENTION_READ_STILL_RUNNING", err.Error())
 	case errors.Is(err, service.ErrRetentionPlanNotFound):
 		writeError(w, http.StatusNotFound, "RETENTION_PLAN_NOT_FOUND", err.Error())
 	case errors.Is(err, service.ErrBackupSetNotFound):

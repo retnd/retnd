@@ -10,12 +10,14 @@ holds it.
 
 ## What leaves
 
-The bytes of one artifact, to exactly one of three places the requester named
+The bytes of one artifact, to exactly one of four places the requester named
 when the grant was minted:
 
 - the HTTP client that redeems the grant (`download`),
 - a new file under the configured recovery staging root (`staging`),
-- another storage destination the operator has already configured (`storage`).
+- another storage destination the operator has already configured (`storage`),
+- the source host the backup came from, over SFTP, into a new folder under the source's
+  path (`source`, the default of `retnd recover`).
 
 Nothing else. A recovery returns no credential, no key, no source host and no
 path from outside the staging root: its responses carry the artifact id, the
@@ -50,9 +52,10 @@ with audit rather than authority:
 
 ## How it is bounded
 
-- **It reads, never writes the source.** The route pair is registered without
+- **It deletes and overwrites nothing; to the source host it only adds.** The route pair is registered without
   the destructive gate on purpose, because a recovery deletes and overwrites
-  nothing. The recovery path has no call to delete an object or to list a
+  nothing. With target kind `source` it writes a new folder (and, for several backups, a manifest)
+  under the source's path over SFTP and never over an existing file. The recovery path has no call to delete an object or to list a
   destination, and the destination double used in the tests returns an error
   from both, so a recovery that reached for either would fail its own test. A
   staging output gets a unique name and so never replaces a file. An upload
