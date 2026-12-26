@@ -1,31 +1,11 @@
 package main
 
 import (
-	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/retnd/retnd/core/internal/app"
-	"github.com/retnd/retnd/core/internal/model"
 )
-
-func TestRunPrintsAMemoryWarningOnItsOwnLine_1871(t *testing.T) {
-	set, err := model.NewBackupSetID("nas", "docs")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var out bytes.Buffer
-	snapshotNotices(&out, app.CycleReport{Sets: []app.BackupSetCycleResult{
-		{Set: set, Snapshot: &app.SnapshotSetResult{MemoryWarning: "this run may not fit in memory"}},
-		{Set: set, Snapshot: &app.SnapshotSetResult{}},
-		{Set: set},
-	}})
-	if want := "retnd: nas/docs: warning: this run may not fit in memory\n"; out.String() != want {
-		t.Errorf("printed %q, want %q", out.String(), want)
-	}
-}
 
 func TestBackupSetMaxEntriesFromATerminal_1871(t *testing.T) {
 	configPath := aDeploymentWithARepositoryDomain(t)

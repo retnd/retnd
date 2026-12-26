@@ -41,7 +41,7 @@ func (a *Adapter) CountEntries(ctx context.Context, src transport.Source, stopAf
 	}, func(art transport.RemoteArtifact) error {
 		safe, err := SafeRelPath(art.Path)
 		if err != nil || excluded(safe) {
-			return nil //nolint:nilerr // the snapshot refuses this one entry too and carries on.
+			return nil
 		}
 
 		kind := KindOf(art.Kind)
@@ -63,7 +63,7 @@ func (a *Adapter) CountEntries(ctx context.Context, src transport.Source, stopAf
 		return stopAfter + 1, nil
 	}
 
-	return total, err //nolint:wrapcheck // the enumerator classifies its own errors; re-wrapping loses the category.
+	return total, err
 }
 
 func directoriesEntered(from, to string) int64 {

@@ -2,11 +2,16 @@ package main
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"syscall"
 
+	"github.com/retnd/retnd/core/cliecho"
 	"github.com/retnd/retnd/core/internal/app"
+	"github.com/retnd/retnd/core/internal/snapshotlifecycle"
 )
 
 // cmdRun is FR-1's `run` execution mode: perform one processing cycle and
@@ -41,6 +46,10 @@ func cmdRun(args []string) int {
 
 	logStartup(ctx, svc.Logger, app.BuildVersionInfo(version, commit))
 
+	return runCycle(ctx, svc, os.Stderr)
+}
+
+func runCycle(ctx context.Context, svc *app.Service, stderr io.Writer) int {
 	report := svc.RunCycle(ctx)
 
 	verdicts := make([]app.CycleVerdict, 0, len(report.Sets))
@@ -56,9 +65,19 @@ func cmdRun(args []string) int {
 	// ingestion reason and a move reason at once, and an operator reading
 	// stderr needs both sentences rather than whichever one was checked
 	// first.
-	snapshotNotices(os.Stderr, report)
-	code := cycleExit(os.Stderr, verdicts...)
-	if moveCode := moveExit(os.Stderr, report); moveCode > code {
+	for _, set := range report.Sets {
+		if set.Snapshot == nil {
+			continue
+		}
+		if set.Snapshot.MemoryWarning != "" {
+			_, _ = fmt.Fprintf(stderr, cliecho.Binary+": %s: warning: %s\n", set.Set, set.Snapshot.MemoryWarning)
+		}
+		if errors.Is(set.Snapshot.Err, snapshotlifecycle.ErrEntryCeilingExceeded) {
+			_, _ = fmt.Fprintf(stderr, cliecho.Binary+": %s: %v\n", set.Set, set.Snapshot.Err)
+		}
+	}
+	code := cycleExit(stderr, verdicts...)
+	if moveCode := moveExit(stderr, report); moveCode > code {
 		code = moveCode
 	}
 	return code

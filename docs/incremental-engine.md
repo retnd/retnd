@@ -427,6 +427,12 @@ refuses it: a set that was too large yesterday and is smaller today just runs. F
 stored before the stop stays in the repository unreferenced until maintenance removes it. No key
 means no ceiling, and `--max-entries 0` takes one away.
 
+The warning and the ceiling count the same thing: every regular file and every directory that has
+at least one of those files somewhere below it, without the backup set's own top directory. A file
+with three hard links in the tree counts three times, once for each name. Symlinks and special
+files (sockets, devices, named pipes) are skipped, so they don't count, and neither does anything
+under `exclude_paths` or an empty directory.
+
 ## The five numbers a run reports
 
 A run reports five separate measurements and **deliberately no total**.

@@ -41,7 +41,7 @@ type countedDir struct {
 func (d countedDir) Open(ctx context.Context) (backupengine.SourceDirIterator, error) {
 	it, err := d.dir.Open(ctx)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the source's own refusal, unchanged.
+		return nil, err
 	}
 
 	return countedIterator{SourceDirIterator: it, ceiling: d.ceiling}, nil
@@ -55,7 +55,7 @@ type countedIterator struct {
 func (it countedIterator) Next(ctx context.Context) (backupengine.SourceEntry, bool, error) {
 	entry, ok, err := it.SourceDirIterator.Next(ctx)
 	if err != nil || !ok {
-		return entry, ok, err //nolint:wrapcheck // the source's own answer, unchanged.
+		return entry, ok, err
 	}
 
 	it.ceiling.seen.Add(1)

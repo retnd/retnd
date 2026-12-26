@@ -64,7 +64,7 @@ func (s *Service) warnWhenMemoryIsShort(
 func lastRecordedEntries(ctx context.Context, catalog snapshotlifecycle.Catalog, bs config.BackupSet) (int64, bool, error) {
 	runs, err := catalog.ListSnapshotRuns(ctx, snapshotLineage(bs), snapshotlifecycle.DefaultHistoryLimit)
 	if err != nil {
-		return 0, false, err //nolint:wrapcheck // the caller only asks whether there is a figure.
+		return 0, false, err
 	}
 
 	for _, run := range runs {
