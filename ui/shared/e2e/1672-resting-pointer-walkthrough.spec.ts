@@ -4,13 +4,21 @@ import { open, preselectTheme, setTheme } from "./helpers";
 
 const beat = (ms: number, p: Page) => (process.env.E2E_VIDEO ? p.waitForTimeout(ms) : Promise.resolve());
 
-test.use({ viewport: { width: 1280, height: 900 }, video: process.env.E2E_VIDEO ? { mode: "on", size: { width: 960, height: 675 } } : "off" });
+test.use({ viewport: { width: 1280, height: 900 }, video: process.env.E2E_VIDEO ? { mode: "on", size: { width: 800, height: 563 } } : "off" });
 
 async function showPointer(page: Page) {
   await page.addInitScript(() => {
     const dot = document.createElement("div");
     dot.style.cssText = "position:fixed;z-index:2147483647;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:#e5484d;border:2px solid #fff;pointer-events:none;left:-20px;top:-20px";
     addEventListener("DOMContentLoaded", () => document.documentElement.appendChild(dot));
+    const key = document.createElement("div");
+    key.style.cssText = "position:fixed;z-index:2147483647;left:16px;top:16px;padding:6px 12px;border-radius:6px;background:#111;color:#fff;font:600 16px monospace;display:none";
+    addEventListener("DOMContentLoaded", () => document.documentElement.appendChild(key));
+    addEventListener("keydown", (e) => {
+      key.textContent = "key: " + e.key;
+      key.style.display = "block";
+      setTimeout(() => { key.style.display = "none"; }, 1400);
+    }, true);
     addEventListener("mousemove", (e) => {
       dot.style.left = e.clientX + "px";
       dot.style.top = e.clientY + "px";
@@ -47,13 +55,13 @@ for (const theme of ["light"] as const) {
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await beat(1200, page);
     const { dlg } = await openExternalReference(page);
-    await beat(1800, page);
+    await beat(2800, page);
     await page.keyboard.press("Escape");
-    await beat(1500, page);
+    await beat(2500, page);
     const stillOpen = await dlg.isVisible();
     await page.keyboard.press("Escape");
     await expect(dlg).toBeHidden();
-    await beat(1000, page);
+    await beat(1500, page);
     expect(stillOpen, "the first Escape went to a help pop-up and the dialog stayed").toBe(false);
   });
 

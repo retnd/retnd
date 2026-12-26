@@ -287,6 +287,23 @@ describe("FieldHelp pop-up", () => {
     expect(popup()).toBeVisible();
   });
 
+  it("stays shut when a click in the field dismissed it and the pointer then moves a little", () => {
+    render(<Harness />);
+    const wrapper = field().closest(".fieldhelp") as HTMLElement;
+
+    fireEvent.mouseEnter(wrapper);
+    fireEvent.click(field());
+    fireEvent.mouseMove(document, { clientX: 9, clientY: 9 });
+    fireEvent.mouseMove(wrapper, { clientX: 9, clientY: 9 });
+    expect(popup()).not.toBeVisible();
+
+    fireEvent.mouseLeave(wrapper);
+    fireEvent.mouseEnter(wrapper);
+    fireEvent.mouseMove(document, { clientX: 14, clientY: 9 });
+    fireEvent.mouseMove(wrapper, { clientX: 14, clientY: 9 });
+    expect(popup()).toBeVisible();
+  });
+
   it("closes only the pop-up on the first Escape when the pointer opened it on purpose", async () => {
     const user = userEvent.setup();
     render(<Harness />);

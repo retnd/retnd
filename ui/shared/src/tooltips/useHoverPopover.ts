@@ -316,7 +316,7 @@ export function useHoverPopover<T extends HTMLElement = HTMLElement>(options: {
         setDismissed(false);
       },
       onMouseMove: () => {
-        if (hovered || !inside.current || !enabled || behindModal(ref.current) || pointerMovedAt < mountedAt.current) return;
+        if (hovered || dismissed || !inside.current || !enabled || behindModal(ref.current) || pointerMovedAt < mountedAt.current) return;
         setHovered(true);
         setDismissed(false);
       },
