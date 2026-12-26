@@ -496,12 +496,7 @@ func (r *repository) walkForVerification(
 
 	defer tw.Close(ctx)
 
-	if err := tw.Process(ctx, root, ""); err != nil {
-		// Process returns the walk's accumulated error, which the loop
-		// below reads out of the walker itself; reporting it here as well
-		// would double-count every finding.
-		_ = err
-	}
+	_ = tw.Process(ctx, releasedOnceRead(root), "")
 
 	errs, _ := tw.GetErrors()
 	for _, e := range errs {
@@ -513,6 +508,47 @@ func (r *repository) walkForVerification(
 	}
 
 	return tw.Err() //nolint:wrapcheck // the caller names the snapshot and the level; this is the walk's own sentence.
+}
+
+func releasedOnceRead(e fs.Entry) fs.Entry {
+	dir, isDir := e.(fs.Directory)
+	id, hasID := e.(object.HasObjectID)
+
+	if !isDir || !hasID {
+		return e
+	}
+
+	return releasingDirectory{Directory: dir, HasObjectID: id}
+}
+
+type releasingDirectory struct {
+	fs.Directory
+	object.HasObjectID
+}
+
+func (d releasingDirectory) Iterate(ctx context.Context) (fs.DirectoryIterator, error) {
+	iter, err := d.Directory.Iterate(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	return releasingIterator{DirectoryIterator: iter, dir: d.Directory}, nil
+}
+
+type releasingIterator struct {
+	fs.DirectoryIterator
+	dir fs.Directory
+}
+
+func (i releasingIterator) Next(ctx context.Context) (fs.Entry, error) {
+	e, err := i.DirectoryIterator.Next(ctx)
+
+	return releasedOnceRead(e), err
+}
+
+func (i releasingIterator) Close() {
+	i.DirectoryIterator.Close()
+	i.dir.Close()
 }
 
 // verifyEntry is one entry at the plan's depth.
@@ -695,7 +731,7 @@ func (r *repository) restoreDrill(ctx context.Context, id backupengine.SnapshotI
 		return fmt.Errorf("the restore drill could not restore the snapshot: %w", err)
 	}
 
-	dir, ok := root.(fs.Directory)
+	dir, ok := releasedOnceRead(root).(fs.Directory)
 	if !ok {
 		return fmt.Errorf("the snapshot's root is not a directory, so there is nothing to compare a restore against")
 	}
