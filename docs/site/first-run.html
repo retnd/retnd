@@ -217,8 +217,8 @@ retnd-web: no administrator account exists yet. Open http://10.0.0.10:8080/enrol
     </div>
 
     <figure>
-      <img src="screens/01-enrolment-empty.png" alt="The Create retnd administrator form, empty, with the username and password fields, the Account recovery block of mail settings, the ATTENTION banner and a disabled Create administrator button" loading="lazy">
-      <figcaption>The enrolment form as the link lands on it. The Create administrator button stays disabled until every field is valid, so there is no way to submit a half-filled form.</figcaption>
+      <img src="screens/01-enrolment-empty.png" alt="The Create retnd administrator form, empty, with the username and password fields, an Account recovery heading over an unticked Set up email recovery now box, and a disabled Create administrator button" loading="lazy">
+      <figcaption>The enrolment form as the link lands on it. The mail settings stay folded away until you tick Set up email recovery now, and the Create administrator button stays disabled until every field that is showing is valid, so there is no way to submit a half-filled form.</figcaption>
     </figure>
 
     <div class="note">
@@ -278,7 +278,7 @@ retnd-web: no administrator account exists yet. Open http://10.0.0.10:8080/enrol
     </figure>
 
     <figure>
-      <img src="screens/03-enrolment-ready.png" alt="The enrolment form with every field filled, the SMTP username and password left empty, and the Create administrator button enabled" loading="lazy">
+      <img src="screens/03-enrolment-ready.png" alt="The enrolment form with Set up email recovery now ticked, the ATTENTION banner and every mail field filled, the SMTP username and password left empty, and the Create administrator button enabled" loading="lazy">
       <figcaption>Every field valid. Pressing Create administrator sends the username, the password, the recovery address, the mail settings and the token from the URL; the server sends the confirmation message, and only then writes the record and signs you in.</figcaption>
     </figure>
 

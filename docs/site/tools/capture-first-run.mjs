@@ -172,6 +172,7 @@ await withDevServer(async (app) => {
   // credential, so SMTP username and SMTP password stay empty rather
   // than carrying a placeholder somebody could copy into a real
   // deployment.
+  await page.getByLabel("Set up email recovery now").check();
   await page.getByLabel("Recovery email").fill(EXAMPLE.recoveryEmail);
   await page.getByLabel("SMTP host").fill(EXAMPLE.smtpHost);
   await page.getByLabel("Port").fill(EXAMPLE.smtpPort);
@@ -267,7 +268,6 @@ await withDevServer(async (app) => {
   await railStep("Engine").click();
   await page.getByRole("heading", { name: "Engine", level: 2 }).waitFor();
   await settle(page, 300);
-  await take("12-wizard-step-3-engine", MAIN);
 
   // ----------------------------------------------------- repository domain
   //
@@ -334,6 +334,30 @@ await withDevServer(async (app) => {
   await page.getByRole("heading", { name: "Backup sets", level: 1 }).waitFor();
   await settle(page, 800);
   await take("19-configured-backup-sets", WINDOW);
+
+  await page.getByRole("button", { name: "Add backup set" }).first().click();
+  await page.getByRole("heading", { name: "Add backup set", level: 1 }).waitFor();
+  await fill("Backup set name", EXAMPLE.setName + "-offsite");
+  await fill("Server hostname", EXAMPLE.host);
+  await fill("SSH port", EXAMPLE.port);
+  await fill("Username", EXAMPLE.user);
+  await fill("Directory to back up", EXAMPLE.remoteFolder);
+  await fill("Filename patterns to back up", EXAMPLE.include);
+  await railStep("Connection test").click();
+  await page.getByRole("heading", { name: "Connection test", level: 2 }).waitFor();
+  await page.getByRole("radio", { name: /Import key/ }).check();
+  await page.getByLabel(/Private key/).fill(EXAMPLE.fakeKey);
+  await page.getByRole("button", { name: "Import key" }).click();
+  await page.getByText("Key imported").waitFor();
+  await page.getByRole("button", { name: "Trust host" }).click();
+  await page.getByRole("button", { name: "Host trusted" }).waitFor();
+  await page.getByRole("button", { name: "Test connection" }).click();
+  await page.getByText("This source has been proven").waitFor();
+  await railStep("Engine").click();
+  await page.getByRole("heading", { name: "Engine", level: 2 }).waitFor();
+  await page.getByText("Why it is permanent", { exact: false }).first().waitFor();
+  await settle(page, 600);
+  await take("12-wizard-step-3-engine", MAIN);
 
   // -------------------------------------------------------------- sign in
   //
