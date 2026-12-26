@@ -13,11 +13,10 @@
 // from lives in harness.mjs, which this and every other capture script
 // here share. Read that file first; this one is just the walk.
 //
-// `?scenario=first-run` is what puts the app in the unconfigured state:
-// `createMockApi` starts with `configured = false` for that scenario only,
-// so the app renders the unconfigured shell instead of a dashboard with
-// data behind it. It is a real scenario in the product's own fixtures,
-// not something added here.
+// `?scenario=fresh-defaults` is what a freshly installed instance is: the engine
+// writes a default configuration on its first start (#1049), so the app is
+// configured, has no sets, and the dashboard welcomes you. It is a real
+// scenario in the product's own fixtures.
 //
 // # The shape of this flow changed under the old version of this file
 //
@@ -146,7 +145,7 @@ await withDevServer(async (app) => {
   // this is the page at the other end of it. The token in the URL is a
   // placeholder: the mock does not check it, and a real one must never
   // be committed.
-  await page.goto(app.base + "/enroll?scenario=first-run&token=" + EXAMPLE.token);
+  await page.goto(app.base + "/enroll?scenario=fresh-defaults&token=" + EXAMPLE.token);
   await page.getByRole("heading", { name: /Create retnd administrator/ }).waitFor();
   await take("01-enrolment-empty", AUTH_CARD);
 
@@ -187,15 +186,8 @@ await withDevServer(async (app) => {
   session.authenticated = true;
   await page.getByRole("button", { name: "Create administrator" }).click();
 
-  // ------------------------------------------------- the unconfigured shell
-  //
-  // Not a setup page. The ordinary application, with nothing behind it
-  // and a banner saying so. The banner deliberately carries no button of
-  // its own, because the two pages that can act on it already offer Add
-  // backup set and a banner repeating it would put the same primary
-  // action on one page twice.
   await page.getByRole("navigation", { name: "Sections" }).waitFor();
-  await page.getByText("retnd has no configuration yet").waitFor();
+  await page.getByText("Welcome to retnd").waitFor();
   await take("04-first-run-dashboard", WINDOW);
 
   // ---------------------------------------------------------------- step 1
@@ -309,12 +301,7 @@ await withDevServer(async (app) => {
   await railStep("Retention").click();
   await page.getByRole("heading", { name: "Storage, retention and holds", level: 2 }).waitFor();
   await fill("NAS destination", EXAMPLE.destination);
-  // An unconfigured instance does not serve the retention read at all
-  // (mock.ts's SERVED_WHILE_UNCONFIGURED, from the real unconfigured
-  // router), so this step says the deployment's chain could not be read.
-  // That IS the first-run state, and waiting for the sentence is what
-  // keeps the picture off the "Reading…" frame before it.
-  await page.getByText(/retention chain could not be read/).waitFor();
+  await page.getByText("Inherited chain").waitFor();
   await take("16-wizard-step-7-storage-retention", MAIN);
 
   await page.getByRole("checkbox", { name: /I understand the remote backup will be removed/ }).check();
@@ -326,26 +313,13 @@ await withDevServer(async (app) => {
   await settle(page, 300);
   await take("18-wizard-step-8-review", MAIN);
 
-  // ----------------------------------------------------------- configured app
-  //
-  // "Finish setup", not "Save & enable": during first run the same button
-  // is labelled for the thing it actually finishes, and the third option
-  // ("Save disabled") stays, because writing the configuration and
-  // starting to back up are two decisions.
-  await page.getByRole("button", { name: "Finish setup" }).click();
+  await page.getByRole("button", { name: "Save & enable", exact: true }).click();
   await page.getByRole("heading", { name: "Backup sets", level: 1 }).waitFor();
   await settle(page, 800);
   await take("19-configured-backup-sets", WINDOW);
 
-
-  // -------------------------------------------------------------- sign in
-  //
-  // Last, not first. An operator meets this screen on the SECOND visit,
-  // or on a first visit that did not go through the printed link. A
-  // reload rebuilds the mock, so the app is unconfigured again and the
-  // session stub decides what renders.
   session.authenticated = false;
-  await page.goto(app.base + "/?scenario=first-run");
+  await page.goto(app.base + "/?scenario=fresh-defaults");
   await page.getByRole("heading", { name: "Sign in" }).waitFor();
   await take("20-sign-in", AUTH_CARD);
 

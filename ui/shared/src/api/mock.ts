@@ -5060,7 +5060,9 @@ export function createMockApi(
   const skippedSteps = new Set<string>();
   const mockFirstRunStatus = (): FirstRunStatus => {
     const backupSet: FirstRunStepState = configured
-      ? "done"
+      ? freshDefaults && visibleSets().length === 0
+        ? "pending"
+        : "done"
       : skippedSteps.has("backup_set")
         ? "skipped"
         : "pending";

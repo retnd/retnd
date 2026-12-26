@@ -104,7 +104,7 @@
     <h2 id="top" style="font-size:1.75rem;border:none;padding-bottom:0;margin-bottom:0.5rem;">First run, screen by screen</h2>
     <p>Every screen a freshly installed instance shows, in the order it shows them, with an example for each field and a sentence on what that entry causes the product to do. Not what the label says. What the entry does.</p>
     <p>The worked example throughout is a UGREEN NAS running the canonical Docker Compose deployment, pulling finished backup archives off two VPS over SFTP. The first run configures the first of the two. <a href="#second-vps">The second one</a> is an ordinary backup set added afterwards.</p>
-    <p>Setup is not a separate flow. Once you have an administrator account you land in the ordinary application with a banner saying it has no configuration yet, and you press Add backup set. The wizard behind that button is the same wizard you will use for every set after this one, which is the point: a parallel setup form would be a second place for the same questions to drift.</p>
+    <p>Setup is not a separate flow. Once you have an administrator account you land in the ordinary application with a banner saying retnd is running on its default settings, and you press Add backup set. The wizard behind that button is the same wizard you will use for every set after this one, which is the point: a parallel setup form would be a second place for the same questions to drift.</p>
 
     <div class="note">
       <span class="note-label">Where the terminal went</span>
@@ -142,7 +142,7 @@
         <li><a href="#step5">Step 5: Source consistency</a></li>
         <li><a href="#step6">Step 6: Completion and validation</a></li>
         <li><a href="#step7">Step 7: Storage, retention and holds</a></li>
-        <li><a href="#step8">Step 8: Review, and Finish setup</a></li>
+        <li><a href="#step8">Step 8: Review, and save</a></li>
         <li><a href="#after">What you get next</a></li>
         <li><a href="#again">Coming back later</a></li>
         <li><a href="#forgot">Forgetting the password</a></li>
@@ -314,15 +314,17 @@ retnd-web: no administrator account exists yet. Open http://10.0.0.10:8080/enrol
   <section>
     <span class="step-eyebrow">Screen 2</span>
     <h2 id="unconfigured">The application with nothing in it</h2>
-    <p>Enrolment signs you in and drops you on the dashboard, not on a setup page. Every section in the navigation is there and every one of them has nothing behind it, and a banner says why.</p>
+    <p>Enrolment signs you in and drops you on the dashboard, not on a setup page. A fresh install already has a default configuration, because the engine writes one the first time it starts, so every section in the navigation is there and none of them has a backup set behind it yet, and a banner says so.</p>
 
     <figure>
-      <img src="screens/04-first-run-dashboard.png" alt="The dashboard of an unconfigured instance, with a first-run banner saying retnd has no configuration yet and an empty state offering Add backup set" loading="lazy">
-      <figcaption>The dashboard one second after enrolment. The banner deliberately carries no button of its own: the two pages that can act on it already offer Add backup set, and a banner repeating it would put the same primary action on one page twice.</figcaption>
+      <img src="screens/04-first-run-dashboard.png" alt="The dashboard of a fresh install, with a first-run banner headed Welcome to retnd saying it is running on its default settings, an Add backup set button, the three first-run steps, and an empty state offering Add backup set" loading="lazy">
+      <figcaption>The dashboard one second after enrolment. The banner names the next step and carries its own Add backup set button, with Set up email and Skip for now beside the steps that are still to do. The empty state below it offers the same button.</figcaption>
     </figure>
 
-    <p>That banner is one of the two on this product that cannot be dismissed, and the reason is worth knowing rather than reading as an oversight. It is mounted once for the session, above the routed content, so no navigation unmounts it and a dismissal would last until a hard reload. Its body says &ldquo;until that is done nothing is backed up&rdquo;. An operator who clears that and forgets believes they have backups they do not have.</p>
+    <p>That banner is one of the two on this product that cannot be dismissed, and the reason is worth knowing rather than reading as an oversight. It is mounted once for the session, above the routed content, so no navigation unmounts it and a dismissal would last until a hard reload. Its body says &ldquo;Nothing is backed up until you add a backup set&rdquo;. An operator who clears that and forgets believes they have backups they do not have.</p>
     <p>Press <strong>Add backup set</strong>. Everything from here is the ordinary wizard.</p>
+
+    <p>One state is not pictured because the development mock does not draw it. If the engine could not write its default configuration, because the configuration folder is not writable by the user retnd runs as, the banner is headed &ldquo;retnd has no configuration yet&rdquo; and carries a red box reading &ldquo;The configuration directory cannot be written&rdquo; with the folder and the fix. Make the folder writable and restart; the wizard needs it either way.</p>
   </section>
 
   <section>
@@ -659,10 +661,7 @@ retnd-web: no administrator account exists yet. Open http://10.0.0.10:8080/enrol
       <figcaption>Acknowledged. This is the step that unlocks the review step: with it ticked, every step behind you is answered and the tracker is finally green all the way across.</figcaption>
     </figure>
 
-    <div class="note">
-      <span class="note-label">During first run this step cannot read the retention chain</span>
-      <p>Where the picture above says the deployment's retention chain could not be read, that is the real first-run state rather than a fault: an instance with no configuration does not serve the retention route at all, and the wizard is the one surface that runs before there is a configuration. It changes nothing about the set being created &mdash; it will still be retained under whatever the policy says once there is one &mdash; and the same step on an ordinary Add backup set reads the chain back and shows it. What the chain actually is, on this deployment and after setup, is below.</p>
-    </div>
+    <p>On a fresh install this step already shows the deployment's retention chain, as the picture above does (daily 7, weekly 3, monthly 12), because the engine wrote a default configuration the first time it started and the chain is read out of that. A set you create here is retained under it unless it overrides it, and what the chain actually is, on this deployment and after setup, is below.</p>
 
     <h3 id="retention">What actually decides deletion</h3>
     <p>Retention is not asked for on this step and it is not per backup set by default. It is a deployment-wide policy, editable under Settings, which any individual set can override with one of its own. It governs deletion of the <em>NAS</em> copies and is unrelated to the remote delete, which is gated by the lifecycle rule and happens as soon as a verified local copy is durable. A hold placed on a backup later overrides all of it: a held snapshot is never expired, by any tier, until the hold is released.</p>
@@ -687,12 +686,12 @@ retnd-web: no administrator account exists yet. Open http://10.0.0.10:8080/enrol
 
   <section>
     <span class="step-eyebrow">Screen 10 &middot; wizard step 8 of 8</span>
-    <h2 id="step8">Step 8: Review, and Finish setup</h2>
+    <h2 id="step8">Step 8: Review, and save</h2>
     <p>Nothing is typed here. What makes this step finished is that the flow can actually be committed, which is the same question the save buttons answer.</p>
 
     <figure>
-      <img src="screens/18-wizard-step-8-review.png" alt="Step 8 Review showing a nine-cell summary grid and two save buttons, Finish setup and Save disabled" loading="lazy">
-      <figcaption>The review summary, with the connection already proven back on step 2 and the save buttons available. During first run there are two of them, not three.</figcaption>
+      <img src="screens/18-wizard-step-8-review.png" alt="Step 8 Review showing a nine-cell summary grid and three save buttons, Save, enable & run, Save & enable and Save disabled" loading="lazy">
+      <figcaption>The review summary, with the connection already proven back on step 2 and the save buttons available. Step 8 has three of them, and the table below says when to use each.</figcaption>
     </figure>
 
     <p>The summary grid reads back what will be written. Check three things in it specifically, because they are the three the earlier steps make easy to get wrong:</p>
@@ -708,7 +707,12 @@ retnd-web: no administrator account exists yet. Open http://10.0.0.10:8080/enrol
       <thead><tr><th>Button</th><th>When to use it</th><th>What it does</th></tr></thead>
       <tbody>
         <tr>
-          <td><strong>Finish setup</strong></td>
+          <td><strong>Save, enable &amp; run</strong></td>
+          <td>you want the first backup now</td>
+          <td>Saves the backup set, enables it and starts a cycle straight away. If the save succeeds but the run does not start, the page says so and stays put.</td>
+        </tr>
+        <tr>
+          <td><strong>Save &amp; enable</strong></td>
           <td>the normal path</td>
           <td>Writes the configuration and enables the backup set. <span class="does">The write is an exclusive create, not a rename over whatever is there</span>, so if something else produced a config file in the meantime this refuses rather than destroying it.</td>
         </tr>
@@ -786,7 +790,7 @@ retnd-web: no administrator account exists yet. Open http://10.0.0.10:8080/enrol
   <section>
     <span class="step-eyebrow">Screen 11</span>
     <h2 id="after">What you get next</h2>
-    <p>The configuration is durably on disk the moment Finish setup returns. The instance then tries to bring a real service up against it in the same process, so you do not have to restart a container you just installed, and on success it takes you to the backup sets list, which is the page that now has something on it.</p>
+    <p>The configuration is durably on disk the moment the save returns. The instance then tries to bring a real service up against it in the same process, so you do not have to restart a container you just installed, and on success it takes you to the backup sets list, which is the page that now has something on it.</p>
 
     <div class="note danger">
       <span class="note-label">This picture is fixture data</span>
@@ -851,11 +855,10 @@ retnd-web: no administrator account exists yet. Open http://10.0.0.10:8080/enrol
   <section>
     <h2 id="second-vps">Adding the second VPS</h2>
     <p>First run configures exactly one backup set, because the point of it is to turn an unconfigured instance into a serviceable one, not to finish the whole deployment. The second VPS is an ordinary addition afterwards.</p>
-    <p>Go to <strong>Backup sets</strong>, press <strong>Add backup set</strong>, and you get the same eight steps you have just walked, with three differences:</p>
+    <p>Go to <strong>Backup sets</strong>, press <strong>Add backup set</strong>, and you get the same eight steps you have just walked, with two differences:</p>
     <ul>
-      <li>There is a third button on step 8, <strong>Save, enable &amp; run</strong>, which starts a cycle immediately. If the save succeeds but the run does not start, the page says so and stays put rather than navigating away and letting you believe a backup is running. The other two read <strong>Save &amp; enable</strong> and <strong>Save disabled</strong>; &ldquo;Finish setup&rdquo; is the first-run label for the middle one, because during first run that is what it finishes.</li>
-      <li>The connection check on step 2 is the same one, and it gates the save the same way.</li>
-      <li>Step 7 can read the deployment's retention chain now, and shows it, because there is a configuration to read it out of.</li>
+      <li>The page no longer shows the first-run banner above the wizard once this first set is saved.</li>
+      <li>The connection check on step 2 is the same one, and it gates the save the same way, and step 7 reads and shows the deployment's retention chain, exactly as it did the first time.</li>
     </ul>
     <p>Give the second set its own <code>local_path</code>, for example <code>/data/backups/cicd/</code>. Two backup sets sharing a destination directory would put two prune containment roots on the same tree, which is not a configuration worth having.</p>
     <p>Both sets will land under the same <code>api</code> source, so their identities become <code>api/api-server-nightly</code> and <code>api/&lt;your second set&gt;</code>. Retention stays a single global policy applied to both.</p>
