@@ -361,6 +361,19 @@ three runs was killed during the restore, 100,000 in 512 MiB and 200,000 in 1 Gi
 three times out of three, and so did a million in 2 GiB, peaking at 857, 918
 and 956 MiB.
 
+Those runs saw 4 CPUs, and the number of CPUs matters. The embedded engine keeps up to 24
+MiB of idle buffers for every CPU the process can see, and its own verify, restore and
+maintenance workers follow that number too. retnd's code has no worker count that follows
+the CPUs (uploads run one at a time), but it cannot bound the engine's. A CPU limit on a
+container does not hide the host's CPUs, only a cpuset does. The same runs on a host that
+showed the container 28 CPUs, with no CPU limit and no swap (diagnosis runs, 2026-12-26):
+200,000 entries in 512 MiB finished three times out of three (peaking at 386, 404 and 419
+MiB), 100,000 entries that are nearly all directories in 512 MiB were killed three times out
+of three within 11 seconds, 500,000 in 1 GiB finished once in three (peaking at 537 MiB),
+and a million in 2 GiB finished twice in two (peaking at 981 and 1021 MiB). So on a host
+with many CPUs, add up to 24 MiB for every CPU above 4 to the container, or give it a
+cpuset of 4 to 8 CPUs, and read the sizes above as 4 CPU numbers.
+
 When a tree does not fit, the kernel kills the process, and retnd writes no line of its
 own first, because the kernel gives it no chance to. Look for the exit status 137 or the
 out-of-memory kill in the container's own log. Nothing already stored is lost: the source

@@ -358,7 +358,8 @@ entries is roughly 1.2× the memory for the walk. The whole backup process is no
 flat: it needs about 250 MiB plus 0.7 KiB for every file and directory, measured as
 298 MiB at 99,991 entries and 827 MiB at 999,901 on the benchmark host, and the compose
 file recommends 1Gi for the engine, which covers about 500,000 (a million wants
-2 GiB, and a container at its limit is killed without a line from retnd)
+2 GiB; those figures are for 4 CPUs, and a host with many more needs up to 24 MiB more for
+each one; a container at its limit is killed without a line from retnd)
 ([the measured costs](docs/incremental-engine.md#what-the-default-costs-measured) and
 [memory for a whole run](docs/incremental-engine.md#memory-for-a-whole-run)).
 
