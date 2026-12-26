@@ -114,6 +114,9 @@ func servingLockHeld(lockPath string) (bool, error) {
 type copiesLock struct{}
 
 func acquireCopiesLock(lockPath string, exclusive bool) (*copiesLock, error) {
+	if exclusive {
+		return nil, fmt.Errorf("service: the copies lock is not implemented on %s, so a forget or reset cannot tell whether another process is writing copies", runtime.GOOS)
+	}
 	return &copiesLock{}, nil
 }
 

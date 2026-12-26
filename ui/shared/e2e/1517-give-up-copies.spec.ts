@@ -79,6 +79,15 @@ test.describe("#1517 giving up copies for good, in the browser", () => {
     await expect(dlg.locator("[data-give-up-key]")).not.toHaveCount(0);
   });
 
+  test("removing the block does not call a key given up earlier readable", async ({ page }) => {
+    await open(page, "/settings", "encryption-external-given-up");
+    const c = page.locator(CARD);
+    await c.getByRole("button", { name: "Remove the policy block" }).click();
+    const dlg = dialog(page, "Remove the encryption block?");
+    await expect(dlg).toContainText("a key you gave up earlier stay unreadable");
+    await expect(dlg).not.toContainText("stay encrypted and stay readable through their recorded keys.");
+  });
+
   test("removing the block with nothing at stake keeps the plain sentence", async ({ page }) => {
     await open(page, "/settings", "encryption-on");
     const c = page.locator(CARD);

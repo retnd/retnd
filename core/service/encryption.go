@@ -515,9 +515,15 @@ func (b *BackupService) refuseWhileCopiesRemain(ctx context.Context, cfg *config
 		return fmt.Errorf("service: opening key custody to count the copies the references open, so nothing was forgotten: %w", err)
 	}
 	blocking := map[string][]model.CopyRef{}
+	cameBack := map[string]bool{}
 	var unresolved []secretref.Ref
 	for _, entry := range dropped {
 		ref := secretref.Ref{File: entry.File, Env: entry.Env, Command: entry.Command}
+		var wasDown bool
+		if last, ok := store.LastExternalKeyID(ref); ok {
+			reason, _, checked := store.LastExternalCheck(last)
+			wasDown = checked && reason != ""
+		}
 		id, err := store.ExternalKeyID(ctx, ref)
 		if err != nil {
 			unresolved = append(unresolved, ref)
@@ -529,6 +535,7 @@ func (b *BackupService) refuseWhileCopiesRemain(ctx context.Context, cfg *config
 		}
 		if len(copies) > 0 {
 			blocking[id] = copies
+			cameBack[id] = wasDown
 		}
 	}
 	if len(unresolved) > 0 {
@@ -572,7 +579,7 @@ func (b *BackupService) refuseWhileCopiesRemain(ctx context.Context, cfg *config
 	}
 	var ids []string
 	for id := range blocking {
-		if !slices.Contains(giveUp, id) {
+		if !slices.Contains(giveUp, id) || cameBack[id] {
 			ids = append(ids, id)
 		}
 	}
@@ -595,6 +602,12 @@ func (b *BackupService) refuseWhileCopiesRemain(ctx context.Context, cfg *config
 	why := "a reference still opens them"
 	if len(unresolved) > 0 {
 		why = fmt.Sprintf("%s does not resolve, so what it opens cannot be counted, and no reference that resolves opens them", unresolved[0])
+	}
+	for _, id := range ids {
+		if cameBack[id] && slices.Contains(giveUp, id) {
+			why = fmt.Sprintf("key %s was unreachable when you were asked and its reference opens it again now, so it was not given up; if you still want to give those copies up, repeat the command", id)
+			break
+		}
 	}
 	return fmt.Errorf("%w: %s; %s. Move them first with `retnd encryption reencrypt --key %s --dry-run`, or give them up for good (they will not open again) by repeating with --give-up-copies-of %s",
 		placement.ErrKeyInUse, strings.Join(lines, "; "), why, ids[0], strings.Join(ids, ","))

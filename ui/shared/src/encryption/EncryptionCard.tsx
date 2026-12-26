@@ -444,7 +444,9 @@ export function EncryptionCard({ readOnly }: { readOnly: boolean }) {
         <p style={{ margin: 0 }}>
           {atStake.length > 0
             ? "The deployment resolves to off with no key provider, and the references below are removed. Copies already written stay encrypted. Those under a managed key stay readable through it; those under the external keys below will not open again."
-            : "The deployment resolves to off with no key provider. Copies already written stay encrypted and stay readable through their recorded keys."}
+            : keyList.some((k) => k.provider === "external" && k.copiesRecording > 0 && k.resolvability !== "resolves")
+              ? "The deployment resolves to off with no key provider. Copies already written stay encrypted; those under a key you gave up earlier stay unreadable, the rest stay readable through their recorded keys."
+              : "The deployment resolves to off with no key provider. Copies already written stay encrypted and stay readable through their recorded keys."}
         </p>
         {atStake.length > 0 ? (
           <GiveUpNotice

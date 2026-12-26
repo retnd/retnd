@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
+	"syscall"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -394,12 +396,25 @@ type copiesLock struct {
 }
 
 func acquireCopiesLock(lockPath string, exclusive bool) (*copiesLock, error) {
+	dir := filepath.Dir(lockPath)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, fmt.Errorf("service: create the state directory %s for the copies lock: %w", dir, err)
+	}
 	f, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o600)
-	if errors.Is(err, os.ErrNotExist) {
-		return &copiesLock{}, nil
+	if errors.Is(err, os.ErrPermission) {
+		if os.Remove(lockPath) == nil {
+			f, err = os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o600)
+		}
 	}
 	if err != nil {
 		return nil, fmt.Errorf("service: open copies lock %s: %w", lockPath, err)
+	}
+	if os.Geteuid() == 0 {
+		if info, statErr := os.Stat(dir); statErr == nil {
+			if st, ok := info.Sys().(*syscall.Stat_t); ok {
+				_ = f.Chown(int(st.Uid), int(st.Gid))
+			}
+		}
 	}
 	how, wait := unix.LOCK_SH, startupLockWait
 	if exclusive {

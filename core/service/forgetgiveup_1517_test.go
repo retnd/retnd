@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/retnd/retnd/core/apicontract"
+	"github.com/retnd/retnd/core/internal/keycustody"
 )
 
 func TestGivingUpTheCopiesOfAKeyByName_1517(t *testing.T) {
@@ -134,4 +135,80 @@ func TestAKeyFileThatGoesAwayShowsAsUnreachableWithoutAnyCycle_1517(t *testing.T
 	if !seen {
 		t.Fatalf("key %s is not in the list", k1)
 	}
+}
+
+func TestAKeyThatIsBackWhenTheGiveUpArrivesIsNotGivenUpAtOnce_1517(t *testing.T) {
+	f, k1, refA := keptWorld1517(t)
+	ctx := context.Background()
+	path := strings.TrimPrefix(refA, "file ")
+	material, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	f.b.keys.localCheckAt = time.Time{}
+	if _, err := f.b.ListEncryptionKeys(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, material, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	patch := apicontract.EncryptionPolicyPatch{ForgetPrevious: &apicontract.EncryptionForgetPrevious{Index: 0, Source: refA, GiveUpKeys: []string{k1}}}
+	if _, err := f.b.PatchEncryptionPolicy(ctx, patch); !errors.Is(err, ErrEncryptionKeyInUse) || !strings.Contains(err.Error(), "opens it again") {
+		t.Fatalf("giving up %s whose file came back = %v, want it refused saying the reference opens it again", k1, err)
+	}
+	if _, err := f.b.PatchEncryptionPolicy(ctx, patch); err != nil {
+		t.Fatalf("asking again: %v", err)
+	}
+}
+
+func TestAFileThatNowHoldsAnotherKeyDoesNotLeaveTheOldKeyResolving_1517(t *testing.T) {
+	f, k1, refA := keptWorld1517(t)
+	ctx := context.Background()
+	other, _, err := keycustody.AgeFormat{}.Generate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(strings.TrimPrefix(refA, "file "), append(other, '\n'), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f.b.keys.localCheckAt = time.Time{}
+	keys, err := f.b.ListEncryptionKeys(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range keys.Keys {
+		if k.ID == k1 && k.Resolvability == "resolves" {
+			t.Fatalf("key %s reads resolves although its file now holds another key", k1)
+		}
+	}
+}
+
+func TestTheCopiesLockIsMadeOnAMissingStateDirectoryAndSurvivesAnUnreadableFile_1517(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "state", "deeper")
+	lockPath := filepath.Join(dir, "state.db"+copiesLockSuffix)
+	held, err := acquireCopiesLock(lockPath, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(lockPath); err != nil {
+		t.Fatalf("no lock file after taking the lock on a missing state directory: %v", err)
+	}
+	if _, err := acquireCopiesLock(lockPath, true); !errors.Is(err, ErrCopiesLockBusy) {
+		t.Fatalf("exclusive beside a shared holder on a fresh directory = %v, want busy", err)
+	}
+	held.release()
+	if os.Geteuid() == 0 {
+		return
+	}
+	if err := os.Chmod(lockPath, 0); err != nil {
+		t.Fatal(err)
+	}
+	again, err := acquireCopiesLock(lockPath, true)
+	if err != nil {
+		t.Fatalf("a lock file this user cannot open must be replaced, got %v", err)
+	}
+	again.release()
 }

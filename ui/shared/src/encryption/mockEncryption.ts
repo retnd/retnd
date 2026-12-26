@@ -60,6 +60,7 @@ export const ENCRYPTION_SCENARIOS = [
   "encryption-external-forgettable",
   "encryption-external-stranded",
   "encryption-external-file-gone",
+  "encryption-external-given-up",
   "encryption-external-unchecked",
   "encryption-external-writer",
   "encryption-external-newer",
@@ -180,6 +181,15 @@ function externalKeys(scenario: string): EncryptionKey[] {
       externalKey(X_NEW, { createdAt: "2026-11-02T08:00:00Z", copiesRecording: 31 })
     ];
   }
+  if (scenario === "encryption-external-given-up") {
+    return [
+      keyOf("mk-2026-11-20-a", { createdAt: "2026-11-20T08:00:00Z", copiesRecording: 31 }),
+      externalKey(X_OLD, {
+        status: "superseded", createdAt: "2026-06-14T08:00:00Z", resolvable: false, resolvability: "unreachable",
+        reason: "the key file is missing from this host", copiesRecording: 12
+      })
+    ];
+  }
   if (scenario === "encryption-external-replace") return [old];
   if (scenario === "encryption-external-orphan") return [keyOf("mk-2026-11-20-a", { createdAt: "2026-11-20T08:00:00Z", copiesRecording: 31 }), old];
   return [
@@ -238,7 +248,7 @@ type MediumFacts = Pick<StorageMedium, "id" | "isLocal" | "readsRequireRestore">
 export function createMockEncryption(scenario: string, setIds: () => string[], mediums: () => MediumFacts[] = () => []) {
   const on = scenario.startsWith("encryption-");
   const ext = isExternalScenario(scenario);
-  const externalProvider = ext && scenario !== "encryption-external-orphan";
+  const externalProvider = ext && scenario !== "encryption-external-orphan" && scenario !== "encryption-external-given-up";
   let mode: EncryptionPolicy["mode"] = on ? "required" : "off";
   const unresolved = scenario === "encryption-external-unchecked" || scenario === "encryption-external-set-empty";
   let providerKeyId: string | null = externalProvider ? (scenario === "encryption-external-replace" ? X_OLD : unresolved ? X_UNCHECKED : X_NEW) : null;
