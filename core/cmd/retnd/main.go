@@ -20,6 +20,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"runtime/debug"
 
 	"github.com/retnd/retnd/core/cliecho"
 )
@@ -31,6 +32,7 @@ var (
 )
 
 func main() {
+	startMemoryLimit = applySoftMemoryLimit("/", os.Getenv, debug.SetMemoryLimit)
 	os.Exit(run(os.Args[1:]))
 }
 
