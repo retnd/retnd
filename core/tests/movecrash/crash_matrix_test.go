@@ -630,16 +630,22 @@ func (s *guardedStore) UploadFromLocal(ctx context.Context, medium transport.Med
 }
 
 func keepClaimOverRewrittenObject(target string) error {
-	raw, err := os.ReadFile(target + ".retnd-claim")
-	if err != nil {
-		return nil
+	sides, _ := filepath.Glob(target + ".retnd-claim.*")
+	for _, side := range sides {
+		raw, err := os.ReadFile(side)
+		if err != nil {
+			continue
+		}
+		fields := strings.Fields(string(raw))
+		st, err := os.Stat(target)
+		if err != nil || len(fields) == 0 {
+			return err
+		}
+		if err := os.WriteFile(side, []byte(fmt.Sprintf("%s %d %d\n", fields[0], st.Size(), st.ModTime().UnixNano())), 0o600); err != nil {
+			return err
+		}
 	}
-	fields := strings.Fields(string(raw))
-	st, err := os.Stat(target)
-	if err != nil || len(fields) == 0 {
-		return err
-	}
-	return os.WriteFile(target+".retnd-claim", []byte(fmt.Sprintf("%s %d %d\n", fields[0], st.Size(), st.ModTime().UnixNano())), 0o600)
+	return nil
 }
 
 func (s *guardedStore) OpenObject(ctx context.Context, medium transport.Medium, key string) (io.ReadCloser, error) {
@@ -724,7 +730,7 @@ func (w *world) plantOurInterruptedObject(t *testing.T, content string) {
 		t.Fatalf("reading the planted object back: %v", err)
 	}
 	marker := fmt.Sprintf("%s %d %d\n", claimID, st.Size(), st.ModTime().UnixNano())
-	if err := os.WriteFile(path+".retnd-claim", []byte(marker), 0o600); err != nil {
+	if err := os.WriteFile(path+".retnd-claim."+claimID[:12], []byte(marker), 0o600); err != nil {
 		t.Fatalf("planting the claim side file: %v", err)
 	}
 }
@@ -743,7 +749,7 @@ func (w *world) objectCountOn(t *testing.T, bucket string) int {
 		if err != nil {
 			return err
 		}
-		if !info.IsDir() && !strings.HasSuffix(info.Name(), ".retnd-claim") {
+		if !info.IsDir() && !strings.Contains(info.Name(), ".retnd-claim.") {
 			n++
 		}
 		return nil

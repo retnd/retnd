@@ -47,7 +47,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"sort"
 	"sync"
 
@@ -638,7 +637,7 @@ func (a *Adapter) DeleteObject(ctx context.Context, medium transport.Medium, key
 		return WrapCtx(ctx, "delete_object", err)
 	}
 	if medium.Type == transport.MediumTypeLocalDir {
-		_ = os.Remove(localSidePath(medium, key))
+		removeLocalSideFiles(medium, key)
 	}
 	return WrapCtx(ctx, "delete_object", o.Remove(ctx))
 }

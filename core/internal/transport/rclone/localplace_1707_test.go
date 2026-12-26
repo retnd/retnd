@@ -10,6 +10,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/retnd/retnd/core/internal/transport"
 )
@@ -98,7 +99,7 @@ func (f *folder) claimOf(key string) string {
 
 func (f *folder) onlyTheObjectAndItsSideFile(key string) {
 	f.t.Helper()
-	want := []string{filepath.FromSlash(key), filepath.FromSlash(key) + localClaimSuffix}
+	want := []string{filepath.FromSlash(key), filepath.FromSlash(key) + localClaimSuffix + "." + claimTag(testClaim)}
 	sort.Strings(want)
 	got := f.files()
 	if strings.Join(got, "|") != strings.Join(want, "|") {
@@ -282,6 +283,10 @@ func TestOurLeftoverPartialsGoAtTheNextUploadAndInScrubAndOthersAreListedAsUnkno
 		t.Fatalf("a sweep with the move still live removed %d (%v), want 0", n, err)
 	}
 	dead := func(string) bool { return false }
+	if n, err := f.a.SweepLeftovers(context.Background(), f.medium, "retnd/production/pg", dead); err != nil || n != 0 {
+		t.Fatalf("a sweep within the first day removed %d (%v), want 0", n, err)
+	}
+	afterADay(t)
 	if n, err := f.a.SweepLeftovers(context.Background(), f.medium, "retnd/production/pg", dead); err != nil || n != 1 {
 		t.Fatalf("a sweep with no live move removed %d (%v), want the one partial", n, err)
 	}
@@ -325,5 +330,166 @@ func TestLongNamesStillGetTheirSideFileAndTemporaryName_1707(t *testing.T) {
 				t.Fatalf("deleting a %d byte name left %v", n, left)
 			}
 		})
+	}
+}
+
+func afterADay(t *testing.T) {
+	t.Helper()
+	prev := sweepNow
+	t.Cleanup(func() { sweepNow = prev })
+	sweepNow = func() time.Time { return time.Now().Add(25 * time.Hour) }
+}
+
+func (f *folder) plant(name string, content string) string {
+	f.t.Helper()
+	path := filepath.Join(f.medium.Bucket, filepath.FromSlash(name))
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+		f.t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		f.t.Fatal(err)
+	}
+	return path
+}
+
+func TestASweepLeavesAFreshPartialOfAnotherInstallationAndOurOwnMoveStartedInBetween_1707(t *testing.T) {
+	const key = "retnd/production/pg/a.dump"
+	f := newFolder(t, true, bytes.Repeat([]byte("x"), 20000))
+	foreign := f.plant("retnd/production/pg/c.dump.retnd-0f0f0f0f0f0f-0123456789abcdef.partial", "another installation, mid-upload")
+	f.crashAt("partial-written")
+	if err := f.uploadKeepingHook(key, true); !errors.Is(err, errCrash) {
+		t.Fatal(err)
+	}
+	dead := func(string) bool { return false }
+
+	n, err := f.a.SweepLeftovers(context.Background(), f.medium, "retnd/production/pg", dead)
+
+	if err != nil || n != 0 {
+		t.Fatalf("a sweep over fresh partials removed %d (%v), want 0", n, err)
+	}
+	if _, err := os.Stat(foreign); err != nil {
+		t.Fatalf("a fresh partial of another installation was deleted: %v", err)
+	}
+	if left := len(f.files()); left != 2 {
+		t.Fatalf("the folder holds %v, want both partials and no more", f.files())
+	}
+
+	afterADay(t)
+	if n, err := f.a.SweepLeftovers(context.Background(), f.medium, "retnd/production/pg", dead); err != nil || n != 2 {
+		t.Fatalf("a sweep a day later removed %d (%v), want both", n, err)
+	}
+}
+
+func TestATakenKeyIsRefusedBeforeAnySideFileOrTemporaryFileIsWritten_1707(t *testing.T) {
+	const key = "retnd/production/pg/a.dump"
+	bothFolderKinds(t, func(t *testing.T, hardLinks bool) {
+		f := newFolder(t, hardLinks, []byte("the artifact"))
+		f.plant(key, "somebody's older backup")
+
+		err := f.upload(key, true)
+
+		if category, ok := transport.CategoryOf(err); !ok || category != transport.Conflict {
+			t.Fatalf("answered %v, want a Conflict", err)
+		}
+		if got := f.files(); len(got) != 1 {
+			t.Fatalf("a refused upload left %v next to the stranger's file", got)
+		}
+	})
+}
+
+func TestTwoInstallationsNeverShareASideFile_1707(t *testing.T) {
+	const key = "retnd/production/pg/a.dump"
+	const other = "fedcba9876543210fedcba9876543210"
+	bothFolderKinds(t, func(t *testing.T, hardLinks bool) {
+		f := newFolder(t, hardLinks, []byte("the artifact"))
+		if err := f.upload(key, true); err != nil {
+			t.Fatal(err)
+		}
+
+		_, err := f.a.UploadFromLocal(context.Background(), f.medium, f.src, key, transport.UploadOptions{OnlyIfAbsent: true, ClaimID: other})
+
+		if category, ok := transport.CategoryOf(err); !ok || category != transport.Conflict {
+			t.Fatalf("answered %v, want a Conflict", err)
+		}
+		if f.claimOf(key) != testClaim {
+			t.Fatal("the second installation's attempt changed whose object this is")
+		}
+		f.onlyTheObjectAndItsSideFile(key)
+	})
+}
+
+func TestACrashWhileWritingTheSideFileLeavesNothingBehindAtTheNextUpload_1707(t *testing.T) {
+	const key = "retnd/production/pg/a.dump"
+	f := newFolder(t, true, []byte("the artifact"))
+	ours := f.plant(key+".retnd-claim."+claimTag(testClaim)+".0123456789abcdef.partial", "half a line")
+	theirs := f.plant(key+".retnd-claim.0f0f0f0f0f0f.0123456789abcdef.partial", "another installation")
+
+	if err := f.upload(key, true); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := os.Stat(ours); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("our side file's partial is still there: %v", err)
+	}
+	if _, err := os.Stat(theirs); err != nil {
+		t.Fatalf("another installation's side file partial was removed: %v", err)
+	}
+	listed, err := f.a.ListObjects(context.Background(), f.medium, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(listed) != 1 {
+		t.Fatalf("the listing shows %d objects, want only the artifact: %+v", len(listed), listed)
+	}
+}
+
+func TestAnEmptyFileNextToATwoLineSideFileIsOursAndWithoutOurSideFileIsAStrangers_1707(t *testing.T) {
+	const key = "retnd/production/pg/a.dump"
+	f := newFolder(t, false, []byte("the artifact"))
+	f.plant(key, "")
+	if f.claimOf(key) != "" {
+		t.Fatal("an empty file with no side file of ours reads as ours")
+	}
+	side := filepath.Join(f.medium.Bucket, filepath.FromSlash(key)+localClaimSuffix+"."+claimTag(testClaim))
+	two := testClaim + " 7 11\n" + testClaim + " 9 13\n"
+	if err := os.WriteFile(side, []byte(two), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := f.claimOf(key); got != testClaim {
+		t.Fatalf("an empty file next to our two-line side file reads %q, want ours", got)
+	}
+	if err := f.upload(key, false); err != nil {
+		t.Fatalf("the resume over our own reservation: %v", err)
+	}
+	if got, _ := f.onDisk(key); string(got) != "the artifact" {
+		t.Fatalf("the object holds %q", got)
+	}
+}
+
+func TestAFailedRenameLeavesNoReservationBehind_1707(t *testing.T) {
+	const key = "retnd/production/pg/a.dump"
+	f := newFolder(t, false, []byte("the artifact"))
+	localPlaceStep = func(step string) error {
+		if step == "reserved" {
+			for _, name := range f.files() {
+				if strings.HasSuffix(name, ".partial") {
+					_ = os.Remove(filepath.Join(f.medium.Bucket, name))
+				}
+			}
+		}
+		return nil
+	}
+
+	err := f.uploadKeepingHook(key, true)
+
+	if err == nil {
+		t.Fatal("an upload whose rename failed answered success")
+	}
+	if _, present := f.onDisk(key); present {
+		t.Fatal("the failed rename left the empty reservation at the key, which now reads as an object")
+	}
+	if err := f.upload(key, true); err != nil {
+		t.Fatalf("the retry after the failed rename: %v", err)
 	}
 }

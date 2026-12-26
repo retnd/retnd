@@ -452,8 +452,8 @@ object with the artifact's own bytes goes on and anything else is refused, which
 includes an encrypted copy that 0.8.1 had already started to write. If that
 happens to you, the object may be the unfinished copy of this very move, or it may be
 another installation's only copy of an older backup, and I can't tell which. Copy it
-aside to another key or bucket and check it, then delete the original so the next cycle
-writes the copy again, and remove your aside copy only once the new upload is verified.
+somewhere else (another key, bucket or folder) and check it, then delete the original so the next cycle
+after the six hours writes the copy again. Remove your copy once the new upload is verified.
 An encrypted copy whose answer was lost at a provider that drops object metadata ends
 the same way, and is refused every six hours until somebody does this.
 
@@ -477,8 +477,7 @@ somebody else's object is sitting where this artifact belongs.
 What to do with a refusal:
 
 - The object is an older backup you want to keep: that object may be the only copy
-  of an older backup, so copy it to another key or bucket and check it before you
-  remove it from this one. The next cycle after the six hours uploads the artifact.
+  of an older backup. Copy it somewhere else (another key, bucket or folder) and check it, then delete the original. Remove your copy once the new upload is verified. The next cycle after the six hours uploads the artifact.
 - The object is not needed: delete it, with the same wait.
 - You want to leave it: do nothing. The artifact stays on local disk only, and
   the move line keeps saying so.
@@ -526,8 +525,8 @@ claim id does not come back (GCS, perhaps), my own earlier attempt looks like a
 stranger and is refused, with the advice above. A local-directory medium has no
 metadata: I write the object under a temporary name and link it into place, which
 fails if the key is taken, so check and write are one step there too. The claim id
-goes into a small side file next to the object (`<key>.retnd-claim`, the id with the
-object's size and modification time), written before the link, so a crash right
+goes into a small side file next to the object (`<key>.retnd-claim.<12 hex>`, named after the start of the id so two installations never share one, holding the id with the
+object's size and modification time), written after I know the key is free and before the link, so a crash right
 after it still leaves proof that the object is mine. A listing does not show the
 side file and deleting the object through me removes it. If somebody replaces the
 object by hand, the size or time stops matching and it reads as a stranger's.
@@ -538,17 +537,17 @@ with an exclusive create (an empty file under the final name, so a stranger stil
 slip in), then rename the finished temporary file over it. A crash between the two leaves
 an empty file under the final name and the side file next to it: I read that as my own
 reservation (size 0 plus my claim id), never as a good copy and never as a stranger's, and
-the next try renames over it. The side file keeps the previous line while a re-upload runs, so
+the next try renames over it. An empty file under the name with my side file next to it reads as mine (there are no bytes to lose); without my side file it is a stranger's. The side file keeps the previous line while a re-upload runs, so
 an encrypted copy killed between the side file and the rename is still recognised as mine and
 resumed. The temporary file carries the first twelve characters of the claim id in its name
 (`.retnd-<claim>-<random>.partial`), so a `.partial` as big as the backup that a crash
 left behind can be told from anything else: the next upload of that move removes it, and so does
-scrub once no move holds that claim. A `.partial` that is not named like that is not mine, is
-not removed and is listed as an unknown object. Names of 100 bytes and more get a shorter
+the daemon's scheduled scrub once no move holds that claim. Only a crash's leftovers older than a day go: the sweep skips any file whose change time (ctime) is younger than 24 hours, so another installation's upload in progress in a shared folder is never touched. Where the platform has no usable change time nothing is deleted and the file is listed. A `.partial` that is not named like that is not mine, is
+not removed and is listed as an unknown object. Names of 101 bytes and more get a shorter
 side-file and temporary name (a hash of the object's name), so a 255 byte file name still works.
 I ran this on a real vfat and a real exFAT loop mount (see the pull request for the result).
 
-If you look at a local-directory backup folder you will see these `<key>.retnd-claim` files
+If you look at a local-directory backup folder you will see these `<key>.retnd-claim.<12 hex>` files
 next to the objects, and short-lived `<key>.retnd-<hex>.partial` files while an upload runs.
 They are mine, they hold no backup data (the claim file is one line of text), and nothing
 reads them once a move is done. Deleting a claim file is safe: the only effect is on a copy
@@ -560,8 +559,9 @@ under the set's namespace that no placement names, so these files show up as
 `scrub_unknown_object` lines and entries in the scrub report, like any stray file. 0.8.1
 never uploads them, deletes them or counts them as copies, and a catalog rebuild does not
 read the listing. I did not run the 0.8.1 binary for this.
-`retnd scrub` already lists objects no placement names (`scrub_unknown_object`), so
-a stranger on the medium is visible without waiting for a move to trip over it.
+The daemon's scheduled scrub already lists objects no placement names (`scrub_unknown_object`), so
+a stranger on the medium is visible without waiting for a move to trip over it (the `retnd scrub`
+command does not reach a medium).
 
 **Versioned buckets and object lock.** The check looks at the current version of
 the key. A current object (locked or not) is refused, and every version stays as
@@ -703,7 +703,7 @@ The rules that matter:
   `recovery_test_failed` and, when it passes again, `recovery_test_recovered`.
 
 
-- **A scrub also asks each medium what it holds, and tells you about anything
+- **The daemon's scheduled scrub also asks each medium what it holds, and tells you about anything
   the journal does not know.** The journal is still the only thing that says
   what is a copy: the scrub checks the keys the journal records and nothing
   else, so an object sitting at some other key can never stand in for a copy
@@ -712,12 +712,12 @@ The rules that matter:
   direction. For each medium that holds or held a copy for the set, the scrub
   lists the set's own namespace (`<prefix>/<source>/<set>/`) and reports every
   object whose key no placement names, as a `scrub_unknown_object` line, a count
-  in the summary, and an `unknown_objects` entry in `retnd scrub --json`. It
-  only reports: it never reads, moves or deletes the object, and it is not a
-  failure of any copy. A medium I could not list (the store cannot, or the listing
+  in the summary, and an `unknown_objects` entry in the scrub report. It
+  only reports: it never reads or moves an object, and it deletes nothing apart from my own
+  temporary files (see the local-directory notes above). It is not a failure of any copy. A medium I could not list (the store cannot, or the listing
   failed) is said so in `unlisted` and a `scrub_unlisted` line, so a quiet result
   is never mistaken for a clean one. A scheduled pass lists only when it checked
-  something, and `retnd scrub` always lists, because a listing is a billed
+  something, and a forced pass always lists, because a listing is a billed
   request per medium. An upload that finished just before its placement was
   recorded can show up once and clear on the next pass.
 - **A tier whose medium writes an archive class cannot take delivery of an

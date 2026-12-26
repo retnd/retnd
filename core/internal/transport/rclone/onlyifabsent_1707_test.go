@@ -57,11 +57,11 @@ func TestALocalDirectoryObjectCarriesItsClaimInASideFileThatDiesWithTheObject_17
 	}
 	const key = "retnd/production/pg/a.dump"
 
-	if _, err := adapter.UploadFromLocal(ctx, medium, src, key, transport.UploadOptions{OnlyIfAbsent: true, ClaimID: "claim-1"}); err != nil {
+	if _, err := adapter.UploadFromLocal(ctx, medium, src, key, transport.UploadOptions{OnlyIfAbsent: true, ClaimID: "abcdef0123456789abcdef0123456789"}); err != nil {
 		t.Fatalf("upload: %v", err)
 	}
 	info, err := adapter.StatObject(ctx, medium, key)
-	if err != nil || info.ClaimID != "claim-1" {
+	if err != nil || info.ClaimID != "abcdef0123456789abcdef0123456789" {
 		t.Fatalf("StatObject = %+v, %v, want the claim id back", info, err)
 	}
 	listed, err := adapter.ListObjects(ctx, medium, "")
@@ -69,10 +69,10 @@ func TestALocalDirectoryObjectCarriesItsClaimInASideFileThatDiesWithTheObject_17
 		t.Fatalf("the listing shows %+v, %v: the side file must not read as an object", listed, err)
 	}
 
-	if _, err := adapter.UploadFromLocal(ctx, medium, src, key, transport.UploadOptions{ClaimID: "claim-1"}); err != nil {
+	if _, err := adapter.UploadFromLocal(ctx, medium, src, key, transport.UploadOptions{ClaimID: "abcdef0123456789abcdef0123456789"}); err != nil {
 		t.Fatalf("a resumed upload over our own object: %v", err)
 	}
-	if info, _ := adapter.StatObject(ctx, medium, key); info.ClaimID != "claim-1" {
+	if info, _ := adapter.StatObject(ctx, medium, key); info.ClaimID != "abcdef0123456789abcdef0123456789" {
 		t.Errorf("after the resume the claim id reads %q", info.ClaimID)
 	}
 

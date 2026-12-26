@@ -651,14 +651,20 @@ func (p *processT) done() {
 }
 
 func keepClaimOverRewrittenObject(target string) error {
-	raw, err := os.ReadFile(target + ".retnd-claim")
-	if err != nil {
-		return nil
+	sides, _ := filepath.Glob(target + ".retnd-claim.*")
+	for _, side := range sides {
+		raw, err := os.ReadFile(side)
+		if err != nil {
+			continue
+		}
+		fields := strings.Fields(string(raw))
+		st, err := os.Stat(target)
+		if err != nil || len(fields) == 0 {
+			return err
+		}
+		if err := os.WriteFile(side, []byte(fmt.Sprintf("%s %d %d\n", fields[0], st.Size(), st.ModTime().UnixNano())), 0o600); err != nil {
+			return err
+		}
 	}
-	fields := strings.Fields(string(raw))
-	st, err := os.Stat(target)
-	if err != nil || len(fields) == 0 {
-		return err
-	}
-	return os.WriteFile(target+".retnd-claim", []byte(fmt.Sprintf("%s %d %d\n", fields[0], st.Size(), st.ModTime().UnixNano())), 0o600)
+	return nil
 }

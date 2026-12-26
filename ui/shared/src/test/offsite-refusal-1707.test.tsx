@@ -7,7 +7,7 @@ import { BackupDetailPage } from "@shared/pages/BackupDetailPage";
 import type { BackupArtifact } from "@shared/types/backup";
 
 const NEXT_STEP =
-  "That object may be the only copy of an older backup. Copy it to another key or bucket and check it before you remove it from this one.";
+  "That object may be the only copy of an older backup. Copy it somewhere else (another key, bucket or folder) and check it, then delete the original. Remove your copy once the new upload is verified.";
 
 function artifact(over: Partial<BackupArtifact> = {}): BackupArtifact {
   return {

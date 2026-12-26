@@ -13,9 +13,7 @@ import (
 	"github.com/retnd/retnd/core/internal/transport"
 )
 
-const advice1707 = "That object may be the only copy of an older backup. Copy it to another key or bucket and check it before you remove it from this one."
-
-const adviceTail1707 = "Delete the original only after that, and remove your copy once the new upload of this artifact is verified."
+const advice1707 = "That object may be the only copy of an older backup. Copy it somewhere else (another key, bucket or folder) and check it, then delete the original. Remove your copy once the new upload is verified."
 
 type landsThenFails struct {
 	placement.MediumStore
@@ -158,7 +156,7 @@ func TestARefusalNamesTheOnlyCopyOfAnOlderBackupAndWhatToDoAboutIt_1707(t *testi
 	if !strings.Contains(reason, advice1707) {
 		t.Fatalf("the refusal reads %q, which does not carry the advice %q", reason, advice1707)
 	}
-	if placement.OccupiedAdvice != advice1707+" "+adviceTail1707 {
+	if placement.OccupiedAdvice != advice1707 {
 		t.Errorf("OccupiedAdvice is %q", placement.OccupiedAdvice)
 	}
 }

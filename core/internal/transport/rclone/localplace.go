@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	rfs "github.com/rclone/rclone/fs"
 
@@ -23,20 +24,23 @@ const (
 	localClaimSuffix = ".retnd-claim"
 	longestPlainName = 100
 	claimTagLength   = 12
+	leftoverAge      = 24 * time.Hour
 )
 
 var (
 	hardLink       = os.Link
 	localPlaceStep = func(string) error { return nil }
+	sweepNow       = time.Now
 
-	ourSideFile    = regexp.MustCompile(`\.retnd-claim(\.[0-9a-f]{16}\.partial)?$`)
+	ourSideFile    = regexp.MustCompile(`\.retnd-claim\.[0-9a-f]{12}(\.[0-9a-f]{16}\.partial)?$`)
+	ourSidePartial = regexp.MustCompile(`\.retnd-claim\.([0-9a-f]{12})\.[0-9a-f]{16}\.partial$`)
 	ourPartialFile = regexp.MustCompile(`\.retnd-(?:[0-9a-f]{12}|none)-[0-9a-f]{16}\.partial(?:\.[^./]+\.partial)?$`)
 	ourPartialTag  = regexp.MustCompile(`\.retnd-([0-9a-f]{12}|none)-[0-9a-f]{16}\.partial`)
 )
 
 func isOurLocalLeftover(key string) bool {
 	name := filepath.Base(key)
-	return ourSideFile.MatchString(name) || ourPartialFile.MatchString(name)
+	return ourSideFile.MatchString(name) || (haveChangeTime && ourPartialFile.MatchString(name))
 }
 
 func claimTag(claim string) string {
@@ -55,8 +59,30 @@ func localSideBase(medium transport.Medium, key string) string {
 	return filepath.Join(dir, base)
 }
 
-func localSidePath(medium transport.Medium, key string) string {
-	return localSideBase(medium, key) + localClaimSuffix
+func localSidePath(medium transport.Medium, key, claim string) string {
+	return localSideBase(medium, key) + localClaimSuffix + "." + claimTag(claim)
+}
+
+func localSideFiles(sideBase string) []string {
+	matches, _ := filepath.Glob(escapeGlob(sideBase) + localClaimSuffix + ".*")
+	var files []string
+	for _, p := range matches {
+		if ourSideFile.MatchString(p) && !ourSidePartial.MatchString(p) {
+			files = append(files, p)
+		}
+	}
+	return files
+}
+
+func removeLocalSideFiles(medium transport.Medium, key string) {
+	for _, p := range localSideFiles(localSideBase(medium, key)) {
+		_ = os.Remove(p)
+	}
+}
+
+func oldEnough(path string) bool {
+	changed, ok := changeTimeOf(path)
+	return ok && sweepNow().Sub(changed) >= leftoverAge
 }
 
 type claimLine struct {
@@ -107,21 +133,28 @@ func writeClaimLines(path string, lines []claimLine) error {
 }
 
 func localClaimOf(medium transport.Medium, key string) string {
-	lines := readClaimLines(localSidePath(medium, key))
-	if len(lines) == 0 {
-		return ""
-	}
 	st, err := os.Stat(filepath.Join(medium.Bucket, filepath.FromSlash(key)))
 	if err != nil {
 		return ""
 	}
-	for _, l := range lines {
-		if st.Size() == l.size && st.ModTime().UnixNano() == l.mtime {
-			return l.id
+	var newest []claimLine
+	var newestAt time.Time
+	for _, p := range localSideFiles(localSideBase(medium, key)) {
+		lines := readClaimLines(p)
+		if len(lines) == 0 {
+			continue
+		}
+		for _, l := range lines {
+			if st.Size() == l.size && st.ModTime().UnixNano() == l.mtime {
+				return l.id
+			}
+		}
+		if side, err := os.Stat(p); err == nil && (newest == nil || !side.ModTime().Before(newestAt)) {
+			newest, newestAt = lines, side.ModTime()
 		}
 	}
-	if st.Size() == 0 {
-		return lines[len(lines)-1].id
+	if st.Size() == 0 && newest != nil {
+		return newest[len(newest)-1].id
 	}
 	return ""
 }
@@ -136,8 +169,14 @@ func (a *Adapter) placeOnLocalDir(ctx context.Context, medium transport.Medium, 
 	}
 	finalPath := filepath.Join(medium.Bucket, filepath.FromSlash(key))
 	sideBase := localSideBase(medium, key)
-	sidePath := sideBase + localClaimSuffix
 	tag := claimTag(claim)
+	sidePath := localSidePath(medium, key, claim)
+	if exclusive {
+		if _, statErr := os.Lstat(finalPath); statErr == nil {
+			return transport.UploadResult{}, transport.NewError(transport.Conflict, "upload_from_local",
+				fmt.Errorf("%q already holds an object at %q", medium.ID, key))
+		}
+	}
 	sweepLeftoversOf(sideBase, tag)
 
 	tempPath := sideBase + ".retnd-" + tag + "-" + hex.EncodeToString(suffix) + ".partial"
@@ -170,8 +209,6 @@ func (a *Adapter) placeOnLocalDir(ctx context.Context, medium transport.Medium, 
 					lines = append([]claimLine{l}, lines...)
 				}
 			}
-		} else if _, statErr := os.Lstat(finalPath); errors.Is(statErr, fs.ErrNotExist) {
-			_ = os.Remove(sidePath)
 		}
 		if err := writeClaimLines(sidePath, lines); err != nil {
 			return abandon(err)
@@ -234,9 +271,16 @@ func tidySideFile(sidePath, claim, finalPath string) {
 }
 
 func sweepLeftoversOf(sideBase, tag string) {
-	matches, _ := filepath.Glob(escapeGlob(sideBase) + ".retnd-" + tag + "-*.partial*")
-	for _, p := range matches {
-		_ = os.Remove(p)
+	escaped := escapeGlob(sideBase)
+	patterns := []string{escaped + ".retnd-" + tag + "-*.partial*", escaped + localClaimSuffix + "." + tag + ".*.partial"}
+	for _, pattern := range patterns {
+		matches, _ := filepath.Glob(pattern)
+		for _, p := range matches {
+			if tag == "none" && !oldEnough(p) {
+				continue
+			}
+			_ = os.Remove(p)
+		}
 	}
 }
 
@@ -260,13 +304,18 @@ func (a *Adapter) SweepLeftovers(ctx context.Context, medium transport.Medium, p
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if d.IsDir() || !ourPartialFile.MatchString(d.Name()) {
+		if d.IsDir() {
 			return nil
 		}
-		if sub := ourPartialTag.FindStringSubmatch(d.Name()); len(sub) == 2 && (sub[1] == "none" || !live(sub[1])) {
-			if os.Remove(path) == nil {
-				removed++
-			}
+		sub := ourPartialTag.FindStringSubmatch(d.Name())
+		if sub == nil || !ourPartialFile.MatchString(d.Name()) {
+			sub = ourSidePartial.FindStringSubmatch(d.Name())
+		}
+		if len(sub) != 2 || (sub[1] != "none" && live(sub[1])) || !oldEnough(path) {
+			return nil
+		}
+		if os.Remove(path) == nil {
+			removed++
 		}
 		return nil
 	})

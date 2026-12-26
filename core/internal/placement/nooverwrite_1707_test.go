@@ -334,3 +334,26 @@ func TestAnObjectOfAnotherSizeIsRefusedWithoutReadingAByteOfIt_1707(t *testing.T
 		t.Errorf("an object of another size was read back %d times", n)
 	}
 }
+
+func TestARefusedMoveStaysRefusedThroughEveryCycleInsideTheSixHoursAndUploadsOnTheFirstAfter_1707(t *testing.T) {
+	f := newFixture(t, fixtureOpts{})
+	seedStranger(f, f.key)
+	f.runCycle()
+	f.medium.mu.Lock()
+	delete(f.medium.objects, f.key)
+	f.medium.mu.Unlock()
+
+	for _, wait := range []time.Duration{time.Minute, time.Hour, 4 * time.Hour, 58 * time.Minute} {
+		f.clock = f.clock.Add(wait)
+		f.runCycle()
+		if f.medium.uploadCount() != 0 {
+			t.Fatalf("a cycle %s into the window uploaded: running again does not shorten the wait", wait)
+		}
+	}
+
+	f.clock = f.clock.Add(3 * time.Minute)
+	report := f.runCycle()
+	if report.Completed != 1 {
+		t.Fatalf("the first cycle after the six hours did not upload: %+v", report)
+	}
+}

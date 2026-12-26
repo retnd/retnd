@@ -25,7 +25,6 @@ type UnknownObject struct {
 	Size   int64
 }
 
-// UnlistedMedium is a destination a pass did not enumerate.
 type LeftoverSweeper interface {
 	SweepLeftovers(ctx context.Context, medium transport.Medium, prefix string, live func(tag string) bool) (int, error)
 }
@@ -57,6 +56,7 @@ func sweepOurLeftovers(ctx context.Context, deps Deps, medium transport.Medium, 
 	})
 }
 
+// UnlistedMedium is a destination a pass did not enumerate.
 type UnlistedMedium struct {
 	Medium string
 	Reason string
