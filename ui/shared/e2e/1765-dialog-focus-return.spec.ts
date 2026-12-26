@@ -223,8 +223,7 @@ for (const c of cases) {
       await expect(opener).toBeFocused();
     });
 
-    test("Escape gives focus back to the control that opened it", async ({ page }) => {
-      test.skip(c.closesOnEscape === false, "this dialog has no Escape handler");
+    if (c.closesOnEscape !== false) test("Escape gives focus back to the control that opened it", async ({ page }) => {
       const opener = await c.prepare(page);
       await opener.click();
       const dlg = page.getByRole("dialog", { name: c.dialog });
