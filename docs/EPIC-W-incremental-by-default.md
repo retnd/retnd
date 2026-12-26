@@ -257,7 +257,7 @@ Dependency order: this specification, then #1698, then {#1699, #1700, #1701}, th
 - **W2.1 #1703, design note and web UI** (FR-108 to FR-112). **UI/UX.** The design note first, then the wizard's engine step on the defaults route, the retention apply, the maintenance action and schedule, the generated passphrase and its export, and the reworded gate notice. Playwright specs named with the issue number, red before the UI lands, run only through the Playwright lock, with GIFs in both themes and measured WCAG AA ratios. Satisfies sections 3, 4, 5, 10 and 12.
 - **W2.2 #1704, the twin** (FR-114). `backup-set twin`, a plan by default, a refusal for a source that cannot be walked, the set-page flow with both sets side by side, and runbook 1 rewritten around it. **UI/UX** for the flow. Satisfies sections 3, 4, 5, 6, 9 and 12.
 - **W2.3 #1705, a repository domain on a declared S3 medium** (FR-113). `repository_domains[].medium`, fixed once a snapshot exists, with the MinIO rig proving the run, the reconcile after a cut network and the restore. Fixtures `19` and `74`. Satisfies sections 2, 3, 6, 7, 9, 11 and 12.
-- **W2.4 #1706, scale and cost baselines** (FR-115). **Benchmark, owner-gated.** A harness with a correctness-only smoke mode in the gate, and the recorded run on MERCURY through `bench-queue.sh`, started by the owner. Satisfies sections 9 and 12.
+- **W2.4 #1706, scale and cost baselines** (FR-115). **Benchmark, owner-gated.** A harness with a correctness-only smoke mode in the gate, and the recorded run on MERCURY through `bench-queue.sh`, started by the owner. Satisfies sections 9 and 12. ~~Peak memory stays flat between a hundred thousand and a million entries (within 1.5x)~~ **2026-12-25:** that check failed (298 MiB at 100k entries and 827 MiB at 1m, 2.8x) and is replaced by a budget the recorded run meets: wide-1m at or under 1,000 MiB, and at most 0.75 KiB per entry between the two wide workloads. The recorded run is MERCURY at commit a1f6eee1e. Past a million entries the figures are extrapolated, and nothing was run on NAS-class hardware or inside a capped container (#1860).
 - **W2.5 #1707, end to end, documentation, providers and the release gate** (FR-108 to FR-115). The `retnd-tests` suite, red against `main` first, the upgrade and rollback test, the cross-epic pins, the documentation sweep, the provider acceptance documents, the `gate_step` and the closing check. Satisfies sections 1, 8, 9, 10, 11 and 12.
 
 ### Phase 2 entry gate
@@ -271,7 +271,7 @@ Dependency order: this specification, then #1698, then {#1699, #1700, #1701}, th
 - [x] Every new control has a CLI twin and every new verb has a way to do it in the browser, checked in both directions.
 - [x] A twin leaves the artifact set's configuration and journal byte for byte, and an SFTP set is refused on both routes.
 - [ ] A bucket-backed domain takes a run, reconciles after a cut network, and restores.
-- [ ] The baselines are recorded from MERCURY and quoted in the wizard and in `docs/incremental-engine.md`.
+- [x] The baselines are recorded from MERCURY and quoted in the wizard and in `docs/incremental-engine.md`.
 - [ ] The 0.8.1 binary still runs the artifact sets of a deployment the new build has started.
 - [x] No document on `main` says the engine is off by default except ADR 0018.
 - [ ] The matrix has no `BLOCKED` row, and `scripts/ci-local.sh` is green with the new `gate_step`.

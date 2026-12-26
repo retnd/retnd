@@ -37,6 +37,19 @@ type epicWMemoryRecord struct {
 	PeakRSSBytes int64 `json:"peak_rss_bytes"`
 }
 
+type epicWTimedRecord struct {
+	FileBytes int64 `json:"file_bytes"`
+	FirstRun  struct {
+		Files           int64 `json:"files"`
+		SourceBytesRead int64 `json:"source_bytes_read"`
+	} `json:"first_run"`
+	Phases []struct {
+		Name    string  `json:"name"`
+		Seconds float64 `json:"seconds"`
+	} `json:"phases"`
+	PeakRSSBytes int64 `json:"peak_rss_bytes"`
+}
+
 type epicWMemorySummary struct {
 	median, lowest, highest int64
 	entries                 int64
@@ -268,10 +281,6 @@ func TestTheMatrixRowForTheBaselinesIsPassAndSaysWhatItDoesNotProve_1706(t *test
 	}
 }
 
-func epicWExpectedRetention(first, second snapshotlifecycle.RunResult) (deleted, kept int, certain bool) {
-	return 1, 1, true
-}
-
 func TestRetentionExpectationFollowsTheUTCDayTheRunsLandedOn_1706(t *testing.T) {
 	at := func(day, hour, minute, second int) time.Time {
 		return time.Date(2026, 12, day, hour, minute, second, 0, time.UTC)
@@ -291,7 +300,7 @@ func TestRetentionExpectationFollowsTheUTCDayTheRunsLandedOn_1706(t *testing.T) 
 		{"two runs either side of midnight UTC keep both", run(at(25, 23, 59, 0), at(25, 23, 59, 58)), run(at(26, 0, 0, 2), at(26, 0, 1, 0)), 0, 2, true},
 		{"a second run that itself crosses midnight could land on either day", run(at(25, 23, 0, 0), at(25, 23, 1, 0)), run(at(25, 23, 59, 50), at(26, 0, 0, 10)), 0, 0, false},
 		{"a first run that itself crosses midnight could land on either day", run(at(25, 23, 59, 50), at(26, 0, 0, 10)), run(at(26, 0, 5, 0), at(26, 0, 6, 0)), 0, 0, false},
-		{"a local zone's date does not count, only the UTC one", run(at(25, 23, 30, 0).In(time.FixedZone("west", -5*3600)), at(25, 23, 31, 0).In(time.FixedZone("west", -5*3600))), run(at(25, 23, 40, 0), at(25, 23, 41, 0)), 1, 1, true},
+		{"a local zone's date does not count, only the UTC one", run(at(25, 23, 30, 0).In(time.FixedZone("east", 10*3600)), at(25, 23, 31, 0).In(time.FixedZone("east", 10*3600))), run(at(25, 23, 40, 0), at(25, 23, 41, 0)), 1, 1, true},
 	}
 
 	for _, tc := range cases {
@@ -306,4 +315,76 @@ func TestRetentionExpectationFollowsTheUTCDayTheRunsLandedOn_1706(t *testing.T) 
 			}
 		})
 	}
+}
+
+func TestTheWizardSentenceQuotesTheMediansTheRecordsHold_1706(t *testing.T) {
+	path := epicWRecordsDir + "records-wide-1m.jsonl"
+
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatalf("the recorded run is not in the repository: %v", err)
+	}
+	defer f.Close()
+
+	var first, steady, peaks []float64
+
+	var files, sourceBytes, fileBytes int64
+
+	scanner := bufio.NewScanner(f)
+	scanner.Buffer(make([]byte, 1<<20), 1<<20)
+
+	for scanner.Scan() {
+		var rec epicWTimedRecord
+		if err := json.Unmarshal(scanner.Bytes(), &rec); err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
+
+		for _, p := range rec.Phases {
+			switch p.Name {
+			case "first_run":
+				first = append(first, p.Seconds)
+			case "steady_run":
+				steady = append(steady, p.Seconds)
+			}
+		}
+
+		peaks = append(peaks, float64(rec.PeakRSSBytes))
+		files, sourceBytes, fileBytes = rec.FirstRun.Files, rec.FirstRun.SourceBytesRead, rec.FileBytes
+	}
+
+	median := func(values []float64) float64 {
+		slices.Sort(values)
+
+		return values[len(values)/2]
+	}
+
+	wizard := epicWRead(t, "../../../ui/shared/src/pages/incrementalCost.ts")
+
+	for _, want := range []string{
+		fmt.Sprintf("firstRun: \"about %.0f seconds\"", median(first)),
+		fmt.Sprintf("laterRun: \"about %.0f seconds\"", median(steady)),
+		fmt.Sprintf("peakMemory: \"about %.0f MiB\"", median(peaks)/epicWBytesPerMiB),
+		fmt.Sprintf("sourceRead: \"%.0f GB\"", float64(sourceBytes)/1e9),
+		fmt.Sprintf("tree: \"%s files of %d KiB each\"", groupedDigits(files), fileBytes/1024),
+	} {
+		if !strings.Contains(wizard, want) {
+			t.Errorf("the wizard's baseline does not say %s, which is what the wide-1m records hold", want)
+		}
+	}
+}
+
+func groupedDigits(n int64) string {
+	digits := fmt.Sprint(n)
+
+	var out []byte
+
+	for i := range len(digits) {
+		if i > 0 && (len(digits)-i)%3 == 0 {
+			out = append(out, ',')
+		}
+
+		out = append(out, digits[i])
+	}
+
+	return string(out)
 }

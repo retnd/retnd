@@ -162,7 +162,8 @@ x-canonical-runtime:
   resources:
     engine:
       memory_idle: 128Mi
-      memory_recommended: 512Mi
+      memory_recommended: 1Gi
+      memory_sizing: 250 MiB plus 0.7 KiB per file or directory, so 512Mi covers about 380,000 and 1Gi about 1,100,000
       cpu_recommended: "1"
     web-ui:
       memory_idle: 32Mi

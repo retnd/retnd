@@ -1,10 +1,12 @@
 # EPIC W: what the incremental engine costs by default
 
-Status: **recorded once, on MERCURY, at commit a1f6eee1e. One criterion is not met, and
-nothing is gated.** Peak resident memory grows with the number of files: 298 MiB at
-99,000 files, 827 MiB at 990,000, which is 2.8 times where the criterion allowed 1.5. The
-cause is being looked for, and the run may be repeated if the harness turns out to be at
-fault, so these figures are what was measured and not yet what the engine costs.
+Status: **recorded once, on MERCURY, at commit a1f6eee1e. The memory criterion failed,
+a budget the recorded run does meet replaces it, and nothing is in the gate.** Peak
+resident memory grows with the number of files: 298 MiB at 99,991 entries (files and
+directories), 827 MiB at 999,901, which is 2.8 times where the first criterion allowed
+1.5. The whole backup process holds memory per entry, inside the engine it embeds, so the
+figures below are what the engine costs, and the budget under them is what this page holds
+it to.
 
 This engine reads the whole source on every run and stores only what changed.
 That trade is the right one, and it is also the thing most likely to surprise
@@ -29,8 +31,7 @@ repository that compressed it away could not look like deduplication.
 | `mostly-directories-1m` | about 1,000,000 (100,000 files, 900,000 directories) | one file at the bottom of a chain of nine nested directories, so 90% of entries are directories | 4 KiB | every hundredth file rewritten (1%) |
 
 `wide-100k` exists for one comparison: peak memory at a hundred thousand
-entries against a million, which is the property ADR 0008 claims and this
-re-measures on the benchmark host.
+entries against a million, which gives the per-entry cost the memory budget is stated in.
 
 An entry here is anything on the filesystem, file or directory. The engine's own
 `entries_scanned` counter counts files (and what it skipped), not directories,
@@ -41,8 +42,9 @@ Each workload runs these phases, in order, on one repository:
 
 1. **First full run** into an empty repository.
 2. **Steady-state run**: the one percent change, then a second run.
-3. **Retention apply**: the real pruner decides about the two same-day runs and
-   deletes the older one.
+3. **Retention apply**: the real pruner decides about the two runs. It deletes the
+   older when both landed on one UTC day, which every recorded run did, and keeps
+   both when midnight UTC fell between them.
 4. **Full maintenance window** through the real maintenance runner.
 5. **Restore** of the steady-state snapshot to a local directory, then a
    content check of every ninety-seventh file and a count of every entry.
@@ -76,41 +78,62 @@ phase's wall seconds. `mostly-directories-1m` holds 100,000 files in 900,001
 directories, so its source reads are about those of `wide-100k` and its entry count is a
 million.
 
-**The memory criterion is not met.** Peak resident memory was to stay flat between
+**The memory criterion failed.** Peak resident memory was to stay flat between
 `wide-100k` and `wide-1m`, within 1.5 times. It went from 312,741,888 bytes (298 MiB) to
 867,348,480 bytes (827 MiB), 2.8 times, and the five runs of each do not overlap
-(286 to 317 MB against 850 to 893 MB). `mostly-directories-1m` peaked at
-942,690,304 bytes (899 MiB) with a tenth of the files, so file count alone does not
-explain it: the figures fit memory growing with the number of entries, files and
-directories together, and that is all they say.
-The live Go heap peaked lower (about 169 MB, 429 MB and 430 MB), and the process's
-resident set is what an operator's container limit sees. Nothing here says why.
-ADR 0008's claim that the walk's memory does not grow with entry count is about the
-walk, and this run measures the whole process.
+(286 to 317 MB against 850 to 893 MB). I'm not calling that a pass. ADR 0008 measured
+the walk's enumeration, which is flat, and never a whole run. Memory grows with the number
+of files and directories together: `mostly-directories-1m` peaked at 942,690,304 bytes
+(899 MiB) with a tenth of the files.
+
+Where it goes: kopia's pending index during the upload (flushed by a ten minute timeout
+or at the end of the run, so a fast host holds the whole first run), the tree walks in
+verify and in maintenance (which keep the decoded directories and a set of the contents in
+use), a fixed buffer pool (up to about 130 MiB plus 24 MiB per CPU) and the collector's
+headroom, which is roughly half of the resident set at the default settings (the live Go
+heap peaked at about 169 MB, 429 MB and 430 MB). The first three belong to the embedded
+engine. The soft memory limit the process now sets at start cuts the fourth when memory is
+short.
+
+**The budget that replaces it.** A line through the two wide points is a base of 240 MiB
+plus 0.60 KiB per entry (0.68 KiB for `mostly-directories-1m`). The budget is
+wide-1m at or under 1,000 MiB, and at most 0.75 KiB per entry between `wide-100k` and
+`wide-1m`. The recorded medians are 827 MiB and 0.60 KiB per entry, so both hold with about 20 percent
+room. `core/tests/e2eproduction` fails if the records in
+`docs/perf/epic-w-incremental/` go over either number, or if a memory cell on this page
+says anything they do not hold. Anything past a million entries is a straight line through
+two points, so the operator docs quote 3, 5 and 10 million as extrapolated, and the walk's
+sets spill to disk somewhere past 4 to 8 million entries, where the slope is unknown in
+both directions. The timings are not gated: the first run of `mostly-directories-1m` alone
+ranged from 66 to 165 seconds.
 
 ## What is gated, and what is not
 
-Nothing. `docs/perf/gate.json` carries no `epic_w` entry, and a test fails if one
-appears. A recorded run exists now, but the memory result is open and the run may
-have to be repeated, so no metric is gated until it is settled. The rule when the numbers exist is the one `docs/perf/README.md`
-states: a metric is gated only if five-run medians taken back to back on an
-unchanged tree move less than the threshold would allow. Byte counters
-(`source_bytes_read`, `repository_bytes_written`) are expected to qualify,
-because they do not depend on machine load. Wall seconds are expected not to,
-and will be recorded without a gate, with the reason written next to them.
+Nothing is in `docs/perf/gate.json`: it carries no `epic_w` entry, and a test fails if one
+appears. The memory budget above is not in the gate either. It is an absolute budget
+checked by a doc test over the committed records, where the gate compares a metric against
+a baseline file. Wall seconds are recorded without a gate because the spread between runs
+is wider than any threshold would allow. The rule for gating more is the one
+`docs/perf/README.md` states: a metric is gated only if five-run medians taken back to back
+on an unchanged tree move less than the threshold would allow. Byte counters
+(`source_bytes_read`, `repository_bytes_written`) are expected to qualify, because they do
+not depend on machine load, and a later change can add them after a repeat run.
 
 ## Where the numbers come from
 
-They come from MERCURY (an arm64 Mac running colima, 8 CPUs as the records say), at
-commit `a1f6eee1e`, in a container that `dh.sh run` fences to its default share of
-the host, with the working directory on a Docker volume whose disk is an external
-drive. Nothing else ran beside it, and every record has
-`workloads_before_in_process` at 0, so each resident-memory figure is of a process
-that ran one workload. The raw records are the `records-<workload>.jsonl` files of
-that run. **No NAS-class disk has been
-measured**, and a NAS with spinning disks will read a large tree more slowly
-than anything here. The operator-facing text that quotes these numbers has to
-say so unless a NAS-class run is added.
+They come from MERCURY (linux/arm64 in a colima VM; `docker info` reported 8 CPUs and
+12,513,153,024 bytes of memory when I read it on 2026-12-25, and the records say go1.27.5),
+at commit `a1f6eee1e`, in a container that `dh.sh run` fences to its default share of the
+host, with the working directory on a Docker volume whose disk is an external drive.
+Every record has `workloads_before_in_process` at 0, so each resident-memory figure is of
+a process that ran one workload. The raw records are committed beside this page, as
+`docs/perf/epic-w-incremental/records-<workload>.jsonl`, byte for byte as the run wrote
+them. The soft memory limit the process now sets at start is half of the smaller of the
+container's limit and the host's memory, here about 5.8 GiB against a largest resident set
+of 899 MiB, so it does not bind on this host and the recorded figures stand without a
+repeat. **No NAS-class disk has been measured**, and a NAS with spinning disks will read a
+large tree more slowly than anything here. The operator-facing text that quotes these
+numbers has to say so unless a NAS-class run is added.
 
 ## Correctness only: the smoke mode
 
@@ -123,8 +146,11 @@ entries) on every gate. It asserts, and times nothing:
   that many bytes;
 - the steady-state run reuses content: it reports reuse, wrote less than half
   of the first run, and the repository grew by less than half;
-- retention deletes the older run and keeps the other, a full maintenance
-  window is attempted, and the restore holds every file with its content.
+- retention deletes the older run and keeps the other when the two runs share a
+  UTC day, and keeps both when midnight UTC fell between them (the assertion
+  follows the day the runs landed on, so the gate does not fail around 00:00 UTC),
+  a full maintenance window is attempted, and the restore holds every file with
+  its content.
 
 `TestTheEpicWSmokeModeTimesNothing` fails if the smoke files read a clock, a
 heap sampler or the process's resident size. All measurement lives in

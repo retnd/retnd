@@ -2859,7 +2859,8 @@ x-canonical-runtime:
   resources:
     engine:
       memory_idle: 128Mi
-      memory_recommended: 512Mi
+      memory_recommended: 1Gi
+      memory_sizing: 250 MiB plus 0.7 KiB per file or directory, so 512Mi covers about 380,000 and 1Gi about 1,100,000
       cpu_recommended: "1"
     web-ui:
       memory_idle: 32Mi
@@ -3396,7 +3397,7 @@ services:
 """
 
 # Written by scripts/install/embed_compose.py alongside the blob above.
-EMBEDDED_COMPOSE_SHA256 = "cef1bb2b3927a8572057d3e5b77ecb7b2077c6cda04e9d0d65048f7b5e2db80b"
+EMBEDDED_COMPOSE_SHA256 = "89b0037c9c96a43a71dcc1dbc6679fa888f4e497efcc6afdad4318f130d4c450"
 
 
 def embedded_compose_bytes() -> bytes:

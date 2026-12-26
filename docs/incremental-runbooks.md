@@ -201,7 +201,7 @@ cannot carry over:
   local_path: /backups/uploads holds the artifact set's copies and stays with it
   overrides: an assurance or retained-copy encryption override on the old set is not copied; the twin starts on the deployment's policy, and backup-set assurance sets its own
   delete_from_source: production/uploads deletes each file it has copied from /srv/uploads, and the twin never deletes anything, so while both run the twin only snapshots what the old set has not removed yet. Turn the old set read-only first (backup-set read-only production/uploads on) if the twin should see every file; once the old set is retired, nothing removes them
-first run: the first run reads all of /srv/uploads and stores a full copy of it in repository domain production, because a new lineage has nothing to reuse; every later run reads the whole tree again and stores only what changed. The 41 artifacts the old set holds stay where they are, so storage holds both until you retire the old set
+first run: the first run reads all of /srv/uploads and stores a full copy of it in repository domain production, because a new lineage has nothing to reuse; every later run reads the whole tree again and stores only what changed, and it needs about 250 MiB of memory plus 0.7 KiB for every file and directory in the tree. The 41 artifacts the old set holds stay where they are, so storage holds both until you retire the old set
 nothing was written; run again with --apply to create production/uploads-incremental
 ```
 

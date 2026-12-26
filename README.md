@@ -355,8 +355,11 @@ million entries in one flat directory cost 4.2 MiB of peak heap streaming,
 against 493.4 MiB for the slice-shaped listing this product used to build, and
 the first entry arrives in 12 ms rather than after 102 seconds. Ten times the
 entries is roughly 1.2× the memory for the walk. The whole backup process is not
-flat: 298 MiB at 99,000 files and 827 MiB at 990,000 on the benchmark host
-([the measured costs](docs/incremental-engine.md#what-the-default-costs-measured)).
+flat: it needs about 250 MiB plus 0.7 KiB for every file and directory, measured as
+298 MiB at 99,991 entries and 827 MiB at 999,901 on the benchmark host, and the compose
+file recommends 1Gi for the engine, which covers about a million
+([the measured costs](docs/incremental-engine.md#what-the-default-costs-measured) and
+[memory for a whole run](docs/incremental-engine.md#memory-for-a-whole-run)).
 
 So a run reports **five separate measurements and deliberately no total** —
 entries scanned, logical size, read from source, written to repository,

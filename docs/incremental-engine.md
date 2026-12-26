@@ -250,8 +250,7 @@ These cells are copied from [`docs/perf/epic-w-incremental.md`](perf/epic-w-incr
 which holds the method and the medians of five, with the lowest and highest in
 brackets, recorded on MERCURY (an arm64 Mac, 8 CPUs, its Docker disk on an
 external drive) at commit `a1f6eee1e` (#1706). A test fails if a cell here says
-anything the baseline page does not. Nothing is gated, and the run may be
-repeated.
+anything the baseline page does not. Nothing is gated.
 
 | metric | `wide-100k` | `wide-1m` | `mostly-directories-1m` |
 |---|---|---|---|
@@ -263,14 +262,6 @@ repeated.
 | full maintenance window, seconds | 0.26 (0.25 to 0.26) | 3.16 (3.08 to 3.18) | 7.71 (7.68 to 8.07) |
 | retention apply, seconds | 0.54 (0.50 to 0.56) | 19.08 (17.20 to 21.45) | 7.11 (6.72 to 7.31) |
 | restore throughput, MB/s | 96.5 (91.1 to 103.9) | 28.8 (25.0 to 33.1) | 3.5 (3.0 to 4.2) |
-
-**Memory grows with the number of files.** Peak resident memory went from 298 MiB at
-99,000 files to 827 MiB at 990,000, 2.8 times, where the aim was within 1.5 times,
-and a tree of 100,000 files in 900,000 directories peaked at 899 MiB. So the
-whole process does not stay flat as the tree grows, whatever the walk does on its
-own. The cause is not known yet. Size a container's memory limit for the
-largest tree the set will see, and expect about 0.9 GiB at a million entries on
-the host above.
 
 Nothing here was measured on a NAS-class disk, which reads a large tree more
 slowly than the external drive these figures come from.
@@ -325,6 +316,54 @@ Two consequences worth stating plainly, because both surprise people:
 2. **Deleting a snapshot frees nothing on its own.** Retention removes a
    manifest. The content behind it stays in the repository's packs until
    [maintenance](#maintenance) decides nothing references it any more.
+
+### Memory for a whole run
+
+A whole run needs about 250 MiB plus 0.7 KiB for every file and directory in the tree.
+That is the measured line (a base of 240 MiB plus 0.60 KiB per entry, and 0.68 KiB for a
+tree that is mostly directories, rounded up), and the repository's tests hold the recorded
+run to a budget of wide-1m at or under 1,000 MiB and at most 0.75 KiB per entry. The
+walk's own memory is flat (ADR 0008's table above), and the whole run's is not.
+
+| files and directories | memory the process wants | where it comes from |
+|---|---|---|
+| 100,000 | 298 MiB | measured |
+| 1,000,000 | 827 MiB | measured |
+| 3,000,000 | about 2.3 GiB | extrapolated |
+| 5,000,000 | about 3.6 GiB | extrapolated |
+| 10,000,000 | about 6.9 GiB | extrapolated |
+
+The first two rows are the recorded medians on the host above. The other three are a
+straight line through them, and nobody has run 3 million entries. Past roughly 4 to 8
+million the walk's sets spill into temporary files, which in a container are a tmpfs and so
+memory again, so the real figure there could fall on either side of the line.
+
+Where it goes: the pending index of an upload (kopia flushes it at the end of a run or
+after ten minutes, whichever comes first), the tree walks in verify and in maintenance
+(each keeps decoded directories and a set of the contents in use), a buffer pool that is
+fixed (up to about 130 MiB plus 24 MiB per CPU) and stays after the first run, and the
+collector's headroom, which is about half of what the process holds at the default
+settings. The first three belong to the embedded engine and this repository does not
+change them.
+
+The process sets a soft memory limit when it starts, to cut the collector's headroom
+when memory is short: half of the smaller of the container's memory limit and the host's
+memory, and never less than 256 MiB. A `GOMEMLIMIT` in the environment wins and is left
+alone. There is no configuration key for it. The daemon logs one line at start with the
+limit, where it came from, and how many files and directories that memory covers by the
+line above. It cannot make a tree fit that does not: it takes the headroom, not the
+per-entry cost.
+
+When a tree does not fit, the kernel kills the process, and the engine writes no line of
+its own first. The repository and the catalog are left consistent by design (the source is
+only read, the snapshot manifest is written last, and the next start reconciles), but the
+run repeats and fails the same way, and the daemon that died runs every other set too, so
+one set with a few million entries stops the backups of all of them. A 2 GB container with
+3 million entries wants about 2.3 GiB by the line above, so expect it to be killed. With the
+soft limit at 1 GiB the live heap may fit, which is an estimate from the million-entry
+run: no run inside a capped container has been recorded yet, and the numbers above do not
+claim one. The compose file recommends 1Gi for the engine, which covers about 1,100,000
+entries.
 
 ## The five numbers a run reports
 
@@ -1237,12 +1276,14 @@ Stated as limitations rather than left to be discovered:
   declaring that domain on another machine needs `--owner another-instance`
   (`--repository-owner another-instance` on a first `backup-set create`)
   until a verb exists to hand the claim over.
-- **No recorded cost baseline.** FR-115 asks for the first run, a steady
-  state run, memory, maintenance, retention apply and restore to be measured
-  on a reference host and quoted where the engine is chosen. That run is the
-  owner's (#1706), on the benchmark host, and nothing in this document quotes
-  a number from it. The enumeration figures in ADR 0008 were taken on a
-  laptop and are not a NAS-class answer.
+- **The cost baseline is one run on one host.** FR-115 asks for the first run, a
+  steady state run, memory, maintenance, retention apply and restore to be measured
+  on a reference host and quoted where the engine is chosen. The run (#1706) was
+  recorded once on MERCURY (arm64, 8 CPUs, its Docker disk on an external drive) and
+  the numbers above are its medians. No NAS-class disk was measured, memory past one
+  million entries is a straight line through two points, and nothing has been
+  recorded inside a capped container. The enumeration figures in ADR 0008 were taken
+  on a laptop and are not a NAS-class answer.
 - **No provider fleet.** Of the eleven apps, only the CasaOS, Portainer and
   ZimaOS stacks carry the one change EPIC W makes to the canonical deployment
   (the `RETND_INCREMENTAL_ENGINE` passthrough), Dockge and Generic Docker run
