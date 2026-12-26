@@ -435,7 +435,7 @@ nothing, rather than forgetting the next one).
    writing under a key, it does not make its copies readable without the reference), and the
    refusal names the keys and the copies. If those copies are lost for good, repeating with
    `--give-up-copies-of <key id>[,<key id>]` gives them up and lets the reference go; the Settings
-   card asks for the same confirmation, naming the keys, in the Forget dialog. The reference is
+   card asks for the same confirmation, naming the keys, in the Forget dialog. If the reference itself still resolves, the page can't confirm this; use the command in the message. The reference is
    named, not numbered, so a repeat finds it already gone and changes nothing; a number is
    accepted only when two kept references share a description. A forget is refused while a backup
    cycle is running, so a copy still being written under the reference is counted first, and it is
@@ -444,9 +444,9 @@ nothing, rather than forgetting the next one).
    covers a one-shot verb and the engine; a long-lived process that read its configuration before
    the forget is not held by it. A run that cannot open that lock says so and goes on (a backup that
    does not start is worse), and a forget or reset that cannot take it is refused, always so on a
-   platform without file locks. A key whose file came back since the refusal is not given up the
-   first time you name it: the reply says so, and repeating the command confirms it. A reference whose
-   file now holds a different key is counted like one that does not resolve: the old key's copies are named and need the same confirmation. A forget or
+   platform without file locks. Through a running engine, a give-up is refused once if the key's file came back since the engine
+   last checked it. Without an engine there is no such check: naming the key gives it up. A reference whose
+   file now holds a different key is counted like one that does not resolve: the old key's copies are named and need the same confirmation. If the reference itself still resolves, the page can't confirm this; use the command in the message. A forget or
    reset run without an engine leaves an `api_action` line in the log, as one through the engine does.
    `retnd encryption policy reset` drops every kept reference and the current external provider
    at once, so it gets the same check, the same refusal and the same `--give-up-copies-of`.
