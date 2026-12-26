@@ -101,6 +101,7 @@
           "RETENTION_PLAN_STALE",
           "RETENTION_PLAN_NOT_FOUND",
           "RETENTION_APPLY_BUSY",
+          "RETENTION_READ_STILL_RUNNING",
           "BACKUP_SET_NOT_FOUND",
           "OPERATION_NOT_FOUND",
           "OPERATION_ALREADY_RUNNING",
@@ -164,6 +165,7 @@
           "RECOVERY_NO_COPY",
           "RECOVERY_COPY_NOT_FOUND",
           "RECOVERY_NOT_READABLE",
+          "RECOVERY_COPY_ENCRYPTED",
           "RECOVERY_LOCAL_COPY_CORRUPT",
           "RECOVERY_REMOTE_COPY_CORRUPT",
           "RECOVERY_NO_DIGEST",
@@ -250,6 +252,7 @@
           "RETENTION_PLAN_STALE": "wire",
           "RETENTION_PLAN_NOT_FOUND": "wire",
           "RETENTION_APPLY_BUSY": "wire",
+          "RETENTION_READ_STILL_RUNNING": "wire",
           "BACKUP_SET_NOT_FOUND": "wire",
           "OPERATION_NOT_FOUND": "wire",
           "OPERATION_ALREADY_RUNNING": "wire",
@@ -311,6 +314,7 @@
           "RECOVERY_NO_COPY": "wire",
           "RECOVERY_COPY_NOT_FOUND": "wire",
           "RECOVERY_NOT_READABLE": "wire",
+          "RECOVERY_COPY_ENCRYPTED": "wire",
           "RECOVERY_LOCAL_COPY_CORRUPT": "wire",
           "RECOVERY_REMOTE_COPY_CORRUPT": "wire",
           "RECOVERY_NO_DIGEST": "wire",
@@ -417,6 +421,7 @@
           "conflict": [
             "RETENTION_PLAN_STALE",
             "RETENTION_APPLY_BUSY",
+            "RETENTION_READ_STILL_RUNNING",
             "OPERATION_ALREADY_RUNNING",
             "BACKUP_SET_HELD_FOR_EDITING",
             "IDEMPOTENCY_KEY_CONFLICT",
@@ -447,6 +452,7 @@
             "RECOVERY_COST_NOT_ACKNOWLEDGED",
             "RECOVERY_NO_COPY",
             "RECOVERY_NOT_READABLE",
+            "RECOVERY_COPY_ENCRYPTED",
             "RECOVERY_NO_DIGEST",
             "RECOVERY_GRANT_USED",
             "RECOVERY_GRANT_EXPIRED",
@@ -6514,6 +6520,16 @@
             "type": "string",
             "description": "Set on apply, absent on preview: the durable operation the apply was recorded under.",
             "x-go-omitempty": true
+          },
+          "restore_point_read": {
+            "type": "string",
+            "description": "One sentence about the restore point that stays and the full read of it that every apply makes before the first delete. On a preview it says what the apply will read, its size and how long that takes at the configured rate, and what the last reads found. On an apply it says what the read found. Absent when the plan deletes nothing.",
+            "x-go-omitempty": true
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Set on an apply that was still reading its restore point when the call answered 202: nothing is deleted yet, and operation_id is what to follow.",
+            "x-go-omitempty": true
           }
         },
         "required": [
@@ -10889,9 +10905,16 @@
       },
       "EncryptionForgetPrevious": {
         "type": "object",
-        "description": "One entry of previous_external_keys to remove. source must equal that entry's description, so two edits racing cannot remove the wrong one. Refused with ENCRYPTION_KEY_IN_USE while the entry still opens ACTIVE copies.",
+        "description": "One entry of previous_external_keys to remove. source must equal that entry's description, so two edits racing cannot remove the wrong one. Refused with ENCRYPTION_KEY_IN_USE while the entry still opens ACTIVE copies, or does not resolve while ACTIVE copies record a key no resolvable reference opens; give_up_keys names the keys whose copies the caller gives up for good.",
         "additionalProperties": false,
         "properties": {
+          "give_up_keys": {
+            "type": "array",
+            "description": "Ids of the keys whose ACTIVE copies the caller accepts will stop opening once this reference goes. A refusal names the keys and the copies; only the ids it names count.",
+            "items": {
+              "type": "string"
+            }
+          },
           "index": {
             "type": "integer"
           },
@@ -10903,6 +10926,19 @@
           "index",
           "source"
         ]
+      },
+      "EncryptionPolicyReset": {
+        "type": "object",
+        "description": "The optional body of POST /encryption/policy/reset. give_up_keys is the same confirmation forget_previous carries: the ids of the keys whose ACTIVE copies the caller accepts will stop opening.",
+        "additionalProperties": false,
+        "properties": {
+          "give_up_keys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
       },
       "EncryptionKeptReference": {
         "type": "object",
@@ -11517,7 +11553,7 @@
       },
       "ReencryptCandidate": {
         "type": "object",
-        "description": "One encrypted copy and what a run would do with it. destination_medium is the medium a run would write the new copy to (the one asked for, or, when none was, the first other configured medium the engine accepts for that copy, never local disk); verdict is would_reencrypt or refused; refusal is the stable reason code of a refusal (already_current, source_key_unavailable, same_medium, no_destination, not_required, key_unavailable, destination_unverifiable, no_room, source_unreadable, local_copy_gone, tier_still_selects or not_eligible) and reason is the sentence the run would refuse with. path is how a run would write the new copy: move (read the old remote copy through its own key) or upload_from_local (read the artifact's ACTIVE local copy, only when from_local was asked for).",
+        "description": "One encrypted copy and what a run would do with it. destination_medium is the medium a run would write the new copy to (the one asked for, or, when none was, the first other configured medium the engine accepts for that copy, never local disk); verdict is would_reencrypt or refused; refusal is the stable reason code of a refusal (already_current, source_key_unavailable, same_medium, no_destination, not_required, key_unavailable, destination_unverifiable, no_room, source_unreadable, local_copy_gone, tier_still_selects, not_eligible, set_disabled, set_not_configured or backup_not_complete) and reason is the sentence the run would refuse with. path is how a run would write the new copy: move (read the old remote copy through its own key) or upload_from_local (read the artifact's ACTIVE local copy, only when from_local was asked for).",
         "additionalProperties": false,
         "properties": {
           "artifact_id": {
@@ -12934,10 +12970,11 @@
               "scrub",
               "recovery_test",
               "validator",
+              "snapshot_read",
               "transfer",
               "delete_gate"
             ],
-            "description": "What the read was for. reconcile, scrub, recovery_test and validator share the paced read bucket; transfer and delete_gate are counted but not paced."
+            "description": "What the read was for. reconcile, scrub, recovery_test, validator and snapshot_read share the paced read bucket; transfer and delete_gate are counted but not paced."
           },
           "bytes": {
             "type": "integer",
@@ -21142,6 +21179,16 @@
               }
             }
           },
+          "202": {
+            "description": "Accepted. The apply was still reading its restore point after a second and carries on in the background; the body is the plan as previewed with running and operation_id set, and nothing is deleted yet. Follow GET /operations/{id} until it is completed or failed. A failed operation whose error starts with RETENTION_PLAN_STALE: found the backup set changed while its restore point was being read, and deleted nothing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SnapshotRetentionResponse"
+                }
+              }
+            }
+          },
           "400": {
             "description": "Refused: INVALID_REQUEST, BACKUP_SET_NOT_INCREMENTAL.",
             "content": {
@@ -21200,7 +21247,7 @@
             ]
           },
           "409": {
-            "description": "Refused: RETENTION_PLAN_STALE, RETENTION_APPLY_BUSY, INCREMENTAL_ENGINE_DISABLED. EPIC K's production feature gate (#789): this DEPLOYMENT is configured not to run the incremental engine, so nothing here may open a repository. It is distinct from BACKUP_SET_NOT_INCREMENTAL, which is about the SET being the wrong kind: this one is answered by enabling incremental_engine.enabled in the deployment's configuration (or RETND_INCREMENTAL_ENGINE=1 in the engine process's environment), never by changing the request. Artifact backup sets are unaffected by it.",
+            "description": "Refused: RETENTION_PLAN_STALE, RETENTION_APPLY_BUSY, RETENTION_READ_STILL_RUNNING (a read of the restore point that was given up on is still blocked in the storage, so no new read is started), INCREMENTAL_ENGINE_DISABLED. EPIC K's production feature gate (#789): this DEPLOYMENT is configured not to run the incremental engine, so nothing here may open a repository. It is distinct from BACKUP_SET_NOT_INCREMENTAL, which is about the SET being the wrong kind: this one is answered by enabling incremental_engine.enabled in the deployment's configuration (or RETND_INCREMENTAL_ENGINE=1 in the engine process's environment), never by changing the request. Artifact backup sets are unaffected by it.",
             "content": {
               "application/json": {
                 "schema": {
@@ -21211,6 +21258,7 @@
             "x-error-codes": [
               "RETENTION_PLAN_STALE",
               "RETENTION_APPLY_BUSY",
+              "RETENTION_READ_STILL_RUNNING",
               "INCREMENTAL_ENGINE_DISABLED"
             ]
           },
@@ -24280,7 +24328,7 @@
             ]
           },
           "409": {
-            "description": "Refused: RECOVERY_COST_NOT_ACKNOWLEDGED, RECOVERY_NO_COPY, RECOVERY_NOT_READABLE, RECOVERY_NO_DIGEST, RECOVERY_USE_SNAPSHOT_RESTORE, RECOVERY_SOURCE_HOST_UNAVAILABLE, RECOVERY_SOURCE_HOST_READ_ONLY, RECOVERY_SOURCE_HOST_NOT_ACKNOWLEDGED. The first names the cost and starts nothing. The last is a backup set stored by the kopia engine, whose backups are restore points: use `retnd snapshot restore`. RECOVERY_SOURCE_HOST_NOT_ACKNOWLEDGED is a source target (issue #1191) whose target.acknowledged_destination is missing or no longer matches the destination as configured. RECOVERY_SOURCE_HOST_PROBE_LEFT_FILE is a write check that left its probe file on the source host; retnd does not treat that host as writable until the file named in the message is gone.",
+            "description": "Refused: RECOVERY_COST_NOT_ACKNOWLEDGED, RECOVERY_NO_COPY, RECOVERY_NOT_READABLE, RECOVERY_COPY_ENCRYPTED, RECOVERY_NO_DIGEST, RECOVERY_USE_SNAPSHOT_RESTORE, RECOVERY_SOURCE_HOST_UNAVAILABLE, RECOVERY_SOURCE_HOST_READ_ONLY, RECOVERY_SOURCE_HOST_NOT_ACKNOWLEDGED. The first names the cost and starts nothing. The last is a backup set stored by the kopia engine, whose backups are restore points: use `retnd snapshot restore`. RECOVERY_SOURCE_HOST_NOT_ACKNOWLEDGED is a source target (issue #1191) whose target.acknowledged_destination is missing or no longer matches the destination as configured. RECOVERY_SOURCE_HOST_PROBE_LEFT_FILE is a write check that left its probe file on the source host; retnd does not treat that host as writable until the file named in the message is gone.",
             "content": {
               "application/json": {
                 "schema": {
@@ -24292,6 +24340,7 @@
               "RECOVERY_COST_NOT_ACKNOWLEDGED",
               "RECOVERY_NO_COPY",
               "RECOVERY_NOT_READABLE",
+              "RECOVERY_COPY_ENCRYPTED",
               "RECOVERY_NO_DIGEST",
               "RECOVERY_USE_SNAPSHOT_RESTORE",
               "RECOVERY_SOURCE_HOST_UNAVAILABLE",
@@ -24685,7 +24734,7 @@
             ]
           },
           "409": {
-            "description": "Refused: RECOVERY_NOT_READABLE, RECOVERY_NO_DIGEST, RECOVERY_BUSY, RECOVERY_TARGET_EXISTS, RECOVERY_SOURCE_HOST_UNAVAILABLE, RECOVERY_SOURCE_HOST_READ_ONLY. RECOVERY_BUSY is a second request for a server-side (staging or storage) target while the first is still carrying it out; a download has no such state.",
+            "description": "Refused: RECOVERY_NOT_READABLE, RECOVERY_COPY_ENCRYPTED, RECOVERY_NO_DIGEST, RECOVERY_BUSY, RECOVERY_TARGET_EXISTS, RECOVERY_SOURCE_HOST_UNAVAILABLE, RECOVERY_SOURCE_HOST_READ_ONLY. RECOVERY_BUSY is a second request for a server-side (staging or storage) target while the first is still carrying it out; a download has no such state.",
             "content": {
               "application/json": {
                 "schema": {
@@ -24695,6 +24744,7 @@
             },
             "x-error-codes": [
               "RECOVERY_NOT_READABLE",
+              "RECOVERY_COPY_ENCRYPTED",
               "RECOVERY_NO_DIGEST",
               "RECOVERY_BUSY",
               "RECOVERY_TARGET_EXISTS",
@@ -28361,7 +28411,7 @@
             ]
           },
           "409": {
-            "description": "Refused: ENCRYPTION_KEY_IN_USE. forget_previous names an entry that still opens ACTIVE copies; the message names the key and the dry run that moves them.",
+            "description": "Refused: ENCRYPTION_KEY_IN_USE. forget_previous names an entry that still opens ACTIVE copies, or that does not resolve while ACTIVE copies record a key no resolvable reference opens; the message names the keys, the copies and the confirmation that gives them up. OPERATION_ALREADY_RUNNING: a forget_previous waits for the run lock, and a backup cycle holds it (in this process, or in another one writing copies on the same host).",
             "content": {
               "application/json": {
                 "schema": {
@@ -28370,7 +28420,8 @@
               }
             },
             "x-error-codes": [
-              "ENCRYPTION_KEY_IN_USE"
+              "ENCRYPTION_KEY_IN_USE",
+              "OPERATION_ALREADY_RUNNING"
             ]
           },
           "500": {
@@ -28411,7 +28462,17 @@
     "/encryption/policy/reset": {
       "post": {
         "operationId": "resetEncryptionPolicy",
-        "summary": "Remove the deployment's retained-copy encryption block, which resolves to off with no key provider. Copies already written stay encrypted and stay readable through their recorded keys.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EncryptionPolicyReset"
+              }
+            }
+          }
+        },
+        "summary": "Remove the deployment's retained-copy encryption block, which resolves to off with no key provider. Copies already written stay encrypted and stay readable through their recorded keys. Refused while a reference kept for reading, or the current external provider, still opens ACTIVE copies, with the refusal forget_previous gives; give_up_keys names the keys whose copies the caller gives up for good.",
         "tags": [
           "encryption"
         ],
@@ -28458,6 +28519,20 @@
             "x-error-codes": [
               "CSRF_TOKEN_MISSING",
               "CSRF_TOKEN_MISMATCH"
+            ]
+          },
+          "409": {
+            "description": "Refused: ENCRYPTION_KEY_IN_USE. A reference kept for reading, or the current external provider, still opens ACTIVE copies, or does not resolve while ACTIVE copies record a key no resolvable reference opens; the message names the keys, the copies and the confirmation that gives them up. OPERATION_ALREADY_RUNNING: a backup cycle holds the run lock, in this process or in another one writing copies on the same host.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "ENCRYPTION_KEY_IN_USE",
+              "OPERATION_ALREADY_RUNNING"
             ]
           },
           "500": {

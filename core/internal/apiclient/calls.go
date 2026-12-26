@@ -1131,9 +1131,9 @@ func (c *Client) PatchEncryptionPolicy(ctx context.Context, req apicontract.Encr
 }
 
 // ResetEncryptionPolicy is POST /encryption/policy/reset.
-func (c *Client) ResetEncryptionPolicy(ctx context.Context) (apicontract.EncryptionPolicy, error) {
+func (c *Client) ResetEncryptionPolicy(ctx context.Context, req apicontract.EncryptionPolicyReset) (apicontract.EncryptionPolicy, error) {
 	var out apicontract.EncryptionPolicy
-	err := c.call(ctx, "resetEncryptionPolicy", nil, nil, &out)
+	err := c.call(ctx, "resetEncryptionPolicy", nil, req, &out)
 	return out, err
 }
 

@@ -34,7 +34,7 @@ same pass it hashes the bytes it read, so a successful verification also yields 
 stored-bytes digest of the object that is there now.
 
 - When the move engine accepts a copy it cannot use the `existence` or `attested` rungs
-  for an encrypted one: both are `ErrClassUnavailable` there. Existence proves the object
+  for an encrypted one: both are refused there (`ErrClassRefused`, which wraps `ErrClassUnavailable`). Existence proves the object
   is there, and the only attestation a medium could give is about ciphertext, which says
   nothing about whether it decrypts. Neither is a quiet fallback for a content check
   that could not run. (The unattended scrub is a separate thing: it still HEADs the
@@ -57,7 +57,7 @@ product's own words for `content` ("Proves") promise more than that.
 
 The object key stays `<prefix>/<source>/<set>/<artifact-name>` (FR-28). Encryption
 protects object **content**. The source name, the set name, the file name, the size
-(plus the small, fixed overhead) and the timestamps stay visible to whoever holds the
+(plus the age header and 16 bytes per 64 KiB) and the timestamps stay visible to whoever holds the
 bucket, and the documents say so where an operator picks an untrusted destination.
 
 I did not take a "safe suffix" or an opaque-name scheme. Changing the key layout for
@@ -106,7 +106,7 @@ protect nothing the first does not.
 The decision has one home in the code, `config.BackupSet.EncryptsRetainedCopies()`
 (resolves to `required` and is not a `kopia` set). The placement engine, the key-custody
 health section, the metrics gauge and the key alert read it, so none of them counts a kopia
-set as one a managed key guards. `GET /encryption/policy` and `retnd encryption policy show`
+set as one a managed key guards. `GET /encryption/policy` and `retnd encryption policy`
 say so with `satisfied_by: "repository"` on the set, in the sentence the web UI draws.
 `required` is still accepted at load, on the deployment and as a per-set override. Pinned by
 `TestRequiredOnARepositoryEncryptedSetIsAcceptedAndDoesNotEncryptRetainedCopies_1296` (config),

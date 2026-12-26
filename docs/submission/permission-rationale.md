@@ -32,8 +32,8 @@ to this deployment. The web interface container publishes exactly one port, whic
 only thing on the LAN that can reach any of this.
 
 Outbound, it connects only to hosts the administrator configured: the SFTP sources, any
-storage destination for retained copies, and the mail server for account recovery. See the
-privacy disclosure.
+storage destination for retained copies, the hosts listed under `workflows.exec_connections`,
+the mail server for account recovery and the alert webhook URL. See the privacy disclosure.
 
 ## Storage
 

@@ -87,7 +87,7 @@ export const STORAGE_SCHEMA: AppSettings["schema"]["storage"] = {
     "After a backup uploads and I verify it, I delete the copy on this machine.",
   retrievalDisclosure:
     "Reading a copy back off a storage medium is billed by your provider. " +
-    "I hold no price list and no knowledge of your rates."
+    "I do not know your rates."
 };
 
 function settingsFixture(

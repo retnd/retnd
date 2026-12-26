@@ -41,7 +41,25 @@ type Copy struct {
 	// StorageClass is the class the medium stores the copy with, for the
 	// sentence a refusal prints. It is never a price.
 	StorageClass string
+
+	Encryption *CopyEncryption
 }
+
+type CopyEncryption struct {
+	KeyID, SuiteID, Location, PlaintextDigest, StoredDigest string
+	External                                                bool
+}
+
+type EncryptedRefusal struct {
+	Medium string
+	CopyEncryption
+}
+
+func (e *EncryptedRefusal) Error() string {
+	return "recovery: the copy on " + e.Medium + " is encrypted and recovery does not decrypt"
+}
+
+func (e *EncryptedRefusal) Is(target error) bool { return target == ErrCopyEncrypted }
 
 // ResolveRequest is what an operator asked for.
 type ResolveRequest struct {
@@ -61,6 +79,8 @@ type Resolution struct {
 	// starts exactly one provider job for it and reports that the recovery
 	// has not happened yet.
 	NeedsThaw bool
+
+	Alternative *EncryptedRefusal
 }
 
 var (
@@ -69,6 +89,8 @@ var (
 
 	// ErrCopyNotFound: the named copy is not one of the artifact's.
 	ErrCopyNotFound = errors.New("recovery: the artifact has no such copy")
+
+	ErrCopyEncrypted = errors.New("recovery: the only copy that could be read is encrypted")
 
 	// ErrNotReadable: nothing the request allows can be read right now.
 	ErrNotReadable = errors.New("recovery: no copy is readable right now")

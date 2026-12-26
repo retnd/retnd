@@ -165,7 +165,9 @@ export function createMockRecoverMany(
     }
     const found = rows(req);
     if (found.length === 0) throw refuse("RECOVERY_NO_COPY", "There is no backup in " + (req.set ?? "this request") + " to recover.", 409);
-    const items = found.map(classify).sort((a, b) => a.name.localeCompare(b.name));
+    const items = found.map((a) => scenario === "assurance-set-encrypted" && a.filename.endsWith("20260827.dump.zst")
+      ? { artifactId: a.id, name: a.filename, status: "skipped" as const, code: "RECOVERY_COPY_ENCRYPTED", message: "the copy of this backup on offsite is encrypted (key k1a2b3c4d5e6f708, suite age/v1) and retnd recover does not decrypt, so nothing was read and nothing was marked damaged" }
+      : classify(a)).sort((a, b) => a.name.localeCompare(b.name));
     const totals = totalsOf(items);
     const charge = items.filter((i) => i.chargeable && (i.status === "ready" || i.status === "needs_thaw"));
     const chargeableBytes = charge.reduce((t, i) => t + (i.sizeBytes ?? 0), 0);

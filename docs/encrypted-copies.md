@@ -33,9 +33,9 @@ section says so instead of describing the plan.
 | The local copy under the set's `local_path` | No. Local copies are plaintext by design: the point is a readable local copy beside an unreadable off-site one. If a retention tier removes the local copy once the upload is verified (the storage-mediums disclosure), the encrypted copy is then the only one, and the key is all that stands between you and it. |
 | The producer's artifact, at the source | Never touched. Encryption is a copy transform. Nothing rewrites, renames or re-encrypts what a producer wrote. |
 | The object **name** on the medium | **No.** It stays `<prefix>/<source>/<backup set>/<artifact name>`. |
-| The sidecar object beside each copy (`.manifest/<name>.json`) | **No.** It is plain JSON. For an encrypted copy it adds the suite id (`format_id`), the key id (never a key), the plaintext digest and size, the stored-bytes digest and size, and when the copy last decrypted to the artifact. |
+| The recovery sidecar beside the local copy (`<name>.manifest.json`) | **No.** It is plain JSON. It stays with the local copy, because the move engine writes no `.manifest/` object to the medium. For an encrypted copy it adds the suite id (`format_id`), the key id (never a key), the plaintext digest and size, the stored-bytes digest and size, and when the copy last decrypted to the artifact. |
 | A copy that was already on a medium in plaintext before you turned this on | **Not until you ask.** Turning the policy on does not touch existing copies, and the retention cycle never does. `retnd encryption encrypt-existing` is the one thing that encrypts them ([below](#encrypting-copies-that-already-exist)). |
-| An incremental (`kopia`) set | Not by this feature. Its repository is already encrypted by its own format under the repository passphrase, and `required` on it layers nothing on top (ADR 0028). The policy answers `satisfied_by: "repository"` for such a set (`GET /encryption/policy`, `retnd encryption policy show`), and key-custody health and the metrics gauge do not count it. |
+| An incremental (`kopia`) set | Not by this feature. Its repository is already encrypted by its own format under the repository passphrase, and `required` on it layers nothing on top (ADR 0028). The policy answers `satisfied_by: "repository"` for such a set (`GET /encryption/policy`, `retnd encryption policy`), and key-custody health and the metrics gauge do not count it. |
 
 ### A generated repository passphrase
 
@@ -52,19 +52,20 @@ A key that only lives on the machine it protects dies with that machine, so the 
 `POST /repositories/{domain}/passphrase/export`, behind the same gate and password as a
 recovery bundle export), keep that file somewhere else, and run
 `retnd repository passphrase confirm-export <domain>`. The custody record sits beside the
-passphrase as `<domain>.custody.json` and holds three timestamps and nothing else...
+passphrase as `<domain>.custody.json` and holds three timestamps and nothing else.
 
 ### Object names are visible, and that matters when you choose a destination
 
 Whoever holds the bucket can list it. With encryption on they can read the source name,
-the backup-set name, each file name, the size (the plaintext size plus a small fixed
-overhead), the timestamps, and the sidecars described above. They cannot read what is in
-the file. If the names themselves are sensitive, put nothing sensitive in them, or pick a
+the backup-set name, each file name, the size (the plaintext size plus the age header and
+16 bytes per 64 KiB) and the timestamps. They cannot read what is in the file. The recovery
+sidecar is plain JSON too, but it sits beside the local copy and is not uploaded to the
+medium. If the names themselves are sensitive, put nothing sensitive in them, or pick a
 destination you trust with them. The layout does not change for encrypted copies, because
 changing it would orphan every plaintext object already in the bucket (ADR 0028).
 
-The plaintext digest in the sidecar also lets someone who already has a candidate file
-check whether it is the one you backed up. That is a property of keeping the digest where
+The plaintext digest in the sidecar also lets anyone who can read that file and already has a
+candidate file check whether it is the one you backed up. That is a property of keeping the digest where
 a recovery with no database can find it.
 
 ## Two digests
@@ -124,8 +125,8 @@ than ignored.
 
 `retnd encryption policy` shows what each set resolves to. Most of what follows is also a button in
 the web UI (Settings, then "Retained-copy encryption", and a card under Retention on each
-backup set's page). Some of it is terminal only: `encrypt-existing`, `decrypt`, `key import`,
-and `reencrypt --from-local`. Keeping the reference a replaced key provider leaves behind is a box in the browser, on the
+backup set's page). Some of it has no button: `encrypt-existing` and `reencrypt --from-local` are command and API
+only, and `decrypt` and `key import` are terminal only. Keeping the reference a replaced key provider leaves behind is a box in the browser, on the
 deployment's provider and on a set's own. Each copy shows as Plaintext, or Encrypted beside a second chip (Verified
 recoverable, Not decrypt-verified, Key missing or Decrypt failed) on a backup's own page, where
 the plaintext digest and each copy's stored-bytes digest are also listed under their own names.
@@ -151,7 +152,7 @@ old copies, so do it only once nothing records the keys they yielded.
 
 A suite names a whole construction from an established library: the container, the kind of
 key that opens it, and the payload cipher. Every encrypted copy records the suite it was
-written under (its `format_id`, in the journal and in the sidecar beside it), and that record
+written under (its `format_id`, in the journal and in the sidecar beside the local copy), and that record
 decides how the copy is opened, never the policy of the day. This build ships two, both from
 `filippo.io/age`, both read by the stock `age` tool:
 
@@ -231,7 +232,7 @@ the dialog half way, the card and the Dashboard keep saying what is still owed.
 
 A new build that moves the default does **not** do this to you. With `suite: default` your copies
 keep following the active key's suite; the first cycle under the new build says once, in an
-`EncryptionDefaultSuiteChanged` event naming both suites, that the default moved, and nothing
+`encryption_default_suite_changed` event naming both suites, that the default moved, and nothing
 else happens until you choose to change.
 
 Copies already written stay under the suite and key they record, and keep opening through them.
@@ -244,8 +245,8 @@ Over HTTP, `encrypt-existing` and `reencrypt` (the dry runs too) sit behind the 
 retention apply: shut on a gateway profile until #92, open on a local-account profile. The terminal
 verbs below have no gate.
 
-`retnd encryption reencrypt` takes the encrypted copies you select, across every backup set,
-and writes them again under the active suite and key. It is the same journaled move
+`retnd encryption reencrypt` takes the encrypted copies you select, across every backup set (the ones it
+will not move are named, not left out, see `--dry-run` below), and writes them again under the active suite and key. It is the same journaled move
 `encrypt-existing` uses, with an encrypted source. You select by suite (`--suite ID`), by key
 (`--key ID`) or everything under a deprecated or retired suite (`--deprecated`), and it takes no
 other operand:
@@ -274,8 +275,12 @@ line, which shows the dry run before anything moves.
   it needs `--acknowledge-medium-disclosure`), or with `retnd backup-set retention` for a set
   with its own chain, and run the dry run again.
 - `--dry-run` lists the selected copies grouped by suite and by key, each with the medium a run
-  would use (`--to`, or the first other configured medium when you leave it out) or the refusal
-  and its reason. It plans, reads and writes nothing. A run needs `--to`, so a medium is never
+  would use (`--to`, or when you leave it out the first configured medium other than the one the copy is on and the
+  local drive; a medium that refuses it is skipped for the next) or the refusal and its reason. It plans, reads and writes nothing. A copy in a
+  disabled set, in a set no longer in the configuration, or in a backup that is not COMPLETE, is
+  never moved, and the dry run names it all the same, as refused with `set_disabled`,
+  `set_not_configured` or `backup_not_complete` and the reason, so after a leaked key the list is
+  the whole list. A run needs `--to`, so a medium is never
   chosen for you.
 - Beside a serving engine the run is that engine's operation, and `retnd assurance cancel` and
   the browser's Cancel stop it alike.
@@ -343,7 +348,7 @@ has an id, a created time, a retired time (when retired) and a status of `active
 `superseded` or `retired`. Nothing returns an existing key to you: the one way key material
 leaves is the recovery bundle below.
 
-Be straight about what that file protects. Anyone who can read the state directory can read
+Be straight about what that file protects. Anyone who can read the retained_copy_keys folder beside config.yaml can read
 the key, so a managed key does **not** protect your copies from whoever owns this machine. It
 protects them from whoever owns the **bucket**. That is the whole claim.
 
@@ -385,7 +390,8 @@ reference that now yields another key is refused and says so. There is no KMS or
 An external key stays `active` until you say otherwise, and nothing stops a reference from
 yielding it again, so retiring one is a sequence of steps. Each is refused when it is done out of
 order, the refusal says what stands in the way, nothing changes when it refuses, and each is safe
-to run twice.
+to run twice (step 5 names the reference, so a second run finds it already gone and changes
+nothing, rather than forgetting the next one).
 
 1. **Point the provider at the new key and keep the old reference for reading.**
    `retnd encryption policy patch --external-file /etc/retnd/keys/age-2027.txt --keep-previous`
@@ -422,11 +428,28 @@ to run twice.
    again to carry on.
 4. **Retire the key:** `retnd encryption key retire <id>`, refused naming the copies, and ending
    with the dry run to start from, while any ACTIVE copy still records it.
-5. **Forget the kept reference:** `retnd encryption policy patch --forget-previous <index>`,
-   refused (it names the key and the dry run) while the reference still opens ACTIVE copies. A
-   kept reference that no longer resolves can always go from the CLI. The Settings card keeps
-   Forget off for a reference that hasn't resolved, because it can't tell what that reference
-   still opens.
+5. **Forget the kept reference:** `retnd encryption policy patch --forget-previous 'file /etc/retnd/keys/age-2026.txt'`,
+   refused (it names the key and the dry run) while the reference still opens ACTIVE copies.
+   A reference that no longer resolves can't be counted, so it is refused too while ACTIVE copies
+   record a key that no reference still yielding a key opens, superseded or not (supersede stops
+   writing under a key, it does not make its copies readable without the reference), and the
+   refusal names the keys and the copies. If those copies are lost for good, repeating with
+   `--give-up-copies-of <key id>[,<key id>]` gives them up and lets the reference go; the Settings
+   card asks for the same confirmation, naming the keys, in the Forget dialog. If the reference itself still resolves, the page can't confirm this; use the command in the message. The reference is
+   named, not numbered, so a repeat finds it already gone and changes nothing; a number is
+   accepted only when two kept references share a description. A forget is refused while a backup
+   cycle is running, so a copy still being written under the reference is counted first, and it is
+   refused too while a one-shot run (`retnd run`, `fetch`) in another process is writing copies,
+   which they announce with a lock beside the journal (`<state database>.copies-lock`). That lock
+   covers a one-shot verb and the engine; a long-lived process that read its configuration before
+   the forget is not held by it. A run that cannot open that lock says so and goes on (a backup that
+   does not start is worse), and a forget or reset that cannot take it is refused, always so on a
+   platform without file locks. Through a running engine, a give-up is refused once if the key's file came back since the engine
+   last checked it. Without an engine there is no such check: naming the key gives it up. A reference whose
+   file now holds a different key is counted like one that does not resolve: the old key's copies are named and need the same confirmation. If the reference itself still resolves, the page can't confirm this; use the command in the message. A forget or
+   reset run without an engine leaves an `api_action` line in the log, as one through the engine does.
+   `retnd encryption policy reset` drops every kept reference and the current external provider
+   at once, so it gets the same check, the same refusal and the same `--give-up-copies-of`.
 
 `previous_external_keys` holds at most 16 entries, each exactly one source, and none may be a
 reference a key provider already uses. It is deployment-wide on purpose: a reference kept for
@@ -441,13 +464,19 @@ Assume anyone who holds the key and can reach a copy can read it. What I do, in 
    2). For a managed key, `retnd encryption key rotate`, then export and confirm the new key's
    recovery bundle. Either way new backups are under the new key from here.
 2. **Re-encrypt what is already out there.** `retnd encryption reencrypt --key <old id> --dry-run`
-   first: it names every copy and the bytes it would read and write per medium. An artifact that
+   first: it names every copy, with the ones it will not move and why (a disabled set, a backup
+   that is not COMPLETE), and the bytes it would read and write per medium. An artifact that
    still has a local copy is refused unless the run says `--from-local`, which is what you want
    here, because it writes the new copy from the local file and reads nothing from the old remote
    copy, so the old key does not have to resolve and no egress is spent on it. Point the retention
    tier at the medium you are moving to first, as step 3 [above](#retiring-an-external-key) says:
    until you do, the dry run and the run both refuse those copies (`tier_still_selects`) before
-   anything is written. Then run it with `--to`.
+   anything is written. Then run it with `--to`. One run moves at most `max_moves_per_cycle` backups
+   (4 unless you set it), so after a leak expect to run it several times: it is done when
+   `retnd encryption key list` shows no ACTIVE copy under the old key and the dry run lists nothing
+   it would still move. Anything the dry run names as `set_disabled`, `set_not_configured` or `backup_not_complete`
+   stays under the old key until you enable the set, put it back in the configuration or the
+   backup completes, so deal with those before step 3.
 3. **Retire the old key** once `key list` shows no ACTIVE copy under it, and forget its kept
    reference.
 4. **Purge what the provider still holds.** Re-encryption does not recall anything: bucket
@@ -699,11 +728,21 @@ digest to the recorded one; this is the check behind "Verified recoverable".
 
 What this build does **not** do: `retnd recover`, `retnd fetch` and `retnd restore` do not
 decrypt. `retnd recover` reads a medium copy and compares what it reads to the plaintext digest,
-which a ciphertext object cannot match. Opening a copy to a file is its own verb, below.
+which a ciphertext object cannot match, so it refuses an encrypted copy up front with
+`RECOVERY_COPY_ENCRYPTED` instead of reading it: the message names the key id and the object and
+gives the `retnd encryption decrypt` command with the recorded digests filled in, nothing is read
+or billed, and the copy is not marked damaged (a plaintext copy of the same backup is used as
+before; when that plaintext copy is bad or missing, the error also names the encrypted one). Opening a copy to a file is its own verb, below.
+The command it prints has `--bundle <bundle>` for a managed key and `--identity <identity-file>` for an
+external key, which has no bundle. Recovering several backups exits 32 when some are only encrypted, and says
+"encrypted, open by hand" for them. **After an upgrade:** a false "failed" that a recovery test of an older
+version recorded for a backup whose only copy is encrypted keeps holding retention's deletes for it until
+`retnd encryption verify <source/backup-set/backup> --allow-egress` has run.
 
 **Without a catalog, or without a deployment at all.** `retnd encryption decrypt` opens one copy
-into one file and reads no configuration and no state database, so the binary, the object, its
-sidecar and the bundle are enough:
+into one file and reads no configuration and no state database, so the binary, the object, the
+bundle and the artifact's recorded digest are enough. The digest is in the sidecar, which sits
+beside the local copy on the machine that made the backup and is never uploaded with the object:
 
 ```
 retnd encryption decrypt <object> --bundle bundle.json --sidecar <sidecar.json> --out <artifact-name>
@@ -716,6 +755,20 @@ copy, a digest that does not match) it exits 1 and leaves nothing in the destina
 even a partial file. It refuses to replace an existing file, and it cannot write to standard
 output. Instead of a bundle it takes `--identity FILE` (an age identity file), and instead of
 a sidecar `--digest HEX` with an optional `--stored-digest HEX`.
+
+**When the host is gone and so is the sidecar.** The bucket holds the object and nothing else of
+retnd's. Give the artifact's SHA-256 from wherever you kept it (a checksum file the producer wrote,
+an export of the catalog) in place of the sidecar:
+
+```
+retnd encryption decrypt <object> --bundle bundle.json --digest <64 hex digits> --out <artifact-name>
+```
+
+Each bundle names its own key id, and the sidecar would have said which one the copy needs, so
+with several bundles try each one: "does not open this object" means the wrong key. With no recorded
+digest anywhere the command refuses, because a copy that is not checked against a digest is not
+recovered. Then use the independent route below, and check the result with whatever opens that
+kind of file.
 
 To make a deployment know a key it has lost (a rebuilt host, say) run
 `retnd encryption key import --bundle bundle.json`. The key is registered as superseded, so it
@@ -738,8 +791,11 @@ release:
    of its `material` field (one line starting `AGE-SECRET-KEY-1` for `age/v1`, or
    `AGE-SECRET-KEY-PQ-1` for `age-pq/v1`) into a new file `identity.txt` that only you can read.
 2. `age -d -i identity.txt <object> > <artifact-name>.tmp`
-3. Compare the file's digest with the `plaintext_digest` in the sidecar beside the object
-   (the sidecar names the algorithm). Rename the file only when they match.
+3. Compare the file's digest with the `plaintext_digest` in the sidecar (the sidecar names the
+   algorithm; it is beside the local copy, not in the bucket, so after a lost host use the
+   artifact's SHA-256 from wherever you kept it). Rename the file only when they match. With no
+   digest to compare, the result is unchecked: open it with whatever reads that kind of file
+   before you trust it.
 
 `age` checks neither digest and writes plaintext as it authenticates each chunk, which is the
 reason for the `.tmp` name and the rename.
@@ -761,7 +817,7 @@ key it was written under, so a move also needs the key.
 
 ## What it costs
 
-- **Space:** the age header plus 16 bytes per 64 KiB (about 0.024 percent). The header is a
+- **Space:** the age header, a 16-byte nonce and 16 bytes per 64 KiB (about 0.024 percent). The header is a
   couple of hundred bytes under `age/v1` and about 1.4 KB under `age-pq/v1`, whose recipient
   stanza carries an ML-KEM ciphertext. An `age-pq/v1` public recipient (`age1pq1...`) is about
   2000 characters long, against 62 for `age/v1`; the bundle and the key list carry it, and the

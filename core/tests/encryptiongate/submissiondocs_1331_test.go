@@ -23,7 +23,7 @@ func TestTheSubmissionAndCompliancePagesSayWhatEncryptionChanged_1331(t *testing
 		return string(b)
 	}
 	for rel, phrases := range map[string][]string{
-		"docs/compliance/privacy-policy.md":       {"Encrypted retained copies", "changes shape", "recovery bundle", "a storage destination", "four kinds"},
+		"docs/compliance/privacy-policy.md":       {"Encrypted retained copies", "changes shape", "recovery bundle", "a storage destination", "five kinds"},
 		"docs/submission/privacy-disclosure.md":   {"retained-copy encryption", "recovery bundle", "changes shape", "`age` file", "sidecar", "plaintext", "storage destination"},
 		"docs/submission/README.md":               {"storage destinations"},
 		"docs/submission/permission-rationale.md": {"storage destination"},

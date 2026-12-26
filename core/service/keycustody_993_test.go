@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"github.com/retnd/retnd/core/apicontract"
 	"os"
 	"testing"
 
@@ -29,7 +30,7 @@ func TestAConfigReloadKeepsKeyCustody_993(t *testing.T) {
 	if before == nil {
 		t.Fatal("a service from Open has no key custody")
 	}
-	if _, err := svc.ResetEncryptionPolicy(context.Background()); err != nil {
+	if _, err := svc.ResetEncryptionPolicy(context.Background(), apicontract.EncryptionPolicyReset{}); err != nil {
 		t.Fatalf("a write that reloads the configuration: %v", err)
 	}
 	if svc.state.Load().inner.Keys != before {

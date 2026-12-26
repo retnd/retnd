@@ -1,6 +1,6 @@
 # Observability
 
-This is the one page to read for EPIC O: the scrape endpoint, the log stream, alert delivery to a webhook, and the example bundle. All of it is off (or exactly what it was) until you change something: `/metrics` answers `404`, the log stream is the one the engine always wrote, and alerts go where they always went. Everything here is set from the Observability card in Settings, from `retnd settings observability`, or from `PATCH /api/v1/settings/observability`; `docs/deployment.md` has the long form of the endpoint and the webhook, and ADR 0035 has the decisions behind them.
+This is the one page to read for EPIC O: the scrape endpoint, the log stream, alert delivery to a webhook, and the example bundle. All of it is off (or exactly what it was) until you change something: `/metrics` answers `404`, the log stream is the one the engine always wrote, and alerts go where they always went. Everything here is set from the Observability card in Settings, from `retnd settings observability`, or from `PATCH /api/v1/settings/observability`, except the webhook URL, which is named in `config.yaml` only; `docs/deployment.md` has the long form of the endpoint and the webhook, and ADR 0035 has the decisions behind them.
 
 ## The scrape endpoint
 
@@ -19,28 +19,28 @@ The scrape token and an agent's `rat_` token never open each other's routes.
 
 ## How much retnd reads
 
-Every read of a local backup file goes through one counter, and `retnd_bytes_read_total{op}` is that counter. `op` is `reconcile`, `scrub`, `recovery_test`, `validator`, `transfer` or `delete_gate`. The same numbers land on `cycle_end` as `bytes_read`, broken down by op, for what was read while that cycle ran, so a clean reconcile pass that hashed a lot of data no longer looks like nothing happened.
+Every read of a local backup file goes through one counter, and `retnd_bytes_read_total{op}` is that counter. `op` is `reconcile`, `scrub`, `recovery_test`, `validator`, `snapshot_read`, `transfer` or `delete_gate`. The same numbers land on `cycle_end` as `bytes_read`, broken down by op, for what was read while that cycle ran, so a clean reconcile pass that hashed a lot of data no longer looks like nothing happened.
 
 This is the number to trust. Container BlockIO (`docker stats`) counts a read once at every layer it passes through, so on a RAID or LVM volume one read of a backup file shows up at the device mapper, at the md device and at each disk underneath, and the figure comes out two or three times higher than what retnd read.
 
 `validator` is the built-in structure check only. A validator script is another process, so what it reads cannot be counted here, and the number is not the complete read volume of a recovery test. Reconcile and scrub reads also run in the idle I/O class on Linux, as a best effort: only some I/O schedulers (BFQ) honour it, and a kernel or container that refuses it is not an error. The rate limit is what actually bounds the load.
 
-Verification reads (`reconcile`, `scrub`, `recovery_test`, `validator`) share one rate limit, `assurance.scrub.max_read_rate` in bytes per second. It defaults to 40 MB/s (41943040) and `0` means unlimited. `retnd_read_rate_limit_bytes_per_second` reports the value in force. `transfer` and `delete_gate` are counted and never paced, because somebody is waiting on them. `delete_gate` also counts the one full read of a set's last known good that prune makes before its first delete.
+Verification reads (`reconcile`, `scrub`, `recovery_test`, `validator`, and `snapshot_read` for local snapshot repositories) share one rate limit, `assurance.scrub.max_read_rate` in bytes per second. It defaults to 40 MB/s (41943040) and `0` means unlimited. `retnd_read_rate_limit_bytes_per_second` reports the value in force. `transfer` and `delete_gate` are counted and never paced, because somebody is waiting on them. `delete_gate` also counts the one full read of a set's last known good that prune makes before its first delete. `snapshot_read` is the full read of the kept restore point that every snapshot retention apply about to delete something makes first; a read that makes no progress for 15 minutes is stopped as incomplete, and an operator can cancel it.
 
 `retnd_scrub_coverage_age_seconds{backup_set}` is the age of the oldest content check in a set, and `retnd_last_full_coverage_timestamp_seconds` is when every copy had last been checked. Both are absent until there is a reading: a copy that has been baselined but never had its content read in full counts as no reading, so right after an upgrade they stay absent until the first full scrub of the set has finished.
 
 ## The log stream is a schema
 
-The engine writes newline-delimited JSON to stdout, one object per event, and the one-shot CLI verbs write the same stream to stderr. There is no other output mode and no toggle to switch to one: a switch whose off position does not exist would only be a control I could not explain.
+The engine writes newline-delimited JSON to stdout, one object per event, and the one-shot CLI verbs write the same stream to stdout too. A verb whose standard output is data, such as a `--json` form, `rotate-scrape-token`, `recover` or `storage`, writes it to stderr instead. There is no other output mode and no toggle to switch to one: a switch whose off position does not exist would only be a control I could not explain.
 
-What I added is a promise about the field names. A Loki pipeline, a `jq` filter or a dashboard is written against field names, and renaming one is exactly as breaking as renaming an event, so the eight reserved keys are a wire contract in the same sense `core/internal/obs/events.go` already claims for the 68 event names.
+What I added is a promise about the field names. A Loki pipeline, a `jq` filter or a dashboard is written against field names, and renaming one is exactly as breaking as renaming an event, so the eight reserved keys are a wire contract in the same sense `core/internal/obs/events.go` already claims for the 69 event names.
 
 | Key | On which lines | What it is |
 |---|---|---|
 | `time` | every line | RFC 3339 timestamp with nanoseconds |
 | `level` | every line | `DEBUG`, `INFO`, `WARN` or `ERROR` |
 | `msg` | every line | the human-readable summary |
-| `event` | every line | one of the 68 event names, which are pinned by name |
+| `event` | every line | one of the 69 event names, which are pinned by name |
 | `result` | a line that states an outcome | `success`, `warn`, `error` or `info` |
 | `action` | a line that opens or closes a bracketed action | `cycle`, `workflow_run`, `workflow_step`, `recovery`, `recovery_test`, `reencrypt`, `encrypt_existing` |
 | `action_id` | the same lines | minted per action, so a start and its completion pair by something other than spelling |
@@ -48,7 +48,7 @@ What I added is a promise about the field names. A Loki pipeline, a `jq` filter 
 
 Everything else on a line is a per-event attribute (`version` on `startup`, `duration` on an action's completion, and so on). Those can be added freely and are never reserved. `core/internal/obs/schema_test.go` holds the list against literals typed out again in the test, runs a golden line over the real output, and plants the three drift shapes (a ninth key, `action_id` renamed to `actionId`, `result` dropped from a marked line) to show each is refused and that the refusal names the key. A per-event attribute stays green on purpose.
 
-The version of the schema is `1`. It lives in two places and neither is a per-line field: the `log_schema` attribute on the `startup` event (every process emits it once, and it's written whatever the log level is, so a deployment set to `warn` still says which schema it writes), and the `schema` stream label the shipped pipelines set. A per-line version would cost bytes on every line of a high-volume stream to answer a question that changes once a year, and Loki already has a place for it.
+The version of the schema is `1`. It lives in two places and neither is a per-line field: the `log_schema` attribute on the `startup` event (`retnd run`, `retnd daemon` and `retnd-web serve`, the process the container runs, write it once; `status`, `version`, `encryption key create`, `encryption policy patch` and `catalog rebuild` do not; it's written whatever the log level is, so a deployment set to `warn` still says which schema it writes), and the `schema` stream label the shipped pipelines set. A per-line version would cost bytes on every line of a high-volume stream to answer a question that changes once a year, and Loki already has a place for it.
 
 ## The log level
 
@@ -74,7 +74,7 @@ The shipped Promtail and Alloy pipelines (`container/observability/promtail/prom
 {job="retnd", level="error"} | json | event="cycle_end" | backup_set="alpha"
 ```
 
-`event`, `action`, `action_id` and `backup_set` are not labels, on purpose. A Loki label is a stream dimension, and every distinct value is a new stream, which is an index entry and a chunk cut early. `action_id` is minted per action, so promoting it means one stream per cycle, per connection test and per API call, forever. That is unbounded label cardinality, and Loki bills you for it in index size, which is not a thing a dashboard shows you until the install is already slow. `event` and `backup_set` are bounded but multiply (68 events, times your backup sets, times four levels) for no query a field filter does not already answer.
+`event`, `action`, `action_id` and `backup_set` are not labels, on purpose. A Loki label is a stream dimension, and every distinct value is a new stream, which is an index entry and a chunk cut early. `action_id` is minted per action, so promoting it means one stream per cycle, per connection test and per API call, forever. That is unbounded label cardinality, and Loki bills you for it in index size, which is not a thing a dashboard shows you until the install is already slow. `event` and `backup_set` are bounded but multiply (69 events, times your backup sets, times four levels) for no query a field filter does not already answer.
 
 The shipped configs are the documentation that executes. `core/tests/logpipeline` runs the real Promtail and Alloy images over a log file written by the real logger, receives what they push, and reads the label set off the wire. Its control runs the same thing over a config that promotes `action_id` and watches the assertion refuse it. Run it with `scripts/observability/log-pipeline.sh` (it needs a Docker daemon and fails without one rather than skipping).
 

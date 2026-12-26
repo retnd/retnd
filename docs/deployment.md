@@ -801,11 +801,13 @@ see rather than something you have to suspect.
 ## Proactive alerting
 
 retnd can tell an administrator that something is wrong without anyone
-having to open the dashboard. It notifies on exactly four conditions
+having to open the dashboard. It started with four conditions
 (`docs/EPIC-B-multi-nas.md` §71): a **stale backup**, **repeated failure** on a backup
-set, a **changed SSH host key**, and **critical storage pressure**. That list is
-deliberately closed; this is one narrow notification path, not a general alerting
-framework, and it will not grow one in v1.
+set, a **changed SSH host key**, and **critical storage pressure**. Later epics added
+more kinds, among them `ENCRYPTION_KEY_UNRESOLVABLE`, raised when a set that requires
+encryption cannot resolve its key and its copies are being refused; the full list is
+`Kinds` in `core/internal/alert/alert.go`. This is still one narrow notification path, not a
+general alerting framework.
 
 It is off unless you turn it on:
 
@@ -927,8 +929,8 @@ allowed on purpose, because the common correct target is on a private network.
 is prefixed `retnd_` and exists under that one name: `retnd_process_info`,
 `retnd_backup_set_state`, `retnd_workflow_runner_reachable`, `retnd_workflow_runs_total`
 and the rest, 57 families plus `retnd_scrape_rejected_total`. With drives switched on
-the scrape also carries 24 `retnd_drive_*` families, and it always carries the 2
-`retnd_cycle_*` ones. The four
+the scrape also carries up to 24 `retnd_drive_*` families (a drive that reports less carries fewer), and once a poll cycle has visited a backup set it carries the 2
+`retnd_cycle_*` ones; before that it carries neither. The 57 is a fully loaded scrape, so a deployment with no workflow runs or nothing to report carries fewer. The four
 `retnd_repository_maintenance_*` gauges are among the 57, one series per repository domain, and
 they are absent when no repository domain is declared. No family is emitted a second time
 under an old prefix, so a query cannot double-count.

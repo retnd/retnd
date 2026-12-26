@@ -185,6 +185,10 @@ export interface SnapshotRetentionPreview {
   keepCount?: number;
   deleteCount?: number;
   operationId?: string;
+  restorePointRead?: string;
+  running?: boolean;
+  heldCount?: number;
+  heldReason?: string;
 }
 
 /** The three words a repository domain's health is reported in — the same

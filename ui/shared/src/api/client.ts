@@ -1911,7 +1911,9 @@ function fromWireSnapshotRetention(r: WireSnapshotRetentionResponse): SnapshotRe
     expiresAt: r.expires_at,
     keepCount: r.keep_count,
     deleteCount: r.delete_count,
-    operationId: r.operation_id
+    operationId: r.operation_id,
+    restorePointRead: r.restore_point_read,
+    running: r.running
   };
 }
 
@@ -2501,6 +2503,7 @@ function fromWireOperation(op: WireOperation): Operation {
     ...(op.action ? { action: op.action } : {}),
     status: toOperationStatus(op.status),
     ...(op.error ? { error: op.error } : {}),
+    ...(op.result ? { result: op.result } : {}),
     progress: op.progress ? fromWireProgress(op.progress) : null,
     // A run cycle reads from every source and writes only to this
     // deployment's own storage; it releases a remote source only after a
@@ -5017,14 +5020,25 @@ export const httpApi: RetndApi = {
       ...(patch.keyProvider !== undefined ? { key_provider: toWireKeyProvider(patch.keyProvider) } : {}),
       ...(patch.suite !== undefined ? { suite: patch.suite } : {}),
       ...(patch.keepPrevious ? { keep_previous: true } : {}),
-      ...(patch.forgetPrevious ? { forget_previous: patch.forgetPrevious } : {})
+      ...(patch.forgetPrevious
+        ? {
+            forget_previous: {
+              index: patch.forgetPrevious.index,
+              source: patch.forgetPrevious.source,
+              ...(patch.forgetPrevious.giveUpKeys?.length ? { give_up_keys: patch.forgetPrevious.giveUpKeys } : {})
+            }
+          }
+        : {})
     };
     return request<WireEncryptionPolicy>("/encryption/policy", { method: "PATCH", body: JSON.stringify(body) }).then(
       fromWireEncryptionPolicy
     );
   },
-  resetEncryptionPolicy: () =>
-    request<WireEncryptionPolicy>("/encryption/policy/reset", { method: "POST" }).then(fromWireEncryptionPolicy),
+  resetEncryptionPolicy: (req) =>
+    request<WireEncryptionPolicy>("/encryption/policy/reset", {
+      method: "POST",
+      ...(req?.giveUpKeys?.length ? { body: JSON.stringify({ give_up_keys: req.giveUpKeys }) } : {})
+    }).then(fromWireEncryptionPolicy),
   setBackupSetEncryption: (source, set, override) => {
     const body: WireEncryptionOverride = {
       mode: override.mode,

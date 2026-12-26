@@ -14,6 +14,21 @@ email address, typed into the setup form, used only to mail that administrator a
 password-reset link for their own installation. It is stored on the NAS, it is sent only
 to the mail server the administrator nominated, and nobody else ever receives it.
 
+## Does it change or delete my files?
+
+Yes, on the machines it backs up, and this is the one thing to read before you point it at
+one. After a file has been backed up, verified and committed on the NAS, retnd deletes that
+file from the source, whether the source is an SFTP host or a local folder, but only when it
+can show that the file is still the one it copied. Over SFTP, where the host gives it no hash
+it often refuses and leaves the file alone; for a local folder the hash is always at hand, so
+expect the file to go. It does this for every backup set that is not `read_only`. A source
+can be given `read_only` as the default for its sets, and a set's own `read_only` setting wins
+over the source's: a set with `read_only: false` under a read-only source is deleted from. A
+set that is `read_only` is never deleted from, and nothing else on a source is deleted: the only other
+writes there are a tiny probe file that a write check creates and removes again, and the
+folder a recovery back to the source host adds (never over an existing file). Retained copies on
+the NAS and in a storage destination are deleted only as the retention section below says.
+
 ## Does it send telemetry?
 
 No. There is no usage reporting, no analytics, no crash reporting and no version-check
@@ -25,15 +40,26 @@ file fails the build.
 
 ## What does it connect to?
 
-Four classes of destination, and the administrator chooses every member of all four:
-the SFTP sources configured as backup sources; any storage destination they configured to
-hold retained copies (an S3 bucket, or any endpoint that speaks the S3 API); if they
-configured account recovery, the SMTP server they nominated for the account's own mail;
-and, if they selected webhook alert delivery, the one URL they named for alerts, which
-receives a condition kind, what it is about (a backup set or a repository), a
-title, a short message and a time, and never a credential. Nothing else. The application
-makes no outbound connection that an administrator did not configure, and every host it
-will ever reach is visible in its own configuration.
+Five classes of destination, and the administrator chooses every member of all five:
+the SFTP sources configured as backup sources (read from, deleted from after a verified backup in a set that is not `read_only` (a local folder source is deleted from the same way, with no network), and written
+to when a recovery goes back to the source or a write check runs); any storage destination they configured to
+hold retained copies (an S3 bucket, or any endpoint that speaks the S3 API, which is also where
+an incremental repository lives for a set that uses the incremental engine); the hosts they
+list under `workflows.exec_connections`, which need not be a backup source, where a workflow
+hook runs over SSH and receives its script and its environment; if they configured account
+recovery, the SMTP server they nominated for the account's own mail; and, if they selected
+webhook alert delivery, the one URL they named for alerts, which receives a condition kind,
+what it is about (a backup set or a repository), a title, a short message and a time, and
+never a credential. The list is `docs/compliance/outbound-data.md`, which gives every call site, what it sends
+and when, and a test (`core/tests/privacygate`) holds it: it fails when a Go file starts to
+dial, run a program or import a library that can dial without a line there, when a web file
+gains a fetch or an address, and when a dependency is added that the list does not classify.
+It does not look inside the libraries it lists (rclone, the S3 and kopia code, the MCP
+library), what a program the administrator configures does, which address a file that is already
+listed connects to (a second address in it is not seen), or which bytes go over a connection
+that is allowed, so "no other outbound connection" is what the list and that test hold for
+the code in this repository, and not a promise about everything a library does.
+Every host it will ever reach is visible in its own configuration.
 
 The published URLs in this package's metadata point at the project's own source repository,
 its issue tracker and its container registry. Those are for a human reading the listing;
@@ -57,7 +83,8 @@ On the NAS, in locations the administrator picks at install time:
   it.
 - If the administrator turns on retained-copy encryption, what is stored changes shape for
   a backup set that requires it. The copy on the storage destination is an `age` file
-  instead of the artifact's own bytes, with a plain JSON sidecar object beside it that names
+  instead of the artifact's own bytes, with a plain JSON sidecar beside the local copy, which is
+  not uploaded and stays on the NAS, that names
   the key (by id, never the key), the encryption suite, and the plaintext and stored digests
   and sizes. The local copy stays plaintext, and object names on the destination are not
   hidden. A managed key is kept as an owner-only file beside the configuration, and in the
@@ -75,20 +102,40 @@ On the NAS, in locations the administrator picks at install time:
 
 ## Does any of it leave the NAS?
 
-Three things, each only where the administrator asked for it.
+Seven things. Six are there only because the administrator asked for them; the seventh, deleting
+from a source, is what a set that is not `read_only` does by design.
+
+- Deleting a source file after its backup is verified, in a set that is not `read_only`,
+  as described above.
 
 - The account's own mail: an enrollment confirmation, a password-reset link, or a test
   message, sent to their own address through their own mail server.
 - Retained copies, to a storage destination the administrator configured and chose, which
-  may be a bucket they do not own or operate. With retained-copy encryption on, the copy
-  sent there is the `age` file described above, with its sidecar and its object name in the
-  clear. Nothing is sent to a destination nobody configured.
+  may be a bucket they do not own or operate, and kopia's encrypted blobs for a set that
+  uses the incremental engine, to the bucket they named for it. With retained-copy encryption on, the copy
+  sent there is the `age` file described above, with its object name in the
+  clear. The sidecar is not sent. Nothing is sent to a destination nobody configured.
+- Recovered files, to the one target the administrator names for that recovery: their
+  own browser (a download the app serves), a staging folder on the NAS, a storage
+  destination, or back to the source host over SFTP, which is the default of `retnd recover`
+  (a new folder under the source's path). For a storage destination and for the source host,
+  a recovery of several backups also writes a manifest beside the files
+  (`recovery-manifest.json` in a storage destination, `manifest-<operation id>.json` on the source
+  host). It lists the operation id and time, the set, the outcome and the target, and for each file
+  its backup id, name, status, which copy was used, size, SHA-256, and the code and message of a failure.
+- Alerts, when webhook delivery is on: the kind, the backup set or repository it is about,
+  a title, a short message and a time, to the one URL the administrator named.
+- Workflow hooks, to a host the administrator listed under `workflows.exec_connections`:
+  the hook's script and its environment (which includes any secret the administrator put
+  in it) over an SSH session to that host.
 - The recovery bundle, only as a file the administrator exports to a place they choose.
   Nothing sends it anywhere.
 
-Nothing else. No catalog, no configuration and no credential is uploaded, mirrored,
-synchronised or reported anywhere, and nothing is reported to the project or to any third
-party.
+Nothing else leaves from the application's own code, as far as the list and its test reach
+(see "What does it connect to?"). The catalog and the configuration are not uploaded, mirrored or synchronised
+anywhere. Credentials go only where the administrator pointed them: a storage destination's
+keys sign requests to that destination, an SSH key authenticates to its own host. Nothing
+is reported to the project or to any third party.
 
 ## Data retention and deletion
 

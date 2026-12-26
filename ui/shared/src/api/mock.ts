@@ -283,6 +283,7 @@ export const SCENARIOS = [
   "assurance-set-recover",
   "assurance-set-nospace",
   "assurance-set-corrupt",
+  "assurance-set-encrypted",
   "assurance-set-slow",
   // Issue #1115: the docked terminal's level toggles. "dock-no-warnings" is
   // the default feed with its one warning taken out, so the Warnings count is
@@ -373,7 +374,9 @@ export const SCENARIOS = [
   "retention-additional",
   "engine-off",
   "retention-apply-stale",
+  "snapshot-read-held",
   "retention-apply-busy",
+  "retention-read-still-running",
   "retention-apply-nothing",
   "retention-apply-expired",
   "maintenance-unclaimed",
@@ -2895,7 +2898,7 @@ function defaultSettings(): AppSettings {
           "reports no progress while it waits.",
         retrievalDisclosure:
           "Reading a copy back off a storage medium is billed by your provider. " +
-          "I hold no price list and no knowledge of your rates, so I report the bytes and the " +
+          "I do not know your rates, so I report the bytes and the " +
           "storage class and stop there rather than showing you a number I made up."
       },
       retention: {
@@ -4718,7 +4721,8 @@ export function createMockApi(
       planId: "snapplan_" + snapshotPlanTick,
       expiresAt: new Date(Date.now() + (scenario === "retention-apply-expired" ? -60_000 : 15 * 60_000)).toISOString(),
       keepCount: verdicts.filter((v) => v.action === "KEEP").length,
-      deleteCount: verdicts.filter((v) => v.action === "DELETE").length
+      deleteCount: verdicts.filter((v) => v.action === "DELETE").length,
+      ...(scenario === "snapshot-read-held" && !nothing ? { restorePointRead: "The last read of the restore point that stays found damage on 2026-12-25 10:00 UTC: pack p9 is missing. It is read in full again before the first delete, and nothing in this backup set is deleted unless it reads clean." } : {})
     };
   };
   // Issue #333: which sets declare a policy of their own, per mock
@@ -5480,7 +5484,7 @@ export function createMockApi(
         windowDays: req.windowDays,
         wait: "AWS publishes a standard restore from DEEP_ARCHIVE as taking up to twelve hours, and a bulk one up to forty eight; S3 reports a restore as in progress or finished and never reports a percentage or a finishing time",
         billing:
-          "the provider bills for retrieving an object from DEEP_ARCHIVE, and this product has no price list, so it cannot and will not tell you the amount"
+          "the provider bills for retrieving an object from DEEP_ARCHIVE, and this product does not know your rates, so it cannot and will not tell you the amount"
       }),
     // Six steps, not a verdict (issues #592 and #596). A mock that
     // answered {ok: true} alone would let a surface that renders nothing
@@ -5747,11 +5751,15 @@ export function createMockApi(
       if (incrementalRefusal) return incrementalRefusal;
       if (gateShut) return gateRefusal();
       await insecureTransportCheck();
+      if (scenario === "retention-read-still-running")
+        return mockRefusal("RETENTION_READ_STILL_RUNNING", "An earlier read of this backup set's restore point was given up on and is still running, so no new read is started until the storage answers it or the daemon restarts.", "cid_mockstill");
       if (scenario === "retention-apply-busy")
         return mockRefusal("RETENTION_APPLY_BUSY", "another apply is running for this backup set", "cid_mockbusy");
       if (scenario === "retention-apply-stale" || planId !== "snapplan_" + snapshotPlanTick)
         return mockRefusal("RETENTION_PLAN_STALE", "the snapshots, a hold, the selection, the configuration or the clock moved since the preview", "cid_mockstale");
       const plan = snapshotRetentionPlan(source, set, false);
+      if (scenario === "snapshot-read-held")
+        return delay({ ...plan, running: true, operationId: "op_snapret_held_" + snapshotPlanTick });
       const doomed = plan.verdicts.filter((v) => v.action === "DELETE");
       for (const verdict of doomed) deletedRuns.add(verdict.runId);
       return delay({ ...plan, deleteCount: doomed.length, operationId: "op_snapret_" + snapshotPlanTick });
@@ -5994,6 +6002,34 @@ export function createMockApi(
     },
 
     getOperation: (id) => {
+      if (id.startsWith("op_snapret_held_")) {
+        const polls = (pruneOperationPolls.get(id) ?? 0) + 1;
+        pruneOperationPolls.set(id, polls);
+        return delay({
+          id,
+          setId: "production/postgres-primary",
+          setName: "production/postgres-primary",
+          kind: "transfer",
+          label: "snapshot retention apply",
+          status: polls >= 2 ? "completed" : "running",
+          ...(polls >= 2
+            ? {
+                result: JSON.stringify({
+                  keep_count: 3,
+                  delete_count: 0,
+                  deleted_runs: [],
+                  refused_runs: ["run-old"],
+                  held_count: 1,
+                  restore_point_read: "The last read of the restore point that stays found damage on 2026-12-25 10:00 UTC: pack p9 is missing. It is read in full again before the first delete, and nothing in this backup set is deleted unless it reads clean."
+                })
+              }
+            : {}),
+          progress: null,
+          cycle: null,
+          nonDestructive: false,
+          startedAt: new Date().toISOString()
+        });
+      }
       if (id.startsWith("op_mock_prune_")) {
         const polls = (pruneOperationPolls.get(id) ?? 0) + 1;
         pruneOperationPolls.set(id, polls);
@@ -7168,7 +7204,7 @@ export function createMockApi(
       const budget = written === 0 ? 0 : written ?? Math.round((total / cadence) * 86_400 * 1.5);
       const lifePerDay = budget > 0 ? budget : Math.round((total / cadence) * 86_400);
       const bytesToday = [
-        ["reconcile", 0], ["scrub", 31_400_000_000], ["recovery_test", 2_100_000_000], ["validator", 0], ["transfer", 5_000_000_000], ["delete_gate", 0]
+        ["reconcile", 0], ["scrub", 31_400_000_000], ["recovery_test", 2_100_000_000], ["validator", 0], ["snapshot_read", 0], ["transfer", 5_000_000_000], ["delete_gate", 0]
       ].map(([op, n]) => ({ op: op as string, bytes: n as number }));
       const spent = bytesToday.filter((r) => r.op !== "transfer" && r.op !== "delete_gate").reduce((n, r) => n + r.bytes, 0);
       const drive = scenario === "io-no-drive" ? undefined : scenario === "io-ssd" ? { kind: "ssd" as const } : { kind: "hdd" as const, ratedWorkloadTbPerYear: 180 };
