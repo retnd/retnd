@@ -218,6 +218,12 @@ func cmdStatus(args []string) int {
 			fmt.Printf("    %s\n", bs.Placement.FailedMoveReason)
 			fmt.Printf("    the backups themselves are fine; they are not on the medium your retention chain asks for.\n")
 		}
+		if bs.Placement.RefusedCopies > 0 {
+			fmt.Printf("  offsite copies refused: %d, the oldest for %s\n",
+				bs.Placement.RefusedCopies, ageOrUnknown(bs.Placement.OldestRefusedAge))
+			fmt.Printf("    %s\n", bs.Placement.RefusedReason)
+			fmt.Printf("    the local copy is the only one of each. Run 'retnd artifacts <id>' on the artifact for the next step.\n")
+		}
 		if bs.Placement.AwayFromHome > 0 {
 			fmt.Printf("  away from home: %d (oldest copy %s)\n",
 				bs.Placement.AwayFromHome, ageOrUnknown(bs.Placement.OldestAwayFromHomeAge))

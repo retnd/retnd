@@ -452,6 +452,23 @@ export function BackupDetailPage({ readOnly = false }: { readOnly?: boolean }) {
         </section>
       ) : null}
 
+      {(a.offsiteRefusals ?? []).map((r) => (
+        <section className="card" style={{ marginTop: 14 }} key={r.medium} data-testid="offsite-refusal-card">
+          <div className="card__header">
+            <h2 className="eyebrow">No offsite copy on {r.medium}</h2>
+          </div>
+          <div style={{ padding: "15px 18px", display: "grid", gap: 8, fontSize: "var(--text-sm)" }}>
+            <p style={{ margin: 0, maxWidth: "72ch" }} data-testid="offsite-refusal-reason">
+              The key this backup belongs at on {r.medium} is already taken by an object this installation has no record of,
+              so nothing was uploaded and the local copy is the only one. Refused since {r.since}.
+            </p>
+            <p style={{ margin: 0, color: "var(--text-2)", maxWidth: "72ch" }} data-testid="offsite-refusal-next-step">
+              {r.nextStep}
+            </p>
+          </div>
+        </section>
+      ))}
+
       <div style={{ marginTop: 14 }}>
         <PlacementList
           placements={a.placements}

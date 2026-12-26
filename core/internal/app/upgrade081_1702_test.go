@@ -23,7 +23,7 @@ func TestTheStateDirectoryIsTheOne081Wrote_1702(t *testing.T) {
 		t.Fatalf("listing migrations: %v", err)
 	}
 	sort.Strings(names)
-	unreleased := map[string]bool{"0024_local_content_checks.sql": true, "0025_drive_readings.sql": true, "0026_scrub_budget_ledger.sql": true, "0027_scrub_budget_changed_bytes.sql": true, "0028_snapshot_reads.sql": true, "0030_retention_deletions.sql": true}
+	unreleased := map[string]bool{"0024_local_content_checks.sql": true, "0025_drive_readings.sql": true, "0026_scrub_budget_ledger.sql": true, "0027_scrub_budget_changed_bytes.sql": true, "0028_snapshot_reads.sql": true, "0029_move_destination_claims.sql": true, "0030_retention_deletions.sql": true}
 	last := names[len(names)-1]
 	for i := len(names) - 1; i >= 0 && unreleased[last]; i-- {
 		last = names[i]

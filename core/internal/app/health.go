@@ -379,6 +379,7 @@ func retentionHoldReason(now time.Time, bs config.BackupSet, records []state.Rec
 // nobody asks into a compile-time obligation for every one of them.
 type moveReader interface {
 	ListMoves(ctx context.Context, phases ...string) ([]state.Move, error)
+	RefusedDestinations(ctx context.Context, reasonPrefix string) ([]state.Move, error)
 }
 
 // movesBySet is every non-terminal move row in the journal, grouped by
@@ -387,7 +388,10 @@ type moveReader interface {
 // this is a named type rather than a bare map: loaded-and-empty is a real
 // and common answer (a deployment with mediums configured that has never
 // had to move anything), and it must not re-trigger the load.
-type movesBySet map[model.BackupSetID][]state.Move
+type movesBySet struct {
+	open    map[model.BackupSetID][]state.Move
+	refused map[model.BackupSetID][]state.Move
+}
 
 // placementEvidence answers FR-24's placement question for one backup
 // set: which of its artifacts are not on the medium its chain names, and
@@ -429,7 +433,7 @@ func (s *Service) placementEvidence(ctx context.Context, bs config.BackupSet, re
 		return health.PlacementEvidence{}, nil
 	}
 
-	if *moves == nil {
+	if moves.open == nil {
 		reader, ok := s.Journal.(moveReader)
 		if !ok {
 			return health.PlacementEvidence{}, fmt.Errorf(
@@ -448,9 +452,16 @@ func (s *Service) placementEvidence(ctx context.Context, bs config.BackupSet, re
 		if err != nil {
 			return health.PlacementEvidence{}, fmt.Errorf("app: health: reading the move journal: %w", err)
 		}
-		loaded := make(movesBySet, len(all))
+		refused, err := reader.RefusedDestinations(ctx, placement.OccupiedReasonPrefix)
+		if err != nil {
+			return health.PlacementEvidence{}, fmt.Errorf("app: health: reading the refused uploads: %w", err)
+		}
+		loaded := movesBySet{open: make(map[model.BackupSetID][]state.Move, len(all)), refused: map[model.BackupSetID][]state.Move{}}
 		for _, mv := range all {
-			loaded[mv.Artifact.Set] = append(loaded[mv.Artifact.Set], mv)
+			loaded.open[mv.Artifact.Set] = append(loaded.open[mv.Artifact.Set], mv)
+		}
+		for _, mv := range refused {
+			loaded.refused[mv.Artifact.Set] = append(loaded.refused[mv.Artifact.Set], mv)
 		}
 		*moves = loaded
 	}
@@ -472,7 +483,8 @@ func (s *Service) placementEvidence(ctx context.Context, bs config.BackupSet, re
 
 	evidence := health.PlacementEvidence{
 		Unconfirmed: len(plan.Unconfirmed),
-		Moves:       (*moves)[bs.ID],
+		Moves:       moves.open[bs.ID],
+		Refused:     moves.refused[bs.ID],
 	}
 	for _, m := range plan.Moves {
 		evidence.AwayFromHome = append(evidence.AwayFromHome, health.AwayFromHome{

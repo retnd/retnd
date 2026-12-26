@@ -9,6 +9,7 @@ import (
 	"github.com/retnd/retnd/core/internal/config"
 	"github.com/retnd/retnd/core/internal/lifecycle"
 	"github.com/retnd/retnd/core/internal/model"
+	"github.com/retnd/retnd/core/internal/placement"
 	"github.com/retnd/retnd/core/internal/state"
 )
 
@@ -344,6 +345,8 @@ type ArtifactDetail struct {
 	// with no placements, which is what a record built by hand has and
 	// what an artifact that has not yet been transferred has.
 	Copies []ArtifactCopy
+
+	OffsiteRefusals []placement.Refusal
 }
 
 // GetArtifactDetail is `retnd artifacts <source/backup-set/name>`'s
@@ -379,6 +382,9 @@ func (s *Service) GetArtifactDetail(ctx context.Context, id model.ArtifactID) (A
 		return ArtifactDetail{}, fmt.Errorf("app: artifact detail: %s: %w", id, err)
 	}
 	out := ArtifactDetail{Record: rec, Copies: s.artifactCopies(rec, s.now())}
+	if out.OffsiteRefusals, err = s.offsiteRefusals(ctx, rec); err != nil {
+		return ArtifactDetail{}, err
+	}
 
 	switch lifecycle.State(rec.State) {
 	case lifecycle.Failed, lifecycle.Quarantined, lifecycle.QuarantinedLost:

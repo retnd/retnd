@@ -154,11 +154,15 @@ type fakeMedium struct {
 
 	uploads, opens, stats, checksums, deletes, restoreStatuses int
 	uploadedKeys                                               []string
+	uploadOptions                                              []transport.UploadOptions
+
+	claims map[string]string
 }
 
 func newFakeMedium() *fakeMedium {
 	return &fakeMedium{
 		objects:       map[string][]byte{},
+		claims:        map[string]string{},
 		modTimes:      map[string]int64{},
 		endpointClock: testNow2.Add(-time.Hour).Unix(),
 	}
@@ -179,7 +183,7 @@ func (f *fakeMedium) StatObject(_ context.Context, medium transport.Medium, key 
 	if f.statClass != "" {
 		class = f.statClass
 	}
-	info := transport.ObjectInfo{Key: key, Size: int64(len(b)), StorageClass: class}
+	info := transport.ObjectInfo{Key: key, Size: int64(len(b)), StorageClass: class, ClaimID: f.claims[key]}
 	if !f.noModTime {
 		info.ModTime = f.modTimes[key]
 	}
@@ -204,11 +208,18 @@ func (f *fakeMedium) touchLocked(key string) {
 	f.modTimes[key] = f.endpointClock
 }
 
-func (f *fakeMedium) UploadFromLocal(_ context.Context, _ transport.Medium, localPath, key string, _ transport.UploadOptions) (transport.UploadResult, error) {
+func (f *fakeMedium) UploadFromLocal(_ context.Context, _ transport.Medium, localPath, key string, opts transport.UploadOptions) (transport.UploadResult, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.uploads++
 	f.uploadedKeys = append(f.uploadedKeys, key)
+	f.uploadOptions = append(f.uploadOptions, opts)
+	if _, taken := f.objects[key]; taken && opts.OnlyIfAbsent {
+		if opts.ClaimID != "" && f.claims[key] == opts.ClaimID {
+			return transport.UploadResult{Key: key, BytesUploaded: int64(len(f.objects[key]))}, nil
+		}
+		return transport.UploadResult{}, &transport.Error{Category: transport.Conflict, Op: "upload", Cause: errors.New("the key is taken")}
+	}
 	if f.uploadErr != nil {
 		return transport.UploadResult{}, f.uploadErr
 	}
@@ -223,6 +234,7 @@ func (f *fakeMedium) UploadFromLocal(_ context.Context, _ transport.Medium, loca
 		b = b[:f.truncate]
 	}
 	f.putLocked(key, b)
+	f.claims[key] = opts.ClaimID
 	return transport.UploadResult{Key: key, BytesUploaded: int64(len(b))}, nil
 }
 
@@ -282,6 +294,7 @@ func (f *fakeMedium) DeleteObject(_ context.Context, _ transport.Medium, key str
 		return f.deleteErr
 	}
 	delete(f.objects, key)
+	delete(f.claims, key)
 	return nil
 }
 
@@ -661,6 +674,7 @@ type fixture struct {
 }
 
 type fixtureOpts struct {
+	localFolder bool
 	// class is what a move to the medium has to achieve. Empty means
 	// Content, which is upload_verification: readback.
 	class placement.Class
@@ -785,7 +799,7 @@ func newFixture(t *testing.T, opts fixtureOpts) *fixture {
 		Store:   &guardedMedium{fakeMedium: medium, guard: g},
 		Local:   counted,
 		Mediums: fixedMediums{
-			medium: transport.Medium{ID: testMedium, Type: transport.MediumTypeS3, Bucket: "nas-backups", Prefix: "retnd", StorageClass: opts.storageClass},
+			medium: transport.Medium{ID: testMedium, Type: map[bool]transport.MediumType{false: transport.MediumTypeS3, true: transport.MediumTypeLocalDir}[opts.localFolder], Bucket: "nas-backups", Prefix: "retnd", StorageClass: opts.storageClass},
 			class:  class,
 		},
 		Sets:             sets,

@@ -2141,6 +2141,12 @@ function fromWireArtifact(a: WireArtifact): BackupArtifact {
     remoteSourceRemovedAt: stampOrNull(a.remote_source_removed_at),
     retentionPolicy: retentionPolicyFor(a.retention_policy),
     placements: (a.placements ?? []).map(fromWirePlacement),
+    offsiteRefusals: (a.offsite_refusals ?? []).map((r) => ({
+      medium: r.medium,
+      since: r.since,
+      reason: r.reason,
+      nextStep: r.next_step,
+    })),
     quarantine: a.quarantined
       ? {
           reason: quarantineReasonFor(a),

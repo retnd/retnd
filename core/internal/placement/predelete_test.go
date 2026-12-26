@@ -91,9 +91,10 @@ func TestTheSecondReadWasReplacedByTwoHeads(t *testing.T) {
 	if report.Completed != 1 {
 		t.Fatalf("the move did not complete: %+v", report.Outcomes)
 	}
-	if got := f.medium.statCount(); got != 2 {
-		t.Errorf("the move spent %d metadata calls on the destination, want 2: one before the read that produces the proof, "+
-			"one before the delete that says the object has not changed since. A third is a request nobody has written down", got)
+	if got := f.medium.statCount(); got != 3 {
+		t.Errorf("the move spent %d metadata calls on the destination, want 3: one before the upload that says the key is free, "+
+			"one before the read that produces the proof, one before the delete that says the object has not changed since. "+
+			"A fourth is a request nobody has written down", got)
 	}
 }
 

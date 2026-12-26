@@ -1054,7 +1054,7 @@ Going back works, and it is not free. Read this part before you stop anything:
 
 ### The journal is a one-way door too
 
-Taking the keys out is not enough. This build carries migrations 0024 to 0028, and 0.8.1 refuses a `state.db` that has been
+Taking the keys out is not enough. This build carries migrations 0024 to 0030, and 0.8.1 refuses a `state.db` that has been
 migrated past it:
 
     retnd: state: state: database schema is newer than this binary's migrations: version 24 ...
@@ -1325,3 +1325,7 @@ same names again with other content, went forward, ran the rebuild with this bui
 were the same by hash after every step, and the encrypted ones verified. The same run without the rebuild overwrote them. I did not find
 another way for 0.8.1 to overwrite a copy it doesn't know, apart from `retention apply` on a file it holds (above). Not run: a medium that is
 not S3, archive storage, a real bucket, and a set rolled back after a key rotation.
+
+#### A copy is refused after the upgrade
+
+A refusal after the upgrade needs one careful step. A move that 0.8.1 had started, and that this build then refused ("the destination key is taken by an object this journal has no record of"), may be standing over the unfinished copy of that very move, or over another installation's only copy of an older backup. For a move 0.8.1 planned I can't tell which, so don't delete the object on the strength of a guess. Copy it somewhere else (another key, bucket or folder) and check your copy, then delete the original. Then let the next cycle after the six hours upload it (`retnd run` does not shorten the wait, and `retnd retry` only takes a failed artifact). The upload is verified when `retnd artifacts <id>` shows an ACTIVE copy on that medium. Keep your copy: the new upload is this artifact, not that older backup. Delete it only when you know you don't need it. An encrypted copy whose answer was lost at a provider that drops object metadata is refused the same way every six hours until somebody does this.

@@ -3722,6 +3722,14 @@
             "description": "The latest retirement record of a RETIRED backup (issue #1528): who or what retired it, what the source looked like and which backup replaced it. Absent for every other state.",
             "x-go-omitempty": true,
             "x-go-pointer": true
+          },
+          "offsite_refusals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OffsiteRefusal"
+            },
+            "description": "Mediums this backup could not be copied to because the key it belongs at was already taken by an object the journal has no record of. Nothing was written there and the local copy is kept. Absent when there is no refusal, and only sent when a single backup is read, not in a listing.",
+            "x-go-omitempty": true
           }
         },
         "required": [
@@ -12235,6 +12243,36 @@
             "type": "boolean",
             "x-go-omitempty": true,
             "description": "Issue #1594. Acknowledges, for a backup whose own copy sits at its final name and whose source is confirmed gone, that the copy could not be verified, and retires it anyway; the file is kept where it is. Without it that shape is refused with RETIRE_OWN_COPY_AT_FINAL_NAME. A copy that does verify is refused even with it, because retry keeps it. An agent may not send it (AGENT_RETIRE_ACK_REFUSED)."
+          }
+        }
+      },
+      "OffsiteRefusal": {
+        "type": "object",
+        "description": "One medium that refused an upload because its key was taken by an object this installation has no record of.",
+        "additionalProperties": false,
+        "required": [
+          "medium",
+          "since",
+          "reason",
+          "next_step"
+        ],
+        "properties": {
+          "medium": {
+            "type": "string",
+            "description": "The id of the medium whose key is taken."
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the first of the consecutive refusals was recorded."
+          },
+          "reason": {
+            "type": "string",
+            "description": "What the engine recorded when it refused."
+          },
+          "next_step": {
+            "type": "string",
+            "description": "What to do about it."
           }
         }
       },

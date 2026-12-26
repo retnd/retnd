@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/retnd/retnd/core/internal/model"
 	"github.com/retnd/retnd/core/internal/placement"
@@ -60,6 +61,22 @@ func (j *earlyRelease) Get(ctx context.Context, a model.ArtifactID) (state.Recor
 
 func (j *earlyRelease) ListMoves(ctx context.Context, phases ...string) ([]state.Move, error) {
 	return j.inner.ListMoves(ctx, phases...)
+}
+
+func (j *earlyRelease) MovesForArtifact(ctx context.Context, a model.ArtifactID) ([]state.Move, error) {
+	return j.inner.MovesForArtifact(ctx, a)
+}
+
+func (j *earlyRelease) ClaimDestination(ctx context.Context, moveID int64, claimID string, at time.Time) error {
+	return j.inner.ClaimDestination(ctx, moveID, claimID, at)
+}
+
+func (j *earlyRelease) DestinationClaim(ctx context.Context, moveID int64) (string, bool, error) {
+	return j.inner.DestinationClaim(ctx, moveID)
+}
+
+func (j *earlyRelease) ReleaseDestination(ctx context.Context, moveID int64) error {
+	return j.inner.ReleaseDestination(ctx, moveID)
 }
 
 func (j *earlyRelease) PlanMove(ctx context.Context, p state.MovePlan) (state.Move, error) {
