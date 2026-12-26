@@ -66,10 +66,10 @@ import {
   keyCreateCommand, keyRetireCommand, keyRotateCommand, policyPatchCommand, policyResetCommand, reencryptCommand
 } from "./encryptionCommands";
 import { endSentence, suiteWithoutKey } from "./encryptionState";
-import { ForgetDialog, SupersedeDialog } from "./KeyLifecycleDialogs";
+import { ForgetDialog, GiveUpNotice, SupersedeDialog } from "./KeyLifecycleDialogs";
 import { KeptReferences } from "./KeptReferences";
 import { KeysTable } from "./KeysTable";
-import { externalWriter, holderChip, holderOf, managedWriter, supersedable, supersedeNote, keyUnresolvable, writtenKeys } from "./keyStates";
+import { externalWriter, holderChip, holderOf, keysRemovedWithTheBlock, managedWriter, referenceUnresolved, supersedable, supersedeNote, keyUnresolvable, writtenKeys } from "./keyStates";
 import { ReencryptDialog } from "./ReencryptDialog";
 import { readKeys, readPolicy, readSuites } from "./offered";
 import { SuiteChangeFlow, SuiteChoice } from "./SuiteControls";
@@ -98,6 +98,7 @@ export function EncryptionCard({ readOnly }: { readOnly: boolean }) {
   const suites = useAsync(() => readSuites(api), [api]);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [busy, setBusy] = useState(false);
+  const [resetAccepted, setResetAccepted] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const mountedRef = useMounted();
   const heading = (
@@ -111,6 +112,7 @@ export function EncryptionCard({ readOnly }: { readOnly: boolean }) {
     if (!mountedRef.current) return;
     setDialog(null);
     setFailure(null);
+    setResetAccepted(false);
   };
 
   /** One mutation: busy while it runs, the engine's own words if it refuses,
@@ -126,6 +128,9 @@ export function EncryptionCard({ readOnly }: { readOnly: boolean }) {
     } catch (e) {
       if (!mountedRef.current) return false;
       setFailure(describeFailure(e, fallback).message);
+      setResetAccepted(false);
+      keys.reload();
+      policy.reload();
       return false;
     } finally {
       if (mountedRef.current) setBusy(false);
@@ -174,6 +179,8 @@ export function EncryptionCard({ readOnly }: { readOnly: boolean }) {
   const unconfirmed = keyList.filter((k) => k.status !== "retired" && k.provider !== "external" && !k.bundleConfirmed);
   const unresolvable = keyList.filter(keyUnresolvable);
   const kept = p.previousExternalKeys ?? [];
+  const atStake = keysRemovedWithTheBlock(p, kept, keyList).map((k) => ({ id: k.id, copies: k.copiesRecording }));
+  const resetGiveUp = resetAccepted ? atStake.map((k) => k.id) : [];
   const writer = externalWriter(p);
   const supersedeNotes = new Map(supersedable(keyList, kept, writer, writtenKeys(p)).map((k) => [k.id, supersedeNote(k, kept, writer)] as const));
   const owedSuite = suiteWithoutKey(p, keyList);
@@ -212,7 +219,7 @@ export function EncryptionCard({ readOnly }: { readOnly: boolean }) {
         ) : (
           <>
             <CellGrid min={220}>
-              <Cell label="Key holder" value={p.keyProvider.kind === "managed" ? "This deployment, in its state directory" : p.keyProvider.kind === "external" ? p.keyProvider.source ?? "An external reference" : "None"} />
+              <Cell label="Key holder" value={p.keyProvider.kind === "managed" ? "This deployment, in a folder beside config.yaml" : p.keyProvider.kind === "external" ? p.keyProvider.source ?? "An external reference" : "None"} />
               {holder ? <Cell label="Key" value={holder.resolved ? holder.id : holder.id + " (not resolved yet)"} mono /> : null}
               {holder ? <Cell label="Created" value={holder.key ? stamp(holder.key.createdAt) : "no copy written under it yet"} /> : null}
               {active && p.keyProvider.kind === "managed" ? (
@@ -432,15 +439,27 @@ export function EncryptionCard({ readOnly }: { readOnly: boolean }) {
         open={dialog?.kind === "reset"}
         eyebrow="Retained-copy encryption"
         title="Remove the encryption block?"
-        confirmLabel="Remove the block"
-        disabled={busy}
+        confirmLabel={atStake.length > 0 ? "Give up the copies and remove the block" : "Remove the block"}
+        disabled={busy || (atStake.length > 0 && !resetAccepted)}
         onCancel={close}
-        onConfirm={() => void act(() => api.resetEncryptionPolicy(), "the policy block was not removed").then((ok) => ok && mountedRef.current && close())}
+        onConfirm={() => void act(() => api.resetEncryptionPolicy({ giveUpKeys: resetGiveUp }), "the policy block was not removed").then((ok) => ok && mountedRef.current && close())}
       >
         <p style={{ margin: 0 }}>
-          The deployment resolves to off with no key provider. Copies already written stay encrypted and stay readable through their recorded keys.
+          {atStake.length > 0
+            ? "The deployment resolves to off with no key provider, and the references below are removed. Copies already written stay encrypted. Those under a managed key stay readable through it; those under the external keys below will not open again."
+            : keyList.some((k) => k.provider === "external" && k.copiesRecording > 0 && k.resolvability !== "resolves")
+              ? "The deployment resolves to off with no key provider. Copies already written stay encrypted; those under a key you gave up earlier stay unreadable, the rest stay readable through their recorded keys."
+              : "The deployment resolves to off with no key provider. Copies already written stay encrypted and stay readable through their recorded keys."}
         </p>
-        <CommandEcho label="Equivalent command" commands={[policyResetCommand()]} />
+        {atStake.length > 0 ? (
+          <GiveUpNotice
+            keys={atStake}
+            intro="These external keys have ACTIVE copies, and removing the block removes the references that open them:"
+            accepted={resetAccepted}
+            onChange={setResetAccepted}
+          />
+        ) : null}
+        <CommandEcho label="Equivalent command" commands={[policyResetCommand(resetGiveUp)]} />
         {failure ? <p role="alert" style={{ margin: 0, color: "var(--danger)", fontWeight: 600 }}>{failure}</p> : null}
       </ConfirmationDialog>
 
@@ -492,12 +511,13 @@ export function EncryptionCard({ readOnly }: { readOnly: boolean }) {
       {dialog?.kind === "forget" ? (
         <ForgetDialog
           reference={dialog.reference}
+          stranded={referenceUnresolved(dialog.reference, keyList) ? keyList.filter((k) => k.provider === "external" && k.copiesRecording > 0 && k.resolvability !== "resolves").map((k) => ({ id: k.id, copies: k.copiesRecording })) : []}
           busy={busy}
           failure={failure}
           onCancel={close}
-          onConfirm={() =>
+          onConfirm={(giveUp) =>
             void act(
-              () => api.patchEncryptionPolicy({ forgetPrevious: { index: dialog.reference.index, source: dialog.reference.source } }),
+              () => api.patchEncryptionPolicy({ forgetPrevious: { index: dialog.reference.index, source: dialog.reference.source, giveUpKeys: giveUp } }),
               "the reference was not forgotten"
             ).then((ok) => ok && mountedRef.current && close())
           }
@@ -567,7 +587,7 @@ function EnableDialog({
               <span>
                 <strong>A key this deployment manages</strong> (default)
                 <span style={{ display: "block", color: "var(--text-2)", fontSize: "var(--text-sm)" }}>
-                  Created now, kept as a file only this service can read, in its state directory. Anyone who can read that file can read the copies, so the recovery bundle you export next is what moves the key off this host.
+                  Created now, kept as a file only this service can read, in a retained_copy_keys folder beside config.yaml. Anyone who can read that file can read the copies, so the recovery bundle you export next is what moves the key off this host.
                 </span>
               </span>
             </label>

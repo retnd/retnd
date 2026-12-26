@@ -71,8 +71,8 @@ CONTROLS = [
     Control(
         "RT the engine route exits 1 where the direct route succeeds, under Suite C",
         ("N2.5",),
-        [(ENCRYPTION_CLI_RT, "\t\tgot, err := route.ResetEncryptionPolicy(ctx)\n\t\tif err != nil {\n\t\t\treturn fail(err)\n\t\t}\n\t\treturn encryptionAnswer(*asJSON, got, func() { printEncryptionPolicy(got) })",
-          "\t\tgot, err := route.ResetEncryptionPolicy(ctx)\n\t\tif err != nil {\n\t\t\treturn fail(err)\n\t\t}\n"
+        [(ENCRYPTION_CLI_RT, "\t\tgot, err := route.ResetEncryptionPolicy(ctx, resetReq)\n\t\trecordDirectEncryptionAction(ctx, route, \"POST\", \"/encryption/policy/reset\", resetReq, err)\n\t\tif err != nil {\n\t\t\treturn fail(err)\n\t\t}\n\t\treturn encryptionAnswer(*asJSON, got, func() { printEncryptionPolicy(got) })",
+          "\t\tgot, err := route.ResetEncryptionPolicy(ctx, resetReq)\n\t\trecordDirectEncryptionAction(ctx, route, \"POST\", \"/encryption/policy/reset\", resetReq, err)\n\t\tif err != nil {\n\t\t\treturn fail(err)\n\t\t}\n"
           "\t\tcode := encryptionAnswer(*asJSON, got, func() { printEncryptionPolicy(got) })\n"
           "\t\tif _, viaEngine := route.(*engineRoute); viaEngine { " + PLANT.strip() + "\n\t\t\treturn exitFailure\n\t\t}\n\t\treturn code")],
         "./cmd/retnd/",

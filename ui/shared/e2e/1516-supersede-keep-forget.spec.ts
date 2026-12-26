@@ -59,7 +59,7 @@ test.describe("#1516 kept-for-reading", () => {
     await kept(c).nth(1).getByRole("button", { name: "Forget" }).click();
     const dlg = dialog(page, "Forget this reference?");
     await expect(dlg).toContainText("Remove env RETND_OLD_KEY from the references kept for reading? Copies under its key would stop opening.");
-    await expect(dlg.getByText("retnd encryption policy patch --forget-previous 1", { exact: true })).toBeVisible();
+    await expect(dlg.getByText("retnd encryption policy patch --forget-previous 'env RETND_OLD_KEY'", { exact: true })).toBeVisible();
     await dlg.getByRole("button", { name: "Cancel" }).click();
     await expect(kept(c)).toHaveCount(2);
     await kept(c).nth(1).getByRole("button", { name: "Forget" }).click();

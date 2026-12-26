@@ -22,7 +22,7 @@ func TestTheSiteReferenceEncryptionRowNamesTheExternalKeyLifecycle_1517(t *testi
 	for _, want := range []string{
 		"key supersede",
 		"policy patch --external-file P --keep-previous",
-		"policy patch --forget-previous N",
+		"policy patch --forget-previous REFERENCE",
 		"--from-local",
 	} {
 		if !strings.Contains(row[1], want) {

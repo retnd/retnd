@@ -75,7 +75,19 @@ func openBackupDataPlane(ctx context.Context, configPath string) (*app.Service, 
 		return nil, nil, func() {}, dataPlaneRefusal(engine)
 	}
 
-	return openServingDataPlane(ctx, configPath)
+	releaseCopies, err := service.HoldCopyWriting(configPath)
+	if err != nil {
+		return nil, nil, func() {}, err
+	}
+	svc, cfg, cleanup, err := openServingDataPlane(ctx, configPath)
+	if err != nil {
+		releaseCopies()
+		return nil, nil, func() {}, err
+	}
+	return svc, cfg, func() {
+		cleanup()
+		releaseCopies()
+	}, nil
 }
 
 // openServingDataPlane is openBackupDataPlane for `daemon`, which has

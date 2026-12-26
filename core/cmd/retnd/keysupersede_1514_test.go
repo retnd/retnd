@@ -62,9 +62,9 @@ func TestPolicyPatchKeepsThePreviousExternalReference_1514(t *testing.T) {
 	if len(got.PreviousExternalKeys) != 1 || !strings.Contains(got.PreviousExternalKeys[0].Source, old) {
 		t.Fatalf("kept list = %+v, want the old file", got.PreviousExternalKeys)
 	}
-	code, out = runCapturing(t, "encryption", "policy", "patch", "--forget-previous", "0", "--json", "--config", configPath)
+	code, out = runCapturing(t, "encryption", "policy", "patch", "--forget-previous", "file "+old, "--json", "--config", configPath)
 	if code != exitOK {
-		t.Fatalf("patch --forget-previous 0 exited %d: %s", code, out)
+		t.Fatalf("patch --forget-previous exited %d: %s", code, out)
 	}
 	var after apicontract.EncryptionPolicy
 	if err := json.Unmarshal([]byte(out), &after); err != nil || len(after.PreviousExternalKeys) != 0 {

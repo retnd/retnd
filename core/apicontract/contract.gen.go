@@ -37,7 +37,7 @@ const (
 // hashes api/v1/openapi.json and compares. The full byte-for-byte
 // comparison still lives in scripts/api/check-contract-drift.sh, which is
 // the only thing that can also catch a hand edit to the body of this file.
-const ContractSHA256 = "d392b34a541c0f3bb3d5207da46e397c76bf683e92a8e5a23edbb78ee834da81"
+const ContractSHA256 = "04daa644b164654dd09a31fe485fdce22f45955a3b8fc5cec496bb28f2fa1a28"
 
 // ErrorCode is a stable, machine-readable failure token. The human-readable
 // message beside it on the wire MAY change without notice; this may not.
@@ -1751,7 +1751,7 @@ var Endpoints = []Endpoint{
 			400: {ErrorCodeInvalidRequest},
 			401: {ErrorCodeUnauthenticated},
 			403: {ErrorCodeCSRFTokenMissing, ErrorCodeCSRFTokenMismatch},
-			409: {ErrorCodeEncryptionKeyInUse},
+			409: {ErrorCodeEncryptionKeyInUse, ErrorCodeOperationAlreadyRunning},
 			500: {ErrorCodeInternal},
 			503: {ErrorCodeEncryptionUnavailable, ErrorCodeNotConfigured},
 		},
@@ -1759,10 +1759,11 @@ var Endpoints = []Endpoint{
 	{
 		ID: "resetEncryptionPolicy", Method: "POST", Path: "/encryption/policy/reset",
 		Authenticated: true, CSRFRequired: true, IdempotencyKey: "none", DestructiveGate: false, InsecureTransportAck: false, Concurrency: "",
-		RequestSchema: "", ResponseSchema: "EncryptionPolicy", SuccessStatus: 200,
+		RequestSchema: "EncryptionPolicyReset", ResponseSchema: "EncryptionPolicy", SuccessStatus: 200,
 		ErrorCodes: map[int][]ErrorCode{
 			401: {ErrorCodeUnauthenticated},
 			403: {ErrorCodeCSRFTokenMissing, ErrorCodeCSRFTokenMismatch},
+			409: {ErrorCodeEncryptionKeyInUse, ErrorCodeOperationAlreadyRunning},
 			500: {ErrorCodeInternal},
 			503: {ErrorCodeEncryptionUnavailable, ErrorCodeNotConfigured},
 		},
@@ -3705,10 +3706,13 @@ type EncryptionCopy struct {
 // EncryptionForgetPrevious is one entry of previous_external_keys to remove. source must equal
 // that entry's description, so two edits racing cannot remove the
 // wrong one. Refused with ENCRYPTION_KEY_IN_USE while the entry
-// still opens ACTIVE copies.
+// still opens ACTIVE copies, or does not resolve while ACTIVE copies
+// record a key no resolvable reference opens; give_up_keys names the
+// keys whose copies the caller gives up for good.
 type EncryptionForgetPrevious struct {
-	Index  int    `json:"index"`
-	Source string `json:"source"`
+	GiveUpKeys []string `json:"give_up_keys"`
+	Index      int      `json:"index"`
+	Source     string   `json:"source"`
 }
 
 // EncryptionKeptReference is one reference kept for reading under previous_external_keys, read
@@ -3795,6 +3799,13 @@ type EncryptionPolicyPatch struct {
 	KeyProvider    *EncryptionKeyProvider    `json:"key_provider,omitempty"`
 	Mode           string                    `json:"mode,omitempty"`
 	Suite          string                    `json:"suite,omitempty"`
+}
+
+// EncryptionPolicyReset is the optional body of POST /encryption/policy/reset. give_up_keys
+// is the same confirmation forget_previous carries: the ids of the
+// keys whose ACTIVE copies the caller accepts will stop opening.
+type EncryptionPolicyReset struct {
+	GiveUpKeys []string `json:"give_up_keys"`
 }
 
 // EncryptionProviderProbe is whether a key provider resolves right now. source is a
@@ -4895,11 +4906,12 @@ type RecoveryTestStarted struct {
 // reason code of a refusal (already_current, source_key_unavailable,
 // same_medium, no_destination, not_required, key_unavailable,
 // destination_unverifiable, no_room, source_unreadable,
-// local_copy_gone, tier_still_selects or not_eligible) and reason is
-// the sentence the run would refuse with. path is how a run would
-// write the new copy: move (read the old remote copy through its own
-// key) or upload_from_local (read the artifact's ACTIVE local copy,
-// only when from_local was asked for).
+// local_copy_gone, tier_still_selects, not_eligible, set_disabled,
+// set_not_configured or backup_not_complete) and reason is the
+// sentence the run would refuse with. path is how a run would write
+// the new copy: move (read the old remote copy through its own key)
+// or upload_from_local (read the artifact's ACTIVE local copy, only
+// when from_local was asked for).
 type ReencryptCandidate struct {
 	ArtifactID        string `json:"artifact_id"`
 	DestinationMedium string `json:"destination_medium,omitempty"`
@@ -6844,6 +6856,7 @@ var SchemaTypes = map[string]any{
 	"EncryptionOverride":                 EncryptionOverride{},
 	"EncryptionPolicy":                   EncryptionPolicy{},
 	"EncryptionPolicyPatch":              EncryptionPolicyPatch{},
+	"EncryptionPolicyReset":              EncryptionPolicyReset{},
 	"EncryptionProviderProbe":            EncryptionProviderProbe{},
 	"EncryptionProviderTestRequest":      EncryptionProviderTestRequest{},
 	"EncryptionSetPolicy":                EncryptionSetPolicy{},

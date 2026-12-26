@@ -50,6 +50,27 @@ export function holderOf(p: Pick<EncryptionPolicy, "keyProvider">, keys: readonl
 
 export const holderKey = (p: Pick<EncryptionPolicy, "keyProvider">, keys: readonly EncryptionKey[]): EncryptionKey | null => holderOf(p, keys)?.key ?? null;
 
+export function referenceUnresolved(r: KeptReference, keys: readonly EncryptionKey[]): boolean {
+  if (r.lastKeyId === null) return true;
+  const holder = keys.find((k) => k.id === r.lastKeyId);
+  return holder !== undefined && holder.resolvability !== "resolves";
+}
+
+export function keysRemovedWithTheBlock(p: Pick<EncryptionPolicy, "keyProvider">, kept: readonly KeptReference[], keys: readonly EncryptionKey[]): EncryptionKey[] {
+  const named = new Set<string>();
+  let unresolved = false;
+  for (const r of kept) {
+    if (r.lastKeyId !== null) named.add(r.lastKeyId);
+    if (referenceUnresolved(r, keys)) unresolved = true;
+  }
+  if (p.keyProvider.kind === "external") {
+    const last = p.keyProvider.lastKeyId ?? null;
+    if (last !== null) named.add(last);
+    if (referenceUnresolved({ index: -1, source: "", lastKeyId: last }, keys)) unresolved = true;
+  }
+  return keys.filter((k) => k.provider === "external" && k.copiesRecording > 0 && (named.has(k.id) || (unresolved && k.resolvability !== "resolves")));
+}
+
 const REFERENCE_STATE: Record<string, ChipState> = {
   file: "key-external-file",
   env: "key-external-env",

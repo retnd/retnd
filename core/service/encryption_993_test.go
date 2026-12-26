@@ -149,7 +149,7 @@ func TestResettingThePolicyWritesTheBytesAConfigThatNeverMentionedItWould_993(t 
 	svc, configPath := openTestService(t)
 	ctx := context.Background()
 	// A first write so the file is the one the service itself encodes.
-	if _, err := svc.ResetEncryptionPolicy(ctx); err != nil {
+	if _, err := svc.ResetEncryptionPolicy(ctx, apicontract.EncryptionPolicyReset{}); err != nil {
 		t.Fatalf("ResetEncryptionPolicy: %v", err)
 	}
 	baseline, _ := os.ReadFile(configPath)
@@ -164,7 +164,7 @@ func TestResettingThePolicyWritesTheBytesAConfigThatNeverMentionedItWould_993(t 
 	if mid, _ := os.ReadFile(configPath); string(mid) == string(baseline) {
 		t.Fatal("the patch wrote nothing")
 	}
-	if _, err := svc.ResetEncryptionPolicy(ctx); err != nil {
+	if _, err := svc.ResetEncryptionPolicy(ctx, apicontract.EncryptionPolicyReset{}); err != nil {
 		t.Fatalf("ResetEncryptionPolicy: %v", err)
 	}
 	if after, _ := os.ReadFile(configPath); string(after) != string(baseline) {

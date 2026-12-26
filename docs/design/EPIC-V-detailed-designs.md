@@ -346,7 +346,7 @@ retained_copy_encryption:
 | `EncryptionKeyStatus` | `provider: "managed" \| "external"` (F-9). |
 | CLI | `retnd encryption policy patch --external-file NEW --keep-previous`; `--forget-previous N` (the CLI reads the policy first and sends the description it shows at index N); the same `--keep-previous` on `encryption backup-set`. `encryption policy` prints the kept list with index, description and last key id. |
 
-**Forget's refusal.** Forget resolves that one entry (an explicit write, which may resolve: `core/service/keycustody.go:109-112` sets the rule). If it yields a registered key that ACTIVE copies record, it is refused with `ErrEncryptionKeyInUse` (HTTP 409 `ENCRYPTION_KEY_IN_USE`, exit 1): "the reference at index 1 (/etc/retnd/keys/age-2024.txt) still opens 12 ACTIVE copies under key x3f…; move them first with `retnd encryption reencrypt --key x3f… --dry-run`, or keep it". If it does not resolve, or yields a key with no ACTIVE copies, it goes. Forgetting a broken reference changes nothing about what opens today, so it is never refused.
+**Forget's refusal.** Forget resolves that one entry (an explicit write, which may resolve: `core/service/keycustody.go:109-112` sets the rule). If it yields a registered key that ACTIVE copies record, it is refused with `ErrEncryptionKeyInUse` (HTTP 409 `ENCRYPTION_KEY_IN_USE`, exit 1): "the reference at index 1 (/etc/retnd/keys/age-2024.txt) still opens 12 ACTIVE copies under key x3f…; move them first with `retnd encryption reencrypt --key x3f… --dry-run`, or keep it". If it yields a key with no ACTIVE copies, it goes. If it does not resolve, the entry cannot be counted, so it goes only when no ACTIVE copy records a key that no reference yielding a key opens (a superseded key counts: supersede stops writing, it does not make the copies unreadable), or when the caller names those keys in `give_up_keys` (`--give-up-copies-of`) and so gives their copies up for good. A run lock held by a cycle refuses the forget, so a copy still being written under the reference is counted first. `policy reset` takes the same check over the kept references and the current external provider.
 
 #### The supersede verb
 
@@ -470,7 +470,7 @@ Committed red first:
 | `TestASetWhoseProviderYieldsASupersededKeyRaisesTheAlert_1514` | `core/internal/app` | `Resolvability` checks no status | V-11 |
 | `TestSupersedeIsRefusedWhileAProviderStillYieldsTheKey_1514` (deployment provider, then a set override) | `core/service` | no verb | V-11 |
 | `TestSupersedeRefusesAManagedKeyAndNamesRotate_1514` | `core/service` | no verb | V-11 |
-| `TestForgettingAReferenceThatStillOpensCopiesIsRefused_1514`, and its control `TestForgettingABrokenReferenceIsAllowed_1514` | `core/service` | no field | V-13 |
+| `TestForgettingAReferenceThatStillOpensCopiesIsRefused_1514`, and its control `TestAReferenceThatDoesNotResolveAndOpensNothingCanBeForgotten_1517` | `core/service` | no field | V-13 |
 | `TestRetiringASupersededExternalKeyIsRefusedNamingTheCopiesThenSucceeds_1514` | `core/internal/placement` | cannot reach superseded | V-13 |
 | `TestTheKeyStatusSaysWhichProvider_1514` | `core/service` | F-9 | V-21 |
 | Compat cells `15-previous-external-keys` and `70-invalid-previous-external-key-two-sources` | `core/tests/compat` | fixtures absent | V-25 (rewritten) |

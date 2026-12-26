@@ -18,7 +18,7 @@ import (
 type encryptionRoute interface {
 	EncryptionPolicy(ctx context.Context) (apicontract.EncryptionPolicy, error)
 	PatchEncryptionPolicy(ctx context.Context, req apicontract.EncryptionPolicyPatch) (apicontract.EncryptionPolicy, error)
-	ResetEncryptionPolicy(ctx context.Context) (apicontract.EncryptionPolicy, error)
+	ResetEncryptionPolicy(ctx context.Context, req apicontract.EncryptionPolicyReset) (apicontract.EncryptionPolicy, error)
 	SetBackupSetEncryption(ctx context.Context, id string, o apicontract.EncryptionOverride) (apicontract.EncryptionSetPolicy, error)
 	ClearBackupSetEncryption(ctx context.Context, id string) (apicontract.EncryptionSetPolicy, error)
 	CreateEncryptionKey(ctx context.Context, suite string) (apicontract.EncryptionKeyStatus, error)
@@ -41,8 +41,8 @@ func (r *engineRoute) PatchEncryptionPolicy(ctx context.Context, req apicontract
 	return r.client.PatchEncryptionPolicy(ctx, req)
 }
 
-func (r *engineRoute) ResetEncryptionPolicy(ctx context.Context) (apicontract.EncryptionPolicy, error) {
-	return r.client.ResetEncryptionPolicy(ctx)
+func (r *engineRoute) ResetEncryptionPolicy(ctx context.Context, req apicontract.EncryptionPolicyReset) (apicontract.EncryptionPolicy, error) {
+	return r.client.ResetEncryptionPolicy(ctx, req)
 }
 
 func (r *engineRoute) SetBackupSetEncryption(ctx context.Context, id string, o apicontract.EncryptionOverride) (apicontract.EncryptionSetPolicy, error) {
