@@ -26,6 +26,37 @@ type UnknownObject struct {
 }
 
 // UnlistedMedium is a destination a pass did not enumerate.
+type LeftoverSweeper interface {
+	SweepLeftovers(ctx context.Context, medium transport.Medium, prefix string, live func(tag string) bool) (int, error)
+}
+
+type liveClaims interface {
+	LiveClaimIDs(ctx context.Context) ([]string, error)
+}
+
+func sweepOurLeftovers(ctx context.Context, deps Deps, medium transport.Medium, namespace string) {
+	sweeper, ok := deps.Store.(LeftoverSweeper)
+	if !ok || medium.Type != transport.MediumTypeLocalDir {
+		return
+	}
+	claims, ok := deps.Journal.(liveClaims)
+	if !ok {
+		return
+	}
+	ids, err := claims.LiveClaimIDs(ctx)
+	if err != nil {
+		return
+	}
+	_, _ = sweeper.SweepLeftovers(ctx, medium, namespace, func(tag string) bool {
+		for _, id := range ids {
+			if strings.HasPrefix(id, tag) {
+				return true
+			}
+		}
+		return false
+	})
+}
+
 type UnlistedMedium struct {
 	Medium string
 	Reason string
@@ -96,6 +127,7 @@ func listDestinations(ctx context.Context, deps Deps, set model.BackupSetID, rec
 			unlisted = append(unlisted, UnlistedMedium{Medium: id, Reason: "the medium store cannot list objects"})
 			continue
 		}
+		sweepOurLeftovers(ctx, deps, medium, namespaceFor(medium, set))
 		objects, err := lister.ListObjects(ctx, medium, namespaceFor(medium, set))
 		if err != nil {
 			if ctx.Err() != nil {

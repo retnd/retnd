@@ -858,6 +858,10 @@ within hours, not days. Once you're settled on the new release, the archive is j
 next upgrade has its own, then clear it out (it holds private keys, and `install` stops at
 five).
 
+## A refused copy after an upgrade
+
+A refusal after the upgrade needs one careful step. A move that 0.8.1 had started, and that this build then refused ("the destination key is taken by an object this journal has no record of"), may be standing over the unfinished copy of that very move, or over another installation's only copy of an older backup. For a move 0.8.1 planned I can't tell which, so don't delete the object on the strength of a guess. Copy it aside first, to another key or bucket, and check it (size, and a hash you can compare). Then delete the original, and let the next cycle upload (after the six hours, or sooner with `retnd run`). Remove your aside copy only once the new upload is verified: `retnd artifacts <id>` shows an ACTIVE copy on that medium and the move is DONE. An encrypted copy whose answer was lost at a provider that drops object metadata is refused the same way every six hours until somebody does this.
+
 ## It will not adopt a layout you did not ask for
 
 Every directory the installer archives, destroys or rewrites used to come from the

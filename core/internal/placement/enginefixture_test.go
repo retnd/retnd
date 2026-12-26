@@ -674,6 +674,7 @@ type fixture struct {
 }
 
 type fixtureOpts struct {
+	localFolder bool
 	// class is what a move to the medium has to achieve. Empty means
 	// Content, which is upload_verification: readback.
 	class placement.Class
@@ -798,7 +799,7 @@ func newFixture(t *testing.T, opts fixtureOpts) *fixture {
 		Store:   &guardedMedium{fakeMedium: medium, guard: g},
 		Local:   counted,
 		Mediums: fixedMediums{
-			medium: transport.Medium{ID: testMedium, Type: transport.MediumTypeS3, Bucket: "nas-backups", Prefix: "retnd", StorageClass: opts.storageClass},
+			medium: transport.Medium{ID: testMedium, Type: map[bool]transport.MediumType{false: transport.MediumTypeS3, true: transport.MediumTypeLocalDir}[opts.localFolder], Bucket: "nas-backups", Prefix: "retnd", StorageClass: opts.storageClass},
 			class:  class,
 		},
 		Sets:             sets,

@@ -109,3 +109,22 @@ type extraScan struct {
 func (e extraScan) Scan(dest ...any) error {
 	return e.row.Scan(append(dest, e.extra)...)
 }
+
+func (j *Journal) LiveClaimIDs(ctx context.Context) ([]string, error) {
+	rows, err := j.db.QueryContext(ctx,
+		`SELECT c.claim_id FROM move_destination_claims c JOIN placement_moves m ON m.id = c.move_id
+		 WHERE c.claim_id <> '' AND m.phase NOT IN (?, ?)`, MoveDone, MoveAbandoned)
+	if err != nil {
+		return nil, fmt.Errorf("state: list live destination claims: %w", err)
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("state: scan live destination claim: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}

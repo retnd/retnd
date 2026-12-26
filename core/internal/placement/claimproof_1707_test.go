@@ -15,6 +15,8 @@ import (
 
 const advice1707 = "That object may be the only copy of an older backup. Copy it to another key or bucket and check it before you remove it from this one."
 
+const adviceTail1707 = "Delete the original only after that, and remove your copy once the new upload of this artifact is verified."
+
 type landsThenFails struct {
 	placement.MediumStore
 	armed bool
@@ -156,7 +158,7 @@ func TestARefusalNamesTheOnlyCopyOfAnOlderBackupAndWhatToDoAboutIt_1707(t *testi
 	if !strings.Contains(reason, advice1707) {
 		t.Fatalf("the refusal reads %q, which does not carry the advice %q", reason, advice1707)
 	}
-	if placement.OccupiedAdvice != advice1707 {
+	if placement.OccupiedAdvice != advice1707+" "+adviceTail1707 {
 		t.Errorf("OccupiedAdvice is %q", placement.OccupiedAdvice)
 	}
 }
@@ -229,6 +231,13 @@ func (s *replacedAfterUpload) UploadFromLocal(ctx context.Context, medium transp
 }
 
 func TestAFailedCopyIsDiscardedOnlyWhileTheObjectStillCarriesThisMovesClaim_1707(t *testing.T) {
+	for _, localFolder := range []bool{false, true} {
+		discardOnlyWhileOurs(t, localFolder)
+	}
+}
+
+func discardOnlyWhileOurs(t *testing.T, localFolder bool) {
+	kind := map[bool]string{false: "s3 ", true: "folder "}[localFolder]
 	for _, c := range []struct {
 		name        string
 		owner       string
@@ -237,8 +246,8 @@ func TestAFailedCopyIsDiscardedOnlyWhileTheObjectStillCarriesThisMovesClaim_1707
 		{"nobody replaced it", "", -1},
 		{"somebody else's object is at the key by then", "someone-elses-claim", 0},
 	} {
-		t.Run(c.name, func(t *testing.T) {
-			f := newFixture(t, fixtureOpts{})
+		t.Run(kind+c.name, func(t *testing.T) {
+			f := newFixture(t, fixtureOpts{localFolder: localFolder})
 			f.medium.corrupt = []byte("the endpoint kept something else")
 			f.engine.Store = &replacedAfterUpload{MediumStore: f.engine.Store, f: f, owner: c.owner}
 

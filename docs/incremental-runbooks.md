@@ -1314,3 +1314,7 @@ same names again with other content, went forward, ran the rebuild with this bui
 were the same by hash after every step, and the encrypted ones verified. The same run without the rebuild overwrote them. I did not find
 another way for 0.8.1 to overwrite a copy it doesn't know, apart from `retention apply` on a file it holds (above). Not run: a medium that is
 not S3, archive storage, a real bucket, and a set rolled back after a key rotation.
+
+#### A copy is refused after the upgrade
+
+A refusal after the upgrade needs one careful step. A move that 0.8.1 had started, and that this build then refused ("the destination key is taken by an object this journal has no record of"), may be standing over the unfinished copy of that very move, or over another installation's only copy of an older backup. For a move 0.8.1 planned I can't tell which, so don't delete the object on the strength of a guess. Copy it aside first, to another key or bucket, and check it (size, and a hash you can compare). Then delete the original, and let the next cycle upload (after the six hours, or sooner with `retnd run`). Remove your aside copy only once the new upload is verified: `retnd artifacts <id>` shows an ACTIVE copy on that medium and the move is DONE. An encrypted copy whose answer was lost at a provider that drops object metadata is refused the same way every six hours until somebody does this.

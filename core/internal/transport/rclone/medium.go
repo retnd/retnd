@@ -44,15 +44,11 @@ package rclone
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"sort"
-	"strings"
 	"sync"
 
 	"github.com/rclone/rclone/fs"
@@ -456,80 +452,6 @@ func (a *Adapter) UploadFromLocal(ctx context.Context, medium transport.Medium, 
 	return transport.UploadResult{Key: key, BytesUploaded: dst.Size()}, nil
 }
 
-const localClaimSuffix = ".retnd-claim"
-
-func localClaimMarkerPath(medium transport.Medium, key string) string {
-	return filepath.Join(medium.Bucket, filepath.FromSlash(key+localClaimSuffix))
-}
-
-func localClaimOf(medium transport.Medium, key string) string {
-	raw, err := os.ReadFile(localClaimMarkerPath(medium, key))
-	if err != nil {
-		return ""
-	}
-	var id string
-	var size, mtime int64
-	if _, err := fmt.Sscanf(string(raw), "%s %d %d", &id, &size, &mtime); err != nil {
-		return ""
-	}
-	st, err := os.Stat(filepath.Join(medium.Bucket, filepath.FromSlash(key)))
-	if err != nil || st.Size() != size || st.ModTime().UnixNano() != mtime {
-		return ""
-	}
-	return id
-}
-
-func isLocalSideFile(key string) bool {
-	return strings.HasSuffix(key, localClaimSuffix) || (strings.Contains(key, ".retnd-") && strings.HasSuffix(key, ".partial"))
-}
-
-func (a *Adapter) placeOnLocalDir(ctx context.Context, medium transport.Medium, dstFs fs.Fs, key string, srcObj fs.Object, claim string, exclusive bool) (transport.UploadResult, error) {
-	suffix := make([]byte, 8)
-	if _, err := rand.Read(suffix); err != nil {
-		return transport.UploadResult{}, transport.NewError(transport.Permanent, "upload_from_local", err)
-	}
-	tempKey := key + ".retnd-" + hex.EncodeToString(suffix) + ".partial"
-	if _, err := a.copyToKey(ctx, dstFs, tempKey, srcObj, false, ""); err != nil {
-		return transport.UploadResult{}, WrapCtx(ctx, "upload_from_local", err)
-	}
-	tempPath := filepath.Join(medium.Bucket, filepath.FromSlash(tempKey))
-	defer os.Remove(tempPath)
-	finalPath := filepath.Join(medium.Bucket, filepath.FromSlash(key))
-	markerPath := localClaimMarkerPath(medium, key)
-	if claim != "" {
-		st, err := os.Stat(tempPath)
-		if err != nil {
-			return transport.UploadResult{}, transport.NewError(transport.Permanent, "upload_from_local", err)
-		}
-		markerTemp := markerPath + "." + hex.EncodeToString(suffix) + ".partial"
-		body := fmt.Sprintf("%s %d %d\n", claim, st.Size(), st.ModTime().UnixNano())
-		if err := os.WriteFile(markerTemp, []byte(body), 0o600); err != nil {
-			return transport.UploadResult{}, transport.NewError(transport.Permanent, "upload_from_local", err)
-		}
-		defer os.Remove(markerTemp)
-		if err := os.Rename(markerTemp, markerPath); err != nil {
-			return transport.UploadResult{}, transport.NewError(transport.Permanent, "upload_from_local", err)
-		}
-	}
-	if !exclusive {
-		if err := os.Rename(tempPath, finalPath); err != nil {
-			return transport.UploadResult{}, transport.NewError(transport.Permanent, "upload_from_local", err)
-		}
-		return transport.UploadResult{Key: key, BytesUploaded: srcObj.Size()}, nil
-	}
-	if err := os.Link(tempPath, finalPath); err != nil {
-		if claim != "" {
-			_ = os.Remove(markerPath)
-		}
-		if errors.Is(err, os.ErrExist) {
-			return transport.UploadResult{}, transport.NewError(transport.Conflict, "upload_from_local",
-				fmt.Errorf("%q already holds an object at %q", medium.ID, key))
-		}
-		return transport.UploadResult{}, transport.NewError(transport.Permanent, "upload_from_local", err)
-	}
-	return transport.UploadResult{Key: key, BytesUploaded: srcObj.Size()}, nil
-}
-
 func (a *Adapter) copyToKey(ctx context.Context, dstFs fs.Fs, key string, srcObj fs.Object, onlyIfAbsent bool, claim string) (fs.Object, error) {
 	if onlyIfAbsent || claim != "" {
 		var cfg *fs.ConfigInfo
@@ -716,7 +638,7 @@ func (a *Adapter) DeleteObject(ctx context.Context, medium transport.Medium, key
 		return WrapCtx(ctx, "delete_object", err)
 	}
 	if medium.Type == transport.MediumTypeLocalDir {
-		_ = os.Remove(localClaimMarkerPath(medium, key))
+		_ = os.Remove(localSidePath(medium, key))
 	}
 	return WrapCtx(ctx, "delete_object", o.Remove(ctx))
 }
@@ -750,7 +672,7 @@ func (a *Adapter) ListObjects(ctx context.Context, medium transport.Medium, pref
 	}
 	out := make([]transport.ObjectInfo, 0, len(objs))
 	for _, o := range objs {
-		if medium.Type == transport.MediumTypeLocalDir && isLocalSideFile(o.Remote()) {
+		if medium.Type == transport.MediumTypeLocalDir && isOurLocalLeftover(o.Remote()) {
 			continue
 		}
 		out = append(out, toObjectInfo(ctx, o))

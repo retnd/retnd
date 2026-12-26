@@ -450,8 +450,12 @@ planned by 0.8.1 and still at its copy step when you upgrade has a claim with no
 id. For such a move I cannot prove an object at the key is mine, so a plaintext
 object with the artifact's own bytes goes on and anything else is refused, which
 includes an encrypted copy that 0.8.1 had already started to write. If that
-happens to you, the object it left is the unfinished copy of this very move: delete
-it and the next cycle writes the copy again.
+happens to you, the object may be the unfinished copy of this very move, or it may be
+another installation's only copy of an older backup, and I can't tell which. Copy it
+aside to another key or bucket and check it, then delete the original so the next cycle
+writes the copy again, and remove your aside copy only once the new upload is verified.
+An encrypted copy whose answer was lost at a provider that drops object metadata ends
+the same way, and is refused every six hours until somebody does this.
 
 A refusal ends the move as ABANDONED with the reason on the row ("the destination
 key is taken by an object this journal has no record of ..."). The local copy
@@ -527,6 +531,22 @@ object's size and modification time), written before the link, so a crash right
 after it still leaves proof that the object is mine. A listing does not show the
 side file and deleting the object through me removes it. If somebody replaces the
 object by hand, the size or time stops matching and it reads as a stranger's.
+
+A folder on a filesystem without hard links (exFAT, FAT, some SMB shares) refuses the link.
+When the link is refused for any reason other than "that name exists", I reserve the name
+with an exclusive create (an empty file under the final name, so a stranger still can't
+slip in), then rename the finished temporary file over it. A crash between the two leaves
+an empty file under the final name and the side file next to it: I read that as my own
+reservation (size 0 plus my claim id), never as a good copy and never as a stranger's, and
+the next try renames over it. The side file keeps the previous line while a re-upload runs, so
+an encrypted copy killed between the side file and the rename is still recognised as mine and
+resumed. The temporary file carries the first twelve characters of the claim id in its name
+(`.retnd-<claim>-<random>.partial`), so a `.partial` as big as the backup that a crash
+left behind can be told from anything else: the next upload of that move removes it, and so does
+scrub once no move holds that claim. A `.partial` that is not named like that is not mine, is
+not removed and is listed as an unknown object. Names of 100 bytes and more get a shorter
+side-file and temporary name (a hash of the object's name), so a 255 byte file name still works.
+I ran this on a real vfat and a real exFAT loop mount (see the pull request for the result).
 
 If you look at a local-directory backup folder you will see these `<key>.retnd-claim` files
 next to the objects, and short-lived `<key>.retnd-<hex>.partial` files while an upload runs.
