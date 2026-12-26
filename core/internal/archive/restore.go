@@ -497,7 +497,7 @@ func BillingStatement(b Behaviour) string {
 	if !b.RetrievalBilled {
 		return ""
 	}
-	return fmt.Sprintf("the provider bills for retrieving an object from %s, and this product has no price list, so it cannot and will not tell you the amount", b.Class)
+	return fmt.Sprintf("the provider bills for retrieving an object from %s, and this product does not know your rates, so it cannot and will not tell you the amount", b.Class)
 }
 
 // Status is what a restore operation looks like right now, re-derived from

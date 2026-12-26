@@ -63,6 +63,13 @@ func cmdCheck(args []string) int {
 		}
 	}
 	fmt.Printf("config OK: %d source(s), %d backup set(s)\n", len(cfg.Sources), sets)
+	if _, statErr := os.Stat(cfg.State.Database); statErr == nil {
+		if pending, perr := state.PendingMigration(context.Background(), cfg.State.Database); perr == nil && pending {
+			held, _ := state.AppliedSchemaVersion(context.Background(), cfg.State.Database)
+			latest, _ := state.LatestSchemaVersion()
+			fmt.Printf("journal: schema %d, and this build carries %d. check did not migrate it. The next start that does keeps a copy of it first, and refuses to migrate if it cannot.\n", held, latest)
+		}
+	}
 	fmt.Printf("state database OK: %s\n", cfg.State.Database)
 	printCheckWorkflowRoot(os.Stdout, cfg, workflowRootDefault())
 	return 0

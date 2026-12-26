@@ -41,3 +41,17 @@ test.describe("#1844 a read that holds the deletes is not reported as an apply",
     });
   }
 });
+
+test.describe("#1859 a refusal because an earlier read is still running", () => {
+  test("shows the server's message with a full stop before the line that nothing was deleted, and offers Preview again", async ({ page }) => {
+    await open(page, SET, "retention-read-still-running");
+    await applyThePlan(page);
+
+    const notice = page.getByRole("dialog").getByTestId("apply-busy");
+    await expect(notice).toContainText("is still running, so no new read is started");
+    await expect(notice).toContainText("restarts. Nothing was deleted.");
+    await expect(notice).not.toContainText("snapshotretention:");
+    await expect(page.getByRole("dialog").getByRole("button", { name: "Preview again" })).toBeVisible();
+    await expect(page.getByRole("dialog").getByRole("button", { name: "Apply plan", exact: true })).toHaveCount(0);
+  });
+});

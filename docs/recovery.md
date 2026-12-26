@@ -681,8 +681,22 @@ Two optional features change what a "copy" can be, and `recover` works with both
 
 - **Encrypted retained copies (EPIC N, #967), when present.** `recover` does not decrypt. It
   still requires what it reads to match the artifact's recorded *plaintext* digest, which a
-  ciphertext object cannot, so an encrypted copy is never counted as a recovery. Opening one
-  is `retnd encryption decrypt` ([below](#when-the-catalog-is-gone-and-some-copies-are-encrypted)).
+  ciphertext object cannot, so an encrypted copy is never counted as a recovery. It knows an
+  encrypted copy from its record and refuses it before reading a byte or spending any egress,
+  with `RECOVERY_COPY_ENCRYPTED` (exit 44, HTTP 409): the message names the key, the object and the exact
+  `retnd encryption decrypt` command, and the copy is not marked damaged. A plaintext copy of
+  the same backup, if there is one, is used as before; when that copy is bad or missing, the error
+  says so and also names the encrypted copy and how to open it. The command in the message uses
+  `--bundle <bundle>` for a managed key and `--identity <identity-file>` for an external key, which has
+  no bundle. Opening one is `retnd encryption decrypt`
+  ([below](#when-the-catalog-is-gone-and-some-copies-are-encrypted)).
+  Recovering several backups (`--set`, or several ids) counts a backup that is only encrypted as not recovered:
+  the plan and the summary list it as "encrypted, open by hand", apart from the ones that are not
+  restore points, and the exit status is 32 as for any file that was not recovered. A recovery test of such a
+  backup ends `could_not_complete` with a short reason that names the key, and never fails.
+  **After an upgrade:** a recovery test of an older version recorded a false "failed" for a backup whose
+  only copy is encrypted, and that record keeps holding retention's deletes for the backup until
+  `retnd encryption verify <source/backup-set/backup> --allow-egress` has run for it.
   With no copy encrypted there is nothing to decrypt and every claim on this page is still
   computable.
 - **Offline and removable media (EPIC P, #955), when present.** Whether a destination that
@@ -739,14 +753,14 @@ What it does that a shell loop over single recoveries does not:
   the terminal, **Cancel the recovery** in the browser) that discards the file being read
   and leaves nothing that looks finished, and one result summary: recovered, failed,
   skipped, needs a thaw, quarantined, lost.
-- **A manifest.** `recovery-manifest.json` is written beside the files, listing every row of
+- **A manifest.** `recovery-manifest.json` is written beside the files (`manifest-<operation id>.json` when the target is the source host), listing every row of
   the request (recovered or not) with its status, size and SHA-256. It and the summary are
   built from the same rows, so they agree with each other, and the files named in it are
   the files on disk. A cancelled run still writes it, with `"outcome": "cancelled"`.
 - **One failing file does not stop the rest.** A copy that fails its digest is reported
   failed, is not written, and the other files still arrive. The exit status is 0 when every
-  row was recovered and **32** when some were not (failed, needs a thaw, quarantined or
-  lost). A pre-flight refusal exits with the same per-code number a single recovery uses.
+  row was recovered and **32** when some were not (failed, needs a thaw, quarantined,
+  lost or only encrypted). A pre-flight refusal exits with the same per-code number a single recovery uses.
 - **An archived copy is still a thaw first.** With `--acknowledge-cost` one provider restore
   is started per archived backup and those rows are reported as *needs a thaw*; run the
   command again when they are readable.
@@ -1294,9 +1308,10 @@ Whether a key actually opens a copy is a different question, and `retnd validate
 report an existence check in its place.
 
 On a machine that cannot get the key back into a deployment, which is every machine
-after a lost host, the copy is opened with `retnd encryption decrypt` and the key from the recovery
-bundle, as [recovery without a terminal](recovery-without-a-terminal.md#6-an-encrypted-copy-has-to-be-opened-on-a-machine-with-no-state)
-walks through, per suite (the stock `age` tool is the independent fallback there: any release
+after a lost host, the copy is opened with `retnd encryption decrypt`, the key from the recovery
+bundle and the artifact's recorded SHA-256 (or the copy's sidecar, which sat beside the local copy
+on the lost host), as [recovery without a terminal](recovery-without-a-terminal.md#6-an-encrypted-copy-has-to-be-opened-on-a-machine-with-no-state)
+walks through, per suite (`decrypt` refuses to run with neither a sidecar nor a digest, so with only the bundle the stock `age` tool is the route that works, with no digest check: any release
 opens an `age/v1` copy, an `age-pq/v1` copy needs age 1.3 or newer, and the bundle's `format`
 field is the thing to check first). `retnd recover` itself does not
 decrypt, and `retnd encryption key import --bundle FILE` is what makes a rebuilt deployment know the key. The operations

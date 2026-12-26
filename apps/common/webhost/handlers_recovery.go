@@ -469,6 +469,8 @@ func (h *handlers) writeRecoveryError(w http.ResponseWriter, r *http.Request, er
 			writeError(w, http.StatusNotFound, "RECOVERY_COPY_NOT_FOUND", re.Message)
 		case "RECOVERY_NOT_READABLE":
 			writeError(w, http.StatusConflict, "RECOVERY_NOT_READABLE", re.Message)
+		case "RECOVERY_COPY_ENCRYPTED":
+			writeError(w, http.StatusConflict, "RECOVERY_COPY_ENCRYPTED", re.Message)
 		case "RECOVERY_LOCAL_COPY_CORRUPT":
 			id := writeError(w, http.StatusInternalServerError, "RECOVERY_LOCAL_COPY_CORRUPT", re.Message)
 			h.logRefusal(r, http.StatusInternalServerError, "RECOVERY_LOCAL_COPY_CORRUPT", id, re.Cause)

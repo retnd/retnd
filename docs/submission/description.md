@@ -20,9 +20,8 @@ them under a policy you set.
 
 ## Short description (under 200 characters)
 
-Scheduled, verified, pull-based backups from an SFTP source to your NAS, with a durable
-catalog of every artifact it holds and a retention policy you confirm before it deletes
-anything.
+Scheduled, verified, pull-based backups from an SFTP source to your NAS, with a catalog of every
+artifact. It deletes the source file after a verified backup unless the set is read-only.
 
 ## Full description
 
@@ -35,7 +34,13 @@ intact" has an answer that does not involve reading a directory listing and hopi
 Retention is a two-step operation on purpose. The app computes a plan, shows you exactly
 which restore points it proposes to delete, and applies only the plan you confirmed. A
 plan that has gone stale because something changed underneath it deletes nothing and asks
-again. Nothing is removed on a schedule you cannot see beforehand.
+again. No retained backup is removed on a schedule you cannot see beforehand.
+
+The source is a different matter, and plainly: once an artifact has been fetched, verified and
+committed, retnd deletes the original from the source (an SFTP host or a local folder), in every
+backup set that is not read-only. A source can carry read-only as a default, a set's own setting
+wins over it, and a read-only set is never deleted from. Declare a set read-only before the first
+run if the source must stay untouched.
 
 It is a backup *manager*, not a backup agent: it does not create the backups, it collects
 the ones your database, hypervisor or application already writes, and it takes

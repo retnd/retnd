@@ -37,7 +37,7 @@ const (
 // hashes api/v1/openapi.json and compares. The full byte-for-byte
 // comparison still lives in scripts/api/check-contract-drift.sh, which is
 // the only thing that can also catch a hand edit to the body of this file.
-const ContractSHA256 = "685f3b109e7b954225ba43f88847db90673a5628c9a764d22b75729355010601"
+const ContractSHA256 = "d392b34a541c0f3bb3d5207da46e397c76bf683e92a8e5a23edbb78ee834da81"
 
 // ErrorCode is a stable, machine-readable failure token. The human-readable
 // message beside it on the wire MAY change without notice; this may not.
@@ -72,6 +72,7 @@ const (
 	ErrorCodeRetentionPlanStale                     ErrorCode = "RETENTION_PLAN_STALE"
 	ErrorCodeRetentionPlanNotFound                  ErrorCode = "RETENTION_PLAN_NOT_FOUND"
 	ErrorCodeRetentionApplyBusy                     ErrorCode = "RETENTION_APPLY_BUSY"
+	ErrorCodeRetentionReadStillRunning              ErrorCode = "RETENTION_READ_STILL_RUNNING"
 	ErrorCodeBackupSetNotFound                      ErrorCode = "BACKUP_SET_NOT_FOUND"
 	ErrorCodeOperationNotFound                      ErrorCode = "OPERATION_NOT_FOUND"
 	ErrorCodeOperationAlreadyRunning                ErrorCode = "OPERATION_ALREADY_RUNNING"
@@ -135,6 +136,7 @@ const (
 	ErrorCodeRecoveryNoCopy                         ErrorCode = "RECOVERY_NO_COPY"
 	ErrorCodeRecoveryCopyNotFound                   ErrorCode = "RECOVERY_COPY_NOT_FOUND"
 	ErrorCodeRecoveryNotReadable                    ErrorCode = "RECOVERY_NOT_READABLE"
+	ErrorCodeRecoveryCopyEncrypted                  ErrorCode = "RECOVERY_COPY_ENCRYPTED"
 	ErrorCodeRecoveryLocalCopyCorrupt               ErrorCode = "RECOVERY_LOCAL_COPY_CORRUPT"
 	ErrorCodeRecoveryRemoteCopyCorrupt              ErrorCode = "RECOVERY_REMOTE_COPY_CORRUPT"
 	ErrorCodeRecoveryNoDigest                       ErrorCode = "RECOVERY_NO_DIGEST"
@@ -217,6 +219,7 @@ var WireErrorCodes = []ErrorCode{
 	ErrorCodeRetentionPlanStale,
 	ErrorCodeRetentionPlanNotFound,
 	ErrorCodeRetentionApplyBusy,
+	ErrorCodeRetentionReadStillRunning,
 	ErrorCodeBackupSetNotFound,
 	ErrorCodeOperationNotFound,
 	ErrorCodeOperationAlreadyRunning,
@@ -280,6 +283,7 @@ var WireErrorCodes = []ErrorCode{
 	ErrorCodeRecoveryNoCopy,
 	ErrorCodeRecoveryCopyNotFound,
 	ErrorCodeRecoveryNotReadable,
+	ErrorCodeRecoveryCopyEncrypted,
 	ErrorCodeRecoveryLocalCopyCorrupt,
 	ErrorCodeRecoveryRemoteCopyCorrupt,
 	ErrorCodeRecoveryNoDigest,
@@ -386,6 +390,7 @@ var ErrorCodes = []ErrorCode{
 	ErrorCodeRetentionPlanStale,
 	ErrorCodeRetentionPlanNotFound,
 	ErrorCodeRetentionApplyBusy,
+	ErrorCodeRetentionReadStillRunning,
 	ErrorCodeBackupSetNotFound,
 	ErrorCodeOperationNotFound,
 	ErrorCodeOperationAlreadyRunning,
@@ -449,6 +454,7 @@ var ErrorCodes = []ErrorCode{
 	ErrorCodeRecoveryNoCopy,
 	ErrorCodeRecoveryCopyNotFound,
 	ErrorCodeRecoveryNotReadable,
+	ErrorCodeRecoveryCopyEncrypted,
 	ErrorCodeRecoveryLocalCopyCorrupt,
 	ErrorCodeRecoveryRemoteCopyCorrupt,
 	ErrorCodeRecoveryNoDigest,
@@ -519,7 +525,7 @@ var ErrorCodes = []ErrorCode{
 var ErrorClasses = map[string][]ErrorCode{
 	"authentication": {ErrorCodeUnauthenticated, ErrorCodeBootstrapTokenInvalid, ErrorCodeResetTokenInvalid, ErrorCodeVerifyTokenInvalid, ErrorCodeAgentTokenInvalid},
 	"authorization":  {ErrorCodeEnrollmentClosed, ErrorCodeDestructiveOperationsDisabled, ErrorCodeCSRFTokenMissing, ErrorCodeCSRFTokenMismatch, ErrorCodeRecoveryGrantSessionEnded, ErrorCodeStepUpRequired, ErrorCodeStepUpFailed, ErrorCodeInsecureTransportAckRequired, ErrorCodeAgentScopeInsufficient, ErrorCodeAgentRouteDenied, ErrorCodeAgentHttpTransportOff, ErrorCodeAgentRetireAckRefused},
-	"conflict":       {ErrorCodeRetentionPlanStale, ErrorCodeRetentionApplyBusy, ErrorCodeOperationAlreadyRunning, ErrorCodeBackupSetHeldForEditing, ErrorCodeIdempotencyKeyConflict, ErrorCodeConfigRevisionStale, ErrorCodeAlreadyConfigured, ErrorCodeArtifactNotQuarantined, ErrorCodeArtifactIrrecoverable, ErrorCodeReinstatementRefused, ErrorCodeBackupSetRepointNotAcknowledged, ErrorCodeBackupSetHistoryRepointNotAcknowledged, ErrorCodeBackupSetHostKeyChangeNotAcknowledged, ErrorCodeArtifactNotFailed, ErrorCodeBackupSetConnectionNotProven, ErrorCodeBackupSetSourceNotWritable, ErrorCodeBackupSetTwinSourceNotWalkable, ErrorCodeMediumIsDefault, ErrorCodeMediumConnectionNotProven, ErrorCodeSnapshotNotHoldable, ErrorCodeIncrementalEngineDisabled, ErrorCodeRepositoryDomainExists, ErrorCodeRepositoryDomainMaintainedElsewhere, ErrorCodeRepositorySecretsDirectoryUnsafe, ErrorCodeRepositoryPassphraseExists, ErrorCodeRepositoryPassphraseNotGenerated, ErrorCodeRepositoryPassphraseNotExported, ErrorCodeWorkflowsNotConfigured, ErrorCodeWorkflowScriptRejected, ErrorCodeRecoveryCostNotAcknowledged, ErrorCodeRecoveryNoCopy, ErrorCodeRecoveryNotReadable, ErrorCodeRecoveryNoDigest, ErrorCodeRecoveryGrantUsed, ErrorCodeRecoveryGrantExpired, ErrorCodeRecoveryTargetExists, ErrorCodeRecoveryUseSnapshotRestore, ErrorCodeRecoveryBusy, ErrorCodeDirectoryNotReadable, ErrorCodeRestoreTargetNotAcknowledged, ErrorCodeSnapshotHoldReleaseNotAcknowledged, ErrorCodeRecoverySourceHostUnavailable, ErrorCodeRecoverySourceHostReadOnly, ErrorCodeRecoverySourceHostNotAcknowledged, ErrorCodeRecoverySourceHostProbeLeftFile, ErrorCodeValidatorExists, ErrorCodeValidatorPatternConflict, ErrorCodeValidatorLimitReached, ErrorCodeValidatorScriptChanged, ErrorCodeEncryptionKeyInUse, ErrorCodeEncryptionKeyState, ErrorCodeEncryptionKeyUnresolvable, ErrorCodeAgentConfirmationRequired, ErrorCodeAgentConfirmationExpired, ErrorCodeAgentConfirmationDecided, ErrorCodeAgentConfirmationTokenEnded, ErrorCodeRetireOwnCopyAtFinalName, ErrorCodeRetireSourcePresent, ErrorCodeRetireSourceUnconfirmed, ErrorCodeRetireNoSuccessor, ErrorCodeRetireSuccessorInvalid, ErrorCodeRetryOwnCopyUnverified, ErrorCodeRetryOwnCopyMismatch, ErrorCodeEditHoldGone},
+	"conflict":       {ErrorCodeRetentionPlanStale, ErrorCodeRetentionApplyBusy, ErrorCodeRetentionReadStillRunning, ErrorCodeOperationAlreadyRunning, ErrorCodeBackupSetHeldForEditing, ErrorCodeIdempotencyKeyConflict, ErrorCodeConfigRevisionStale, ErrorCodeAlreadyConfigured, ErrorCodeArtifactNotQuarantined, ErrorCodeArtifactIrrecoverable, ErrorCodeReinstatementRefused, ErrorCodeBackupSetRepointNotAcknowledged, ErrorCodeBackupSetHistoryRepointNotAcknowledged, ErrorCodeBackupSetHostKeyChangeNotAcknowledged, ErrorCodeArtifactNotFailed, ErrorCodeBackupSetConnectionNotProven, ErrorCodeBackupSetSourceNotWritable, ErrorCodeBackupSetTwinSourceNotWalkable, ErrorCodeMediumIsDefault, ErrorCodeMediumConnectionNotProven, ErrorCodeSnapshotNotHoldable, ErrorCodeIncrementalEngineDisabled, ErrorCodeRepositoryDomainExists, ErrorCodeRepositoryDomainMaintainedElsewhere, ErrorCodeRepositorySecretsDirectoryUnsafe, ErrorCodeRepositoryPassphraseExists, ErrorCodeRepositoryPassphraseNotGenerated, ErrorCodeRepositoryPassphraseNotExported, ErrorCodeWorkflowsNotConfigured, ErrorCodeWorkflowScriptRejected, ErrorCodeRecoveryCostNotAcknowledged, ErrorCodeRecoveryNoCopy, ErrorCodeRecoveryNotReadable, ErrorCodeRecoveryCopyEncrypted, ErrorCodeRecoveryNoDigest, ErrorCodeRecoveryGrantUsed, ErrorCodeRecoveryGrantExpired, ErrorCodeRecoveryTargetExists, ErrorCodeRecoveryUseSnapshotRestore, ErrorCodeRecoveryBusy, ErrorCodeDirectoryNotReadable, ErrorCodeRestoreTargetNotAcknowledged, ErrorCodeSnapshotHoldReleaseNotAcknowledged, ErrorCodeRecoverySourceHostUnavailable, ErrorCodeRecoverySourceHostReadOnly, ErrorCodeRecoverySourceHostNotAcknowledged, ErrorCodeRecoverySourceHostProbeLeftFile, ErrorCodeValidatorExists, ErrorCodeValidatorPatternConflict, ErrorCodeValidatorLimitReached, ErrorCodeValidatorScriptChanged, ErrorCodeEncryptionKeyInUse, ErrorCodeEncryptionKeyState, ErrorCodeEncryptionKeyUnresolvable, ErrorCodeAgentConfirmationRequired, ErrorCodeAgentConfirmationExpired, ErrorCodeAgentConfirmationDecided, ErrorCodeAgentConfirmationTokenEnded, ErrorCodeRetireOwnCopyAtFinalName, ErrorCodeRetireSourcePresent, ErrorCodeRetireSourceUnconfirmed, ErrorCodeRetireNoSuccessor, ErrorCodeRetireSuccessorInvalid, ErrorCodeRetryOwnCopyUnverified, ErrorCodeRetryOwnCopyMismatch, ErrorCodeEditHoldGone},
 	"internal":       {ErrorCodeInternal, ErrorCodeInternalError, ErrorCodeAgentAuditUnavailable, ErrorCodeRecoveryLocalCopyCorrupt, ErrorCodeRecoveryRemoteCopyCorrupt, ErrorCodeRecoveryNoSpace, ErrorCodeRecoveryBelowReserve, ErrorCodeRecoveryFailed, ErrorCodeRecoverySourceHostNoSpace},
 	"not-found":      {ErrorCodeBackupSetNotFound, ErrorCodeOperationNotFound, ErrorCodeRetentionPlanNotFound, ErrorCodeArtifactNotFound, ErrorCodeMediumNotFound, ErrorCodeSnapshotNotFound, ErrorCodeSnapshotHoldNotFound, ErrorCodeRepositoryDomainNotFound, ErrorCodeWorkflowEnvNotFound, ErrorCodeWorkflowRunNotFound, ErrorCodeWorkflowStepNotFound, ErrorCodeRecoveryCopyNotFound, ErrorCodeRecoveryGrantUnknown, ErrorCodeDirectoryNotFound, ErrorCodeValidatorNotFound, ErrorCodeEncryptionKeyNotFound, ErrorCodeAgentTokenNotFound, ErrorCodeAgentConfirmationNotFound, ErrorCodeAsideFileNotFound},
 	"throttling":     {ErrorCodeRateLimited, ErrorCodeRecoveryTooManyGrants, ErrorCodeRecoveryReadsBusy, ErrorCodeRecoveryDestinationBusy, ErrorCodeRecoveryDownloadsBusy, ErrorCodeAgentConfirmationLimit, ErrorCodeAgentRateLimited},
@@ -1356,7 +1362,7 @@ var Endpoints = []Endpoint{
 			401: {ErrorCodeUnauthenticated},
 			403: {ErrorCodeCSRFTokenMissing, ErrorCodeCSRFTokenMismatch, ErrorCodeDestructiveOperationsDisabled, ErrorCodeInsecureTransportAckRequired},
 			404: {ErrorCodeBackupSetNotFound, ErrorCodeRetentionPlanNotFound},
-			409: {ErrorCodeRetentionPlanStale, ErrorCodeRetentionApplyBusy, ErrorCodeIncrementalEngineDisabled},
+			409: {ErrorCodeRetentionPlanStale, ErrorCodeRetentionApplyBusy, ErrorCodeRetentionReadStillRunning, ErrorCodeIncrementalEngineDisabled},
 			500: {ErrorCodeInternal},
 			503: {ErrorCodeNotConfigured},
 		},
@@ -1530,7 +1536,7 @@ var Endpoints = []Endpoint{
 			401: {ErrorCodeUnauthenticated},
 			403: {ErrorCodeCSRFTokenMissing, ErrorCodeCSRFTokenMismatch, ErrorCodeDestructiveOperationsDisabled, ErrorCodeInsecureTransportAckRequired, ErrorCodeStepUpRequired, ErrorCodeStepUpFailed},
 			404: {ErrorCodeArtifactNotFound, ErrorCodeRecoveryCopyNotFound},
-			409: {ErrorCodeRecoveryCostNotAcknowledged, ErrorCodeRecoveryNoCopy, ErrorCodeRecoveryNotReadable, ErrorCodeRecoveryNoDigest, ErrorCodeRecoveryUseSnapshotRestore, ErrorCodeRecoverySourceHostUnavailable, ErrorCodeRecoverySourceHostReadOnly, ErrorCodeRecoverySourceHostNotAcknowledged, ErrorCodeRecoverySourceHostProbeLeftFile},
+			409: {ErrorCodeRecoveryCostNotAcknowledged, ErrorCodeRecoveryNoCopy, ErrorCodeRecoveryNotReadable, ErrorCodeRecoveryCopyEncrypted, ErrorCodeRecoveryNoDigest, ErrorCodeRecoveryUseSnapshotRestore, ErrorCodeRecoverySourceHostUnavailable, ErrorCodeRecoverySourceHostReadOnly, ErrorCodeRecoverySourceHostNotAcknowledged, ErrorCodeRecoverySourceHostProbeLeftFile},
 			429: {ErrorCodeRecoveryTooManyGrants, ErrorCodeRateLimited},
 			500: {ErrorCodeInternal, ErrorCodeRecoveryFailed},
 			501: {ErrorCodeRecoveryUnavailable},
@@ -1929,7 +1935,7 @@ var Endpoints = []Endpoint{
 			401: {ErrorCodeUnauthenticated},
 			403: {ErrorCodeRecoveryGrantSessionEnded, ErrorCodeDestructiveOperationsDisabled},
 			404: {ErrorCodeArtifactNotFound, ErrorCodeRecoveryCopyNotFound, ErrorCodeRecoveryGrantUnknown},
-			409: {ErrorCodeRecoveryNotReadable, ErrorCodeRecoveryNoDigest, ErrorCodeRecoveryBusy, ErrorCodeRecoveryTargetExists, ErrorCodeRecoverySourceHostUnavailable, ErrorCodeRecoverySourceHostReadOnly, ErrorCodeRecoverySourceHostNotAcknowledged},
+			409: {ErrorCodeRecoveryNotReadable, ErrorCodeRecoveryCopyEncrypted, ErrorCodeRecoveryNoDigest, ErrorCodeRecoveryBusy, ErrorCodeRecoveryTargetExists, ErrorCodeRecoverySourceHostUnavailable, ErrorCodeRecoverySourceHostReadOnly, ErrorCodeRecoverySourceHostNotAcknowledged},
 			410: {ErrorCodeRecoveryGrantUsed, ErrorCodeRecoveryGrantExpired},
 			416: {ErrorCodeInvalidRequest},
 			429: {ErrorCodeRecoveryReadsBusy, ErrorCodeRecoveryDestinationBusy, ErrorCodeRecoveryDownloadsBusy},

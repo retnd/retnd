@@ -309,6 +309,12 @@ func (e *engineRecoverer) Remove(_ context.Context, s recoverytest.Staged) error
 // could not complete, described by the domain's own sentence (never a
 // provider's body or a path).
 func testRecoveryError(err error) error {
+	if errors.Is(err, export.ErrCopyEncrypted) {
+		var er *export.EncryptedRefusal
+		if errors.As(err, &er) {
+			return errors.New(encryptedTestReason(er))
+		}
+	}
 	re, ok := AsRecoveryError(mapRecoveryError(err))
 	if !ok {
 		return err

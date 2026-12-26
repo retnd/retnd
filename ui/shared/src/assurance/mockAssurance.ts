@@ -617,7 +617,7 @@ export function createMockRecovery(scenario: string) {
           return {
             kind: "restore", artifactId, copy: "offsite_cold", operationId: "op_restore_mock",
             wait: "up to 48 hours for DEEP_ARCHIVE (the class's published time, not an estimate for this copy)",
-            billing: "The provider bills for this restore. retnd holds no price list, so it shows no amount."
+            billing: "The provider bills for this restore. retnd does not know your rates, so it shows no amount."
           };
         }
         if (state === "restoring") {

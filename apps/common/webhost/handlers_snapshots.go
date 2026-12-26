@@ -261,7 +261,7 @@ func (h *handlers) applySnapshotRetention(w http.ResponseWriter, r *http.Request
 			status = http.StatusAccepted
 		}
 		writeJSON(w, status, toSnapshotRetentionResponse(applied))
-	case errors.Is(err, service.ErrRetentionPlanStale), errors.Is(err, service.ErrRetentionApplyBusy),
+	case errors.Is(err, service.ErrRetentionPlanStale), errors.Is(err, service.ErrRetentionApplyBusy), errors.Is(err, service.ErrSnapshotReadStillRunning),
 		errors.Is(err, service.ErrRetentionPlanNotFound), errors.Is(err, service.ErrInvalidRequest):
 		h.writeRetentionServiceError(w, r, err, "failed to apply snapshot retention")
 	default:

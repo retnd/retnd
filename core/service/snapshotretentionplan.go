@@ -23,6 +23,8 @@ import (
 
 const ActionSnapshotRetentionApply = "snapshot_retention_apply"
 
+var ErrSnapshotReadStillRunning = snapshotretention.ErrReadStillRunning
+
 func toSnapshotRetentionPreview(id string, at time.Time, preview app.SnapshotRetentionPreview) SnapshotRetentionPreview {
 	out := SnapshotRetentionPreview{GeneratedAt: at, Selection: resolvedSelection(preview.Selection), RestorePointRead: preview.RestorePointRead}
 	runOf := map[string]string{}
@@ -333,6 +335,10 @@ func (b *BackupService) executeSnapshotRetentionApply(opCtx context.Context, req
 	reading, err := st.inner.SnapshotReadRestorePoint(opCtx, req.Source, req.Set, at, stored.verdicts, func(snapshot backupengine.SnapshotID, why string) {
 		b.logger.SnapshotRestorePointUnfinished(context.Background(), stored.set.String(), string(snapshot), 0, why)
 	})
+	if errors.Is(err, snapshotretention.ErrReadStillRunning) {
+		b.failSnapshotRetentionApply(run, err, err.Error()+" No snapshots were deleted.")
+		return
+	}
 	if err != nil {
 		b.logger.Error(context.Background(), "read-snapshot-retention-restore-point", err)
 		b.failSnapshotRetentionApply(run, fmt.Errorf("service: apply snapshot retention: an internal error occurred"), "an internal error occurred while reading the restore point, so no snapshots were deleted")

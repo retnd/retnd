@@ -237,11 +237,11 @@ Dependency order: this specification, then #1698, then {#1699, #1700, #1701}, th
 
 ### Phase 1 entry gate
 
-- [ ] The letter `W` is held by nothing else. Checked 2026-12-17 against `docs/EPIC-*.md`, every `epic-*` label and every issue title.
-- [ ] FR-108 through FR-115 collide with nothing.
-- [ ] `docs/adr/` has no `0037`, and `core/migrations/` ends at `0023`.
-- [ ] The design review is done and its decisions are in section 4.
-- [ ] The matrix is merged (#1698), every row `BLOCKED` and naming the issue it waits on, except FR-110, whose rows are `PASS` on the merged #1709 to #1712 tests and #1711's.
+- [x] The letter `W` is held by nothing else. Checked 2026-12-17 against `docs/EPIC-*.md`, every `epic-*` label and every issue title. Checked again 2026-12-25 on the Mac with `gh` at e9151570a: the only label spelled for W is `epic-w` (with `W:phase-1` and `W:phase-2`), the only issues and pull requests titled for it are #1697 to #1707, the specification pull request #1708 and the closing-check pull requests of this epic, and `docs/` has one `EPIC-W-*.md`.
+- [x] FR-108 through FR-115 collide with nothing. Checked 2026-12-25 on the Mac with `git grep` over `docs/` at 3adfc00b, the base this spec was measured at: the only hits are EPIC V and its design note saying FR-108 is the next free number.
+- [x] `docs/adr/` has no `0037`, and `core/migrations/` ends at `0023`. Checked 2026-12-25 on the Mac with `git ls-tree` at 3adfc00b. It is a statement about that base: main carries migrations 0024 to 0028 now, from other work, and the closing check reads migrations only up to `EPIC_W_TIP`.
+- [x] The design review is done and its decisions are in section 4. The record is in this document: section 3 holds the ten lenses with each one's initial verdict, section 4 the decisions with the two alternatives not taken, and the specification pull request #1708 (merged 2026-12-18) says "Reviewed, approved". Checked 2026-12-25 on the Mac with `gh api` and by reading the file; that is the record existing, not me re-running a review.
+- [x] The matrix is merged (#1698), every row `BLOCKED` and naming the issue it waits on, except FR-110, whose rows are `PASS` on the merged #1709 to #1712 tests and #1711's. Checked 2026-12-25 on the Mac against `git show 156ec54de:docs/conformance/epic-w-matrix.md`: every row names its issue except W1.1, WV.4 and WV.5, which read `PASS` (W1.1 is that commit's own ADR).
 
 ### Phase 1 exit gate
 
@@ -263,7 +263,7 @@ Dependency order: this specification, then #1698, then {#1699, #1700, #1701}, th
 ### Phase 2 entry gate
 
 - [ ] Phase 1's exit gate holds on `main`.
-- [ ] The design note for #1703 is merged before any UI commit.
+- [x] The design note for #1703 is merged before any UI commit. Checked 2026-12-25 on the Mac with `git log`: the design note merged as #1748 (b749ae419, 2026-12-18 11:09 -0700), and the first #1703 commit after it is the red Playwright specs, 04b84d296 at 12:05, then the UI, 6adb81849 at 12:59.
 
 ### Phase 2 exit gate
 
@@ -275,6 +275,11 @@ Dependency order: this specification, then #1698, then {#1699, #1700, #1701}, th
 - [ ] The 0.8.1 binary still runs the artifact sets of a deployment the new build has started.
 - [x] No document on `main` says the engine is off by default except ADR 0018.
 - [ ] The matrix has no `BLOCKED` row, and `scripts/ci-local.sh` is green with the new `gate_step`.
+
+### Known limits at the close
+
+- W2.4: the MinIO half of the bucket-backed domain is proven. A real off-site bucket is not run from here, and the owner runs it.
+- W2.6: the case runs on amd64 against 0.8.1 built from a2b0ee26. The arm64 run is made by hand at the release tree, and a set that removes its remote copy after a verified backup is covered with local copies and, on MARS with an S3 server, with encrypted and plaintext copies on a medium (the rebuild runs for them too and 0.8.1 labels those files lost, only a label, and the forward block clears it; a name written again after the rollback left the medium objects unchanged by hash). A real off-site bucket is not run from here.
 
 ---
 
