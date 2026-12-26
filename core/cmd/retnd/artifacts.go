@@ -384,6 +384,12 @@ func printArtifactDetail(d app.ArtifactDetail) {
 	}
 
 	printArtifactCopies(d.Copies, layout)
+
+	for _, r := range d.OffsiteRefusals {
+		fmt.Printf("offsite_copy:        REFUSED on %s since %s\n", r.Medium, r.Since.Format(layout))
+		fmt.Printf("  reason:            %s\n", r.Reason)
+		fmt.Printf("  next_step:         %s\n", r.NextStep)
+	}
 }
 
 // printArtifactCopies prints one block per durable copy, with the access

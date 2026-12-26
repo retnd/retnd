@@ -52,6 +52,7 @@ func seedJournalBeforeMigration23(t *testing.T, dir string) string {
 		"DELETE FROM schema_migrations WHERE version = 24",
 		"DROP TABLE artifact_retirements",
 		"DROP TABLE scrub_budget_ledger",
+		"DROP TABLE IF EXISTS move_destination_claims",
 		"DELETE FROM schema_migrations WHERE version >= 23",
 		"PRAGMA wal_checkpoint(TRUNCATE)",
 	} {

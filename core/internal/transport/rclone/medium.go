@@ -48,6 +48,7 @@ import (
 	"fmt"
 	"io"
 	"sort"
+	"sync"
 
 	"github.com/rclone/rclone/fs"
 	"github.com/rclone/rclone/fs/config/configmap"
@@ -371,15 +372,28 @@ func (a *Adapter) StatObject(ctx context.Context, medium transport.Medium, key s
 		}
 		return transport.ObjectInfo{}, wrapped
 	}
-	return toObjectInfo(ctx, o), nil
+	info := toObjectInfo(ctx, o)
+	if medium.Type == transport.MediumTypeS3 {
+		if meta, err := fs.GetMetadata(ctx, o); err == nil {
+			info.ClaimID = meta[claimMetadataKey]
+		}
+	}
+	if medium.Type == transport.MediumTypeLocalDir {
+		info.ClaimID = localClaimOf(medium, key)
+	}
+	return info, nil
 }
 
-// UploadFromLocal copies the file at localPath to key on the medium.
-//
-// Copy, never Move, and never a delete of the source: the local copy is
-// the one guaranteed intact until the move engine has durably recorded
-// that the destination verified (FR-30). This method has no opinion about
-// when that is; it just never takes the decision away.
+const claimMetadataKey = "retnd-claim"
+
+var conditionalPutRefused sync.Map
+
+func conditionalPutKey(medium transport.Medium) string {
+	return medium.Endpoint + "|" + medium.Bucket
+}
+
+type hidesMetadata struct{ fs.Object }
+
 func (a *Adapter) UploadFromLocal(ctx context.Context, medium transport.Medium, localPath, key string, opts transport.UploadOptions) (transport.UploadResult, error) {
 	ctx = mediumContext(ctx)
 	if key == "" {
@@ -408,15 +422,60 @@ func (a *Adapter) UploadFromLocal(ctx context.Context, medium transport.Medium, 
 		return transport.UploadResult{}, WrapCtx(ctx, "upload_from_local", err)
 	}
 
+	claim := ""
+	if medium.Type == transport.MediumTypeS3 {
+		claim = opts.ClaimID
+	}
+	if medium.Type == transport.MediumTypeLocalDir && (opts.OnlyIfAbsent || opts.ClaimID != "") {
+		return a.placeOnLocalDir(ctx, medium, dstFs, key, srcObj, opts.ClaimID, opts.OnlyIfAbsent)
+	}
+
+	_, refused := conditionalPutRefused.Load(conditionalPutKey(medium))
+	conditional := opts.OnlyIfAbsent && medium.Type == transport.MediumTypeS3 && !refused
+	dst, err := a.copyToKey(ctx, dstFs, key, srcObj, conditional, claim)
+	if conditional && err != nil && endpointIgnoresConditionalPut(err) {
+		conditionalPutRefused.Store(conditionalPutKey(medium), struct{}{})
+		dst, err = a.copyToKey(ctx, dstFs, key, srcObj, false, claim)
+	}
+	if err != nil {
+		wrapped := WrapCtx(ctx, "upload_from_local", err)
+		if conditional && claim != "" {
+			if category, ok := transport.CategoryOf(wrapped); ok && category == transport.Conflict {
+				if info, statErr := a.StatObject(ctx, medium, key); statErr == nil && info.ClaimID == claim {
+					return transport.UploadResult{Key: key, BytesUploaded: info.Size}, nil
+				}
+			}
+		}
+		return transport.UploadResult{}, wrapped
+	}
+	return transport.UploadResult{Key: key, BytesUploaded: dst.Size()}, nil
+}
+
+func (a *Adapter) copyToKey(ctx context.Context, dstFs fs.Fs, key string, srcObj fs.Object, onlyIfAbsent bool, claim string) (fs.Object, error) {
+	if onlyIfAbsent || claim != "" {
+		var cfg *fs.ConfigInfo
+		ctx, cfg = fs.AddConfig(ctx)
+		if onlyIfAbsent {
+			cfg.UploadHeaders = append(append([]*fs.HTTPOption(nil), cfg.UploadHeaders...), &fs.HTTPOption{Key: "If-None-Match", Value: "*"})
+		}
+		if claim != "" {
+			cfg.Metadata = true
+			cfg.MetadataSet = fs.Metadata{claimMetadataKey: claim}
+			srcObj = hidesMetadata{srcObj}
+		}
+	}
 	var dst fs.Object
-	if err := copyWithProgress(ctx, srcObj.Size(), func(ctx context.Context) error {
+	err := copyWithProgress(ctx, srcObj.Size(), func(ctx context.Context) error {
 		var copyErr error
 		dst, copyErr = operations.Copy(ctx, dstFs, nil, key, srcObj)
 		return copyErr
-	}); err != nil {
-		return transport.UploadResult{}, WrapCtx(ctx, "upload_from_local", err)
-	}
-	return transport.UploadResult{Key: key, BytesUploaded: dst.Size()}, nil
+	})
+	return dst, err
+}
+
+func endpointIgnoresConditionalPut(err error) bool {
+	code, ok := apiErrorCode(err)
+	return ok && code == "NotImplemented"
 }
 
 // OpenObject returns a reader over the object's bytes; the caller closes
@@ -577,6 +636,9 @@ func (a *Adapter) DeleteObject(ctx context.Context, medium transport.Medium, key
 		}
 		return WrapCtx(ctx, "delete_object", err)
 	}
+	if medium.Type == transport.MediumTypeLocalDir {
+		removeLocalSideFiles(medium, key)
+	}
 	return WrapCtx(ctx, "delete_object", o.Remove(ctx))
 }
 
@@ -609,6 +671,9 @@ func (a *Adapter) ListObjects(ctx context.Context, medium transport.Medium, pref
 	}
 	out := make([]transport.ObjectInfo, 0, len(objs))
 	for _, o := range objs {
+		if medium.Type == transport.MediumTypeLocalDir && isOurLocalLeftover(o.Remote()) {
+			continue
+		}
 		out = append(out, toObjectInfo(ctx, o))
 	}
 	// Sorted for List's reason: an unordered listing makes a rebuild's

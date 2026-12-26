@@ -37,7 +37,7 @@ const (
 // hashes api/v1/openapi.json and compares. The full byte-for-byte
 // comparison still lives in scripts/api/check-contract-drift.sh, which is
 // the only thing that can also catch a hand edit to the body of this file.
-const ContractSHA256 = "04daa644b164654dd09a31fe485fdce22f45955a3b8fc5cec496bb28f2fa1a28"
+const ContractSHA256 = "a49f9b61ce20faea02a123dd095bc263f6e5b005d9c13b5d19f84139084c3e11"
 
 // ErrorCode is a stable, machine-readable failure token. The human-readable
 // message beside it on the wire MAY change without notice; this may not.
@@ -2766,6 +2766,7 @@ type Artifact struct {
 	ID                      string            `json:"id"`
 	LocalPath               string            `json:"local_path"`
 	Name                    string            `json:"name"`
+	OffsiteRefusals         []OffsiteRefusal  `json:"offsite_refusals,omitempty"`
 	Placements              []Placement       `json:"placements"`
 	QuarantineIrrecoverable bool              `json:"quarantine_irrecoverable"`
 	QuarantineReason        string            `json:"quarantine_reason,omitempty"`
@@ -4496,6 +4497,15 @@ type ObservabilityWebhookSettings struct {
 	ResolveTtlSeconds      int64  `json:"resolve_ttl_seconds"`
 	URLSet                 bool   `json:"url_set"`
 	URLStatus              string `json:"url_status,omitempty"`
+}
+
+// OffsiteRefusal is one medium that refused an upload because its key was taken by an
+// object this installation has no record of.
+type OffsiteRefusal struct {
+	Medium   string `json:"medium"`
+	NextStep string `json:"next_step"`
+	Reason   string `json:"reason"`
+	Since    string `json:"since"`
 }
 
 // Operation is one durable operation record. Timestamp fields are omitted, not
@@ -6922,6 +6932,7 @@ var SchemaTypes = map[string]any{
 	"ObservabilityMetricsSettings":       ObservabilityMetricsSettings{},
 	"ObservabilitySettingsResponse":      ObservabilitySettingsResponse{},
 	"ObservabilityWebhookSettings":       ObservabilityWebhookSettings{},
+	"OffsiteRefusal":                     OffsiteRefusal{},
 	"Operation":                          Operation{},
 	"OperationProgress":                  OperationProgress{},
 	"OperationRestore":                   OperationRestore{},

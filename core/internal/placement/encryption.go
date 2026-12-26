@@ -320,7 +320,7 @@ func (e *Engine) copyEncryptedToMedium(ctx context.Context, mv state.Move, src s
 		return 0, encErr
 	}
 
-	res, uploadErr := e.Store.UploadFromLocal(ctx, medium, pass.Path, mv.DestinationKey, transport.UploadOptions{})
+	res, uploadErr := e.Store.UploadFromLocal(ctx, medium, pass.Path, mv.DestinationKey, e.uploadOptions(ctx))
 	e.Logger.CopyUploadingEncrypted(ctx, mv.Artifact.String(), mv.DestinationMedium, resultOf(uploadErr))
 
 	// The staged ciphertext goes whether the upload worked or not, for the

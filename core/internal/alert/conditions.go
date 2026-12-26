@@ -125,7 +125,25 @@ func BackupSetConditions(h health.BackupSetHealth, repeatedFailureThreshold int)
 		})
 	}
 
+	if h.Placement.RefusedCopies > 0 && !hasKind(out, RepeatedFailure) {
+		out = append(out, Condition{
+			Kind:  RepeatedFailure,
+			Scope: scope,
+			Detail: fmt.Sprintf("Backup set %s has %d file(s) with no offsite copy: the destination key is taken by an object this journal has no record of, and the local copy is the only one. Run 'retnd artifacts <id>' for the next step.",
+				scope, h.Placement.RefusedCopies),
+		})
+	}
+
 	return out
+}
+
+func hasKind(conditions []Condition, kind Kind) bool {
+	for _, c := range conditions {
+		if c.Kind == kind {
+			return true
+		}
+	}
+	return false
 }
 
 // StorageConditions returns §71's critical-storage-pressure condition for

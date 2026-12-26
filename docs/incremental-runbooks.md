@@ -201,7 +201,7 @@ cannot carry over:
   local_path: /backups/uploads holds the artifact set's copies and stays with it
   overrides: an assurance or retained-copy encryption override on the old set is not copied; the twin starts on the deployment's policy, and backup-set assurance sets its own
   delete_from_source: production/uploads deletes each file it has copied from /srv/uploads, and the twin never deletes anything, so while both run the twin only snapshots what the old set has not removed yet. Turn the old set read-only first (backup-set read-only production/uploads on) if the twin should see every file; once the old set is retired, nothing removes them
-first run: the first run reads all of /srv/uploads and stores a full copy of it in repository domain production, because a new lineage has nothing to reuse; every later run reads the whole tree again and stores only what changed. The 41 artifacts the old set holds stay where they are, so storage holds both until you retire the old set
+first run: the first run reads all of /srv/uploads and stores a full copy of it in repository domain production, because a new lineage has nothing to reuse; every later run reads the whole tree again and stores only what changed, and it needs about 250 MiB of memory plus 0.7 KiB for every file and directory in the tree. The 41 artifacts the old set holds stay where they are, so storage holds both until you retire the old set
 nothing was written; run again with --apply to create production/uploads-incremental
 ```
 
@@ -987,6 +987,8 @@ on what your `config.yaml` says:
 | `enabled: false` written down | Exactly what you have today | Already there |
 | `RETND_INCREMENTAL_ENGINE` set | It still wins over the file both ways, and on compose it now reaches the engine | Unset it |
 
+The shipped compose file sets no memory limit (the 1Gi in its resources block is advice), so the file itself kills nothing, but a limit you added or a host short of memory does, without a line from retnd: an incremental set of 200,000 to 500,000 files on a machine with 16 or more CPUs can need up to about 1 GiB (250 MiB plus 0.7 KiB per entry, plus up to 24 MiB for each CPU above 4), so allow at least 1.5 GiB before you upgrade.
+
 Two lines of the list are easy to miss. A settings save on 0.8.1 **drops
 `enabled: false`** from the file, and a file that lost it reads as on, so
 check the line is really still there before you upgrade. And a domain declared
@@ -1314,3 +1316,7 @@ same names again with other content, went forward, ran the rebuild with this bui
 were the same by hash after every step, and the encrypted ones verified. The same run without the rebuild overwrote them. I did not find
 another way for 0.8.1 to overwrite a copy it doesn't know, apart from `retention apply` on a file it holds (above). Not run: a medium that is
 not S3, archive storage, a real bucket, and a set rolled back after a key rotation.
+
+#### A copy is refused after the upgrade
+
+A refusal after the upgrade needs one careful step. A move that 0.8.1 had started, and that this build then refused ("the destination key is taken by an object this journal has no record of"), may be standing over the unfinished copy of that very move, or over another installation's only copy of an older backup. For a move 0.8.1 planned I can't tell which, so don't delete the object on the strength of a guess. Copy it somewhere else (another key, bucket or folder) and check your copy, then delete the original. Then let the next cycle after the six hours upload it (`retnd run` does not shorten the wait, and `retnd retry` only takes a failed artifact). The upload is verified when `retnd artifacts <id>` shows an ACTIVE copy on that medium. Keep your copy: the new upload is this artifact, not that older backup. Delete it only when you know you don't need it. An encrypted copy whose answer was lost at a provider that drops object metadata is refused the same way every six hours until somebody does this.

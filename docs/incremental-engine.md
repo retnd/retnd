@@ -247,27 +247,29 @@ exclude list, or a longer interval.
 ### What the default costs, measured
 
 These cells are copied from [`docs/perf/epic-w-incremental.md`](perf/epic-w-incremental.md),
-which holds medians of five from the benchmark host and the method that
-produced them (#1706). The recorded run is the owner's to start, so until it is
-committed every cell reads `not yet measured`, and this page quotes no other
-figure for what a run costs in seconds or in memory. A test fails if a cell
-here says anything the baseline page does not.
+which holds the method and the medians of five, with the lowest and highest in
+brackets, recorded on MERCURY (an arm64 Mac, 8 CPUs, its Docker disk on an
+external drive) at commit `a1f6eee1e` (#1706). A test fails if a cell here says
+anything the baseline page does not. Nothing is gated.
 
 | metric | `wide-100k` | `wide-1m` | `mostly-directories-1m` |
 |---|---|---|---|
-| first full run, seconds | not yet measured | not yet measured | not yet measured |
-| steady-state run, seconds | not yet measured | not yet measured | not yet measured |
-| source bytes read, steady-state run | not yet measured | not yet measured | not yet measured |
-| repository bytes written, steady-state run | not yet measured | not yet measured | not yet measured |
-| peak resident memory, bytes | not yet measured | not yet measured | not yet measured |
-| full maintenance window, seconds | not yet measured | not yet measured | not yet measured |
-| retention apply, seconds | not yet measured | not yet measured | not yet measured |
-| restore throughput, MB/s | not yet measured | not yet measured | not yet measured |
+| first full run, seconds | 6.2 (5.4 to 6.8) | 117.6 (106.6 to 156.9) | 87.2 (66.3 to 164.7) |
+| steady-state run, seconds | 3.4 (3.3 to 4.7) | 137.3 (112.8 to 146.7) | 51.9 (31.4 to 67.3) |
+| source bytes read, steady-state run | 405504000 | 4055040000 | 409600000 |
+| repository bytes written, steady-state run | 6417743 | 64165001 (64160904 to 64193685) | 9187493 (9187425 to 9191589) |
+| peak resident memory, bytes | 312741888 (286490624 to 316784640) | 867348480 (849915904 to 892547072) | 942690304 (916393984 to 954798080) |
+| full maintenance window, seconds | 0.26 (0.25 to 0.26) | 3.16 (3.08 to 3.18) | 7.71 (7.68 to 8.07) |
+| retention apply, seconds | 0.54 (0.50 to 0.56) | 19.08 (17.20 to 21.45) | 7.11 (6.72 to 7.31) |
+| restore throughput, MB/s | 96.5 (91.1 to 103.9) | 28.8 (25.0 to 33.1) | 3.5 (3.0 to 4.2) |
 
-What is true without a measurement is the shape: the first run reads the whole
-tree and stores all of it, and every later run reads the whole tree again and
-stores what changed. How long that takes on a NAS-class disk is the part nobody
-has measured, and the enumeration figures below were taken on a laptop.
+Nothing here was measured on a NAS-class disk, which reads a large tree more
+slowly than the external drive these figures come from.
+
+The shape is what the table shows: the first run reads the whole tree and stores
+all of it, and every later run reads the whole tree again and stores what
+changed. How long that takes on a NAS-class disk is the part nobody has
+measured, and the enumeration figures below were taken on a laptop.
 
 `source_bytes_read` is therefore close to `logical_bytes` on every run,
 and the gap that matters is between `source_bytes_read` and
@@ -278,11 +280,11 @@ The walk itself is not avoided either, and a source large enough for the
 enumeration alone to exceed the backup window is a source this design
 does not rescue.
 
-The walk is **bounded in memory**, which is the property that makes the
-engine usable on a NAS at all. It streams entries and holds resumable
-directory frames rather than a slice of everything or a stack of pending
-paths, so peak memory does not grow with entry count. ADR 0008's measured
-figures, on an Apple M5 with APFS:
+The walk on its own is bounded in memory. It streams entries and holds
+resumable directory frames rather than a slice of everything or a stack of
+pending paths, so the walk's peak memory does not grow with entry count. That is
+the walk, measured alone: the whole backup process does grow, as the table above
+shows. ADR 0008's measured figures for the walk, on an Apple M5 with APFS:
 
 | entries in one flat directory | peak heap | time to first entry |
 | --- | --- | --- |
@@ -314,6 +316,82 @@ Two consequences worth stating plainly, because both surprise people:
 2. **Deleting a snapshot frees nothing on its own.** Retention removes a
    manifest. The content behind it stays in the repository's packs until
    [maintenance](#maintenance) decides nothing references it any more.
+
+### Memory for a whole run
+
+A whole run needs about 250 MiB plus 0.7 KiB for every file and directory in the tree.
+That is the measured line (a base of 240 MiB plus 0.60 KiB per entry, and 0.68 KiB for a
+tree that is mostly directories, rounded up), and the repository's tests hold the recorded
+run to a budget of wide-1m at or under 1,000 MiB and at most 0.75 KiB per entry. The
+walk's own memory is flat (ADR 0008's table above), and the whole run's is not.
+
+| files and directories | memory the process wants | where it comes from |
+|---|---|---|
+| 100,000 | 298 MiB | measured |
+| 1,000,000 | 827 MiB | measured |
+| 3,000,000 | about 2.3 GiB | extrapolated |
+| 5,000,000 | about 3.6 GiB | extrapolated |
+| 10,000,000 | about 6.9 GiB | extrapolated |
+
+The first two rows are the recorded medians on the host above. The other three come from
+the rounded formula (250 MiB plus 0.7 KiB per entry), not from a run, and nobody has run 3
+million entries. Past roughly 4 to 8
+million the walk's sets spill into temporary files, which in a container are a tmpfs and so
+memory again, so the real figure there could fall on either side of the line.
+
+Where it goes: the pending index of an upload (kopia flushes it at the end of a run or
+after ten minutes, whichever comes first), the tree walks in verify and in maintenance
+(each keeps decoded directories and a set of the contents in use), a buffer pool that is
+fixed (up to about 130 MiB plus 24 MiB per CPU) and stays after the first run, and the
+collector's headroom, which is about half of what the process holds at the default
+settings. The first three belong to the embedded engine and this repository does not
+change them.
+
+The formula is what the process holds, not what a container needs: a container also counts
+the files the run writes and reads through the page cache and the temporary files, and a
+container sitting at its limit has no room for a spike. So size it with headroom. On the
+numbers above and the runs inside capped containers on 2026-12-26 (diagnosis runs with 4
+CPUs and no swap, two or three of each, not a benchmark), 512 MiB covers about 200,000
+files and directories (three runs, all finished, peaking at 313 to 356 MiB), 1 GiB about
+500,000 (two runs of 500,000, both finished, peaking at about 505 and 471 MiB), and a tree
+of a million wants 2 GiB (three runs, all finished, peaking at 767 to 821 MiB). A million
+entries in 1.5 GiB was killed in one of two runs and in 1 GiB in one of two. A tree where
+nearly every entry is a directory needs more room: at 200,000 entries in 512 MiB one of
+three runs was killed during the restore, 100,000 in 512 MiB and 200,000 in 1 GiB finished
+three times out of three, and so did a million in 2 GiB, peaking at 857, 918
+and 956 MiB. (The 100,000 in 512 MiB also finished three times out of three in those runs,
+and was killed in a later run on a 4 CPU cpuset, so see the end of the next paragraph.)
+
+Those runs saw 4 CPUs, and the number of CPUs matters. The embedded engine keeps up to 24
+MiB of idle buffers for every CPU the process can see, and its own verify, restore and
+maintenance workers follow that number too. retnd's code has no worker count that follows
+the CPUs (uploads run one at a time), but it cannot bound the engine's. A CPU limit on a
+container does not hide the host's CPUs, only a cpuset does. The same runs on a host that
+showed the container 28 CPUs, with no CPU limit and no swap (diagnosis runs, 2026-12-26):
+200,000 entries in 512 MiB finished three times out of three (peaking at 386, 404 and 419
+MiB), 100,000 entries that are nearly all directories in 512 MiB were killed three times out
+of three within 11 seconds, 500,000 in 1 GiB finished once in three (peaking at 537 MiB),
+and a million in 2 GiB finished twice in two (peaking at 981 and 1021 MiB). So on a host
+with many CPUs, add up to 24 MiB for every CPU above 4 to the container, or give it a
+cpuset of 4 to 8 CPUs, and read the sizes above as 4 CPU numbers. I ran both pieces of
+advice on that host the same day. With 28 CPUs visible and 24 MiB for each CPU above 4
+added, 100,000 mostly-directory entries in 1088 MiB (512 plus 576) finished three times out
+of three, peaking at 632, 596 and 599 MiB, and 500,000 in 1600 MiB (1 GiB plus 576)
+finished three times out of three, peaking at 562, 650 and 667 MiB, so the rule is an upper
+bound and not a tight one. With a cpuset of 4 and the plain sizes, 500,000 in 1 GiB finished
+(peaking at 515 MiB), but 100,000 mostly-directory entries in 512 MiB was killed once, so
+give that shape 1 GiB.
+
+When a tree does not fit, the kernel kills the process, and retnd writes no line of its
+own first, because the kernel gives it no chance to. Look for the exit status 137 or the
+out-of-memory kill in the container's own log. Nothing already stored is lost: the source
+is only read, the snapshot manifest is written last, the repository and the catalog are
+left consistent by design, and the next start reconciles. But the run repeats and fails
+the same way, and the daemon that died runs every other set too, so one set with a few
+million entries stops the backups of all of them. A 2 GB container with 3 million entries
+wants about 2.3 GiB by the line above, so expect it to be killed. The compose file
+recommends 1Gi for the engine, which is the small default and not enough for a million
+entries.
 
 ## The five numbers a run reports
 
@@ -1226,12 +1304,14 @@ Stated as limitations rather than left to be discovered:
   declaring that domain on another machine needs `--owner another-instance`
   (`--repository-owner another-instance` on a first `backup-set create`)
   until a verb exists to hand the claim over.
-- **No recorded cost baseline.** FR-115 asks for the first run, a steady
-  state run, memory, maintenance, retention apply and restore to be measured
-  on a reference host and quoted where the engine is chosen. That run is the
-  owner's (#1706), on the benchmark host, and nothing in this document quotes
-  a number from it. The enumeration figures in ADR 0008 were taken on a
-  laptop and are not a NAS-class answer.
+- **The cost baseline is one run on one host.** FR-115 asks for the first run, a
+  steady state run, memory, maintenance, retention apply and restore to be measured
+  on a reference host and quoted where the engine is chosen. The run (#1706) was
+  recorded once on MERCURY (arm64, 8 CPUs, its Docker disk on an external drive) and
+  the numbers above are its medians. No NAS-class disk was measured, memory past one
+  million entries is a straight line through two points, and no benchmark has been
+  recorded inside a capped container (the capped runs above are diagnosis runs). The enumeration figures in ADR 0008 were taken
+  on a laptop and are not a NAS-class answer.
 - **Going back to 0.8.1 needs the journal copy.**
   0.8.1 refuses a `state.db` this build has migrated (migrations 0024 to
   0027). Every start that migrates an existing journal keeps a
