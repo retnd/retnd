@@ -55,7 +55,7 @@ Worth reading before you upgrade:
 - Saving the Drives or Storage prices card in Settings writes the new `drives` or `storage_costs`
   key. 0.8.1 and older refuse those as unknown keys, so take them out before rolling back. Nothing
   writes them until you press Save, and an install that never does is untouched.
-- A config that carries the new `drives:` block is refused by 0.8.1 and older as an unknown key. A deployment without the block is untouched and reads no drive. To roll back, delete the block by hand. The new journal table `drive_readings` (migration 0025) stays behind and older releases never read it. See `docs/drive-life.md`.
+- A config that carries the new `drives:` block is refused by 0.8.1 and older as an unknown key. A deployment without the block is untouched and reads no drive. To roll back, delete the block by hand. The new journal table `drive_readings` (migration 0025) belongs to the journal change named below, and that one is a door of its own. See `docs/drive-life.md`.
 
 - A config that carries the new `assurance.priority` key (global, or in a backup set's own `assurance`
   block) is refused by 0.8.1 and older as an unknown key. The key is only written when somebody
@@ -65,8 +65,8 @@ Worth reading before you upgrade:
 - A config that carries the new `assurance.scrub.read_budget_per_day` key is refused by 0.8.1 and
   older as an unknown key. Only a config somebody wrote it into has it, so a deployment that
   never did is untouched; to roll back, delete the key by hand. This release also adds
-  migrations (`0026_scrub_budget_ledger.sql`, `0027_scrub_budget_changed_bytes.sql`) that an older build does not know about, so roll back
-  from a copy of the state directory, as you would for any migration.
+  migrations (`0026_scrub_budget_ledger.sql`, `0027_scrub_budget_changed_bytes.sql`) that an older build does not know about, and the
+  migrations bullet below says how to go back from them.
 
 - A config that carries the new `assurance.scrub.max_read_rate` key is refused by 0.8.1 and older as an
   unknown key. Nothing writes it unless you set it, so a deployment that never did is untouched; to
@@ -120,10 +120,35 @@ Worth reading before you upgrade:
   the bucket, and an older build looks for it under the backup root and finds nothing. Roll back
   only a deployment whose domains don't name a medium, or copy the repository down first. A
   config that doesn't set it is untouched.
-- This release adds migration 0024 (`local_content_checks`, #1821), one additive table. A build
-  older than this one refuses a `state.db` that has been migrated past it, so to roll back put
-  back the `pre-migration-<UTC time>-schema23/` copy of the journal that the upgrade keeps beside
-  `state.db`. Nothing else is rewritten: no backup, hash or manifest changes.
+- This release adds migrations 0024 to 0028 (`local_content_checks` #1821, `drive_readings` #1826, the
+  scrub budget ledger #1823 with its `changed_bytes` column, and the snapshot reads table), all additive.
+  That is a one-way door for the journal: 0.8.1 and older refuse a `state.db` that has been migrated past
+  them with "database schema is newer than this binary's migrations", whatever `config.yaml` says. The way
+  back is the `pre-migration-<UTC time>-schema23/` copy of the journal that the first start that migrates
+  keeps beside `state.db`, and runbook 6 has the steps, with the config keys named above taken out first.
+  Every start that migrates an existing journal keeps that copy first, the daemon and every command alike,
+  opens and integrity-checks it, and refuses to migrate (leaving the journal as it was) when the copy can't
+  be made, for lack of room or because the directory can't be written. Before this, the copy was a
+  courtesy that a full disk skipped, and `retnd check` migrated without one. `retnd check` now leaves a
+  journal that needs a migration alone and says so. A start that dies over and over keeps at most five
+  copies and never pushes out the newest copy of an older schema. The copy needs the journal's size plus
+  about 100 MiB of memory and twice the journal's size free on disk. With too little disk the start refuses
+  and says so. With too little memory the kernel kills it without a message from retnd. The journal is
+  untouched either way (install.md has the numbers).
+- **Going back to 0.8.1 costs something, and runbook 6 says what to do about it** (#1707). The journal goes
+  back to the day you upgraded, and 0.8.1's `snapshot list` shows none of the snapshots taken since, though
+  `snapshot restore --snapshot <id>` still restores any of them. Every file an artifact set backed up since
+  the upgrade is a file 0.8.1 has no row for, so it refuses to overwrite it ("refusing to overwrite an
+  existing final-name file") and the file reads FAILED. Run `retnd catalog rebuild` with 0.8.1 before its
+  first cycle, after the journal is put back, and nothing fails: it gives those files their rows again,
+  including the ones whose source this build already removed. After a first cycle the rebuild still gives
+  back a file whose source is gone, and a file that already went FAILED needs the per-file step in
+  the runbook. The journal you put back has to be owned by `PUID:PGID`, or 0.8.1 can't open it. Run it for every set. A set
+  that isn't read-only and sends copies to a medium, encrypted or not, reads QUARANTINED_LOST under 0.8.1 for the files
+  backed up since the upgrade (a label, nothing is deleted), and going forward again puts the migrated journal back, which
+  clears it. Skipping the rebuild for those sets loses data: 0.8.1 has no row for the name, and when the source writes it
+  again it uploads over the only copy on the medium. What 0.8.1 backed up meanwhile is not in the migrated journal, and
+  the runbook says what to do about it per kind of set. Going forward needs the same rebuild, run with this build before it starts: without it the new build has no row for a name 0.8.1 took, and uploads over the copy on the medium when the source writes the name again.
 
 ### Added
 

@@ -65,6 +65,7 @@ import { EngineOffNotice } from "@shared/components/EngineOffNotice";
 import { StatusBadge } from "@shared/components/StatusBadge";
 import { ErrorState } from "@shared/components/EmptyState";
 import { Banner } from "@shared/components/Banner";
+import { INCREMENTAL_COST_BASELINE, incrementalCostSentence } from "./incrementalCost";
 import type { BackupEngine, NewSetRemoteType, SourceConsistency, VerificationLevel } from "@shared/types/snapshot";
 
 /**
@@ -1553,6 +1554,12 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
                   >
                     For a directory tree that mostly stays the same: every run keeps a full restore
                     point, and only what changed is stored.
+                  </span>
+                  <span
+                    data-testid="engine-cost"
+                    style={{ display: "block", marginTop: 6, fontSize: "var(--text-xs)", color: "var(--text-3)" }}
+                  >
+                    {incrementalCostSentence(INCREMENTAL_COST_BASELINE)}
                   </span>
                 </Choice>
               </div>
