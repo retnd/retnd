@@ -86,7 +86,7 @@ export function ForgetDialog({
       {stranded.length > 0 ? (
         <GiveUpNotice
           keys={stranded}
-          intro="This reference has not resolved, so what it opens cannot be counted, and no reference that resolves opens these keys' copies:"
+          intro={(reference.lastKeyId === null ? "This reference has not resolved" : "This reference no longer resolves") + ", so what it opens cannot be counted, and no reference that resolves opens these keys' copies:"}
           accepted={accepted}
           onChange={setAccepted}
         />

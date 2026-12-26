@@ -64,6 +64,7 @@ test.describe("#1517 giving up copies for good, in the browser", () => {
     await expect(kept.locator("[data-forget-note]")).toHaveText("This reference no longer resolves, so what it opens cannot be counted: Forget asks you to confirm.");
     await kept.getByRole("button", { name: "Forget" }).click();
     const dlg = dialog(page, "Forget this reference?");
+    await expect(dlg).toContainText("This reference no longer resolves, so what it opens cannot be counted");
     await expect(dlg.locator("[data-give-up-key=" + "xk-2026-06-14-a" + "]")).toBeVisible();
     await expect(dlg.getByRole("button", { name: "Give up the copies and forget" })).toBeDisabled();
   });
