@@ -636,16 +636,19 @@ func TestThePrivacyPagesSayWhatTheOutboundRecordLists_1559(t *testing.T) {
 		return string(b)
 	}
 	required := map[string][]string{
-		"docs/submission/privacy-disclosure.md":   {"workflows.exec_connections", "source host", "recovery-manifest.json", "webhook", "browser", "outbound-data.md", "Five classes of destination", "deletes", "read_only", "incremental", "does not look inside", "read_only: false", "local folder", "is not seen"},
-		"docs/compliance/privacy-policy.md":       {"workflows.exec_connections", "source host", "recovery-manifest.json", "five kinds", "deletes", "read_only", "incremental", "does not look inside", "read_only: false", "local folder", "is not seen", "tier"},
-		"docs/submission/description.md":          {"deletes the source file after a verified backup", "deletes the original from the source", "read-only"},
+		"docs/submission/privacy-disclosure.md":   {"workflows.exec_connections", "source host", "recovery-manifest.json", "webhook", "browser", "outbound-data.md", "Five classes of destination", "deletes", "read_only", "incremental", "does not look inside", "read_only: false", "local folder", "is not seen", "never deletes from its source", "storage tier", "deletes the copy on this machine", "without asking again"},
+		"docs/compliance/privacy-policy.md":       {"workflows.exec_connections", "source host", "recovery-manifest.json", "five kinds", "deletes", "read_only", "incremental", "does not look inside", "read_only: false", "local folder", "is not seen", "tier", "never deletes from its source"},
+		"docs/submission/description.md":          {"deletes the source file after a verified backup", "deletes the original from the source", "read-only", "never deletes from its source"},
+		"apps/truenas/catalog/app.yaml":           {"it deletes the source file", "never deletes from its source"},
+		"apps/unraid/template/retnd.xml":          {"it deletes the source file", "never deletes from its source"},
 		"docs/submission/permission-rationale.md": {"workflows.exec_connections", "webhook"},
 		"docs/compliance/recovery-egress.md":      {"source host", "four places"},
 	}
+	flat := func(s string) string { return strings.Join(strings.Fields(s), " ") }
 	for rel, phrases := range required {
-		text := read(rel)
+		text := flat(read(rel))
 		for _, p := range phrases {
-			if !strings.Contains(text, p) {
+			if !strings.Contains(text, flat(p)) {
 				t.Errorf("%s does not say %q", rel, p)
 			}
 		}
@@ -657,9 +660,9 @@ func TestThePrivacyPagesSayWhatTheOutboundRecordLists_1559(t *testing.T) {
 		"docs/compliance/recovery-egress.md":    {"one of three places", "It reads, never writes the source"},
 	}
 	for rel, phrases := range stale {
-		text := read(rel)
+		text := flat(read(rel))
 		for _, p := range phrases {
-			if strings.Contains(text, p) {
+			if strings.Contains(text, flat(p)) {
 				t.Errorf("%s still says %q", rel, p)
 			}
 		}

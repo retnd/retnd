@@ -111,7 +111,7 @@
     {
       "target": "truenas",
       "path": "apps/truenas/catalog/app.yaml",
-      "sha256": "b7725e11f0e0650f9b7489ce78251605ac678662fb93eb5eb1c772f9bc86ecaa"
+      "sha256": "c5698251f839478a843f6cfaaacc7aba880c6850b6cfbd67a81191933ad5f46e"
     },
     {
       "target": "truenas",
@@ -141,7 +141,7 @@
     {
       "target": "unraid",
       "path": "apps/unraid/template/retnd.xml",
-      "sha256": "916b02992c8f4f942b3e374907785374960e7de8564cab263e5a8ef97d54c336"
+      "sha256": "9e6e6abbe32627cad7cb7c0a78945318ade0314420505eac30491e9ca23a0d57"
     },
     {
       "target": "zimaos",

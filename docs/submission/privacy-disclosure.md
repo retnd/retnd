@@ -21,7 +21,7 @@ one. After a file has been backed up, verified and committed on the NAS, retnd d
 file from the source, whether the source is an SFTP host or a local folder, but only when it
 can show that the file is still the one it copied. Over SFTP, where the host gives it no hash
 it often refuses and leaves the file alone; for a local folder the hash is always at hand, so
-expect the file to go. It does this for every backup set that is not `read_only`. A source
+expect the file to go. It does this for every artifact set that is not `read_only` (the default engine; an incremental set, one that uses the incremental engine, never deletes from its source). A source
 can be given `read_only` as the default for its sets, and a set's own `read_only` setting wins
 over the source's: a set with `read_only: false` under a read-only source is deleted from. A
 set that is `read_only` is never deleted from, and nothing else on a source is deleted: the only other
@@ -41,7 +41,7 @@ file fails the build.
 ## What does it connect to?
 
 Five classes of destination, and the administrator chooses every member of all five:
-the SFTP sources configured as backup sources (read from, deleted from after a verified backup in a set that is not `read_only` (a local folder source is deleted from the same way, with no network), and written
+the SFTP sources configured as backup sources (read from, deleted from after a verified backup in an artifact set that is not `read_only` (a local folder source is deleted from the same way, with no network), and written
 to when a recovery goes back to the source or a write check runs); any storage destination they configured to
 hold retained copies (an S3 bucket, or any endpoint that speaks the S3 API, which is also where
 an incremental repository lives for a set that uses the incremental engine); the hosts they
@@ -103,9 +103,9 @@ On the NAS, in locations the administrator picks at install time:
 ## Does any of it leave the NAS?
 
 Seven things. Six are there only because the administrator asked for them; the seventh, deleting
-from a source, is what a set that is not `read_only` does by design.
+from a source, is what an artifact set that is not `read_only` does by design.
 
-- Deleting a source file after its backup is verified, in a set that is not `read_only`,
+- Deleting a source file after its backup is verified, in an artifact set that is not `read_only`,
   as described above.
 
 - The account's own mail: an enrollment confirmation, a password-reset link, or a test
@@ -139,7 +139,8 @@ is reported to the project or to any third party.
 
 ## Data retention and deletion
 
-Retained artifacts are deleted only by the retention policy the administrator configured,
-and only after a plan they confirmed. Removing the application does not delete retained
+Retained artifacts are deleted by the retention policy the administrator configured, and only
+after a plan they confirmed, with one exception: a move to a storage tier deletes the copy on
+this machine, without asking again, once the copy on the tier is verified. Removing the application does not delete retained
 artifacts: they live outside the application's own state on purpose, and the removal
 procedure for every target states that explicitly.

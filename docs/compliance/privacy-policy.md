@@ -14,7 +14,7 @@ It deletes them. After a file has been backed up, verified and committed on the 
 deletes that file from the source, an SFTP host or a local folder, once it has shown that the file
 is still the one it copied. Over SFTP, where the host gives it no hash, it often refuses and leaves
 the file alone; for a local folder the hash is always at hand, so expect the file to go. It does this
-for every backup set that is not `read_only`. A source can carry `read_only` as the default for its
+for every artifact set that is not `read_only` (the default engine; an incremental set, one that uses the incremental engine, never deletes from its source). A source can carry `read_only` as the default for its
 sets, but a set's own `read_only` setting wins over it, so a set with `read_only: false` under a read-only
 source is deleted from. A set that is `read_only` is never deleted from. The other writes to a source are a tiny probe file a write check creates and
 removes, and the folder a recovery back to the source host adds, never over an existing file.
@@ -46,7 +46,7 @@ it sends nothing unless the operator selected that channel and named its URL (se
 The app does open outbound network connections, and it opens exactly the ones
 the operator configured. There are five kinds. SFTP sessions to the hosts named
 in the operator's own backup sets, made by the pinned rclone packages compiled
-into `/retnd` (they read from the source, delete from it after a verified backup in a set that
+into `/retnd` (they read from the source, delete from it after a verified backup in an artifact set that
 is not `read_only`, and, when a recovery goes back to it or a write check runs, write to it); SSH sessions to the hosts the operator listed under
 `workflows.exec_connections`, which need not be a backup source, where a workflow hook runs
 and receives its script and its environment; connections to a storage destination (an S3 bucket, or any endpoint
