@@ -27,7 +27,7 @@ const lastWrittenMarker = "object last written at unix "
 const (
 	occupiedReason  = "the destination key is taken by an object this journal has no record of, so nothing was written and the local copy was kept"
 	occupiedBackoff = 6 * time.Hour
-	OccupiedAdvice  = "That object may be the only copy of an older backup. Copy it somewhere else (another key, bucket or folder) and check it, then delete the original. Remove your copy once the new upload is verified."
+	OccupiedAdvice  = "That object may be the only copy of an older backup. Copy it somewhere else (another key, bucket or folder) and check your copy, then delete the original. Keep your copy: the new upload is this artifact, not that older backup. Delete it only when you know you don't need it."
 )
 
 type claimKey struct{}

@@ -452,8 +452,8 @@ object with the artifact's own bytes goes on and anything else is refused, which
 includes an encrypted copy that 0.8.1 had already started to write. If that
 happens to you, the object may be the unfinished copy of this very move, or it may be
 another installation's only copy of an older backup, and I can't tell which. Copy it
-somewhere else (another key, bucket or folder) and check it, then delete the original so the next cycle
-after the six hours writes the copy again. Remove your copy once the new upload is verified.
+somewhere else (another key, bucket or folder) and check your copy, then delete the original so the next cycle
+after the six hours writes the copy again. Keep your copy: the new upload is this artifact, not that older backup. Delete it only when you know you don't need it.
 An encrypted copy whose answer was lost at a provider that drops object metadata ends
 the same way, and is refused every six hours until somebody does this.
 
@@ -477,7 +477,7 @@ somebody else's object is sitting where this artifact belongs.
 What to do with a refusal:
 
 - The object is an older backup you want to keep: that object may be the only copy
-  of an older backup. Copy it somewhere else (another key, bucket or folder) and check it, then delete the original. Remove your copy once the new upload is verified. The next cycle after the six hours uploads the artifact.
+  of an older backup. Copy it somewhere else (another key, bucket or folder) and check your copy, then delete the original. Keep your copy: the new upload is this artifact, not that older backup. Delete it only when you know you don't need it. The next cycle after the six hours uploads the artifact.
 - The object is not needed: delete it, with the same wait.
 - You want to leave it: do nothing. The artifact stays on local disk only, and
   the move line keeps saying so.
@@ -542,7 +542,7 @@ an encrypted copy killed between the side file and the rename is still recognise
 resumed. The temporary file carries the first twelve characters of the claim id in its name
 (`.retnd-<claim>-<random>.partial`), so a `.partial` as big as the backup that a crash
 left behind can be told from anything else: the next upload of that move removes it, and so does
-the daemon's scheduled scrub once no move holds that claim. Only a crash's leftovers older than a day go: the sweep skips any file whose change time (ctime) is younger than 24 hours, so another installation's upload in progress in a shared folder is never touched. Where the platform has no usable change time nothing is deleted and the file is listed. A `.partial` that is not named like that is not mine, is
+the daemon's scheduled scrub once no move holds that claim. Only a crash's leftovers older than a day go: the sweep skips any file whose change time (ctime) is younger than 24 hours, so another installation's upload in progress in a shared folder is never touched. Where the platform has no usable change time nothing is deleted and the file is listed. exFAT keeps no change time, so after a remount a leftover can go before it is a day old (no upload survives a remount, so nothing is at risk). A `.partial` that is not named like that is not mine, is
 not removed and is listed as an unknown object. Names of 101 bytes and more get a shorter
 side-file and temporary name (a hash of the object's name), so a 255 byte file name still works.
 I ran this on a real vfat and a real exFAT loop mount (see the pull request for the result).

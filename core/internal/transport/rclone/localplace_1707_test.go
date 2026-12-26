@@ -493,3 +493,23 @@ func TestAFailedRenameLeavesNoReservationBehind_1707(t *testing.T) {
 		t.Fatalf("the retry after the failed rename: %v", err)
 	}
 }
+
+func TestAnAgedPartialOfALiveMoveStaysInTheSweep_1707(t *testing.T) {
+	const key = "retnd/production/pg/a.dump"
+	f := newFolder(t, true, bytes.Repeat([]byte("x"), 20000))
+	f.crashAt("partial-written")
+	if err := f.uploadKeepingHook(key, true); !errors.Is(err, errCrash) {
+		t.Fatal(err)
+	}
+	afterADay(t)
+	live := func(tag string) bool { return tag == claimTag(testClaim) }
+
+	n, err := f.a.SweepLeftovers(context.Background(), f.medium, "retnd/production/pg", live)
+
+	if err != nil || n != 0 {
+		t.Fatalf("a sweep removed %d (%v) of a partial whose move is still live, however old it is", n, err)
+	}
+	if len(f.files()) != 1 {
+		t.Fatalf("the folder holds %v, want the live move's partial", f.files())
+	}
+}

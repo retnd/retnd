@@ -13,7 +13,7 @@ import (
 	"github.com/retnd/retnd/core/internal/transport"
 )
 
-const advice1707 = "That object may be the only copy of an older backup. Copy it somewhere else (another key, bucket or folder) and check it, then delete the original. Remove your copy once the new upload is verified."
+const advice1707 = "That object may be the only copy of an older backup. Copy it somewhere else (another key, bucket or folder) and check your copy, then delete the original. Keep your copy: the new upload is this artifact, not that older backup. Delete it only when you know you don't need it."
 
 type landsThenFails struct {
 	placement.MediumStore
