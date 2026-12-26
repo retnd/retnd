@@ -165,6 +165,7 @@
           "RECOVERY_NO_COPY",
           "RECOVERY_COPY_NOT_FOUND",
           "RECOVERY_NOT_READABLE",
+          "RECOVERY_COPY_ENCRYPTED",
           "RECOVERY_LOCAL_COPY_CORRUPT",
           "RECOVERY_REMOTE_COPY_CORRUPT",
           "RECOVERY_NO_DIGEST",
@@ -313,6 +314,7 @@
           "RECOVERY_NO_COPY": "wire",
           "RECOVERY_COPY_NOT_FOUND": "wire",
           "RECOVERY_NOT_READABLE": "wire",
+          "RECOVERY_COPY_ENCRYPTED": "wire",
           "RECOVERY_LOCAL_COPY_CORRUPT": "wire",
           "RECOVERY_REMOTE_COPY_CORRUPT": "wire",
           "RECOVERY_NO_DIGEST": "wire",
@@ -450,6 +452,7 @@
             "RECOVERY_COST_NOT_ACKNOWLEDGED",
             "RECOVERY_NO_COPY",
             "RECOVERY_NOT_READABLE",
+            "RECOVERY_COPY_ENCRYPTED",
             "RECOVERY_NO_DIGEST",
             "RECOVERY_GRANT_USED",
             "RECOVERY_GRANT_EXPIRED",
@@ -10902,9 +10905,16 @@
       },
       "EncryptionForgetPrevious": {
         "type": "object",
-        "description": "One entry of previous_external_keys to remove. source must equal that entry's description, so two edits racing cannot remove the wrong one. Refused with ENCRYPTION_KEY_IN_USE while the entry still opens ACTIVE copies.",
+        "description": "One entry of previous_external_keys to remove. source must equal that entry's description, so two edits racing cannot remove the wrong one. Refused with ENCRYPTION_KEY_IN_USE while the entry still opens ACTIVE copies, or does not resolve while ACTIVE copies record a key no resolvable reference opens; give_up_keys names the keys whose copies the caller gives up for good.",
         "additionalProperties": false,
         "properties": {
+          "give_up_keys": {
+            "type": "array",
+            "description": "Ids of the keys whose ACTIVE copies the caller accepts will stop opening once this reference goes. A refusal names the keys and the copies; only the ids it names count.",
+            "items": {
+              "type": "string"
+            }
+          },
           "index": {
             "type": "integer"
           },
@@ -10916,6 +10926,19 @@
           "index",
           "source"
         ]
+      },
+      "EncryptionPolicyReset": {
+        "type": "object",
+        "description": "The optional body of POST /encryption/policy/reset. give_up_keys is the same confirmation forget_previous carries: the ids of the keys whose ACTIVE copies the caller accepts will stop opening.",
+        "additionalProperties": false,
+        "properties": {
+          "give_up_keys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
       },
       "EncryptionKeptReference": {
         "type": "object",
@@ -11530,7 +11553,7 @@
       },
       "ReencryptCandidate": {
         "type": "object",
-        "description": "One encrypted copy and what a run would do with it. destination_medium is the medium a run would write the new copy to (the one asked for, or, when none was, the first other configured medium the engine accepts for that copy, never local disk); verdict is would_reencrypt or refused; refusal is the stable reason code of a refusal (already_current, source_key_unavailable, same_medium, no_destination, not_required, key_unavailable, destination_unverifiable, no_room, source_unreadable, local_copy_gone, tier_still_selects or not_eligible) and reason is the sentence the run would refuse with. path is how a run would write the new copy: move (read the old remote copy through its own key) or upload_from_local (read the artifact's ACTIVE local copy, only when from_local was asked for).",
+        "description": "One encrypted copy and what a run would do with it. destination_medium is the medium a run would write the new copy to (the one asked for, or, when none was, the first other configured medium the engine accepts for that copy, never local disk); verdict is would_reencrypt or refused; refusal is the stable reason code of a refusal (already_current, source_key_unavailable, same_medium, no_destination, not_required, key_unavailable, destination_unverifiable, no_room, source_unreadable, local_copy_gone, tier_still_selects, not_eligible, set_disabled, set_not_configured or backup_not_complete) and reason is the sentence the run would refuse with. path is how a run would write the new copy: move (read the old remote copy through its own key) or upload_from_local (read the artifact's ACTIVE local copy, only when from_local was asked for).",
         "additionalProperties": false,
         "properties": {
           "artifact_id": {
@@ -24305,7 +24328,7 @@
             ]
           },
           "409": {
-            "description": "Refused: RECOVERY_COST_NOT_ACKNOWLEDGED, RECOVERY_NO_COPY, RECOVERY_NOT_READABLE, RECOVERY_NO_DIGEST, RECOVERY_USE_SNAPSHOT_RESTORE, RECOVERY_SOURCE_HOST_UNAVAILABLE, RECOVERY_SOURCE_HOST_READ_ONLY, RECOVERY_SOURCE_HOST_NOT_ACKNOWLEDGED. The first names the cost and starts nothing. The last is a backup set stored by the kopia engine, whose backups are restore points: use `retnd snapshot restore`. RECOVERY_SOURCE_HOST_NOT_ACKNOWLEDGED is a source target (issue #1191) whose target.acknowledged_destination is missing or no longer matches the destination as configured. RECOVERY_SOURCE_HOST_PROBE_LEFT_FILE is a write check that left its probe file on the source host; retnd does not treat that host as writable until the file named in the message is gone.",
+            "description": "Refused: RECOVERY_COST_NOT_ACKNOWLEDGED, RECOVERY_NO_COPY, RECOVERY_NOT_READABLE, RECOVERY_COPY_ENCRYPTED, RECOVERY_NO_DIGEST, RECOVERY_USE_SNAPSHOT_RESTORE, RECOVERY_SOURCE_HOST_UNAVAILABLE, RECOVERY_SOURCE_HOST_READ_ONLY, RECOVERY_SOURCE_HOST_NOT_ACKNOWLEDGED. The first names the cost and starts nothing. The last is a backup set stored by the kopia engine, whose backups are restore points: use `retnd snapshot restore`. RECOVERY_SOURCE_HOST_NOT_ACKNOWLEDGED is a source target (issue #1191) whose target.acknowledged_destination is missing or no longer matches the destination as configured. RECOVERY_SOURCE_HOST_PROBE_LEFT_FILE is a write check that left its probe file on the source host; retnd does not treat that host as writable until the file named in the message is gone.",
             "content": {
               "application/json": {
                 "schema": {
@@ -24317,6 +24340,7 @@
               "RECOVERY_COST_NOT_ACKNOWLEDGED",
               "RECOVERY_NO_COPY",
               "RECOVERY_NOT_READABLE",
+              "RECOVERY_COPY_ENCRYPTED",
               "RECOVERY_NO_DIGEST",
               "RECOVERY_USE_SNAPSHOT_RESTORE",
               "RECOVERY_SOURCE_HOST_UNAVAILABLE",
@@ -24710,7 +24734,7 @@
             ]
           },
           "409": {
-            "description": "Refused: RECOVERY_NOT_READABLE, RECOVERY_NO_DIGEST, RECOVERY_BUSY, RECOVERY_TARGET_EXISTS, RECOVERY_SOURCE_HOST_UNAVAILABLE, RECOVERY_SOURCE_HOST_READ_ONLY. RECOVERY_BUSY is a second request for a server-side (staging or storage) target while the first is still carrying it out; a download has no such state.",
+            "description": "Refused: RECOVERY_NOT_READABLE, RECOVERY_COPY_ENCRYPTED, RECOVERY_NO_DIGEST, RECOVERY_BUSY, RECOVERY_TARGET_EXISTS, RECOVERY_SOURCE_HOST_UNAVAILABLE, RECOVERY_SOURCE_HOST_READ_ONLY. RECOVERY_BUSY is a second request for a server-side (staging or storage) target while the first is still carrying it out; a download has no such state.",
             "content": {
               "application/json": {
                 "schema": {
@@ -24720,6 +24744,7 @@
             },
             "x-error-codes": [
               "RECOVERY_NOT_READABLE",
+              "RECOVERY_COPY_ENCRYPTED",
               "RECOVERY_NO_DIGEST",
               "RECOVERY_BUSY",
               "RECOVERY_TARGET_EXISTS",
@@ -28386,7 +28411,7 @@
             ]
           },
           "409": {
-            "description": "Refused: ENCRYPTION_KEY_IN_USE. forget_previous names an entry that still opens ACTIVE copies; the message names the key and the dry run that moves them.",
+            "description": "Refused: ENCRYPTION_KEY_IN_USE. forget_previous names an entry that still opens ACTIVE copies, or that does not resolve while ACTIVE copies record a key no resolvable reference opens; the message names the keys, the copies and the confirmation that gives them up. OPERATION_ALREADY_RUNNING: a forget_previous waits for the run lock, and a backup cycle holds it (in this process, or in another one writing copies on the same host).",
             "content": {
               "application/json": {
                 "schema": {
@@ -28395,7 +28420,8 @@
               }
             },
             "x-error-codes": [
-              "ENCRYPTION_KEY_IN_USE"
+              "ENCRYPTION_KEY_IN_USE",
+              "OPERATION_ALREADY_RUNNING"
             ]
           },
           "500": {
@@ -28436,7 +28462,17 @@
     "/encryption/policy/reset": {
       "post": {
         "operationId": "resetEncryptionPolicy",
-        "summary": "Remove the deployment's retained-copy encryption block, which resolves to off with no key provider. Copies already written stay encrypted and stay readable through their recorded keys.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EncryptionPolicyReset"
+              }
+            }
+          }
+        },
+        "summary": "Remove the deployment's retained-copy encryption block, which resolves to off with no key provider. Copies already written stay encrypted and stay readable through their recorded keys. Refused while a reference kept for reading, or the current external provider, still opens ACTIVE copies, with the refusal forget_previous gives; give_up_keys names the keys whose copies the caller gives up for good.",
         "tags": [
           "encryption"
         ],
@@ -28483,6 +28519,20 @@
             "x-error-codes": [
               "CSRF_TOKEN_MISSING",
               "CSRF_TOKEN_MISMATCH"
+            ]
+          },
+          "409": {
+            "description": "Refused: ENCRYPTION_KEY_IN_USE. A reference kept for reading, or the current external provider, still opens ACTIVE copies, or does not resolve while ACTIVE copies record a key no resolvable reference opens; the message names the keys, the copies and the confirmation that gives them up. OPERATION_ALREADY_RUNNING: a backup cycle holds the run lock, in this process or in another one writing copies on the same host.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "x-error-codes": [
+              "ENCRYPTION_KEY_IN_USE",
+              "OPERATION_ALREADY_RUNNING"
             ]
           },
           "500": {

@@ -5020,14 +5020,25 @@ export const httpApi: RetndApi = {
       ...(patch.keyProvider !== undefined ? { key_provider: toWireKeyProvider(patch.keyProvider) } : {}),
       ...(patch.suite !== undefined ? { suite: patch.suite } : {}),
       ...(patch.keepPrevious ? { keep_previous: true } : {}),
-      ...(patch.forgetPrevious ? { forget_previous: patch.forgetPrevious } : {})
+      ...(patch.forgetPrevious
+        ? {
+            forget_previous: {
+              index: patch.forgetPrevious.index,
+              source: patch.forgetPrevious.source,
+              ...(patch.forgetPrevious.giveUpKeys?.length ? { give_up_keys: patch.forgetPrevious.giveUpKeys } : {})
+            }
+          }
+        : {})
     };
     return request<WireEncryptionPolicy>("/encryption/policy", { method: "PATCH", body: JSON.stringify(body) }).then(
       fromWireEncryptionPolicy
     );
   },
-  resetEncryptionPolicy: () =>
-    request<WireEncryptionPolicy>("/encryption/policy/reset", { method: "POST" }).then(fromWireEncryptionPolicy),
+  resetEncryptionPolicy: (req) =>
+    request<WireEncryptionPolicy>("/encryption/policy/reset", {
+      method: "POST",
+      ...(req?.giveUpKeys?.length ? { body: JSON.stringify({ give_up_keys: req.giveUpKeys }) } : {})
+    }).then(fromWireEncryptionPolicy),
   setBackupSetEncryption: (source, set, override) => {
     const body: WireEncryptionOverride = {
       mode: override.mode,

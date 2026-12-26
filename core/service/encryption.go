@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -183,6 +184,7 @@ func encryptionPolicyOf(cfg *config.Config, lastKey func(secretref.Ref) string) 
 // EncryptionPolicy is GET /encryption/policy: the deployment's mode and key
 // provider, and what every backup set resolves to and why.
 func (b *BackupService) EncryptionPolicy(ctx context.Context) (apicontract.EncryptionPolicy, error) {
+	b.keys.recheckLocalReferences(ctx)
 	return b.policyAnswer(ctx, b.state.Load().inner.Config), nil
 }
 
@@ -192,9 +194,10 @@ func (b *BackupService) EncryptionPolicy(ctx context.Context) (apicontract.Encry
 // the active managed key's suite, or the build's default when there is no
 // active key. A managed provider reads the registry; an external one takes
 // the suite custody saw the last time it resolved the reference (the alert
-// tick's probe, a registration, a patch). A read never resolves a
-// reference itself: a command reference would run the operator's command
-// on every Settings load (the rule app/health.go states for health).
+// tick's probe, a registration, a patch). A read re-resolves file
+// and env references (recheckLocalReferences) and never a command reference,
+// which would run the operator's command on every Settings load (the rule
+// app/health.go states for health).
 func (b *BackupService) policyAnswer(ctx context.Context, cfg *config.Config) apicontract.EncryptionPolicy {
 	out := encryptionPolicyOf(cfg, b.keys.lastExternalKeyID)
 	out.Suite = b.effectiveSuite(ctx, cfg.RetainedCopyEncryption)
@@ -309,6 +312,17 @@ func (b *BackupService) PatchEncryptionPolicy(ctx context.Context, req apicontra
 	}
 	ctx, end := keycustody.WithResolutionSession(ctx)
 	defer end()
+	if req.ForgetPrevious != nil {
+		if !b.runOnce.TryLock() {
+			return apicontract.EncryptionPolicy{}, fmt.Errorf("%w: a backup cycle is in progress, and a copy it is writing cannot be counted yet; try again when it ends", ErrOperationAlreadyRunning)
+		}
+		defer b.runOnce.Unlock()
+		releaseCopies, err := b.holdCopyingStill()
+		if err != nil {
+			return apicontract.EncryptionPolicy{}, err
+		}
+		defer releaseCopies()
+	}
 	var kept, named *secretref.Ref
 	cfg, err := b.writeEncryptionConfig(func(cfg *config.Config) error {
 		blk, _ := cfg.DeclaredRetainedCopyEncryption()
@@ -334,7 +348,7 @@ func (b *BackupService) PatchEncryptionPolicy(ctx context.Context, req apicontra
 			blk.Suite = req.Suite
 		}
 		if f := req.ForgetPrevious; f != nil {
-			kept, err := b.forgetPrevious(ctx, blk.PreviousExternalKeys, *f)
+			kept, err := b.forgetPrevious(ctx, cfg, blk.PreviousExternalKeys, *f)
 			if err != nil {
 				return err
 			}
@@ -371,8 +385,28 @@ func (b *BackupService) PatchEncryptionPolicy(ctx context.Context, req apicontra
 // ResetEncryptionPolicy is POST /encryption/policy/reset: the deployment's
 // block is removed, which resolves to off with no provider and writes the
 // bytes a configuration that never mentioned the key would have.
-func (b *BackupService) ResetEncryptionPolicy(ctx context.Context) (apicontract.EncryptionPolicy, error) {
+func (b *BackupService) ResetEncryptionPolicy(ctx context.Context, req apicontract.EncryptionPolicyReset) (_ apicontract.EncryptionPolicy, err error) {
+	defer func() { err = classifyEncryption(err) }()
+	ctx, end := keycustody.WithResolutionSession(ctx)
+	defer end()
+	if !b.runOnce.TryLock() {
+		return apicontract.EncryptionPolicy{}, fmt.Errorf("%w: a backup cycle is in progress, and a copy it is writing cannot be counted yet; try again when it ends", ErrOperationAlreadyRunning)
+	}
+	defer b.runOnce.Unlock()
+	releaseCopies, err := b.holdCopyingStill()
+	if err != nil {
+		return apicontract.EncryptionPolicy{}, err
+	}
+	defer releaseCopies()
 	cfg, err := b.writeEncryptionConfig(func(cfg *config.Config) error {
+		blk, _ := cfg.DeclaredRetainedCopyEncryption()
+		dropped := slices.Clone(blk.PreviousExternalKeys)
+		if blk.KeyProvider != nil && blk.KeyProvider.External != nil {
+			dropped = append(dropped, *blk.KeyProvider.External)
+		}
+		if err := b.refuseWhileCopiesRemain(ctx, cfg, dropped, req.GiveUpKeys); err != nil {
+			return err
+		}
 		cfg.ClearDeclaredRetainedCopyEncryption()
 		return nil
 	})
@@ -453,7 +487,7 @@ func dropReference(kept []config.SecretSource, ref config.SecretSource) []config
 	return out
 }
 
-func (b *BackupService) forgetPrevious(ctx context.Context, kept []config.SecretSource, f apicontract.EncryptionForgetPrevious) ([]config.SecretSource, error) {
+func (b *BackupService) forgetPrevious(ctx context.Context, cfg *config.Config, kept []config.SecretSource, f apicontract.EncryptionForgetPrevious) ([]config.SecretSource, error) {
 	if f.Index < 0 || f.Index >= len(kept) {
 		return nil, fmt.Errorf("%w: there is no kept reference at index %d (%d are kept)", ErrInvalidRequest, f.Index, len(kept))
 	}
@@ -462,25 +496,127 @@ func (b *BackupService) forgetPrevious(ctx context.Context, kept []config.Secret
 	if ref.String() != f.Source {
 		return nil, fmt.Errorf("%w: the kept reference at index %d is %s, not %s; read the policy again", ErrInvalidRequest, f.Index, ref, f.Source)
 	}
-	store, err := b.keys.Store(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("service: opening key custody to count the copies the reference at index %d (%s) opens, so nothing was forgotten: %w", f.Index, ref, err)
-	}
-	if id, err := store.ExternalKeyID(ctx, ref); err == nil {
-		copies, err := b.journal.ActivePlacementsRecordingKey(ctx, id)
-		if err != nil {
-			return nil, fmt.Errorf("service: counting the copies that record key %s: %w", id, err)
-		}
-		if len(copies) > 0 {
-			return nil, fmt.Errorf("%w: the reference at index %d (%s) still opens %d ACTIVE copies under key %s; move them first with `retnd encryption reencrypt --key %s --dry-run`, or keep it",
-				placement.ErrKeyInUse, f.Index, ref, len(copies), id, id)
-		}
+	if err := b.refuseWhileCopiesRemain(ctx, cfg, []config.SecretSource{entry}, f.GiveUpKeys); err != nil {
+		return nil, err
 	}
 	out := append(kept[:f.Index:f.Index], kept[f.Index+1:]...)
 	if len(out) == 0 {
 		return nil, nil
 	}
 	return out, nil
+}
+
+func (b *BackupService) refuseWhileCopiesRemain(ctx context.Context, cfg *config.Config, dropped []config.SecretSource, giveUp []string) error {
+	if len(dropped) == 0 {
+		return nil
+	}
+	store, err := b.keys.Store(ctx)
+	if err != nil {
+		return fmt.Errorf("service: opening key custody to count the copies the references open, so nothing was forgotten: %w", err)
+	}
+	blocking := map[string][]model.CopyRef{}
+	cameBack := map[string]bool{}
+	var unresolved []secretref.Ref
+	for _, entry := range dropped {
+		ref := secretref.Ref{File: entry.File, Env: entry.Env, Command: entry.Command}
+		var wasDown bool
+		if last, ok := store.LastExternalKeyID(ref); ok {
+			reason, _, checked := store.LastExternalCheck(last)
+			wasDown = checked && reason != ""
+		}
+		id, err := store.ExternalKeyID(ctx, ref)
+		if err != nil {
+			unresolved = append(unresolved, ref)
+			continue
+		}
+		copies, err := b.journal.ActivePlacementsRecordingKey(ctx, id)
+		if err != nil {
+			return fmt.Errorf("service: counting the copies that record key %s: %w", id, err)
+		}
+		if len(copies) > 0 {
+			blocking[id] = copies
+			cameBack[id] = wasDown
+		}
+	}
+	{
+		reachable := map[string]bool{}
+		blk, _ := cfg.DeclaredRetainedCopyEncryption()
+		var configured []secretref.Ref
+		if blk.KeyProvider != nil {
+			configured = append(configured, blk.KeyProvider.ExternalRef())
+		}
+		for _, entry := range blk.PreviousExternalKeys {
+			configured = append(configured, secretref.Ref{File: entry.File, Env: entry.Env, Command: entry.Command})
+		}
+		for _, src := range cfg.Sources {
+			for _, bs := range src.BackupSets {
+				if o, declared := bs.DeclaredRetainedCopyEncryption(); declared && o.KeyProvider != nil {
+					configured = append(configured, o.KeyProvider.ExternalRef())
+				}
+			}
+		}
+		for _, ref := range configured {
+			if id, err := store.ExternalKeyID(ctx, ref); err == nil {
+				reachable[id] = true
+			}
+		}
+		keys, err := store.Keys(ctx)
+		if err != nil {
+			return fmt.Errorf("service: listing the keys to count the copies the references open: %w", err)
+		}
+		for _, k := range keys {
+			if k.Provider != keycustody.ProviderExternal || reachable[k.ID] {
+				continue
+			}
+			copies, err := b.journal.ActivePlacementsRecordingKey(ctx, k.ID)
+			if err != nil {
+				return fmt.Errorf("service: counting the copies that record key %s: %w", k.ID, err)
+			}
+			if len(copies) > 0 {
+				blocking[k.ID] = copies
+			}
+		}
+	}
+	var ids []string
+	for id := range blocking {
+		if !slices.Contains(giveUp, id) || cameBack[id] {
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	slices.Sort(ids)
+	var lines []string
+	for _, id := range ids {
+		var names []string
+		for i, c := range blocking[id] {
+			if i == 5 {
+				names = append(names, fmt.Sprintf("and %d more", len(blocking[id])-5))
+				break
+			}
+			names = append(names, c.String())
+		}
+		lines = append(lines, fmt.Sprintf("key %s, %d ACTIVE copies: %s", id, len(blocking[id]), strings.Join(names, ", ")))
+	}
+	why := "a reference still opens them"
+	for _, id := range ids {
+		if _, resolvedByDropped := cameBack[id]; !resolvedByDropped {
+			why = "no reference that resolves opens them any more (a file may now hold another key)"
+			break
+		}
+	}
+	if len(unresolved) > 0 {
+		why = fmt.Sprintf("%s does not resolve, so what it opens cannot be counted, and no reference that resolves opens them", unresolved[0])
+	}
+	for _, id := range ids {
+		if cameBack[id] && slices.Contains(giveUp, id) {
+			why = fmt.Sprintf("key %s was unreachable when you were asked and its reference opens it again now, so it was not given up; if you still want to give those copies up, repeat the command", id)
+			break
+		}
+	}
+	return fmt.Errorf("%w: %s; %s. Move them first with `retnd encryption reencrypt --key %s --dry-run`, or give them up for good (they will not open again) by repeating with --give-up-copies-of %s",
+		placement.ErrKeyInUse, strings.Join(lines, "; "), why, ids[0], strings.Join(ids, ","))
 }
 
 // ClearBackupSetEncryption is DELETE /backup-sets/{source}/{set}/encryption:
@@ -651,6 +787,7 @@ func (b *BackupService) keyStatus(ctx context.Context, store *keycustody.Store, 
 // never a recipient or a fingerprint: those are functions of the key.
 func (b *BackupService) ListEncryptionKeys(ctx context.Context) (apicontract.ListEncryptionKeysResponse, error) {
 	out := apicontract.ListEncryptionKeysResponse{Keys: []apicontract.EncryptionKeyStatus{}}
+	b.keys.recheckLocalReferences(ctx)
 	recs, err := b.keys.Keys(ctx)
 	if err != nil {
 		return out, fmt.Errorf("service: reading the key registry: %w", err)

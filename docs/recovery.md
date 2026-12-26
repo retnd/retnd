@@ -687,8 +687,22 @@ Two optional features change what a "copy" can be, and `recover` works with both
 
 - **Encrypted retained copies (EPIC N, #967), when present.** `recover` does not decrypt. It
   still requires what it reads to match the artifact's recorded *plaintext* digest, which a
-  ciphertext object cannot, so an encrypted copy is never counted as a recovery. Opening one
-  is `retnd encryption decrypt` ([below](#when-the-catalog-is-gone-and-some-copies-are-encrypted)).
+  ciphertext object cannot, so an encrypted copy is never counted as a recovery. It knows an
+  encrypted copy from its record and refuses it before reading a byte or spending any egress,
+  with `RECOVERY_COPY_ENCRYPTED` (exit 44, HTTP 409): the message names the key, the object and the exact
+  `retnd encryption decrypt` command, and the copy is not marked damaged. A plaintext copy of
+  the same backup, if there is one, is used as before; when that copy is bad or missing, the error
+  says so and also names the encrypted copy and how to open it. The command in the message uses
+  `--bundle <bundle>` for a managed key and `--identity <identity-file>` for an external key, which has
+  no bundle. Opening one is `retnd encryption decrypt`
+  ([below](#when-the-catalog-is-gone-and-some-copies-are-encrypted)).
+  Recovering several backups (`--set`, or several ids) counts a backup that is only encrypted as not recovered:
+  the plan and the summary list it as "encrypted, open by hand", apart from the ones that are not
+  restore points, and the exit status is 32 as for any file that was not recovered. A recovery test of such a
+  backup ends `could_not_complete` with a short reason that names the key, and never fails.
+  **After an upgrade:** a recovery test of an older version recorded a false "failed" for a backup whose
+  only copy is encrypted, and that record keeps holding retention's deletes for the backup until
+  `retnd encryption verify <source/backup-set/backup> --allow-egress` has run for it.
   With no copy encrypted there is nothing to decrypt and every claim on this page is still
   computable.
 - **Offline and removable media (EPIC P, #955), when present.** Whether a destination that
@@ -751,8 +765,8 @@ What it does that a shell loop over single recoveries does not:
   the files on disk. A cancelled run still writes it, with `"outcome": "cancelled"`.
 - **One failing file does not stop the rest.** A copy that fails its digest is reported
   failed, is not written, and the other files still arrive. The exit status is 0 when every
-  row was recovered and **32** when some were not (failed, needs a thaw, quarantined or
-  lost). A pre-flight refusal exits with the same per-code number a single recovery uses.
+  row was recovered and **32** when some were not (failed, needs a thaw, quarantined,
+  lost or only encrypted). A pre-flight refusal exits with the same per-code number a single recovery uses.
 - **An archived copy is still a thaw first.** With `--acknowledge-cost` one provider restore
   is started per archived backup and those rows are reported as *needs a thaw*; run the
   command again when they are readable.
@@ -1278,6 +1292,15 @@ ways forward, in this order:
    You lose the digest check on the way out (compare the file against the manifest's
    `checksum` yourself, using the hash its `checksum_algorithm` names), and you have not lost anything else. `recover` was never
    the only way to this file, only the way that checks it for you.
+
+### A rebuild brings back backups that retention deleted
+
+`retnd retention apply` removes a file and marks its copy GONE in the journal, but leaves the `<name>.manifest.json` beside it, and `catalog rebuild` reads
+every sidecar it finds. So after a rebuild, a backup that retention deleted on purpose has a row again, for a copy that is not there, and the
+next scrub marks it QUARANTINED and the set FAILING. The record that would explain the deletion was in the journal that was lost, so the rebuild
+cannot tell it from a real loss. Before you rebuild, move aside the sidecars of the backups retention deleted (the `DELETE` lines of what
+`retention apply` printed name them). If you already rebuilt, those rows stay: no command removes a backup row, and `quarantine reinstate`
+needs the file back, so the set stays FAILING for those names until a release adds a way to retire a row.
 
 ### When the catalog is gone and some copies are encrypted
 

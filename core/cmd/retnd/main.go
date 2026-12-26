@@ -510,8 +510,8 @@ commands:
                                                   point the provider at a new external key and keep the reference it
                                                   replaces for reading only, so the copies under its key keep opening.
                                                   Nothing is written under a kept reference. Routed, PATCH .../policy
-  encryption policy patch --forget-previous N [--json]
-                                                  drop the kept reference at index N, as encryption policy lists it.
+  encryption policy patch --forget-previous REFERENCE [--json]
+                                                  drop the kept reference named as encryption policy lists it (or its number).
                                                   Refused while it still opens ACTIVE copies. Routed, PATCH .../policy
   encryption backup-set <source/backup-set> --mode required --external-file P | --external-env V | --external-command CMD
                         --keep-previous [--json]

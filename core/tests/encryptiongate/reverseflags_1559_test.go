@@ -677,6 +677,7 @@ func TestEveryEncryptionFlagHasAScreenControlOrSaysWhyNot_1559(t *testing.T) {
 		"policy --suite":                {calledWith(policy, "suite")},
 		"policy --keep-previous":        {calledWith(policy, "keepPrevious")},
 		"policy --forget-previous":      {calledWith(policy, "forgetPrevious")},
+		"policy --give-up-copies-of":    {calledWith(policy, "giveUpKeys")},
 		"policy --managed":              {calledWith(policy, "managed")},
 		"policy --external-file":        external(policy, "file"),
 		"policy --external-env":         external(policy, "env"),

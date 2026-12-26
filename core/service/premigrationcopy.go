@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -15,58 +16,6 @@ import (
 
 	"github.com/retnd/retnd/core/internal/state"
 )
-
-// This file keeps a copy of the journal as it was just before a migration, on
-// disk, once that migration has succeeded (#1584).
-//
-// snapshot.go argues that the engine's own copy is in memory because the
-// moment it is used is a moment something has already failed, and a second
-// read off disk on that path is a second chance to fail. That argument is
-// about the failure path, and this is not on it. This runs only after the
-// migration has committed, from the bytes snapshotSQLite already holds, so it
-// does no read of the journal at all. The in-memory copy is still what undoes
-// a failed migration, and nothing here changes when restore can fire: the
-// engine never reads a retained copy back. It is there for a person, with the
-// steps in docs/install.md ("Rolling back a release that carried a
-// migration"), because only `install --mode upgrade` takes an archive and
-// anyone who upgrades by pulling an image gets nothing.
-//
-// What makes it safe to add:
-//
-//   - It cannot cost a migration its success. Every failure here (no room, a
-//     directory that will not be made, a write that fails) is logged at
-//     warning level and the start carries on, because the copy is a courtesy
-//     the engine did not promise. A half-written copy is removed, never left
-//     under a name an operator would trust.
-//   - It lives in the state directory, so it is on the same filesystem as the
-//     journal by construction and cannot be a copy that quietly landed on a
-//     different volume or a tmpfs. The write is checked against the free space
-//     there first, with headroom, so it does not push the journal's own
-//     filesystem into the state where SQLite cannot write.
-//   - It is private. The directory is 0700 and every file 0600, set
-//     explicitly rather than trusted to the umask.
-//   - It is written under a dot-name and renamed into place last, and the
-//     MANIFEST is the last file written, so a directory that carries the real
-//     name and a MANIFEST is a complete copy.
-//
-// The cap and the pruning order are fixed, not configurable:
-//
-//   - At most retainedCopyCap copies are kept, the new one included. Past that
-//     the oldest go first (by the time in the name, then by sequence), and
-//     each removal is logged with its path. The installer refuses past five
-//     archives instead, but an archive holds private keys and this holds a
-//     journal of lifecycle rows, and refusing here would mean the migration
-//     that just ran, the one whose way back matters most, is the one with no
-//     copy.
-//   - The copy just written is never removed, whatever its name sorts like.
-//   - Only a directory that matches the name this file writes AND holds a
-//     MANIFEST is ever counted or removed. Anything else in the state
-//     directory, including a directory an operator made with a similar name,
-//     is left alone and not counted.
-//   - A copy whose schema is above the newest migration this binary carries
-//     was made by a newer build (the operator rolled back, which is what these
-//     copies are for). This build cannot tell what that copy is the way back
-//     from, so it is never pruned and does not count toward the cap.
 
 const (
 	retainedCopyCap          = 5
@@ -104,24 +53,42 @@ func retainPreMigrationCopy(ctx context.Context, dbPath string, schemaBefore int
 	}
 	headroom := max(uint64(retainedMinHeadroomBytes), uint64(total))
 	if free, known := premigrationFreeBytes(dir); known && uint64(total)+headroom > free {
-		slog.WarnContext(ctx, "pre-migration copy of the journal skipped: not enough free space beside it",
+		slog.WarnContext(ctx, "the migration is refused: not enough free space beside the journal for a pre-migration copy of it",
 			"state_dir", dir, "needed_bytes", uint64(total)+headroom, "free_bytes", free)
 		return migrationCopy{Problem: fmt.Sprintf("there was not enough free space beside the journal in %s to keep a copy (%d bytes needed, %d free)", dir, uint64(total)+headroom, free)}
 	}
 
-	final, err := writeRetainedCopy(dir, dbPath, schemaBefore, snap, time.Now().UTC())
+	final, err := writeRetainedCopy(ctx, dir, dbPath, schemaBefore, snap, time.Now().UTC())
 	if err != nil {
-		slog.WarnContext(ctx, "pre-migration copy of the journal could not be written, the migration itself succeeded", "error", err)
+		slog.WarnContext(ctx, "the migration is refused: the pre-migration copy of the journal could not be written", "error", err)
 		return migrationCopy{Problem: fmt.Sprintf("the copy could not be written in %s: %v", dir, err)}
 	}
 	slog.InfoContext(ctx, "kept a copy of the journal as it was before the migration",
 		"path", final, "schema_before", schemaBefore, "bytes", total)
 
-	pruneRetainedCopies(ctx, dir, filepath.Base(final))
 	return migrationCopy{Path: final}
 }
 
-var partialCopyPattern = regexp.MustCompile(`^\.pre-migration-\d+$`)
+func (c migrationCopy) pruneOthers(ctx context.Context) {
+	if c.Path != "" {
+		pruneRetainedCopies(ctx, filepath.Dir(c.Path), filepath.Base(c.Path))
+	}
+}
+
+func (c migrationCopy) discard(ctx context.Context) {
+	if c.Path == "" {
+		return
+	}
+	if err := removeCopy(c.Path); err != nil {
+		slog.WarnContext(ctx, "the pre-migration copy of a migration that did not happen could not be removed", "path", c.Path, "error", err)
+		return
+	}
+	slog.InfoContext(ctx, "removed the pre-migration copy of a migration that did not happen", "path", c.Path)
+}
+
+var removeCopy = os.RemoveAll
+
+var partialCopyPattern = regexp.MustCompile(`^\.pre-migration-(verify-)?\d+$`)
 
 // sweepStalePartialCopies removes the dot-directories writeRetainedCopy leaves
 // when a process dies between making one and renaming it into place. Each holds
@@ -147,7 +114,7 @@ func sweepStalePartialCopies(ctx context.Context, dir string) {
 	}
 }
 
-func writeRetainedCopy(dir, dbPath string, schemaBefore int, snap *sqliteSnapshot, now time.Time) (string, error) {
+func writeRetainedCopy(ctx context.Context, dir, dbPath string, schemaBefore int, snap *sqliteSnapshot, now time.Time) (string, error) {
 	partial, err := os.MkdirTemp(dir, ".pre-migration-*")
 	if err != nil {
 		return "", fmt.Errorf("creating the copy directory in %s: %w", dir, err)
@@ -170,6 +137,9 @@ func writeRetainedCopy(dir, dbPath string, schemaBefore int, snap *sqliteSnapsho
 			return "", fmt.Errorf("writing %s: %w", filepath.Base(p), err)
 		}
 	}
+	if err := verifyRetainedCopy(ctx, dir, partial, filepath.Base(dbPath)); err != nil {
+		return "", err
+	}
 	manifest := fmt.Sprintf(`This is a copy of the journal as it was before a migration ran, kept by the engine.
 
 taken:          %s
@@ -177,9 +147,11 @@ schema_before:  %d
 files:          %s
 
 The engine never reads this directory. To go back to the build that held this
-schema, stop the stack and follow "Rolling back a release that carried a
-migration" in docs/install.md, using these files in place of an archive's
-state.db and state.db-wal. Leave state.db-shm out; SQLite rebuilds it.
+schema, follow runbook 6 in docs/incremental-runbooks.md: it swaps these files
+in and runs "retnd catalog rebuild" with the older build before its first start.
+"Rolling back a release that carried a migration" in docs/install.md alone skips
+that rebuild, and every file backed up since the migration then fails under the
+older build. Leave state.db-shm out; SQLite rebuilds it.
 `, now.Format(time.RFC3339), schemaBefore, strings.Join(retainedFileNames(snap), ", "))
 	if err := writeSyncedFile(filepath.Join(partial, retainedManifestName), []byte(manifest)); err != nil {
 		return "", fmt.Errorf("writing the manifest: %w", err)
@@ -206,6 +178,47 @@ state.db and state.db-wal. Leave state.db-shm out; SQLite rebuilds it.
 		return final, nil
 	}
 	return "", errors.New("no free name for the copy directory")
+}
+
+func verifyRetainedCopy(ctx context.Context, dir, partial, journalName string) error {
+	scratch, err := os.MkdirTemp(dir, ".pre-migration-verify-*")
+	if err != nil {
+		return fmt.Errorf("making a place to check the copy in %s: %w", dir, err)
+	}
+	defer os.RemoveAll(scratch)
+	entries, err := os.ReadDir(partial)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if err := linkOrCopy(filepath.Join(partial, e.Name()), filepath.Join(scratch, e.Name())); err != nil {
+			return fmt.Errorf("reading back %s: %w", e.Name(), err)
+		}
+	}
+	if err := state.IntegrityCheck(ctx, filepath.Join(scratch, journalName)); err != nil {
+		return fmt.Errorf("the copy does not open as a sound journal: %w", err)
+	}
+	return nil
+}
+
+func linkOrCopy(src, dst string) error {
+	if err := os.Link(src, dst); err == nil {
+		return nil
+	}
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		out.Close()
+		return err
+	}
+	return out.Close()
 }
 
 func retainedFileNames(snap *sqliteSnapshot) []string {
@@ -295,10 +308,16 @@ func pruneRetainedCopies(ctx context.Context, dir, keep string) {
 		}
 		return ours[i].seq < ours[j].seq
 	})
-	for excess := len(ours) - retainedCopyCap; excess > 0 && len(ours) > 0; {
-		oldest := ours[0]
-		ours = ours[1:]
-		if oldest.name == keep {
+	newest := make(map[int]string, len(ours))
+	for _, c := range ours {
+		newest[c.schema] = c.name
+	}
+	remaining := len(ours)
+	for _, oldest := range ours {
+		if remaining <= retainedCopyCap {
+			break
+		}
+		if oldest.name == keep || newest[oldest.schema] == oldest.name {
 			continue
 		}
 		path := filepath.Join(dir, oldest.name)
@@ -308,6 +327,6 @@ func pruneRetainedCopies(ctx context.Context, dir, keep string) {
 		}
 		slog.WarnContext(ctx, "removed the oldest pre-migration copy of the journal, past the cap",
 			"path", path, "cap", retainedCopyCap)
-		excess--
+		remaining--
 	}
 }

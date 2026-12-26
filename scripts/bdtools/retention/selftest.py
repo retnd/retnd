@@ -164,6 +164,7 @@ PACKAGES = (
 )
 
 PRUNE_GO = "core/internal/retention/prune.go"
+VALIDATE_MEDIUM_GO = "core/internal/app/validatemedium.go"
 LASTKNOWNGOOD_GO = "core/internal/retention/lastknowngood.go"
 LOCALCHECK_GO = "core/internal/reconcile/localcheck.go"
 REVALIDATE_GO = "core/internal/revalidate/revalidate.go"
@@ -188,6 +189,10 @@ def plant(old: str, new: str) -> tuple[str, str]:
 NO_ROW_LOOKUP = plant(
     "\tif c.explain == nil {\n\t\treturn localValidity{}, false, nil\n\t}",
     "\tif true {\n\t\treturn localValidity{}, false, nil\n\t}",
+)
+MEDIUM_VALIDATE_EXPLAINS_ANY_FAILURE = plant(
+    "\t\tif !result.Passed && result.Absent {\n",
+    "\t\tif !result.Passed {\n",
 )
 ABSENCE_NOT_REQUIRED = plant(
     "\t\tif !c.absent {\n\t\t\treturn \"\"\n\t\t}",
@@ -523,6 +528,10 @@ def body(root: Path, dry_run: bool) -> int:
         d = mutant("no-row-lookup")
         tracker.swap(d / LOCALCHECK_GO, NO_ROW_LOOKUP[0], NO_ROW_LOOKUP[1])
         expect_gate_fails(tracker, tally, "a decider that never looks the row up", d, "was deleted on purpose by retention and reads", DELETE_RECORD_PATTERN)
+
+        d = mutant("validate-medium-explains-any-failure")
+        tracker.swap(d / VALIDATE_MEDIUM_GO, MEDIUM_VALIDATE_EXPLAINS_ANY_FAILURE[0], MEDIUM_VALIDATE_EXPLAINS_ANY_FAILURE[1])
+        expect_gate_fails(tracker, tally, "validate on a medium copy that explains an object that is there and wrong", d, "a delete row does not excuse that", DELETE_RECORD_PATTERN)
 
         d = mutant("absence-not-required")
         tracker.swap(d / REVALIDATE_GO, ABSENCE_NOT_REQUIRED[0], ABSENCE_NOT_REQUIRED[1])
