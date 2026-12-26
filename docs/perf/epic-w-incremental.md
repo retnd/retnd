@@ -123,7 +123,8 @@ not depend on machine load, and a later change can add them after a repeat run.
 They come from MERCURY (linux/arm64 in a colima VM; `docker info` reported 8 CPUs and
 12,513,153,024 bytes of memory when I read it on 2026-12-25, and the records say go1.27.5),
 at commit `a1f6eee1e`, in a container that `dh.sh run` fences to its default share of the
-host, with the working directory on a Docker volume whose disk is an external drive.
+host. MERCURY's Docker disk had been moved to that machine's external drive before the recorded
+run; the records and `docker info` do not show it, it is the owner's statement.
 Every record has `workloads_before_in_process` at 0, so each resident-memory figure is of
 a process that ran one workload. The raw records are committed beside this page, as
 `docs/perf/epic-w-incremental/records-<workload>.jsonl`, byte for byte as the run wrote

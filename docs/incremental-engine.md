@@ -333,8 +333,9 @@ walk's own memory is flat (ADR 0008's table above), and the whole run's is not.
 | 5,000,000 | about 3.6 GiB | extrapolated |
 | 10,000,000 | about 6.9 GiB | extrapolated |
 
-The first two rows are the recorded medians on the host above. The other three are a
-straight line through them, and nobody has run 3 million entries. Past roughly 4 to 8
+The first two rows are the recorded medians on the host above. The other three come from
+the rounded formula (250 MiB plus 0.7 KiB per entry), not from a run, and nobody has run 3
+million entries. Past roughly 4 to 8
 million the walk's sets spill into temporary files, which in a container are a tmpfs and so
 memory again, so the real figure there could fall on either side of the line.
 

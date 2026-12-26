@@ -24,7 +24,7 @@ func TestTheEngineIsRecommendedOneGiBAndTheFormulaIsWrittenBesideIt_1706(t *test
 			t.Errorf("%s does not recommend 1Gi for the engine", path)
 		}
 
-		for _, want := range []string{"250 MiB plus 0.7 KiB", "512Mi covers about 200,000", "1Gi about 500,000", "2Gi for 1m"} {
+		for _, want := range []string{"250 MiB plus 0.7 KiB", "about 200,000 entries", "100,000 if most are directories", "1Gi about 500,000", "2Gi for 1m"} {
 			if !strings.Contains(text, want) {
 				t.Errorf("%s does not say %q beside the memory figure", path, want)
 			}
