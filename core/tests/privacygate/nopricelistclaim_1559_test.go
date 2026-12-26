@@ -6,11 +6,14 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/retnd/retnd/core/internal/testenv"
 )
 
 var priceListClaim = regexp.MustCompile("(?i)(hold|holds|has|have) no price list")
 
 func TestNoScreenOrAnswerSaysTheProductHoldsNoPriceListWhileTheBuildShipsOne_1559(t *testing.T) {
+	testenv.SkipIfCoreWithoutApps(t)
 	root := repoRoot(t)
 	if _, err := os.Stat(filepath.Join(root, "core/internal/storagecost/prices.json")); err != nil {
 		t.Skip("the build ships no price file, so the sentence would be true")

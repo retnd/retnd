@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/retnd/retnd/core/internal/testenv"
 )
 
 type listingDecision1707 struct {
@@ -46,6 +48,7 @@ var existingReaders1707 = map[string]string{
 }
 
 func TestEveryListingOfRecordsDecidesAboutDeletedBackups_1707(t *testing.T) {
+	testenv.SkipIfCoreWithoutApps(t)
 	root := filepath.Join("..", "..", "..")
 	call := regexp.MustCompile(`\.(ListByBackupSet|ListByState)\(`)
 	found := map[string]int{}

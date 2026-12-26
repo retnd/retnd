@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/retnd/retnd/core/internal/testenv"
 )
 
 func repoRoot(t *testing.T) string {
@@ -312,6 +314,7 @@ func compareLines(t *testing.T, kind string, found, listed map[string]string) {
 }
 
 func TestEveryPackageThatDialsOutHasAnEntryInTheOutboundRecord_1559(t *testing.T) {
+	testenv.SkipIfCoreWithoutApps(t)
 	root := repoRoot(t)
 	rec := readRecord(t, root)
 	lines := readMachineLines(t, root)
@@ -379,6 +382,7 @@ func goModules(t *testing.T, root string) map[string]bool {
 }
 
 func TestEveryDependencyThatCanDialIsClassifiedInTheOutboundRecord_1559(t *testing.T) {
+	testenv.SkipIfCoreWithoutApps(t)
 	root := repoRoot(t)
 	lines := readMachineLines(t, root)
 	direct := goModules(t, root)

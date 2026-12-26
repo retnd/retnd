@@ -209,6 +209,53 @@ expect_fail "the declared passthrough beside a moved port is still refused" "$r"
 r="$(make_cut_repo declared-env-value)"; printf 'RETND_INCREMENTAL_ENGINE=1\n' >> "$r/apps/b/compose/.env"; (cd "$r" && git commit -qam x)
 expect_fail "an env file that sets RETND_INCREMENTAL_ENGINE to a value is refused" "$r" "apps/b/compose/.env"
 
+# Guard 1 and the documentation the 0.9.0 cut changed on purpose (#1707): the
+# engine's recommended memory and its three sizing lines in the x-canonical-runtime
+# block of container/compose.yaml, and the one sentence about deleting the source
+# in the TrueNAS description and the Unraid overview. Those exact lines are not a
+# move. Any other value, key or setting beside them still is.
+make_docs_repo() {
+  local r
+  r="$(make_repo "$1")"
+  seed_release "$r" 0.7.2 true
+  printf 'x-canonical-runtime:\n  resources:\n    engine:\n      memory_idle: 128Mi\n      memory_recommended: 512Mi\n      cpu_recommended: "1"\n    web-ui:\n      memory_idle: 32Mi\n      memory_recommended: 128Mi\n' >> "$r/container/compose.yaml"
+  printf 'description: >-\n  Pulls backup artifacts, verifies\n  them, and keeps a durable\n  catalog of everything it holds.\n\nhome: x\n' > "$r/apps/truenas/catalog/app.yaml"
+  printf '<x>\n  <Repository>ghcr.io/retnd/retnd:0.7.2</Repository>\n  <Overview>\n    retnd keeps a durable catalog of everything it holds.\n  </Overview>\n</x>\n' > "$r/apps/unraid/template/retnd.xml"
+  (cd "$r" && git add -A && git commit -q -m "0.7.2" && git rev-parse HEAD > "$SANDBOX/$1.base")
+  add_0022 "$r"
+  seed_release "$r" 0.8.0 false
+  printf 'x-canonical-runtime:\n  resources:\n    engine:\n      memory_idle: 128Mi\n      memory_recommended: 1Gi\n      memory_sizing: 250 MiB plus 0.7 KiB each; 1Gi about 500,000, 2Gi for 1m\n      memory_sizing_cpus: sizes are for 4 CPUs; add up to 24Mi per CPU above 4, or use a cpuset\n      memory_sizing_512Mi: about 200,000 entries; 100,000 if most are directories wants 1Gi\n      cpu_recommended: "1"\n    web-ui:\n      memory_idle: 32Mi\n      memory_recommended: 128Mi\n' >> "$r/container/compose.yaml"
+  printf 'description: >-\n  Pulls backup artifacts, verifies\n  them, and keeps a durable\n  catalog of everything it holds. After a verified backup it deletes the\n  source file, in every set that is not read-only (an incremental set never\n  deletes from its source).\n\nhome: x\n' > "$r/apps/truenas/catalog/app.yaml"
+  printf '<x>\n  <Repository>ghcr.io/retnd/retnd:0.8.0</Repository>\n  <Overview>\n    retnd keeps a durable catalog of everything it holds. After a verified backup it deletes the source file, in every set that is not read-only (an incremental set never deletes from its source).\n  </Overview>\n</x>\n' > "$r/apps/unraid/template/retnd.xml"
+  printf '%s' "$r"
+}
+r="$(make_docs_repo docs-approved)"; (cd "$r" && git commit -qam "cut 0.8.0, the documented memory sizing and the source-delete sentence")
+expect_pass "control: the approved memory_recommended, sizing lines and source-delete sentence are not a move (#1707)" "$r"
+r="$(make_docs_repo docs-value)"; sed -i.bak 's/memory_recommended: 1Gi/memory_recommended: 2Gi/' "$r/container/compose.yaml" && rm -f "$r/container/compose.yaml.bak"; (cd "$r" && git commit -qam x)
+expect_fail "a memory_recommended other than the approved 1Gi is refused" "$r" "container/compose.yaml"
+r="$(make_docs_repo docs-sizing-value)"; sed -i.bak 's/250 MiB plus 0.7 KiB/300 MiB plus 0.7 KiB/' "$r/container/compose.yaml" && rm -f "$r/container/compose.yaml.bak"; (cd "$r" && git commit -qam x)
+expect_fail "a sizing line with another number is refused" "$r" "container/compose.yaml"
+r="$(make_docs_repo docs-webui)"; sed -i.bak 's/memory_recommended: 128Mi/memory_recommended: 512Mi/' "$r/container/compose.yaml" && rm -f "$r/container/compose.yaml.bak"; (cd "$r" && git commit -qam x)
+expect_fail "the web-ui memory_recommended moving is refused" "$r" "container/compose.yaml"
+r="$(make_docs_repo docs-new-key)"; sed -i.bak 's/^      cpu_recommended: "1"$/      memory_ceiling: 2Gi\n      cpu_recommended: "1"/' "$r/container/compose.yaml" && rm -f "$r/container/compose.yaml.bak"; (cd "$r" && git commit -qam x)
+expect_fail "a new memory key beside the approved ones is refused" "$r" "container/compose.yaml"
+r="$(make_docs_repo docs-mem-limit)"; printf '    mem_limit: 1g\n' >> "$r/container/compose.yaml"; (cd "$r" && git commit -qam x)
+expect_fail "an added mem_limit is refused" "$r" "container/compose.yaml"
+r="$(make_docs_repo docs-port)"; sed -i.bak 's/8080:8080/9999:8080/' "$r/container/compose.yaml" && rm -f "$r/container/compose.yaml.bak"; (cd "$r" && git commit -qam x)
+expect_fail "a moved port beside the approved lines is refused" "$r" "container/compose.yaml"
+r="$(make_docs_repo docs-volume)"; printf '    volumes: ["/data:/data"]\n' >> "$r/container/compose.yaml"; (cd "$r" && git commit -qam x)
+expect_fail "an added volume beside the approved lines is refused" "$r" "container/compose.yaml"
+r="$(make_docs_repo docs-user)"; printf '    user: "0:0"\n' >> "$r/container/compose.yaml"; (cd "$r" && git commit -qam x)
+expect_fail "a changed user beside the approved lines is refused" "$r" "container/compose.yaml"
+r="$(make_docs_repo docs-cap)"; printf '    cap_add: ["SYS_ADMIN"]\n' >> "$r/container/compose.yaml"; (cd "$r" && git commit -qam x)
+expect_fail "an added capability beside the approved lines is refused" "$r" "container/compose.yaml"
+r="$(make_docs_repo docs-prose-other)"; sed -i.bak 's/it deletes the$/it deletes everything/' "$r/apps/truenas/catalog/app.yaml" && rm -f "$r/apps/truenas/catalog/app.yaml.bak"; (cd "$r" && git commit -qam x)
+expect_fail "a changed source-delete sentence in the TrueNAS description is refused" "$r" "apps/truenas/catalog/app.yaml"
+r="$(make_docs_repo docs-prose-extra)"; printf '  It also phones home.\n' >> "$r/apps/truenas/catalog/app.yaml"; (cd "$r" && git commit -qam x)
+expect_fail "another sentence added to the TrueNAS description is refused" "$r" "apps/truenas/catalog/app.yaml"
+r="$(make_docs_repo docs-xml-extra)"; sed -i.bak 's/never deletes from its source)\./never deletes from its source). It also phones home./' "$r/apps/unraid/template/retnd.xml" && rm -f "$r/apps/unraid/template/retnd.xml.bak"; (cd "$r" && git commit -qam x)
+expect_fail "another sentence added to the Unraid overview is refused" "$r" "apps/unraid/template/retnd.xml"
+
 # Guard 2, the migration claim: 0022 and nothing else.
 msg='core/migrations must gain exactly'
 r="$(make_repo g2-none)"

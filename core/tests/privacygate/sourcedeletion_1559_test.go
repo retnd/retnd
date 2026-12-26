@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/retnd/retnd/core/internal/testenv"
 )
 
 func callsNamed(t *testing.T, root string, name string) map[string]int {
@@ -56,6 +58,7 @@ func callsNamed(t *testing.T, root string, name string) map[string]int {
 }
 
 func TestOnlyTheArtifactPipelineEverDeletesFromASource_1559(t *testing.T) {
+	testenv.SkipIfCoreWithoutApps(t)
 	root := repoRoot(t)
 	allowed := map[string]map[string]bool{
 		"DeleteRemote": {

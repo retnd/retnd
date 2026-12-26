@@ -23,6 +23,10 @@ const labelFor = async (page: Page, label: string): Promise<Locator> => {
   expect(id, label + " has no id for a <label for> to name").toBeTruthy();
   return page.locator(`label[for="${id}"]`);
 };
+const hoverFromAway = async (page: Page, target: Locator) => {
+  await page.mouse.move(1, 1);
+  await target.hover();
+};
 const patch = (flags: string) => "retnd settings observability patch " + flags;
 
 // Centres an element, clear of the terminal dock, and holds the frame a moment
@@ -64,7 +68,7 @@ test.describe("#1604 Observability card", () => {
 
     const label = await labelFor(page, "Log level");
     await expect(label).toHaveText("Log level");
-    await label.getByText("Log level", { exact: true }).hover();
+    await hoverFromAway(page, label.getByText("Log level", { exact: true }));
     const pop = page.locator(".tooltip__pop:not([hidden])");
     await expect(pop).toContainText("RETND_DEBUG");
     await expect(pop).toContainText("no restart");
@@ -95,7 +99,7 @@ test.describe("#1604 Observability card", () => {
 
     for (const label of ["Alert delivery", "Webhook format", "Plain http", "Refresh every (seconds)", "Expire after (seconds)"]) {
       const input = control(page, label);
-      await input.hover();
+      await hoverFromAway(page, input);
       const help = page.locator(".fieldhelp__pop:not([hidden])");
       await expect(help, label + " opened no field help").toHaveCount(1);
       await expect(help).toContainText("For example");
@@ -108,7 +112,7 @@ test.describe("#1604 Observability card", () => {
   test("#1604 the delivery tooltip says a receiver you switch to is not told about standing alerts", async ({ page }) => {
     await open(page, "/settings");
     await settle(page, alerts(page));
-    await (await labelFor(page, "Alert delivery")).hover();
+    await hoverFromAway(page, await labelFor(page, "Alert delivery"));
     const pop = page.locator(".tooltip__pop:not([hidden])");
     await expect(pop).toContainText("per channel setting, not per receiver");
     await expect(pop).not.toContainText("keeps what has already been announced");
@@ -132,7 +136,7 @@ test.describe("#1604 Observability card", () => {
       if (label) console.log("#1604 " + theme + " alert label " + label.ratio.toFixed(2) + ":1 (" + label.fg + " on " + label.bg + ")");
       for (const r of rows) expect(r.ratio, r.sel + " " + JSON.stringify(r.text)).toBeGreaterThanOrEqual(r.need);
 
-      await control(page, "Refresh every (seconds)").hover();
+      await hoverFromAway(page, control(page, "Refresh every (seconds)"));
       await expect(page.locator(".fieldhelp__pop:not([hidden])")).toHaveCount(1);
       const help = await contrastReport(page, ".fieldhelp__pop:not([hidden])");
       expect(help.length).toBeGreaterThan(2);
