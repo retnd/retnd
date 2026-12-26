@@ -700,7 +700,16 @@ digest to the recorded one; this is the check behind "Verified recoverable".
 
 What this build does **not** do: `retnd recover`, `retnd fetch` and `retnd restore` do not
 decrypt. `retnd recover` reads a medium copy and compares what it reads to the plaintext digest,
-which a ciphertext object cannot match. Opening a copy to a file is its own verb, below.
+which a ciphertext object cannot match, so it refuses an encrypted copy up front with
+`RECOVERY_COPY_ENCRYPTED` instead of reading it: the message names the key id and the object and
+gives the `retnd encryption decrypt` command with the recorded digests filled in, nothing is read
+or billed, and the copy is not marked damaged (a plaintext copy of the same backup is used as
+before; when that plaintext copy is bad or missing, the error also names the encrypted one). Opening a copy to a file is its own verb, below.
+The command it prints has `--bundle <bundle>` for a managed key and `--identity <identity-file>` for an
+external key, which has no bundle. Recovering several backups exits 32 when some are only encrypted, and says
+"encrypted, open by hand" for them. **After an upgrade:** a false "failed" that a recovery test of an older
+version recorded for a backup whose only copy is encrypted keeps holding retention's deletes for it until
+`retnd encryption verify <source/backup-set/backup> --allow-egress` has run.
 
 **Without a catalog, or without a deployment at all.** `retnd encryption decrypt` opens one copy
 into one file and reads no configuration and no state database, so the binary, the object, the

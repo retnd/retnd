@@ -42,6 +42,7 @@ const NEXT: Record<string, { next: string; retryable: boolean }> = {
   RECOVERY_LOCAL_COPY_CORRUPT: { next: "The copy on this host failed its digest, so nothing was delivered. Try another copy if the backup has one.", retryable: false },
   RECOVERY_REMOTE_COPY_CORRUPT: { next: "The destination returned bytes that do not match what was recorded, so nothing was delivered. Try another copy if the backup has one.", retryable: false },
   RECOVERY_NOT_READABLE: { next: "The copy cannot be read right now. If it is archived, wait for the provider restore to finish.", retryable: false },
+  RECOVERY_COPY_ENCRYPTED: { next: "Recover does not decrypt. Fetch the object and open it with retnd encryption decrypt, using the key's recovery bundle. The message has the command.", retryable: false },
   RECOVERY_NO_COPY: { next: "This backup has no copy to recover yet.", retryable: false },
   RECOVERY_COPY_NOT_FOUND: { next: "The copy asked for is not one of this backup's copies.", retryable: false },
   RECOVERY_NO_DIGEST: { next: "No digest was recorded for this backup, so a read could not be checked and nothing was started.", retryable: false },

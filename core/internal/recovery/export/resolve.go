@@ -31,24 +31,53 @@ import (
 // is refused on the same terms and asks for exactly one thaw when
 // acknowledged. The refusal is a return value: it starts nothing.
 func Resolve(copies []Copy, req ResolveRequest) (Resolution, error) {
-	active := make([]Copy, 0, len(copies))
+	res, err := resolve(copies, req)
+	if err != nil {
+		return res, err
+	}
+	var alt *EncryptedRefusal
 	for _, c := range copies {
-		if c.Active {
+		if c.Active && c.Encryption != nil && (alt == nil || c.Medium < alt.Medium) {
+			alt = &EncryptedRefusal{Medium: c.Medium, CopyEncryption: *c.Encryption}
+		}
+	}
+	res.Alternative = alt
+	return res, nil
+}
+
+func resolve(copies []Copy, req ResolveRequest) (Resolution, error) {
+	active := make([]Copy, 0, len(copies))
+	var encrypted []Copy
+	for _, c := range copies {
+		switch {
+		case !c.Active:
+		case c.Encryption != nil:
+			encrypted = append(encrypted, c)
+		default:
 			active = append(active, c)
 		}
 	}
-	if len(active) == 0 {
+	if len(active) == 0 && len(encrypted) == 0 {
 		return Resolution{}, ErrNoCopy
 	}
 
 	named := req.Copy != "" && req.Copy != BestAvailable
 	if named {
+		for _, c := range encrypted {
+			if c.Medium == req.Copy {
+				return Resolution{}, refusalFor(c)
+			}
+		}
 		for _, c := range active {
 			if c.Medium == req.Copy {
 				return decide(c, req)
 			}
 		}
 		return Resolution{}, ErrCopyNotFound
+	}
+	if len(active) == 0 {
+		sort.SliceStable(encrypted, func(i, j int) bool { return encrypted[i].Medium < encrypted[j].Medium })
+		return Resolution{}, refusalFor(encrypted[0])
 	}
 
 	sort.SliceStable(active, func(i, j int) bool { return better(active[i], active[j]) })
@@ -84,6 +113,10 @@ func Resolve(copies []Copy, req ResolveRequest) (Resolution, error) {
 		}
 	}
 	return Resolution{}, ErrNotReadable
+}
+
+func refusalFor(c Copy) error {
+	return &EncryptedRefusal{Medium: c.Medium, CopyEncryption: *c.Encryption}
 }
 
 // decide applies the readability and cost rules to one explicitly named

@@ -402,11 +402,12 @@ function PreFlight({ plan, failure, sinceMissing }: { plan: RecoverManyPlan | nu
   if (failure) return <div role="alert" data-testid="preflight-failure" className="aop__alert">{failure}</div>;
   if (!plan) return <div role="status" data-testid="preflight" aria-busy="true" style={{ color: "var(--text-2)" }}>Asking the host what would be recovered...</div>;
   const t = plan.totals;
+  const encrypted = plan.items.filter((i) => i.code === "RECOVERY_COPY_ENCRYPTED").length;
   return (
     <section className="aop" aria-label="Pre-flight" data-testid="preflight">
       <strong>Pre-flight: nothing has been read yet</strong>
       <div data-testid="preflight-summary">
-        {t.count + " backups: " + t.ready + " to recover (" + bytes(t.bytes) + "), " + t.needsThaw + " need a thaw, " + t.quarantined + " quarantined, " + t.unrecoverable + " lost, " + t.skipped + " not restore points."}
+        {t.count + " backups: " + t.ready + " to recover (" + bytes(t.bytes) + "), " + t.needsThaw + " need a thaw, " + t.quarantined + " quarantined, " + t.unrecoverable + " lost, " + (t.skipped - encrypted) + " not restore points, " + encrypted + " encrypted, open by hand."}
       </div>
       {plan.freeBytes !== undefined ? (
         <div style={{ color: "var(--text-2)" }} data-testid="preflight-space">
@@ -459,6 +460,7 @@ function Running({ phase }: { phase: Extract<Phase, { k: "running" }> }) {
 function Summary({ result }: { result: RecoverManyResult }) {
   const t = result.totals;
   const problems = result.items.filter((i) => i.status !== "recovered");
+  const encrypted = result.items.filter((i) => i.code === "RECOVERY_COPY_ENCRYPTED").length;
   return (
     <section className="aop" aria-label="Recovery result" data-testid="result" data-cancelled={result.cancelled ? "true" : "false"} role="status">
       <strong className="aop__outcome">
@@ -467,7 +469,8 @@ function Summary({ result }: { result: RecoverManyResult }) {
       <ul className="rset__counts" data-testid="result-counts">
         <li>{"Recovered: " + t.recovered}</li>
         <li>{"Failed: " + t.failed}</li>
-        <li>{"Skipped: " + t.skipped}</li>
+        <li>{"Skipped: " + (t.skipped - encrypted)}</li>
+        <li>{"Encrypted, open by hand: " + encrypted}</li>
         <li>{"Needs a thaw: " + t.needsThaw}</li>
         <li>{"Quarantined: " + t.quarantined}</li>
         <li>{"Lost: " + t.unrecoverable}</li>

@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - The incremental engine's memory is measured, stated and budgeted (#1706). A whole run needs about 250 MiB plus 0.7 KiB for every file and directory in the tree (298 MiB at 100,000 entries and 827 MiB at 1,000,000 on the benchmark host). The aim that it stay flat within 1.5 times failed (2.8 times) and is replaced by a budget the recorded run meets: wide-1m at or under 1,000 MiB, and at most 0.75 KiB per entry. The compose file and the installer recommend `1Gi` for the engine instead of `512Mi`, and `--engine`, the twin plan and the wizard say what the incremental engine needs. Sizing with headroom: about 200,000 entries in 512 MiB, 500,000 in 1 GiB, and a million wants 2 GiB. A container too small for its tree is killed by the kernel without a line from retnd (nothing stored is lost): bringing the per-entry cost down and warning before that happens are #1860.
+- `retnd recover` (every target, the browser download, a recovery of several and its plan, and the recovery test) now knows an encrypted copy from its record and refuses it before reading a byte, with `RECOVERY_COPY_ENCRYPTED` (exit 44, HTTP 409): it names the key and the object and prints the `retnd encryption decrypt` command, instead of failing with a size or checksum mismatch. Recover still does not decrypt. A plaintext copy of the same backup is used as before, and the encrypted one is never marked damaged. The pre-download check of a destination's own checksum now compares an encrypted copy's ciphertext with its recorded stored digest, not the plaintext digest, so it can no longer report a good encrypted copy as corrupt. Recovering several backups exits 32 and lists a backup that is only encrypted as "encrypted, open by hand" instead of exiting 0 with it counted as skipped; the printed command uses `--identity` for an external key (it has no bundle); a bad or missing plaintext copy beside an encrypted one says the encrypted one exists and how to open it; a journal that cannot say whether a copy is encrypted fails the recovery instead of reading it as plaintext; and the recovery test's reason for it is one short sentence. After an upgrade: a false "failed" that a recovery test of an older version recorded for a backup whose only copy is encrypted keeps holding retention's deletes for it until `retnd encryption verify <source/backup-set/backup> --allow-egress` has run (#1559).
 - Snapshot retention now reads the restore point it keeps in full, in the same operation, before it deletes an older snapshot of the same backup set, the way file retention does. Every apply that is about to delete something reads it again: no earlier read, no run's own verification and no operator verification stands in for it. The engine reads every file in it back, checks it and proves its packs are there, paced by `assurance.scrub.max_read_rate` for a local repository and counted as `snapshot_read`; the plan says the apply reads it first, with its size and the time that takes at the configured rate. Any file that fails to read means the read is not good and nothing is deleted; the next apply reads again. A repository that stops answering is incomplete, never damage, and the findings so far stay in the reason. A damaged restore point deletes nothing and is recorded; a read that could not run (cancelled, repository offline, no bytes read for 15 minutes; waiting for the read limiter does not count) deletes nothing and is not recorded as damage. Bad news recorded while the read runs holds that apply: a verification at any level that finds damage and a restore that fails reading content. The snapshot that was read has to still be in the repository and still good before every delete. The plan, the result, `retnd snapshot retention`, the operation result and the page say which, including a failure after the 202 and the reason the deletes were held. The apply answers `202` and goes on in the background when the read takes longer than a second, it does not hold the cycle lock while it reads, an operator can cancel it (a cancel answered before the first delete deletes nothing more), the warning is logged when the 15 minute limit fires, and a second apply for the same set is refused while one is reading. A newer snapshot arriving during the read does not make the confirmed deletes stale, as long as nothing else changed: the snapshot that was read is never deleted by that apply. A restore point whose reads keep not finishing is logged as a `snapshot_restore_point_unfinished` warning (#1844).
 - Snapshot retention refuses a new read of a backup set (on the same storage) while an earlier read that was given up on after the 15 minute limit is still blocked in a storage call, and says so, instead of starting another one on top of it (follow-up to #1844).
 
@@ -54,7 +55,7 @@ Worth reading before you upgrade:
 - Saving the Drives or Storage prices card in Settings writes the new `drives` or `storage_costs`
   key. 0.8.1 and older refuse those as unknown keys, so take them out before rolling back. Nothing
   writes them until you press Save, and an install that never does is untouched.
-- A config that carries the new `drives:` block is refused by 0.8.1 and older as an unknown key. A deployment without the block is untouched and reads no drive. To roll back, delete the block by hand. The new journal table `drive_readings` (migration 0025) stays behind and older releases never read it. See `docs/drive-life.md`.
+- A config that carries the new `drives:` block is refused by 0.8.1 and older as an unknown key. A deployment without the block is untouched and reads no drive. To roll back, delete the block by hand. The new journal table `drive_readings` (migration 0025) belongs to the journal change named below, and that one is a door of its own. See `docs/drive-life.md`.
 
 - A config that carries the new `assurance.priority` key (global, or in a backup set's own `assurance`
   block) is refused by 0.8.1 and older as an unknown key. The key is only written when somebody
@@ -64,8 +65,8 @@ Worth reading before you upgrade:
 - A config that carries the new `assurance.scrub.read_budget_per_day` key is refused by 0.8.1 and
   older as an unknown key. Only a config somebody wrote it into has it, so a deployment that
   never did is untouched; to roll back, delete the key by hand. This release also adds
-  migrations (`0026_scrub_budget_ledger.sql`, `0027_scrub_budget_changed_bytes.sql`) that an older build does not know about, so roll back
-  from a copy of the state directory, as you would for any migration.
+  migrations (`0026_scrub_budget_ledger.sql`, `0027_scrub_budget_changed_bytes.sql`) that an older build does not know about, and the
+  migrations bullet below says how to go back from them.
 
 - A config that carries the new `assurance.scrub.max_read_rate` key is refused by 0.8.1 and older as an
   unknown key. Nothing writes it unless you set it, so a deployment that never did is untouched; to
@@ -119,10 +120,35 @@ Worth reading before you upgrade:
   the bucket, and an older build looks for it under the backup root and finds nothing. Roll back
   only a deployment whose domains don't name a medium, or copy the repository down first. A
   config that doesn't set it is untouched.
-- This release adds migration 0024 (`local_content_checks`, #1821), one additive table. A build
-  older than this one refuses a `state.db` that has been migrated past it, so to roll back put
-  back the `pre-migration-<UTC time>-schema23/` copy of the journal that the upgrade keeps beside
-  `state.db`. Nothing else is rewritten: no backup, hash or manifest changes.
+- This release adds migrations 0024 to 0028 (`local_content_checks` #1821, `drive_readings` #1826, the
+  scrub budget ledger #1823 with its `changed_bytes` column, and the snapshot reads table), all additive.
+  That is a one-way door for the journal: 0.8.1 and older refuse a `state.db` that has been migrated past
+  them with "database schema is newer than this binary's migrations", whatever `config.yaml` says. The way
+  back is the `pre-migration-<UTC time>-schema23/` copy of the journal that the first start that migrates
+  keeps beside `state.db`, and runbook 6 has the steps, with the config keys named above taken out first.
+  Every start that migrates an existing journal keeps that copy first, the daemon and every command alike,
+  opens and integrity-checks it, and refuses to migrate (leaving the journal as it was) when the copy can't
+  be made, for lack of room or because the directory can't be written. Before this, the copy was a
+  courtesy that a full disk skipped, and `retnd check` migrated without one. `retnd check` now leaves a
+  journal that needs a migration alone and says so. A start that dies over and over keeps at most five
+  copies and never pushes out the newest copy of an older schema. The copy needs the journal's size plus
+  about 100 MiB of memory and twice the journal's size free on disk. With too little disk the start refuses
+  and says so. With too little memory the kernel kills it without a message from retnd. The journal is
+  untouched either way (install.md has the numbers).
+- **Going back to 0.8.1 costs something, and runbook 6 says what to do about it** (#1707). The journal goes
+  back to the day you upgraded, and 0.8.1's `snapshot list` shows none of the snapshots taken since, though
+  `snapshot restore --snapshot <id>` still restores any of them. Every file an artifact set backed up since
+  the upgrade is a file 0.8.1 has no row for, so it refuses to overwrite it ("refusing to overwrite an
+  existing final-name file") and the file reads FAILED. Run `retnd catalog rebuild` with 0.8.1 before its
+  first cycle, after the journal is put back, and nothing fails: it gives those files their rows again,
+  including the ones whose source this build already removed. After a first cycle the rebuild still gives
+  back a file whose source is gone, and a file that already went FAILED needs the per-file step in
+  the runbook. The journal you put back has to be owned by `PUID:PGID`, or 0.8.1 can't open it. Run it for every set. A set
+  that isn't read-only and sends copies to a medium, encrypted or not, reads QUARANTINED_LOST under 0.8.1 for the files
+  backed up since the upgrade (a label, nothing is deleted), and going forward again puts the migrated journal back, which
+  clears it. Skipping the rebuild for those sets loses data: 0.8.1 has no row for the name, and when the source writes it
+  again it uploads over the only copy on the medium. What 0.8.1 backed up meanwhile is not in the migrated journal, and
+  the runbook says what to do about it per kind of set. Going forward needs the same rebuild, run with this build before it starts: without it the new build has no row for a name 0.8.1 took, and uploads over the copy on the medium when the source writes the name again.
 
 ### Added
 
@@ -220,6 +246,8 @@ Worth reading before you upgrade:
   A Suite D run that is killed (stall, cap, a signal or the outer bound) removes the S3 servers it
   started, and one that ends on its own leaves another run's servers alone.
   The arm64 half is one run by hand on the Mac at the release tree, recorded in the release PR.
+
+- **A release is refused while EPIC W is open** (#1707). `require-epic-w-closed` in `release.yml` runs `scripts/release/check-epic-w-closed.sh` next to the other EPIC closing checks, and `publish` needs it. It refuses while a matrix row is BLOCKED or a box of the epic's Phase 2 exit gate is unticked, and a PARTIAL or BY HAND row has to be named under "Known limits at the close" in the epic's document. Nothing about a running deployment changes.
 
 - **The first create can declare the repository domain it names** (#1707). A fresh install
   couldn't take the default engine: a local source defaults to kopia, kopia needs a domain, and
