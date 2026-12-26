@@ -590,10 +590,14 @@ func TestTheSidecarIsRefreshedWithTheEncryptedCopyBeforeTheSourceGoes_992(t *tes
 func TestASidecarThatCannotBeWrittenKeepsTheSourceAndTheNextCycleCompletes_992(t *testing.T) {
 	f := newEncryptedFixture(t, fixtureOpts{})
 	path := writeSidecar(t, f.fixture)
-	block := path + ".tmp"
-	if err := os.Mkdir(block, 0o700); err != nil {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes into a read-only folder")
+	}
+	folder := filepath.Dir(path)
+	if err := os.Chmod(folder, 0o500); err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = os.Chmod(folder, 0o700) })
 
 	report := f.runCycle()
 	f.guard.fail()
@@ -607,7 +611,7 @@ func TestASidecarThatCannotBeWrittenKeepsTheSourceAndTheNextCycleCompletes_992(t
 		t.Errorf("destination placement is GONE: %+v", p)
 	}
 
-	if err := os.Remove(block); err != nil {
+	if err := os.Chmod(folder, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	report = f.runCycle()
