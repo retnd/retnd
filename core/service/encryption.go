@@ -538,7 +538,7 @@ func (b *BackupService) refuseWhileCopiesRemain(ctx context.Context, cfg *config
 			cameBack[id] = wasDown
 		}
 	}
-	if len(unresolved) > 0 {
+	{
 		reachable := map[string]bool{}
 		blk, _ := cfg.DeclaredRetainedCopyEncryption()
 		var configured []secretref.Ref
@@ -600,6 +600,12 @@ func (b *BackupService) refuseWhileCopiesRemain(ctx context.Context, cfg *config
 		lines = append(lines, fmt.Sprintf("key %s, %d ACTIVE copies: %s", id, len(blocking[id]), strings.Join(names, ", ")))
 	}
 	why := "a reference still opens them"
+	for _, id := range ids {
+		if _, resolvedByDropped := cameBack[id]; !resolvedByDropped {
+			why = "no reference that resolves opens them any more (a file may now hold another key)"
+			break
+		}
+	}
 	if len(unresolved) > 0 {
 		why = fmt.Sprintf("%s does not resolve, so what it opens cannot be counted, and no reference that resolves opens them", unresolved[0])
 	}

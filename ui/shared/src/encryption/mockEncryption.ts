@@ -61,6 +61,7 @@ export const ENCRYPTION_SCENARIOS = [
   "encryption-external-stranded",
   "encryption-external-file-gone",
   "encryption-external-given-up",
+  "encryption-external-file-back",
   "encryption-external-unchecked",
   "encryption-external-writer",
   "encryption-external-newer",
@@ -172,7 +173,7 @@ function externalKeys(scenario: string): EncryptionKey[] {
       externalKey(X_NEW, { createdAt: "2026-11-02T08:00:00Z", copiesRecording: 31 })
     ];
   }
-  if (scenario === "encryption-external-file-gone") {
+  if (scenario === "encryption-external-file-gone" || scenario === "encryption-external-file-back") {
     return [
       externalKey(X_OLD, {
         status: "superseded", createdAt: "2026-06-14T08:00:00Z", resolvable: false, resolvability: "unreachable",
@@ -216,7 +217,7 @@ function keptReferences(scenario: string): KeptReference[] {
   if (scenario === "encryption-external-stranded") {
     return [{ index: 0, source: "env RETND_OLD_KEY", lastKeyId: null }];
   }
-  if (scenario === "encryption-external-file-gone") {
+  if (scenario === "encryption-external-file-gone" || scenario === "encryption-external-file-back") {
     return [{ index: 0, source: OLD_REFERENCE, lastKeyId: X_OLD }];
   }
   if (scenario === "encryption-external-forgettable") {
@@ -249,6 +250,7 @@ export function createMockEncryption(scenario: string, setIds: () => string[], m
   const on = scenario.startsWith("encryption-");
   const ext = isExternalScenario(scenario);
   const externalProvider = ext && scenario !== "encryption-external-orphan" && scenario !== "encryption-external-given-up";
+  let fileBackRefused = false;
   let mode: EncryptionPolicy["mode"] = on ? "required" : "off";
   const unresolved = scenario === "encryption-external-unchecked" || scenario === "encryption-external-set-empty";
   let providerKeyId: string | null = externalProvider ? (scenario === "encryption-external-replace" ? X_OLD : unresolved ? X_UNCHECKED : X_NEW) : null;
@@ -350,6 +352,10 @@ export function createMockEncryption(scenario: string, setIds: () => string[], m
         }
         if (unresolved) {
           const giveUp = patch.forgetPrevious.giveUpKeys ?? [];
+          if (scenario === "encryption-external-file-back" && giveUp.length > 0 && !fileBackRefused) {
+            fileBackRefused = true;
+            return Promise.reject(refuse("ENCRYPTION_KEY_IN_USE", "keycustody: key " + giveUp[0] + " was unreachable when you were asked and its reference opens it again now, so it was not given up; if you still want to give those copies up, repeat the command"));
+          }
           const stranded = keys.filter((k) => k.provider === "external" && k.copiesRecording > 0 && k.resolvability !== "resolves" && !giveUp.includes(k.id));
           if (stranded.length > 0) {
             return Promise.reject(refuse(

@@ -128,6 +128,9 @@ export function EncryptionCard({ readOnly }: { readOnly: boolean }) {
     } catch (e) {
       if (!mountedRef.current) return false;
       setFailure(describeFailure(e, fallback).message);
+      setResetAccepted(false);
+      keys.reload();
+      policy.reload();
       return false;
     } finally {
       if (mountedRef.current) setBusy(false);

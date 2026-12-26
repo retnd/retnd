@@ -3,9 +3,11 @@ package service
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -186,29 +188,176 @@ func TestAFileThatNowHoldsAnotherKeyDoesNotLeaveTheOldKeyResolving_1517(t *testi
 	}
 }
 
-func TestTheCopiesLockIsMadeOnAMissingStateDirectoryAndSurvivesAnUnreadableFile_1517(t *testing.T) {
+func TestTheCopiesLockIsMadeOnAMissingStateDirectory_1517(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "state", "deeper")
 	lockPath := filepath.Join(dir, "state.db"+copiesLockSuffix)
 	held, err := acquireCopiesLock(lockPath, false)
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer held.release()
 	if _, err := os.Stat(lockPath); err != nil {
 		t.Fatalf("no lock file after taking the lock on a missing state directory: %v", err)
 	}
 	if _, err := acquireCopiesLock(lockPath, true); !errors.Is(err, ErrCopiesLockBusy) {
 		t.Fatalf("exclusive beside a shared holder on a fresh directory = %v, want busy", err)
 	}
-	held.release()
+}
+
+func TestAnUnopenableCopiesLockIsNeverReplaced_1517(t *testing.T) {
 	if os.Geteuid() == 0 {
-		return
+		t.Skip("root opens any file")
 	}
-	if err := os.Chmod(lockPath, 0); err != nil {
+	lockPath := filepath.Join(t.TempDir(), "state.db"+copiesLockSuffix)
+	if err := os.WriteFile(lockPath, nil, 0); err != nil {
 		t.Fatal(err)
 	}
-	again, err := acquireCopiesLock(lockPath, true)
-	if err != nil {
-		t.Fatalf("a lock file this user cannot open must be replaced, got %v", err)
+	before, _ := os.Stat(lockPath)
+	if lock, err := acquireCopiesLock(lockPath, true); err == nil {
+		lock.release()
+		t.Fatal("took a lock on a file this user cannot open")
 	}
-	again.release()
+	after, err := os.Stat(lockPath)
+	if err != nil || !os.SameFile(before, after) {
+		t.Fatalf("the unopenable lock file was removed or replaced: %v", err)
+	}
+}
+
+func TestTheCopiesLockFollowsNoLinkAndTouchesNoOtherFile_1517(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "other-file")
+	if err := os.WriteFile(target, []byte("keep"), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := os.Stat(target)
+	linked := filepath.Join(dir, "linked"+copiesLockSuffix)
+	if err := os.Symlink(target, linked); err != nil {
+		t.Fatal(err)
+	}
+	if lock, err := acquireCopiesLock(linked, false); err == nil {
+		lock.release()
+		t.Fatal("took the lock through a symlink to an existing file")
+	}
+	missing := filepath.Join(dir, "not-yet")
+	dangling := filepath.Join(dir, "dangling"+copiesLockSuffix)
+	if err := os.Symlink(missing, dangling); err != nil {
+		t.Fatal(err)
+	}
+	if lock, err := acquireCopiesLock(dangling, false); err == nil {
+		lock.release()
+		t.Fatal("took the lock through a dangling symlink")
+	}
+	if _, err := os.Lstat(missing); err == nil {
+		t.Fatal("a dangling symlink made the lock create the file it points at")
+	}
+	hard := filepath.Join(dir, "hard"+copiesLockSuffix)
+	if err := os.Link(target, hard); err != nil {
+		t.Fatal(err)
+	}
+	if lock, err := acquireCopiesLock(hard, false); err == nil {
+		lock.release()
+	}
+	after, err := os.Stat(target)
+	if err != nil || !os.SameFile(before, after) || after.Mode() != before.Mode() {
+		t.Fatalf("the other file was changed: %v, mode %v then %v", err, before.Mode(), after.Mode())
+	}
+	if got, _ := os.ReadFile(target); string(got) != "keep" {
+		t.Fatalf("the other file now reads %q", got)
+	}
+}
+
+func TestEveryProcessStartingAtOnceOnAFreshLockFileHoldsTheSameFile_1517(t *testing.T) {
+	for round := 0; round < 200; round++ {
+		lockPath := filepath.Join(t.TempDir(), "state.db"+copiesLockSuffix)
+		const holders = 8
+		start := make(chan struct{})
+		locks := make([]*copiesLock, holders)
+		errs := make([]error, holders)
+		var wg sync.WaitGroup
+		for i := 0; i < holders; i++ {
+			wg.Add(1)
+			go func(i int) {
+				defer wg.Done()
+				<-start
+				locks[i], errs[i] = acquireCopiesLock(lockPath, false)
+			}(i)
+		}
+		close(start)
+		wg.Wait()
+		var first os.FileInfo
+		for i, l := range locks {
+			if errs[i] != nil {
+				t.Fatalf("round %d holder %d: %v", round, i, errs[i])
+			}
+			info, err := l.f.Stat()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if first == nil {
+				first = info
+			} else if !os.SameFile(first, info) {
+				t.Fatalf("round %d: two holders hold two different files", round)
+			}
+		}
+		if ex, err := acquireCopiesLock(lockPath, true); err == nil {
+			ex.release()
+			t.Fatalf("round %d: an exclusive lock was taken beside %d shared holders", round, holders)
+		}
+		for _, l := range locks {
+			l.release()
+		}
+	}
+}
+
+func TestForgettingAndResettingAskAgainWhenTheFileNowHoldsAnotherKey_1517(t *testing.T) {
+	f, k1, refA := keptWorld1517(t)
+	ctx := context.Background()
+	other, _, err := keycustody.AgeFormat{}.Generate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(strings.TrimPrefix(refA, "file "), append(other, '\n'), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.b.PatchEncryptionPolicy(ctx, apicontract.EncryptionPolicyPatch{ForgetPrevious: &apicontract.EncryptionForgetPrevious{Index: 0, Source: refA}})
+	if !errors.Is(err, ErrEncryptionKeyInUse) || !strings.Contains(err.Error(), k1) {
+		t.Fatalf("forgetting a reference whose file now holds another key = %v, want it refused naming %s", err, k1)
+	}
+	if _, err := f.b.ResetEncryptionPolicy(ctx, apicontract.EncryptionPolicyReset{}); !errors.Is(err, ErrEncryptionKeyInUse) || !strings.Contains(err.Error(), k1) {
+		t.Fatalf("reset with a kept reference whose file now holds another key = %v, want it refused naming %s", err, k1)
+	}
+	if _, err := f.b.PatchEncryptionPolicy(ctx, apicontract.EncryptionPolicyPatch{ForgetPrevious: &apicontract.EncryptionForgetPrevious{Index: 0, Source: refA, GiveUpKeys: []string{k1}}}); err != nil {
+		t.Fatalf("giving %s up: %v", k1, err)
+	}
+}
+
+func TestARunThatCannotOpenTheCopiesLockSaysSoOnStderrAndInTheLog_1517(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root opens any file")
+	}
+	f, _, _ := keptWorld1517(t)
+	db := f.b.state.Load().inner.Config.State.Database
+	if err := os.MkdirAll(filepath.Dir(db), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(db+copiesLockSuffix, nil, 0); err != nil {
+		t.Fatal(err)
+	}
+	r, wr, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved := os.Stderr
+	os.Stderr = wr
+	release, holdErr := HoldCopyWriting(f.b.configPath)
+	os.Stderr = saved
+	wr.Close()
+	release()
+	out, _ := io.ReadAll(r)
+	if holdErr != nil {
+		t.Fatalf("a run that cannot open the lock must go ahead, got %v", holdErr)
+	}
+	if !strings.Contains(string(out), "could not take the copies lock") || !strings.Contains(string(out), "copies_lock_unavailable") {
+		t.Fatalf("stderr = %q, want the plain line and the log event", out)
+	}
 }

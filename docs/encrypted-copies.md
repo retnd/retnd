@@ -445,7 +445,8 @@ nothing, rather than forgetting the next one).
    the forget is not held by it. A run that cannot open that lock says so and goes on (a backup that
    does not start is worse), and a forget or reset that cannot take it is refused, always so on a
    platform without file locks. A key whose file came back since the refusal is not given up the
-   first time you name it: the reply says so, and repeating the command confirms it. A forget or
+   first time you name it: the reply says so, and repeating the command confirms it. A reference whose
+   file now holds a different key is counted like one that does not resolve: the old key's copies are named and need the same confirmation. A forget or
    reset run without an engine leaves an `api_action` line in the log, as one through the engine does.
    `retnd encryption policy reset` drops every kept reference and the current external provider
    at once, so it gets the same check, the same refusal and the same `--give-up-copies-of`.

@@ -400,18 +400,24 @@ func acquireCopiesLock(lockPath string, exclusive bool) (*copiesLock, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("service: create the state directory %s for the copies lock: %w", dir, err)
 	}
-	f, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o600)
-	if errors.Is(err, os.ErrPermission) {
-		if os.Remove(lockPath) == nil {
-			f, err = os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o600)
-		}
+	const flags = os.O_RDWR | syscall.O_NOFOLLOW | syscall.O_CLOEXEC
+	created := true
+	f, err := os.OpenFile(lockPath, flags|os.O_CREATE|os.O_EXCL, 0o600)
+	if errors.Is(err, os.ErrExist) {
+		created = false
+		f, err = os.OpenFile(lockPath, flags, 0o600)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("service: open copies lock %s: %w", lockPath, err)
 	}
-	if os.Geteuid() == 0 {
-		if info, statErr := os.Stat(dir); statErr == nil {
-			if st, ok := info.Sys().(*syscall.Stat_t); ok {
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		f.Close()
+		return nil, fmt.Errorf("service: %s is not a regular file", lockPath)
+	}
+	if created && os.Geteuid() == 0 {
+		if dirInfo, statErr := os.Stat(dir); statErr == nil {
+			if st, ok := dirInfo.Sys().(*syscall.Stat_t); ok {
 				_ = f.Chown(int(st.Uid), int(st.Gid))
 			}
 		}

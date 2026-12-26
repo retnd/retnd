@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ConfirmationDialog } from "@shared/components/ConfirmationDialog";
 import { CommandEcho } from "@shared/pages/CommandEcho";
 import type { KeptReference } from "@shared/types/encryption";
@@ -69,6 +69,7 @@ export function ForgetDialog({
   onConfirm(giveUp: string[]): void;
 }) {
   const [accepted, setAccepted] = useState(false);
+  useEffect(() => { if (failure) setAccepted(false); }, [failure]);
   const giveUp = accepted ? stranded.map((k) => k.id) : [];
   return (
     <ConfirmationDialog

@@ -88,6 +88,23 @@ test.describe("#1517 giving up copies for good, in the browser", () => {
     await expect(dlg).not.toContainText("stay encrypted and stay readable through their recorded keys.");
   });
 
+  test("a refused give-up clears the tick, so the repeat needs a fresh decision", async ({ page }) => {
+    await open(page, "/settings", "encryption-external-file-back");
+    const c = page.locator(CARD);
+    await c.locator("[data-kept-reference]").getByRole("button", { name: "Forget" }).click();
+    const dlg = dialog(page, "Forget this reference?");
+    const tick = dlg.getByRole("checkbox");
+    await tick.check();
+    const confirm = dlg.getByRole("button", { name: "Give up the copies and forget" });
+    await confirm.click();
+    await expect(dlg.getByRole("alert")).toContainText("opens it again");
+    await expect(tick).not.toBeChecked();
+    await expect(confirm).toBeDisabled();
+    await tick.check();
+    await confirm.click();
+    await expect(dlg).toHaveCount(0);
+  });
+
   test("removing the block with nothing at stake keeps the plain sentence", async ({ page }) => {
     await open(page, "/settings", "encryption-on");
     const c = page.locator(CARD);
