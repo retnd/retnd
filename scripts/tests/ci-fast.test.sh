@@ -294,6 +294,14 @@ fast "$fix" -- core/tests/crashmatrix/c.go
 assert_eq "A8 a Docker-backed package with no daemon ends INCOMPLETE" 3 "$status"
 assert_contains "A8 the ledger says the daemon was never reachable" 'never reachable' "$out"
 
+fix="$(make_repo)"
+mkdir -p "$fix/core/tests/dockercli"
+printf 'package dockercli\n' >"$fix/core/tests/dockercli/d.go"
+fast "$fix" -- core/tests/crashmatrix/c.go core/tests/dockercli/d.go
+assert_contains "A8b the other Docker-backed packages keep their 45m" 'core: go test -p 2 -timeout 45m ./tests/crashmatrix' "$(calls "$fix")"
+assert_contains "A8b tests/dockercli runs alone under a timeout shorter than the sweep margin" 'core: go test -p 2 -timeout 15m ./tests/dockercli' "$(calls "$fix")"
+assert_not_contains "A8b tests/dockercli never gets the 45m" '45m ./tests/dockercli' "$(calls "$fix")"
+
 # A9: the staged route reads the index, which is what the hook uses.
 fix="$(make_repo)"
 (cd "$fix" && printf 'package a\n\nvar X = 1\n' >core/internal/a/a.go && git add core/internal/a/a.go)

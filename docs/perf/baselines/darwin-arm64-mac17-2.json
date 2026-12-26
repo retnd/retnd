@@ -72,13 +72,13 @@
       "spread_percent_of_median": 8.033
     },
     "image_size_bytes": {
-      "value": 107583421,
+      "value": 114150977,
       "architecture": "arm64",
       "platform": "linux/arm64",
-      "commit": "57107cd84adb3c40191c3d81f33fee66c8b5b106",
+      "commit": "0e2a1374dde04c275e94e5487ff912a6509932a6",
       "working_tree_dirty": false,
-      "captured_at": "2026-11-14T18:34:44Z",
-      "reason": "Re-cut for the image alone after accounting for the 8,037,478-byte move since 7ea6287d (40.8% is the MCP agent server from EPIC #1352); see docs/perf/README.md. The timing medians above still describe the top-level commit."
+      "captured_at": "2026-12-26T18:20:00Z",
+      "reason": "Re-cut for the image alone after accounting for the 6,567,556-byte move since 57107cd8 (the binaries grew 5,439,488, mostly code and function tables, 329,611 bytes in each binary are the embedded drive rating and price catalogues; the UI bundles 1,127,960); see docs/perf/README.md. The timing medians above still describe the top-level commit."
     }
   },
   "detail": {
