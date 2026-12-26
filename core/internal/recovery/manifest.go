@@ -44,6 +44,7 @@ import (
 	"time"
 
 	"github.com/retnd/retnd/core/internal/model"
+	"github.com/retnd/retnd/core/safefile"
 )
 
 // CurrentFormatVersion is the "retnd format version" section
@@ -395,6 +396,12 @@ func WriteManifest(localDir string, m Manifest) error {
 	data, err := EncodeManifest(m)
 	if err != nil {
 		return err
+	}
+	if os.Geteuid() == 0 {
+		if err := safefile.WriteAtomic(path, data, 0o644); err != nil {
+			return fmt.Errorf("recovery: write %s: %w", path, err)
+		}
+		return nil
 	}
 	tmp := path + ".tmp"
 	if err := os.WriteFile(tmp, data, 0o644); err != nil {

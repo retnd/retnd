@@ -8,6 +8,8 @@ import (
 	"os"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/retnd/retnd/core/safefile"
 )
 
 // The advisory lock that makes store.go's "a single process owns this
@@ -57,7 +59,7 @@ type storeLock struct {
 // kill - so a crashed server can never leave a stale lock blocking every
 // future `create-admin` (or restart) forever.
 func acquireStoreLock(path string) (*storeLock, error) {
-	f, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0o600)
+	f, err := safefile.OpenNoFollow(path+".lock", os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, fmt.Errorf("local: open store lock: %w", err)
 	}

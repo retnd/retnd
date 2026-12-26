@@ -35,6 +35,7 @@ import (
 	sqlite3 "modernc.org/sqlite/lib"
 
 	"github.com/retnd/retnd/core/internal/obs"
+	"github.com/retnd/retnd/core/safefile"
 )
 
 // driverName is modernc.org/sqlite's registered database/sql driver name.
@@ -94,6 +95,8 @@ func (j *Journal) SetRedactor(r *obs.Redactor) {
 	j.redact.Store(r)
 }
 
+var ErrHeldByAnotherProcess = errors.New("another connection or process is holding the state database; wait for it or stop it, then run again")
+
 // Open opens (creating if necessary) the SQLite database at path, brings its
 // schema up to date through the embedded migrations in package migrations,
 // and returns a ready Journal.
@@ -115,6 +118,9 @@ func Open(ctx context.Context, path string) (*Journal, error) {
 	// The registered driver, reached through a handle that never connects,
 	// so the journal's own handle can open it through the wrapper that
 	// times every hold of its connection (pressure.go).
+	if err := safefile.CheckLink(path); err != nil {
+		return nil, fmt.Errorf("state: %w", err)
+	}
 	probe, err := sql.Open(driverName, path)
 	if err != nil {
 		return nil, fmt.Errorf("state: open %s: %w", path, err)
