@@ -34,14 +34,6 @@ import (
 // asserted, because a capability rule whose "no" branch is untested is a
 // rule that only holds where it was never going to be broken.
 //
-// The convergence case is the one to read before changing anything here.
-// MediumStore.UploadFromLocal deliberately overwrites an occupied key
-// instead of refusing it, so that a move interrupted between the upload
-// and the journal entry can simply run the upload again; the alternative
-// puts a DELETE on a recovery path. That decision only stays safe while
-// two uploads to one key leave exactly one object holding the second
-// upload's bytes, which is what upload_converges_on_the_same_key watches.
-
 // MediumFixtures is everything one transport.MediumStore implementation
 // needs in order to run RunMedium: an isolated medium to operate against,
 // and an honest answer about whether the backend can attest a full-object
@@ -79,6 +71,7 @@ type MediumFixtures interface {
 func RunMedium(t *testing.T, store transport.MediumStore, fx MediumFixtures) {
 	t.Run("upload_stat_and_read_back", func(t *testing.T) { testMediumRoundTrip(t, store, fx) })
 	t.Run("upload_converges_on_the_same_key", func(t *testing.T) { testMediumUploadConverges(t, store, fx) })
+	t.Run("upload_only_if_absent_refuses_an_occupied_key", func(t *testing.T) { testMediumUploadOnlyIfAbsent(t, store, fx) })
 	t.Run("checksum_attests_or_refuses", func(t *testing.T) { testMediumChecksum(t, store, fx) })
 	t.Run("checksum_refuses_an_algorithm_it_cannot_speak", func(t *testing.T) { testMediumChecksumAlgorithm(t, store, fx) })
 	t.Run("list", func(t *testing.T) { testMediumList(t, store, fx) })
@@ -186,6 +179,44 @@ func testMediumUploadConverges(t *testing.T, store transport.MediumStore, fx Med
 	}
 	if !bytes.Equal(got, content) {
 		t.Errorf("after a second upload the object reads back as %q, want %q", got, content)
+	}
+}
+
+func testMediumUploadOnlyIfAbsent(t *testing.T, store transport.MediumStore, fx MediumFixtures) {
+	ctx := context.Background()
+	medium := fx.NewMedium(t)
+	const key = "production/pg/artifact.dump"
+
+	first := []byte("the object that was there first")
+	second := []byte("an upload that must not replace it")
+
+	if _, err := store.UploadFromLocal(ctx, medium, putLocal(t, "first.dump", first), key, transport.UploadOptions{OnlyIfAbsent: true}); err != nil {
+		t.Fatalf("an upload to a free key with OnlyIfAbsent: %v", err)
+	}
+
+	_, err := store.UploadFromLocal(ctx, medium, putLocal(t, "second.dump", second), key, transport.UploadOptions{OnlyIfAbsent: true})
+	if err == nil {
+		t.Fatal("an OnlyIfAbsent upload replaced an occupied key")
+	}
+	if category, ok := transport.CategoryOf(err); !ok || category != transport.Conflict {
+		t.Errorf("the refusal is classified %v (recognised=%v), want %s", category, ok, transport.Conflict)
+	}
+
+	rc, err := store.OpenObject(ctx, medium, key)
+	if err != nil {
+		t.Fatalf("OpenObject: %v", err)
+	}
+	defer rc.Close()
+	got, err := io.ReadAll(rc)
+	if err != nil {
+		t.Fatalf("reading the object back: %v", err)
+	}
+	if !bytes.Equal(got, first) {
+		t.Errorf("after the refused upload the object reads back as %q, want %q", got, first)
+	}
+
+	if _, err := store.UploadFromLocal(ctx, medium, putLocal(t, "second.dump", second), key, transport.UploadOptions{}); err != nil {
+		t.Fatalf("an ordinary upload no longer converges on an occupied key: %v", err)
 	}
 }
 

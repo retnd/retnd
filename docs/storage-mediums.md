@@ -419,6 +419,167 @@ observable at write time tells those buckets apart, so a medium that passes here
 can still end up holding objects that need a restore. The manager catches that
 when a read is attempted rather than assuming it away.
 
+### An upload never replaces an object I have no record of
+
+Before this, an upload to a medium wrote over whatever was at the key. The key is
+the same every time for one artifact (`<prefix>/<source>/<set>/<name>`), so that
+was fine while the only thing that could be there was an earlier try of the same
+move. It stopped being fine when a journal could be lost, rolled back to an older
+backup, or shared: an installation that has no row for an object that is already
+at its key would upload over it, and the set read complete. That includes the
+route back to 0.8.1 in the incremental runbooks (a name the source writes again
+after the way back is a new artifact to the journal), and a second installation
+pointed at the same bucket and prefix.
+
+Now every write to a medium goes through one check, for plaintext and encrypted
+copies alike, for a copy from local disk, from another medium (the home moves,
+tier moves, re-encryption and encrypting an existing copy are all this move), and
+for the recovery target (which already refused an occupied key, and still does).
+
+| What is at the key | What I do |
+| --- | --- |
+| Nothing | Write a random claim id into the journal (it is not secret and says nothing about you or the data), then write the object with that id as object metadata (`x-amz-meta-retnd-claim`). On S3 the write is conditional (`If-None-Match: *`), so the check and the write are one step: if somebody else's object lands in between, the endpoint refuses and nothing is replaced. |
+| An object carrying this move's claim id (my own unfinished earlier attempt: a crash, or an answer that got lost) | Mine, so I write again. The new ciphertext of an encrypted copy differs from the old one, which is fine because it is verified by decrypting. If the answer to the very first conditional write was lost and the retry meets its own object, I read the id back and treat it as done instead of as a stranger. |
+| An object the journal has a placement row for, on that medium at that key | Write again, as before. |
+| An object with no claim id of mine, plaintext, of the artifact's size, whose bytes hash to the digest recorded for the artifact | The same copy. I write it again as before. Finding out costs one read of the object. |
+| Anything else (other bytes, another size, a claim id that is not this move's, or an encrypted set, where I cannot tell by reading) | **Refused.** Nothing is written and nothing is deleted. |
+
+A claim in the journal proves nothing by itself, because a stranger's object can
+land after a failed upload: only the id on the object does. That is why a move
+planned by 0.8.1 and still at its copy step when you upgrade has a claim with no
+id. For such a move I cannot prove an object at the key is mine, so a plaintext
+object with the artifact's own bytes goes on and anything else is refused, which
+includes an encrypted copy that 0.8.1 had already started to write. If that
+happens to you, the object may be the unfinished copy of this very move, or it may be
+another installation's only copy of an older backup, and I can't tell which. Copy it
+somewhere else (another key, bucket or folder) and check your copy, then delete the original so the next cycle
+after the six hours writes the copy again. Keep your copy: the new upload is this artifact, not that older backup. Delete it only when you know you don't need it.
+An encrypted copy whose answer was lost at a provider that drops object metadata ends
+the same way, and is refused every six hours until somebody does this.
+
+A refusal ends the move as ABANDONED with the reason on the row ("the destination
+key is taken by an object this journal has no record of ..."). The local copy
+stays and stays ACTIVE, the source of a medium to medium move is not touched and
+is not downloaded (the check comes before any staging), no placement is written,
+and the object on the medium is never marked damaged, because nothing says it is.
+The cycle report counts it as refused and the move line in the event log says
+why. I do not ask again for six hours (the journal remembers, so a restart does
+not reset it), so a refused artifact costs one request and one journal row per
+six hours, with no upload and no egress. The one exception is the read-back for
+plaintext, which only happens when the object has the artifact's size, and only
+once for an object that does not change (I remember its last-written time).
+
+I chose a refusal over storing the copy under another free key. A second key per
+artifact is a second naming scheme that recovery, scrub and anything that reads
+the bucket without me would have to know about, and it hides the real question:
+somebody else's object is sitting where this artifact belongs.
+
+What to do with a refusal:
+
+- The object is an older backup you want to keep: that object may be the only copy
+  of an older backup. Copy it somewhere else (another key, bucket or folder) and check your copy, then delete the original. Keep your copy: the new upload is this artifact, not that older backup. Delete it only when you know you don't need it. The next cycle after the six hours uploads the artifact.
+- The object is not needed: delete it, with the same wait.
+- You want to leave it: do nothing. The artifact stays on local disk only, and
+  the move line keeps saying so.
+- `retnd catalog rebuild` brings back the artifact rows and the local copies. It
+  reports copies on mediums and does not adopt them (a sidecar is a proposal), so
+  it does not clear a refusal by itself. A plaintext copy that is the very same
+  bytes is recognised by the read-back above, with no operator step.
+
+**It does not stay hidden.** A refused copy leaves the local copy as the only one,
+so the set reads DEGRADED (one state for as long as the refusal stands, not one per
+retry; the age counts from the first refusal), `retnd status` names it,
+`retnd artifacts <id>` prints `offsite_copy: REFUSED on <medium>` with the reason
+and the next step, the artifact page shows the same card, `retnd run` prints a line
+naming each such file (the exit code follows the rule for any file that did not get
+its offsite copy), and the alert for the set fires once and resolves when the
+refusal clears.
+
+**What this does not close.** The condition is the endpoint's, and what is known
+about it comes from each provider's own documentation, not from running against
+them. Only MinIO has been run here.
+
+| Provider | `If-None-Match: *` on a write | Object metadata | Status |
+| --- | --- | --- | --- |
+| MinIO | honoured, tested here | kept, tested here | tried |
+| AWS S3 | honoured (documented) | kept | not tried |
+| Cloudflare R2 | honoured (documented) | kept | not tried |
+| Wasabi | seems to be honoured | kept | not tried, not documented clearly |
+| Backblaze B2 (S3 API) | answers 501 | kept | not tried |
+| Google Cloud Storage (S3 interoperability) | reportedly ignored without an error | uses its own header prefix, so the claim id may not come back | not tried |
+
+Multipart uploads (objects of 200 MiB and more, rclone's default) are conditional too: the header
+applies when the upload is completed, and MinIO answers a completion over a taken key with the same
+412, so I report a conflict and nothing is replaced. A completion whose answer was lost is treated
+like any other lost answer: the next try finds the claim id on the finished object and carries on, with one
+object and the right hash (both tried against MinIO). Whether AWS, R2, Wasabi, B2 or GCS enforce
+`If-None-Match` on completing a multipart upload is not tried and is not assumed: for them the
+check just before the upload is all a large object has.
+
+An endpoint that answers 501 makes me send the object once more without the header,
+and then remember that for the medium for as long as the process lives, so only the
+first upload per process goes out twice. An endpoint that ignores the header
+silently gets the write unconditionally, and then only the check just before holds:
+a writer that lands between my one request and my upload can be replaced. Where the
+claim id does not come back (GCS, perhaps), my own earlier attempt looks like a
+stranger and is refused, with the advice above. A local-directory medium has no
+metadata: I write the object under a temporary name and link it into place, which
+fails if the key is taken, so check and write are one step there too. The claim id
+goes into a small side file next to the object (`<key>.retnd-claim.<12 hex>`, named after the start of the id so two installations never share one, holding the id with the
+object's size and modification time), written after I know the key is free and before the link, so a crash right
+after it still leaves proof that the object is mine. A listing does not show the
+side file and deleting the object through me removes it. If somebody replaces the
+object by hand, the size or time stops matching and it reads as a stranger's.
+
+A folder on a filesystem without hard links (exFAT, FAT, some SMB shares) refuses the link.
+When the link is refused for any reason other than "that name exists", I reserve the name
+with an exclusive create (an empty file under the final name, so a stranger still can't
+slip in), then rename the finished temporary file over it. A crash between the two leaves
+an empty file under the final name and the side file next to it: I read that as my own
+reservation (size 0 plus my claim id), never as a good copy and never as a stranger's, and
+the next try renames over it. An empty file under the name with my side file next to it reads as mine (there are no bytes to lose); without my side file it is a stranger's. The side file keeps the previous line while a re-upload runs, so
+an encrypted copy killed between the side file and the rename is still recognised as mine and
+resumed. The temporary file carries the first twelve characters of the claim id in its name
+(`.retnd-<claim>-<random>.partial`), so a `.partial` as big as the backup that a crash
+left behind can be told from anything else: the next upload of that move removes it, and so does
+the daemon's scheduled scrub once no move holds that claim. Only a crash's leftovers older than a day go: the sweep skips any file whose change time (ctime) is younger than 24 hours, so another installation's upload in progress in a shared folder is never touched. Where the platform has no usable change time nothing is deleted and the file is listed. exFAT keeps no change time, so after a remount a leftover can go before it is a day old (no upload survives a remount, so nothing is at risk). A `.partial` that is not named like that is not mine, is
+not removed and is listed as an unknown object. Names of 101 bytes and more get a shorter
+side-file and temporary name (a hash of the object's name), so a 255 byte file name still works.
+I ran this on a real vfat and a real exFAT loop mount (see the pull request for the result).
+
+If you look at a local-directory backup folder you will see these `<key>.retnd-claim.<12 hex>` files
+next to the objects, and short-lived `<key>.retnd-<hex>.partial` files while an upload runs.
+They are mine, they hold no backup data (the claim file is one line of text), and nothing
+reads them once a move is done. Deleting a claim file is safe: the only effect is on a copy
+whose upload was interrupted and has not been verified yet, which I can then no longer prove is
+mine, so the next try refuses it with the advice above instead of resuming it. A `.partial`
+file left by a crash is safe to delete too. Going back to 0.8.1 leaves them alone: I read its
+listing code (`internal/revalidate/listing.go`), which is used only by scrub. It lists every key
+under the set's namespace that no placement names, so these files show up as
+`scrub_unknown_object` lines and entries in the scrub report, like any stray file. 0.8.1
+never uploads them, deletes them or counts them as copies, and a catalog rebuild does not
+read the listing. I did not run the 0.8.1 binary for this.
+The daemon's scheduled scrub already lists objects no placement names (`scrub_unknown_object`), so
+a stranger on the medium is visible without waiting for a move to trip over it (the `retnd scrub`
+command does not reach a medium).
+
+**Versioned buckets and object lock.** The check looks at the current version of
+the key. A current object (locked or not) is refused, and every version stays as
+it was. If the current version is a delete marker the key reads as free: I write a
+new version on top and the older ones stay, noncurrent but readable by version id
+(MinIO, tested; I have not run this against AWS itself). A locked object stays
+locked: I only delete a key whose object carries this move's own claim id, and a
+refused move sends no delete at all. A copy I did write into a bucket with a default retention
+is locked by that retention like any object, so discarding a failed copy there can
+only add a delete marker.
+
+**What it costs.** One HEAD per upload, for the first try of a move. A resumed
+move already holds its claim and asks nothing, a refused artifact costs one HEAD
+per six hours. On S3 the HEAD is billed like a GET (the storage cost comparison
+takes your own count of operations, so nothing in it changes, and no figure on a
+medium or a restore is a price). The request is made by the same transport that
+makes the others; no new host, no new data leaves this machine.
+
 ## The disclosure, and what you are agreeing to
 
 Mapping a tier of a backup-affecting chain to a non-local medium is a
@@ -463,7 +624,9 @@ The rules that matter:
 
   - On a move that runs start to finish in one pass, it is the read that reached
     VERIFIED moments earlier, plus two HEAD requests: one taken immediately
-    before that read, and one immediately before the delete. If the object's
+    before that read, and one immediately before the delete (a third HEAD,
+    before the upload, says the key is free; see "An upload never replaces an
+    object I have no record of"). If the object's
     size, last-modified time or storage class has moved between the two, or the
     endpoint reports no last-modified time at all, or more than two minutes have
     passed, the manager downloads the object again rather than act on the older
@@ -540,7 +703,7 @@ The rules that matter:
   `recovery_test_failed` and, when it passes again, `recovery_test_recovered`.
 
 
-- **A scrub also asks each medium what it holds, and tells you about anything
+- **The daemon's scheduled scrub also asks each medium what it holds, and tells you about anything
   the journal does not know.** The journal is still the only thing that says
   what is a copy: the scrub checks the keys the journal records and nothing
   else, so an object sitting at some other key can never stand in for a copy
@@ -549,12 +712,12 @@ The rules that matter:
   direction. For each medium that holds or held a copy for the set, the scrub
   lists the set's own namespace (`<prefix>/<source>/<set>/`) and reports every
   object whose key no placement names, as a `scrub_unknown_object` line, a count
-  in the summary, and an `unknown_objects` entry in `retnd scrub --json`. It
-  only reports: it never reads, moves or deletes the object, and it is not a
-  failure of any copy. A medium I could not list (the store cannot, or the listing
+  in the summary, and an `unknown_objects` entry in the scrub report. It
+  only reports: it never reads or moves an object, and it deletes nothing apart from my own
+  temporary files (see the local-directory notes above). It is not a failure of any copy. A medium I could not list (the store cannot, or the listing
   failed) is said so in `unlisted` and a `scrub_unlisted` line, so a quiet result
   is never mistaken for a clean one. A scheduled pass lists only when it checked
-  something, and `retnd scrub` always lists, because a listing is a billed
+  something, and a forced pass always lists, because a listing is a billed
   request per medium. An upload that finished just before its placement was
   recorded can show up once and clear on the next pass.
 - **A tier whose medium writes an archive class cannot take delivery of an

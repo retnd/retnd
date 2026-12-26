@@ -27,6 +27,7 @@ func fullArtifact() service.Artifact {
 		RemoteSourceRemovedAt: at.Add(2 * time.Hour),
 		Quarantined:           true, QuarantineIrrecoverable: true, QuarantineReason: "hash mismatch",
 		RetentionTier: "daily", RetentionPolicy: service.RetentionPolicyConfigured,
+		OffsiteRefusals: []service.OffsiteRefusal{{Medium: "cold", Since: at, Reason: "the key is taken", NextStep: "copy it away first"}},
 		Placements: []service.Placement{{
 			Medium: "cold", MediumType: "s3", Location: "k/dump.zst", SizeBytes: &size, StorageClass: "GLACIER",
 			VerificationClass: "content", VerifiedAt: at, Access: "requires_restore", Status: "ACTIVE",

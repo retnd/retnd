@@ -99,6 +99,10 @@ type MoveJournal interface {
 	PlanMove(ctx context.Context, p state.MovePlan) (state.Move, error)
 	AdvanceMove(ctx context.Context, a state.MoveAdvance) (state.Move, error)
 	ListMoves(ctx context.Context, phases ...string) ([]state.Move, error)
+	MovesForArtifact(ctx context.Context, artifact model.ArtifactID) ([]state.Move, error)
+	ClaimDestination(ctx context.Context, moveID int64, claimID string, at time.Time) error
+	DestinationClaim(ctx context.Context, moveID int64) (claimID string, claimed bool, err error)
+	ReleaseDestination(ctx context.Context, moveID int64) error
 }
 
 // MediumStore is the slice of transport.MediumStore a move needs. Stating
@@ -425,7 +429,9 @@ func (e *Engine) RunCycle(ctx context.Context, plans []Plan) (CycleReport, error
 		p.FromLocal = false
 		mv, err := e.plan(ctx, p)
 		if err != nil {
-			budget--
+			if !errors.Is(err, ErrRecentlyRefused) {
+				budget--
+			}
 			report.Refused++
 			report.Outcomes = append(report.Outcomes, Outcome{
 				Artifact: p.Artifact,
@@ -474,6 +480,13 @@ func (e *Engine) plan(ctx context.Context, p Plan) (state.Move, error) {
 	key, err := e.destinationLocator(rec, p.DestinationMedium)
 	if err != nil {
 		return state.Move{}, err
+	}
+	why, refused, err := e.refusedOccupiedRecently(ctx, p)
+	if err != nil {
+		return state.Move{}, err
+	}
+	if refused {
+		return state.Move{}, fmt.Errorf("%w: %s", ErrRecentlyRefused, why)
 	}
 	return e.Journal.PlanMove(ctx, state.MovePlan{
 		Artifact:          p.Artifact,
@@ -839,20 +852,24 @@ func (e *Engine) copy(ctx context.Context, mv state.Move) (state.Move, error) {
 	}
 
 	var bytes int64
-	switch {
-	case mv.DestinationMedium == config.MediumLocal:
-		bytes, err = e.copyToLocal(ctx, mv, src)
-	case fromLocal:
-		// #1545: the new copy is written from the artifact's own ACTIVE
-		// local copy. The old remote copy is not opened, which is what makes
-		// this free of egress and independent of the old key.
-		bytes, err = e.copyFromLocal(ctx, mv, local)
-	case mv.SourceMedium == config.MediumLocal:
-		bytes, err = e.copyToMedium(ctx, mv, src)
-	default:
-		// Both ends are mediums, so the bytes go through a staging copy
-		// on the backup set's own disk (#429). See staging.go.
-		bytes, err = e.copyMediumToMedium(ctx, mv, src)
+	ctx, err = e.guardDestination(ctx, mv)
+	if errors.Is(err, ErrDestinationOccupied) {
+		return e.refuseOccupied(ctx, mv, err)
+	}
+	if err == nil {
+		switch {
+		case mv.DestinationMedium == config.MediumLocal:
+			bytes, err = e.copyToLocal(ctx, mv, src)
+		case fromLocal:
+			bytes, err = e.copyFromLocal(ctx, mv, local)
+		case mv.SourceMedium == config.MediumLocal:
+			bytes, err = e.copyToMedium(ctx, mv, src)
+		default:
+			bytes, err = e.copyMediumToMedium(ctx, mv, src)
+		}
+	}
+	if lostTheKeyToAnotherWriter(ctx, err) {
+		return e.refuseOccupied(ctx, mv, err)
 	}
 	if errors.Is(err, ErrReencryptLocalCopyGone) {
 		// The local copy a from-local move reads is missing or no longer
@@ -933,7 +950,7 @@ func (e *Engine) copyToMedium(ctx context.Context, mv state.Move, src state.Plac
 	if err != nil {
 		return 0, err
 	}
-	res, err := e.Store.UploadFromLocal(ctx, medium, src.Location, mv.DestinationKey, transport.UploadOptions{})
+	res, err := e.Store.UploadFromLocal(ctx, medium, src.Location, mv.DestinationKey, e.uploadOptions(ctx))
 	if err != nil {
 		return 0, err
 	}
@@ -963,6 +980,21 @@ func (e *Engine) copyToLocal(ctx context.Context, mv state.Move, src state.Place
 	medium, _, err := e.resolve(src.Medium)
 	if err != nil {
 		return 0, err
+	}
+	if _, claimed, err := e.Journal.DestinationClaim(ctx, mv.ID); err != nil {
+		return 0, err
+	} else if !claimed {
+		if _, err := e.Local.Stat(ctx, mv.DestinationKey); errors.Is(err, artifactstore.ErrNotPresent) {
+			claimID, err := newClaimID()
+			if err != nil {
+				return 0, err
+			}
+			if err := e.Journal.ClaimDestination(ctx, mv.ID, claimID, e.now()); err != nil {
+				return 0, err
+			}
+		} else if err != nil {
+			return 0, err
+		}
 	}
 	rc, err := e.Store.OpenObject(ctx, medium, src.Location)
 	if err != nil {
@@ -1565,6 +1597,11 @@ func (e *Engine) discardDestination(ctx context.Context, mv state.Move) error {
 		if e.Local == nil {
 			return nil
 		}
+		if _, claimed, err := e.Journal.DestinationClaim(ctx, mv.ID); err != nil {
+			return err
+		} else if !claimed {
+			return nil
+		}
 		if err := e.Local.Remove(ctx, mv.DestinationKey); err != nil {
 			return fmt.Errorf("placement: discarding %s's destination copy at %q: %w", mv.Artifact, mv.DestinationKey, err)
 		}
@@ -1575,6 +1612,25 @@ func (e *Engine) discardDestination(ctx context.Context, mv state.Move) error {
 		}
 		if e.Store == nil {
 			return nil
+		}
+		claimID, claimed, err := e.Journal.DestinationClaim(ctx, mv.ID)
+		if err != nil {
+			return err
+		}
+		if !claimed {
+			return nil
+		}
+		if claimID != "" && (medium.Type == transport.MediumTypeS3 || medium.Type == transport.MediumTypeLocalDir) {
+			info, statErr := e.Store.StatObject(ctx, medium, mv.DestinationKey)
+			if statErr != nil {
+				if category, ok := transport.CategoryOf(statErr); ok && category == transport.NotFound {
+					return nil
+				}
+				return fmt.Errorf("placement: checking whose object %q on %q is before discarding it: %w", mv.DestinationKey, mv.DestinationMedium, statErr)
+			}
+			if info.ClaimID != claimID {
+				return nil
+			}
 		}
 		if err := e.Store.DeleteObject(ctx, medium, mv.DestinationKey); err != nil {
 			return fmt.Errorf("placement: discarding %s's destination copy on %q: %w", mv.Artifact, mv.DestinationMedium, err)

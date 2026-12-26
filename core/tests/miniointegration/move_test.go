@@ -408,9 +408,9 @@ func TestAMoveToS3ReadsTheObjectBackOnce(t *testing.T) {
 			"If it is 2 again, the pre-delete proof is not standing against a real endpoint, and the most likely reason "+
 			"is that the backend has stopped reporting a mod time for the object", got)
 	}
-	if got := store.stats.Load(); got != 2 {
-		t.Errorf("the move spent %d metadata calls on the destination, want 2: one immediately before the read the proof is "+
-			"about, one immediately before the delete", got)
+	if got := store.stats.Load(); got != 3 {
+		t.Errorf("the move spent %d metadata calls on the destination, want 3: one before the upload that says the key is free, "+
+			"one immediately before the read the proof is about, one immediately before the delete", got)
 	}
 	if got := store.restores.Load(); got != 0 {
 		t.Errorf("the move asked about a restore %d times for an object on a class that reads on demand", got)

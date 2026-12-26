@@ -421,10 +421,8 @@ var s3Categories = map[string]transport.Category{
 	"InvalidObjectState": transport.UnsupportedCapability,
 	"NotImplemented":     transport.UnsupportedCapability,
 
-	// Somebody else got there first. This adapter never creates a bucket
-	// (see medium.go's package comment), so these two can only arrive from
-	// an endpoint doing something on its own, and Conflict is the category
-	// that says "a person decides".
-	"BucketAlreadyExists":     transport.Conflict,
-	"BucketAlreadyOwnedByYou": transport.Conflict,
+	"BucketAlreadyExists":        transport.Conflict,
+	"PreconditionFailed":         transport.Conflict,
+	"ConditionalRequestConflict": transport.Conflict,
+	"BucketAlreadyOwnedByYou":    transport.Conflict,
 }

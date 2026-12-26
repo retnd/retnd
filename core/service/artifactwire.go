@@ -25,6 +25,10 @@ func ArtifactWire(a Artifact) apicontract.Artifact {
 		// silence must not read as "governed".
 		policy = RetentionPolicyNone
 	}
+	var refusals []apicontract.OffsiteRefusal
+	for _, r := range a.OffsiteRefusals {
+		refusals = append(refusals, apicontract.OffsiteRefusal{Medium: r.Medium, NextStep: r.NextStep, Reason: r.Reason, Since: wireTime(r.Since)})
+	}
 	placements := make([]apicontract.Placement, 0, len(a.Placements))
 	for _, p := range a.Placements {
 		placements = append(placements, placementWire(p))
@@ -38,6 +42,7 @@ func ArtifactWire(a Artifact) apicontract.Artifact {
 	}
 	return apicontract.Artifact{
 		Retirement:              retirement,
+		OffsiteRefusals:         refusals,
 		BackupSetID:             a.BackupSetID,
 		Checksum:                a.Checksum,
 		ChecksumAlgorithm:       a.ChecksumAlgorithm,
