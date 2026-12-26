@@ -631,6 +631,8 @@ func newUnconfiguredRouter(h *handlers, platform capabilities.PlatformAdapter) h
 		// configuration that does not exist.
 		r.Get("/validators", h.listValidators)
 
+		r.Get("/backup-sets/defaults", h.getFirstRunBackupSetDefaults)
+
 		r.NotFound(writeNotConfigured)
 		r.MethodNotAllowed(writeNotConfigured)
 	})
