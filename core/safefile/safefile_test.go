@@ -161,16 +161,16 @@ func TestTheSweepTouchesOnlyOurOwnTempNames(t *testing.T) {
 		}
 		return p
 	}
-	mine := mk(base + ".retnd-123456.tmp")
+	mine := mk(tempName(base, 123456))
 	oldFixed := mk(base + ".tmp")
 	people := mk(base + ".before-upgrade.tmp")
 	peopleDigits := mk(base + ".20261225.tmp")
-	other := mk("other.json.retnd-123456.tmp")
+	other := mk(tempName("other.json", 123456))
 	victim := filepath.Join(dir, "victim")
 	if err := os.WriteFile(victim, []byte("v"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	link := filepath.Join(dir, base+".retnd-777.tmp")
+	link := filepath.Join(dir, tempName(base, 777))
 	if err := os.Symlink(victim, link); err != nil {
 		t.Fatal(err)
 	}
@@ -186,5 +186,38 @@ func TestTheSweepTouchesOnlyOurOwnTempNames(t *testing.T) {
 		if _, err := os.Lstat(kept); err != nil {
 			t.Fatalf("%s was removed: %v", kept, err)
 		}
+	}
+}
+
+func TestWriteAtomicWorksAtTheLongestNamesTheFilesystemAllows(t *testing.T) {
+	for _, length := range []int{222, 237, 241, 255} {
+		dir := t.TempDir()
+		path := filepath.Join(dir, strings.Repeat("n", length))
+		if err := WriteAtomic(path, []byte("manifest"), 0o644); err != nil {
+			t.Fatalf("a name of %d characters: %v", length, err)
+		}
+		if got, _ := os.ReadFile(path); string(got) != "manifest" {
+			t.Fatalf("a name of %d characters reads %q", length, got)
+		}
+		entries, _ := os.ReadDir(dir)
+		if len(entries) != 1 {
+			t.Fatalf("a name of %d characters left %d entries", length, len(entries))
+		}
+	}
+}
+
+func TestTheTempNameIsShortAndTiedToTheName(t *testing.T) {
+	long := strings.Repeat("n", 255)
+	if got := tempName(long, 999999999); len(got) > 40 {
+		t.Fatalf("the temp name is %d characters: %s", len(got), got)
+	}
+	if tempName("a.json", 1) == tempName("b.json", 1) {
+		t.Fatal("two names in one folder share a temp name")
+	}
+	if !isOurTempName(tempName("a.json", 42), "a.json") || isOurTempName(tempName("a.json", 42), "b.json") {
+		t.Fatal("the sweep does not tell the names apart")
+	}
+	if !isOurTempName("a.json.tmp", "a.json") || isOurTempName("a.json.20261225.tmp", "a.json") {
+		t.Fatal("the old fixed name or a person's dated file is mismatched")
 	}
 }

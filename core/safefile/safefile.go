@@ -2,6 +2,8 @@ package safefile
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"math/big"
@@ -111,22 +113,23 @@ func removeStaleTemps(dir, base string) {
 const tempMarker = "retnd-"
 
 func tempName(base string, n int64) string {
-	return fmt.Sprintf("%s.%s%d.tmp", base, tempMarker, n)
+	return fmt.Sprintf(".%s%s%d.tmp", tempMarker, nameHash(base), n)
+}
+
+func nameHash(base string) string {
+	sum := sha256.Sum256([]byte(base))
+	return hex.EncodeToString(sum[:8]) + "-"
 }
 
 func isOurTempName(name, base string) bool {
-	rest, ok := strings.CutPrefix(name, base+".")
-	if !ok {
-		return false
-	}
-	if rest == "tmp" {
+	if name == base+".tmp" {
 		return true
 	}
-	marked, ok := strings.CutPrefix(rest, tempMarker)
+	rest, ok := strings.CutPrefix(name, "."+tempMarker+nameHash(base))
 	if !ok {
 		return false
 	}
-	digits, ok := strings.CutSuffix(marked, ".tmp")
+	digits, ok := strings.CutSuffix(rest, ".tmp")
 	if !ok || digits == "" {
 		return false
 	}

@@ -95,7 +95,7 @@ func (j *Journal) SetRedactor(r *obs.Redactor) {
 	j.redact.Store(r)
 }
 
-var ErrHeldByAnotherProcess = errors.New("another process is holding the state database; wait for it or stop it, then run again")
+var ErrHeldByAnotherProcess = errors.New("another connection or process is holding the state database; wait for it or stop it, then run again")
 
 // Open opens (creating if necessary) the SQLite database at path, brings its
 // schema up to date through the embedded migrations in package migrations,

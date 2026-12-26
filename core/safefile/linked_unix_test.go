@@ -126,6 +126,18 @@ func TestWriteOwnLinkedHelper(t *testing.T) {
 		fmt.Println("RESULT=" + outcomeOf(err))
 	case "main":
 		fmt.Println("RESULT=" + mainOutcome(writeAsMain(path)))
+	case "write-nocaps":
+		if err := dropCapabilities(); err != nil {
+			fmt.Println("RESULT=nocaps-unavailable")
+			return
+		}
+		fmt.Println("RESULT=" + outcomeOf(WriteOwnLinked(path, []byte("new\n"), 0o600)))
+	case "main-nocaps":
+		if err := dropCapabilities(); err != nil {
+			fmt.Println("RESULT=nocaps-unavailable")
+			return
+		}
+		fmt.Println("RESULT=" + mainOutcome(writeAsMain(path)))
 	case "swap":
 		swapLoop(path, os.Getenv("SAFEFILE_SPARE"))
 	}
@@ -543,4 +555,141 @@ func TestWriteOwnLinkedHoldsWhenAnotherUserSwapsTheLink1517(t *testing.T) {
 		t.Fatalf("only %d of %d rounds ran in time (%v)", done, rounds, counts)
 	}
 	t.Logf("%d rounds, outcomes %v", done, counts)
+}
+
+func rootFolder(t *testing.T) string {
+	t.Helper()
+	if os.Geteuid() != 0 {
+		t.Skip("needs root")
+	}
+	base, err := os.MkdirTemp("", "safefile-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(base) })
+	if err := os.Chmod(base, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return base
+}
+
+func TestWriteOwnLinkedAsRootRefusesALinkedFileInAFolderOthersCanWrite(t *testing.T) {
+	base := rootFolder(t)
+	hold, open := filepath.Join(base, "hold"), filepath.Join(base, "open")
+	for _, d := range []string{hold, open} {
+		if err := os.Mkdir(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	chownMode(t, open, 0, 0o777)
+	real := filepath.Join(open, "known_hosts")
+	if err := os.WriteFile(real, []byte("old\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(hold, "known_hosts")
+	linkAs(t, real, link, 0)
+	if err := WriteOwnLinked(link, []byte("new\n"), 0o600); !errors.Is(err, ErrSymlink) {
+		t.Fatalf("a root link in a root-only folder to a file in a 0777 folder = %v, want ErrSymlink", err)
+	}
+	if got, _ := os.ReadFile(real); string(got) != "old\n" {
+		t.Fatalf("the file reads %q", got)
+	}
+}
+
+func TestWriteOwnLinkedAsRootRefusesALinkedFileThatIsNotRoots(t *testing.T) {
+	base := rootFolder(t)
+	hold, tgt := filepath.Join(base, "hold"), filepath.Join(base, "tgt")
+	for _, d := range []string{hold, tgt} {
+		if err := os.Mkdir(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	real := filepath.Join(tgt, "known_hosts")
+	if err := os.WriteFile(real, []byte("old\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	chownMode(t, real, 1000, 0)
+	link := filepath.Join(hold, "known_hosts")
+	linkAs(t, real, link, 0)
+	if err := WriteOwnLinked(link, []byte("new\n"), 0o600); !errors.Is(err, ErrSymlink) {
+		t.Fatalf("a root link to uid 1000's file in a root-only folder = %v, want ErrSymlink", err)
+	}
+	if got, _ := os.ReadFile(real); string(got) != "old\n" {
+		t.Fatalf("the file reads %q", got)
+	}
+}
+
+func TestCheckLinkAsRootRefusesALinkOfAnotherUserAndKeepsRootsAndTheFolderOwners(t *testing.T) {
+	base := rootFolder(t)
+	state := filepath.Join(base, "state")
+	if err := os.Mkdir(state, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	real := filepath.Join(base, "real.db")
+	if err := os.WriteFile(real, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(state, "state.db")
+	linkAs(t, real, link, 1000)
+	if err := CheckLink(link); !errors.Is(err, ErrSymlink) {
+		t.Fatalf("a link of uid 1000 as root = %v, want ErrSymlink", err)
+	}
+	if err := os.Remove(link); err != nil {
+		t.Fatal(err)
+	}
+	linkAs(t, real, link, 0)
+	if err := CheckLink(link); err != nil {
+		t.Fatalf("a link of root = %v", err)
+	}
+	if err := os.Remove(link); err != nil {
+		t.Fatal(err)
+	}
+	chownMode(t, base, 1000, 0)
+	linkAs(t, real, link, 1000)
+	if err := CheckLink(link); err != nil {
+		t.Fatalf("a link of the owner of the folder above the state folder = %v", err)
+	}
+}
+
+func TestWriteOwnLinkedAsRootWorksAtTheLongestNames(t *testing.T) {
+	base := rootFolder(t)
+	for _, length := range []int{222, 237, 255} {
+		name := strings.Repeat("k", length)
+		path := filepath.Join(base, name)
+		if err := WriteOwnLinked(path, []byte("one\n"), 0o600); err != nil {
+			t.Fatalf("%d characters, new: %v", length, err)
+		}
+		if err := WriteOwnLinked(path, []byte("two\n"), 0o600); err != nil {
+			t.Fatalf("%d characters, replace: %v", length, err)
+		}
+		if got, _ := os.ReadFile(path); string(got) != "two\n" {
+			t.Fatalf("%d characters read %q", length, got)
+		}
+		if onMain := mainOutcome(writeAsMain(path)); onMain != "writes" {
+			t.Fatalf("main at %d characters: %s", length, onMain)
+		}
+	}
+}
+
+func TestWriteOwnLinkedAsRootWithoutCapabilitiesReachesAFolderBelowSomeonesElse711(t *testing.T) {
+	base, binary := helperBinary(t)
+	outer := filepath.Join(base, "outer")
+	inner := filepath.Join(outer, "inner")
+	if err := os.MkdirAll(inner, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	chownMode(t, outer, 1000, 0o711)
+	chownMode(t, inner, 0, 0o755)
+	path := filepath.Join(inner, "known_hosts")
+	if got := childResult(t, binary, 0, "main-nocaps", path); got == "nocaps-unavailable" {
+		t.Skip("cannot drop capabilities here")
+	} else if got != "writes" {
+		t.Fatalf("main without capabilities = %s, want writes", got)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if got := childResult(t, binary, 0, "write-nocaps", path); got != "writes" {
+		t.Fatalf("ours without capabilities = %s, want writes", got)
+	}
 }

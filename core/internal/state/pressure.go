@@ -191,11 +191,8 @@ func translateBusy(err error) error {
 		return err
 	}
 	var sqliteErr *sqlitedriver.Error
-	if errors.As(err, &sqliteErr) {
-		switch sqliteErr.Code() & 0xff {
-		case sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED:
-			return heldElsewhere{err}
-		}
+	if errors.As(err, &sqliteErr) && sqliteErr.Code() == sqlite3.SQLITE_BUSY {
+		return heldElsewhere{err}
 	}
 	return err
 }

@@ -17,8 +17,6 @@ import (
 
 const maxLinkHops = 40
 
-const folderFlags = unix.O_RDONLY | unix.O_DIRECTORY | unix.O_NOFOLLOW | unix.O_CLOEXEC
-
 func writeOwnLinkedAsRoot(path string, data []byte, perm os.FileMode) error {
 	err := writeOwnLinked(path, data, perm)
 	var pathErr *os.PathError
@@ -56,13 +54,25 @@ func writeOwnLinked(path string, data []byte, perm os.FileMode) error {
 	}
 	sweepBeside(dirFD, name)
 	err = replaceBeside(dirFD, name, data, perm)
-	if err != nil && exists && (errors.Is(err, unix.EACCES) || errors.Is(err, unix.EPERM)) {
+	if err != nil && exists && (errors.Is(err, unix.EACCES) || errors.Is(err, unix.EPERM) || errors.Is(err, unix.EBUSY)) {
 		err = rewriteInPlace(dirFD, name, data)
 	}
 	if err != nil {
 		return err
 	}
-	return unix.Fsync(dirFD)
+	return syncFolder(dirFD)
+}
+
+func syncFolder(dirFD int) error {
+	fd, err := unix.Openat(dirFD, ".", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	if err != nil {
+		if errors.Is(err, unix.EACCES) {
+			return nil
+		}
+		return err
+	}
+	defer func() { _ = unix.Close(fd) }()
+	return unix.Fsync(fd)
 }
 
 func onlyRootWrites(st unix.Stat_t) bool {
