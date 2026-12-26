@@ -169,6 +169,24 @@ test.describe("#1106 Recover this backup set: running", () => {
     await expect(dlg).toContainText("matched to the digest recorded when it was ingested before it was placed");
   });
 
+  test("#1559 an encrypted-only backup is listed as encrypted and to open by hand, never as not a restore point", async ({ page }) => {
+    await openDialog(page, "assurance-set-encrypted");
+    const dlg = dialog(page);
+    const pre = dlg.getByTestId("preflight-summary");
+    await expect(pre).toContainText("2 to recover");
+    await expect(pre).toContainText("0 not restore points");
+    await expect(pre).toContainText("1 encrypted, open by hand");
+    await toFolder(page, "restore-1");
+    await go(page).click();
+    const result = dlg.getByTestId("result");
+    await expect(result).toBeVisible({ timeout: 15_000 });
+    const counts = dlg.getByTestId("result-counts");
+    await expect(counts).toContainText("Skipped: 0");
+    await expect(counts).toContainText("Encrypted, open by hand: 1");
+    await expect(result).toContainText("2 of 4 backups recovered");
+    await expect(dlg.getByTestId("result-problems")).toContainText("postgres-prod-20260827.dump.zst");
+  });
+
   test("a corrupt copy is reported failed and the others still arrive", async ({ page }) => {
     await openDialog(page, "assurance-set-corrupt");
     const dlg = dialog(page);

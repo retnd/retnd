@@ -283,6 +283,7 @@ export const SCENARIOS = [
   "assurance-set-recover",
   "assurance-set-nospace",
   "assurance-set-corrupt",
+  "assurance-set-encrypted",
   "assurance-set-slow",
   // Issue #1115: the docked terminal's level toggles. "dock-no-warnings" is
   // the default feed with its one warning taken out, so the Warnings count is

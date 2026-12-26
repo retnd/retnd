@@ -90,6 +90,7 @@ var recoverExitCodes = map[string]int{
 	service.RecoverySourceHostUnreachable:   41,
 	service.RecoverySourceHostNoSpace:       42,
 	service.RecoverySourceHostProbeLeftFile: 43,
+	service.RecoveryCopyEncrypted:           44,
 }
 
 // exitRecoverThawStarted: nothing was recovered, because the only copy is
