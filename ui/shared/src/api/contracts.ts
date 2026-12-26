@@ -4391,7 +4391,7 @@ export interface RetndApi {
    */
   getEncryptionPolicy(): Promise<EncryptionPolicy>;
   patchEncryptionPolicy(patch: EncryptionPolicyPatch): Promise<EncryptionPolicy>;
-  resetEncryptionPolicy(): Promise<EncryptionPolicy>;
+  resetEncryptionPolicy(req?: { giveUpKeys?: string[] }): Promise<EncryptionPolicy>;
   setBackupSetEncryption(source: string, set: string, override: EncryptionOverride): Promise<SetEncryption>;
   clearBackupSetEncryption(source: string, set: string): Promise<SetEncryption>;
   listEncryptionKeys(): Promise<EncryptionKey[]>;

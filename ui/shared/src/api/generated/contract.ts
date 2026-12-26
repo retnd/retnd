@@ -16,7 +16,7 @@ export const API_BASE_PATH = "/api/v1";
  *  A contract edited without regenerating changes this value, so the
  *  change is visible in review as well as to
  *  scripts/api/check-contract-drift.sh. */
-export const CONTRACT_SHA256 = "d392b34a541c0f3bb3d5207da46e397c76bf683e92a8e5a23edbb78ee834da81";
+export const CONTRACT_SHA256 = "04daa644b164654dd09a31fe485fdce22f45955a3b8fc5cec496bb28f2fa1a28";
 
 /** Codes a server may actually put on the wire. */
 export const WIRE_ERROR_CODES = [
@@ -2488,7 +2488,7 @@ export const API_OPERATIONS: readonly ContractOperation[] = [
       400: ["INVALID_REQUEST"],
       401: ["UNAUTHENTICATED"],
       403: ["CSRF_TOKEN_MISSING", "CSRF_TOKEN_MISMATCH"],
-      409: ["ENCRYPTION_KEY_IN_USE"],
+      409: ["ENCRYPTION_KEY_IN_USE", "OPERATION_ALREADY_RUNNING"],
       500: ["INTERNAL"],
       503: ["ENCRYPTION_UNAVAILABLE", "NOT_CONFIGURED"],
     }
@@ -2503,12 +2503,13 @@ export const API_OPERATIONS: readonly ContractOperation[] = [
     destructiveGate: false,
     insecureTransportAck: false,
     concurrency: "",
-    requestSchema: "",
+    requestSchema: "EncryptionPolicyReset",
     responseSchema: "EncryptionPolicy",
     successStatus: 200,
     errorCodes: {
       401: ["UNAUTHENTICATED"],
       403: ["CSRF_TOKEN_MISSING", "CSRF_TOKEN_MISMATCH"],
+      409: ["ENCRYPTION_KEY_IN_USE", "OPERATION_ALREADY_RUNNING"],
       500: ["INTERNAL"],
       503: ["ENCRYPTION_UNAVAILABLE", "NOT_CONFIGURED"],
     }
@@ -5076,8 +5077,11 @@ export interface WireEncryptionCopy {
 /** One entry of previous_external_keys to remove. source must equal
  *  that entry's description, so two edits racing cannot remove the
  *  wrong one. Refused with ENCRYPTION_KEY_IN_USE while the entry
- *  still opens ACTIVE copies. */
+ *  still opens ACTIVE copies, or does not resolve while ACTIVE copies
+ *  record a key no resolvable reference opens; give_up_keys names the
+ *  keys whose copies the caller gives up for good. */
 export interface WireEncryptionForgetPrevious {
+  give_up_keys?: string[];
   index: number;
   source: string;
 }
@@ -5166,6 +5170,13 @@ export interface WireEncryptionPolicyPatch {
   key_provider?: WireEncryptionKeyProvider;
   mode?: string;
   suite?: string;
+}
+
+/** The optional body of POST /encryption/policy/reset. give_up_keys
+ *  is the same confirmation forget_previous carries: the ids of the
+ *  keys whose ACTIVE copies the caller accepts will stop opening. */
+export interface WireEncryptionPolicyReset {
+  give_up_keys?: string[];
 }
 
 /** Whether a key provider resolves right now. source is a
@@ -6266,11 +6277,12 @@ export interface WireRecoveryTestStarted {
  *  reason code of a refusal (already_current, source_key_unavailable,
  *  same_medium, no_destination, not_required, key_unavailable,
  *  destination_unverifiable, no_room, source_unreadable,
- *  local_copy_gone, tier_still_selects or not_eligible) and reason is
- *  the sentence the run would refuse with. path is how a run would
- *  write the new copy: move (read the old remote copy through its own
- *  key) or upload_from_local (read the artifact's ACTIVE local copy,
- *  only when from_local was asked for). */
+ *  local_copy_gone, tier_still_selects, not_eligible, set_disabled,
+ *  set_not_configured or backup_not_complete) and reason is the
+ *  sentence the run would refuse with. path is how a run would write
+ *  the new copy: move (read the old remote copy through its own key)
+ *  or upload_from_local (read the artifact's ACTIVE local copy, only
+ *  when from_local was asked for). */
 export interface WireReencryptCandidate {
   artifact_id: string;
   destination_medium?: string;
