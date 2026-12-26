@@ -294,6 +294,12 @@ version:
   `PreviewRetention`/`ApplyRetentionPlan` pair, prints the plan it is about to apply, and
   refuses with `RETENTION_PLAN_STALE` and zero deletions if the set moved in between.
   `--acknowledge` is required, and the refusal without it says what it consents to.
+- A delete an apply makes is written down before it happens (`retention_deletions`, migration
+  0030) and confirmed after, and the copy's placement turns GONE. A later cycle, scrub or
+  `validate` that finds that copy absent says retention deleted it and leaves the backup
+  COMPLETE. The same absence with no such row, a file that is there with the wrong bytes, and a
+  copy that came back after the delete all keep reading as lost, so a file you remove by hand
+  is still a loss. If the journal cannot be written, the apply deletes nothing and says so.
 
 So if a file survives a `Keep: false` verdict, the question is who was supposed to apply the
 plan, not whether deletion works. The verdicts above are the source of truth for "what would

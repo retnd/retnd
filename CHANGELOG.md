@@ -5,6 +5,25 @@
 - Snapshot retention now reads the restore point it keeps in full, in the same operation, before it deletes an older snapshot of the same backup set, the way file retention does. Every apply that is about to delete something reads it again: no earlier read, no run's own verification and no operator verification stands in for it. The engine reads every file in it back, checks it and proves its packs are there, paced by `assurance.scrub.max_read_rate` for a local repository and counted as `snapshot_read`; the plan says the apply reads it first, with its size and the time that takes at the configured rate. Any file that fails to read means the read is not good and nothing is deleted; the next apply reads again. A repository that stops answering is incomplete, never damage, and the findings so far stay in the reason. A damaged restore point deletes nothing and is recorded; a read that could not run (cancelled, repository offline, no bytes read for 15 minutes; waiting for the read limiter does not count) deletes nothing and is not recorded as damage. Bad news recorded while the read runs holds that apply: a verification at any level that finds damage and a restore that fails reading content. The snapshot that was read has to still be in the repository and still good before every delete. The plan, the result, `retnd snapshot retention`, the operation result and the page say which, including a failure after the 202 and the reason the deletes were held. The apply answers `202` and goes on in the background when the read takes longer than a second, it does not hold the cycle lock while it reads, an operator can cancel it (a cancel answered before the first delete deletes nothing more), the warning is logged when the 15 minute limit fires, and a second apply for the same set is refused while one is reading. A newer snapshot arriving during the read does not make the confirmed deletes stale, as long as nothing else changed: the snapshot that was read is never deleted by that apply. A restore point whose reads keep not finishing is logged as a `snapshot_restore_point_unfinished` warning (#1844).
 - Snapshot retention refuses a new read of a backup set (on the same storage) while an earlier read that was given up on after the 15 minute limit is still blocked in a storage call, and says so, instead of starting another one on top of it (follow-up to #1844).
 
+- A file that `retnd retention apply` deletes on purpose is no longer reported as lost (#1707, #608). Until
+  now the journal kept saying COMPLETE with an ACTIVE copy, so the next cycle, scrub or `validate` found the
+  file missing, marked the backup QUARANTINED_LOST and turned the set FAILING. An apply now writes each delete
+  into a new table, `retention_deletions` (migration 0030, additive), before it removes the file or object,
+  and confirms it afterwards, and the copy's placement turns GONE. Only a copy that is absent and has such a
+  row is explained. No row, a file that is there with wrong bytes, or a copy that was put back after the
+  delete is still a loss, and a file removed by hand still reads QUARANTINED_LOST. An apply that cannot write
+  the row (a full disk, a locked journal) deletes nothing and says why. After a restart in the middle of an
+  apply, local files it had noted are settled by looking at the disk. Retention previews no longer list a
+  backup whose copies were all deleted.
+
+- Worth reading before you upgrade: a retention apply on 0.8.1 or earlier wrote nothing down about the files it
+  deleted, so a backup it deleted can already read QUARANTINED_LOST with the set FAILING. 0.9.0 does not
+  change those rows and nothing clears them automatically, because they look exactly like a real loss. To tell
+  them apart, compare each QUARANTINED_LOST backup with what `retnd retention apply` printed when you ran it
+  (the DELETE lines), or with your cycle logs from that day; 0.8.1 itself keeps only the counts. A backup
+  that was on that list was removed by retention, one that was not is a real problem. This does not make a
+  false row harmless: the set stays FAILING until you deal with it.
+
 - Applying retention from the browser no longer dies at the UI host's 5 second cut. The apply answers
   `202` with `running: true` and its operation when it is still reading the restore point after a
   second, goes on in the background, and does not hold up backup cycles while it reads. Calling again

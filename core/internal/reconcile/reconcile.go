@@ -341,6 +341,8 @@ func reconcileRemoteRetained(ctx context.Context, deps Deps, rec state.Record) (
 			"local final copy verified valid; the remote source remains retained by policy and was never examined"+local.note()), local), nil
 	case localOnMedium:
 		return leftOnMedium(rec, lifecycle.RemoteRetained, local), nil
+	case localDeletedByRetention:
+		return noAction(rec.Artifact, lifecycle.RemoteRetained, local.Reason), nil
 	}
 
 	out, err := lifecycle.Advance(ctx, deps.lifecycleDeps(), state.Transition{
@@ -382,6 +384,8 @@ func reconcileCommitted(ctx context.Context, deps Deps, rec state.Record) (Findi
 			"local final copy verified valid; remote still untouched, proceeding toward eventual delete"+local.note()), local), nil
 	case localOnMedium:
 		return leftOnMedium(rec, lifecycle.Committed, local), nil
+	case localDeletedByRetention:
+		return noAction(rec.Artifact, lifecycle.Committed, local.Reason), nil
 	}
 
 	out, err := lifecycle.Advance(ctx, deps.lifecycleDeps(), state.Transition{
@@ -421,6 +425,9 @@ func reconcileDeletePending(ctx context.Context, deps Deps, source transport.Sou
 		// there. The delete step's own gate (lifecycle.DeleteRemote,
 		// verifyLocalFinal) refuses the same shape for the same reason.
 		return leftOnMedium(rec, lifecycle.RemoteDeletePending, local), nil
+	}
+	if local.Verdict == localDeletedByRetention {
+		return noAction(rec.Artifact, lifecycle.RemoteDeletePending, local.Reason), nil
 	}
 
 	art, remoteExists, statErr := statRemote(ctx, deps.Transport, source, rec.RemotePath)
@@ -506,6 +513,8 @@ func reconcileComplete(ctx context.Context, deps Deps, rec state.Record) (Findin
 		// artifact's only placement is lost" (#238), and an ACTIVE copy on
 		// a medium is the opposite of that.
 		return leftOnMedium(rec, lifecycle.Complete, local), nil
+	case localDeletedByRetention:
+		return noAction(rec.Artifact, lifecycle.Complete, local.Reason), nil
 	}
 
 	out, err := lifecycle.Advance(ctx, deps.lifecycleDeps(), state.Transition{

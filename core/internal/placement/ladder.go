@@ -173,6 +173,10 @@ type Result struct {
 	// nothing in this package has one.
 	Detail string
 
+	// Absent is set on a failed existence check that found nothing at the
+	// key, as opposed to an object that is there and wrong.
+	Absent bool
+
 	// Encryption is set only by a passed content verification of an
 	// encrypted copy (EPIC N, #991): the record of the object that was
 	// read, which the engine writes with the placement in one advance.
@@ -336,7 +340,7 @@ func verifyExistence(ctx context.Context, store Store, medium transport.Medium, 
 		category, _ := transport.CategoryOf(err)
 		if category == transport.NotFound {
 			return Result{
-				Class: Existence, Passed: false, At: now,
+				Class: Existence, Passed: false, At: now, Absent: true,
 				Detail: fmt.Sprintf("%s is not present on %s", p.Location, p.Medium),
 			}, nil
 		}

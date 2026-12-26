@@ -153,10 +153,22 @@ from bdtools import harness, selftest_swap
 
 PROGRAM = "retention selftest"
 
-PACKAGES = ("./service/", "./internal/retention/", "./cmd/retnd/")
+PACKAGES = (
+    "./service/",
+    "./internal/app/",
+    "./internal/retention/",
+    "./cmd/retnd/",
+    "./internal/state/",
+    "./internal/reconcile/",
+    "./internal/revalidate/",
+)
 
 PRUNE_GO = "core/internal/retention/prune.go"
 LASTKNOWNGOOD_GO = "core/internal/retention/lastknowngood.go"
+LOCALCHECK_GO = "core/internal/reconcile/localcheck.go"
+REVALIDATE_GO = "core/internal/revalidate/revalidate.go"
+RETENTIONDELETIONS_GO = "core/internal/state/retentiondeletions.go"
+APP_PRUNE_GO = "core/internal/app/prune.go"
 RETENTIONAPPLY_GO = "core/cmd/retnd/retentionapply.go"
 RETENTIONAPPLYEVIDENCE_TEST_GO = "core/service/retentionapplyevidence_test.go"
 
@@ -164,6 +176,50 @@ PASS_PATTERN = (
     "TestRetentionApplyEvidence|TestPruneRefusesEveryDelete|TestPruneStillDeletes|"
     "TestPruneDeletesWhenTheOperator|TestPruneConfirmsA|TestPruneReconfirmsTheLastKnownGood|"
     "TestPruneHoldsTheRestOfThePass|TestRun_RetentionApply"
+)
+
+DELETE_RECORD_PATTERN = "_1707|EveryCopyGone"
+
+# -- delete-record controls (#1707): a deletion retention made on purpose is
+# explained by a row written before it, and by nothing else.
+def plant(old: str, new: str) -> tuple[str, str]:
+    return old, "\t// PLANTED VIOLATION (scripts/bdtools/retention/selftest.py)\n" + new
+
+NO_ROW_LOOKUP = plant(
+    "\tif c.explain == nil {\n\t\treturn localValidity{}, false, nil\n\t}",
+    "\tif true {\n\t\treturn localValidity{}, false, nil\n\t}",
+)
+ABSENCE_NOT_REQUIRED = plant(
+    "\t\tif !c.absent {\n\t\t\treturn \"\"\n\t\t}",
+    "\t\t_ = c.absent",
+)
+NO_ROW_READ_AS_EXPLAINED = plant(
+    "\tif medium == \"\" {\n\t\tfor _, d := range all {\n\t\t\tif d.Confirmed() {\n\t\t\t\treturn d, true, nil\n\t\t\t}\n\t\t}\n\t\treturn RetentionDeletion{}, false, nil\n\t}",
+    "\tif medium == \"\" {\n\t\tgone := at\n\t\treturn RetentionDeletion{Medium: MediumLocal, RemovedAt: &gone}, true, nil\n\t}",
+)
+STALE_INTENT_HONOURED = plant(
+    "p.LastCheckedAt != nil && p.LastCheckedAt.After(d.DecidedAt)",
+    "p.LastCheckedAt != nil && false",
+)
+DELETE_NOT_NOTED_FIRST = plant(
+    "\t\tintent, ok := intendDelete(ctx, ledger, now, rec, &verdicts[i])\n\t\tif !ok {\n\t\t\tcontinue\n\t\t}\n\t\tif err := os.Remove(safePath); err != nil {",
+    "\t\tintent, ok := int64(0), true\n\t\tif !ok {\n\t\t\tcontinue\n\t\t}\n\t\tif err := os.Remove(safePath); err != nil {",
+)
+UNWRITABLE_JOURNAL_STILL_DELETES = plant(
+    "\tif err != nil {\n\t\tv.Action = PruneRefuse\n\t\twhy := \"\"",
+    "\tif err != nil {\n\t\tv.Action = PruneDelete\n\t\twhy := \"\"",
+)
+DELETE_NEVER_CONFIRMED = plant(
+    "\t\t\tcontinue\n\t\t}\n\t\t_ = ledger.ConfirmRetentionDeletion(ctx, intent, now)\n",
+    "\t\t\tcontinue\n\t\t}\n\t\t_ = intent\n",
+)
+FAILED_REMOVE_KEEPS_INTENT = plant(
+    "\t\t\t_ = ledger.WithdrawRetentionIntent(ctx, intent)\n\t\t\tverdicts[i].Action = PruneRefuse\n\t\t\tverdicts[i].Reason = fmt.Sprintf(\"delete failed",
+    "\t\t\tverdicts[i].Action = PruneRefuse\n\t\t\tverdicts[i].Reason = fmt.Sprintf(\"delete failed",
+)
+PREVIEW_STILL_LISTS_DELETED = plant(
+    "\t\tif deleted[rec.Artifact] && !hasActiveCopy(rec) {",
+    "\t\tif false && deleted[rec.Artifact] && !hasActiveCopy(rec) {",
 )
 
 # -- apply-deletes-nothing: the cheapest way to pass every "what
@@ -459,6 +515,46 @@ def body(root: Path, dry_run: bool) -> int:
             "which makes every other assertion in this file worthless",
             "TestRetentionApplyEvidence_TheComparisonNoticesWhatItIsAskedTo",
         )
+
+        print()
+        print("==> #1707: a deletion retention made on purpose is a recorded deletion, not a loss")
+        expect_gate_passes(tracker, tally, "the delete-record evidence on an unmutated tree", root, DELETE_RECORD_PATTERN)
+
+        d = mutant("no-row-lookup")
+        tracker.swap(d / LOCALCHECK_GO, NO_ROW_LOOKUP[0], NO_ROW_LOOKUP[1])
+        expect_gate_fails(tracker, tally, "a decider that never looks the row up", d, "was deleted on purpose by retention and reads", DELETE_RECORD_PATTERN)
+
+        d = mutant("absence-not-required")
+        tracker.swap(d / REVALIDATE_GO, ABSENCE_NOT_REQUIRED[0], ABSENCE_NOT_REQUIRED[1])
+        expect_gate_fails(tracker, tally, "a decider that explains a copy that is there and wrong", d, "an object that is there and wrong is never explained", DELETE_RECORD_PATTERN)
+
+        d = mutant("no-row-read-as-explained")
+        tracker.swap(d / RETENTIONDELETIONS_GO, NO_ROW_READ_AS_EXPLAINED[0], NO_ROW_READ_AS_EXPLAINED[1])
+        expect_gate_fails(tracker, tally, "no row read as an explanation", d, "no row, no explanation", DELETE_RECORD_PATTERN)
+
+        d = mutant("stale-intent-honoured")
+        tracker.swap(d / RETENTIONDELETIONS_GO, STALE_INTENT_HONOURED[0], STALE_INTENT_HONOURED[1])
+        expect_gate_fails(tracker, tally, "a stale intent that still explains a loss", d, "a stale intent explained a loss", DELETE_RECORD_PATTERN)
+
+        d = mutant("delete-not-noted-first")
+        tracker.swap(d / PRUNE_GO, DELETE_NOT_NOTED_FIRST[0], DELETE_NOT_NOTED_FIRST[1])
+        expect_gate_fails(tracker, tally, "a delete that is not noted before it happens", d, "want an intent then a confirm", DELETE_RECORD_PATTERN)
+
+        d = mutant("unwritable-journal-still-deletes")
+        tracker.swap(d / PRUNE_GO, UNWRITABLE_JOURNAL_STILL_DELETES[0], UNWRITABLE_JOURNAL_STILL_DELETES[1])
+        expect_gate_fails(tracker, tally, "a delete that goes ahead when the journal cannot be written", d, "want REFUSE", DELETE_RECORD_PATTERN)
+
+        d = mutant("delete-never-confirmed")
+        tracker.swap(d / PRUNE_GO, DELETE_NEVER_CONFIRMED[0], DELETE_NEVER_CONFIRMED[1])
+        expect_gate_fails(tracker, tally, "a delete that is never confirmed", d, "want an intent then a confirm", DELETE_RECORD_PATTERN)
+
+        d = mutant("failed-remove-keeps-intent")
+        tracker.swap(d / PRUNE_GO, FAILED_REMOVE_KEEPS_INTENT[0], FAILED_REMOVE_KEEPS_INTENT[1])
+        expect_gate_fails(tracker, tally, "a failed remove that leaves its intent open", d, "want an intent then a withdraw", DELETE_RECORD_PATTERN)
+
+        d = mutant("preview-still-lists-deleted")
+        tracker.swap(d / APP_PRUNE_GO, PREVIEW_STILL_LISTS_DELETED[0], PREVIEW_STILL_LISTS_DELETED[1])
+        expect_gate_fails(tracker, tally, "a preview that still lists a backup retention deleted", d, "still names a backup that was deleted on purpose", DELETE_RECORD_PATTERN)
 
         tracker.stale_summary()
         stale_count = tracker.stale_count

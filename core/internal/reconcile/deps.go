@@ -72,7 +72,8 @@ type LocalChecks interface {
 
 func (d Deps) checker() localChecker {
 	checks, _ := d.Journal.(LocalChecks)
-	return localChecker{checks: checks, reads: d.Reads, now: d.now, full: d.FullContent, scrubInterval: d.ScrubInterval, settled: d.settled}
+	explain, _ := d.Journal.(state.AbsenceExplainer)
+	return localChecker{explain: explain, checks: checks, reads: d.Reads, now: d.now, full: d.FullContent, scrubInterval: d.ScrubInterval, settled: d.settled}
 }
 
 func (d Deps) checkLocal(ctx context.Context, rec state.Record) (localValidity, error) {
