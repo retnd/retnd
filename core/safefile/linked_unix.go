@@ -121,24 +121,24 @@ func walkTrustedLinks(abs string) (int, string, bool, error) {
 			if hops > maxLinkHops {
 				return fail(fmt.Errorf("%w: %s goes through more than %d links", ErrSymlink, abs, maxLinkHops))
 			}
-			if strict {
-				var holder unix.Stat_t
-				if err := unix.Fstat(cur, &holder); err != nil {
-					return fail(err)
-				}
-				if !onlyRootWrites(holder) {
-					return fail(fmt.Errorf("%w: %s goes through a link in a folder that another user can change; retnd running as root follows a link only in a folder that only root can write to, so move the link there or replace it with the file", ErrSymlink, abs))
-				}
-				if st.Uid != 0 {
-					return fail(fmt.Errorf("%w: %s goes through a link owned by user %d; retnd running as root follows only links root owns, so remove the link or replace it with the file", ErrSymlink, abs, st.Uid))
-				}
-			}
-			buf := make([]byte, 4096)
-			n, err := unix.Readlinkat(cur, part, buf)
+			dest, linkStat, err := readLinkOf(cur, part)
 			if err != nil {
 				return fail(err)
 			}
-			dest := string(buf[:n])
+			var holder unix.Stat_t
+			if err := unix.Fstat(cur, &holder); err != nil {
+				return fail(err)
+			}
+			if strict {
+				if !onlyRootWrites(holder) {
+					return fail(fmt.Errorf("%w: %s goes through a link in a folder that another user can change; retnd running as root follows a link only in a folder that only root can write to, so move the link there or replace it with the file", ErrSymlink, abs))
+				}
+				if linkStat.Uid != 0 {
+					return fail(fmt.Errorf("%w: %s goes through a link owned by user %d; retnd running as root follows only links root owns, so remove the link or replace it with the file", ErrSymlink, abs, linkStat.Uid))
+				}
+			} else if last && holder.Mode&unix.S_ISVTX != 0 && holder.Mode&0o002 != 0 && linkStat.Uid != uint32(os.Geteuid()) && linkStat.Uid != holder.Uid {
+				return fail(fmt.Errorf("%w: %s goes through a link owned by user %d in a shared folder (sticky and writable by everyone) that neither you nor the folder's owner made; retnd follows such a link only if you or the folder's owner created it, so remove the link or replace it with the file", ErrSymlink, abs, linkStat.Uid))
+			}
 			if strings.HasPrefix(dest, "/") {
 				root, err := unix.Open("/", folderFlags, 0)
 				if err != nil {
