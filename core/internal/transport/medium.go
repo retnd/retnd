@@ -155,6 +155,8 @@ type ObjectInfo struct {
 	// StorageClass is the class the medium says this object is stored
 	// with, or empty when it reports none.
 	StorageClass string
+
+	ClaimID string
 }
 
 // RestoreState is what a medium reports about a restore of one object
@@ -190,6 +192,7 @@ type RestoreState struct {
 type UploadOptions struct {
 	StorageClass string
 	OnlyIfAbsent bool
+	ClaimID      string
 }
 
 // UploadResult reports what an upload actually did.

@@ -626,7 +626,20 @@ func (s *guardedStore) UploadFromLocal(ctx context.Context, medium transport.Med
 	if werr := os.WriteFile(target, []byte("this endpoint kept something else"), 0o600); werr != nil {
 		return res, werr
 	}
-	return res, nil
+	return res, keepClaimOverRewrittenObject(target)
+}
+
+func keepClaimOverRewrittenObject(target string) error {
+	raw, err := os.ReadFile(target + ".retnd-claim")
+	if err != nil {
+		return nil
+	}
+	fields := strings.Fields(string(raw))
+	st, err := os.Stat(target)
+	if err != nil || len(fields) == 0 {
+		return err
+	}
+	return os.WriteFile(target+".retnd-claim", []byte(fmt.Sprintf("%s %d %d\n", fields[0], st.Size(), st.ModTime().UnixNano())), 0o600)
 }
 
 func (s *guardedStore) OpenObject(ctx context.Context, medium transport.Medium, key string) (io.ReadCloser, error) {
@@ -689,6 +702,33 @@ func (w *world) plantPartialObject(t *testing.T, content string) {
 	}
 }
 
+func (w *world) plantOurInterruptedObject(t *testing.T, content string) {
+	t.Helper()
+	j, err := state.Open(w.ctx, w.journal)
+	if err != nil {
+		t.Fatalf("reopening the journal after the crash: %v", err)
+	}
+	defer func() { _ = j.Close() }()
+	moves, err := j.MovesForArtifact(w.ctx, w.artifact)
+	if err != nil || len(moves) != 1 {
+		t.Fatalf("reading the dead process's move: %v (%d moves)", err, len(moves))
+	}
+	claimID, claimed, err := j.DestinationClaim(w.ctx, moves[0].ID)
+	if err != nil || !claimed || claimID == "" {
+		t.Fatalf("the dead process left no claim id on its move: %q claimed=%v err=%v", claimID, claimed, err)
+	}
+	w.plantPartialObject(t, content)
+	path := filepath.Join(w.bucket, filepath.FromSlash(w.key))
+	st, err := os.Stat(path)
+	if err != nil {
+		t.Fatalf("reading the planted object back: %v", err)
+	}
+	marker := fmt.Sprintf("%s %d %d\n", claimID, st.Size(), st.ModTime().UnixNano())
+	if err := os.WriteFile(path+".retnd-claim", []byte(marker), 0o600); err != nil {
+		t.Fatalf("planting the claim side file: %v", err)
+	}
+}
+
 // objectCount counts what the medium actually holds, so a cell can prove a
 // resumed copy converged on one key rather than leaving an orphan.
 func (w *world) objectCount(t *testing.T) int {
@@ -703,7 +743,7 @@ func (w *world) objectCountOn(t *testing.T, bucket string) int {
 		if err != nil {
 			return err
 		}
-		if !info.IsDir() {
+		if !info.IsDir() && !strings.HasSuffix(info.Name(), ".retnd-claim") {
 			n++
 		}
 		return nil

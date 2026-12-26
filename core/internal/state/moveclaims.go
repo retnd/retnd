@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-func (j *Journal) ClaimDestination(ctx context.Context, moveID int64, at time.Time) error {
+func (j *Journal) ClaimDestination(ctx context.Context, moveID int64, claimID string, at time.Time) error {
 	tx, err := j.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("state: begin claim destination: %w", err)
@@ -27,8 +27,9 @@ func (j *Journal) ClaimDestination(ctx context.Context, moveID int64, at time.Ti
 		return fmt.Errorf("state: move %d is %s, and a finished move has nothing left to write", moveID, phase)
 	}
 	if _, err := tx.ExecContext(ctx,
-		`INSERT OR IGNORE INTO move_destination_claims (move_id, claimed_at) VALUES (?, ?)`,
-		moveID, formatTime(at)); err != nil {
+		`INSERT INTO move_destination_claims (move_id, claim_id, claimed_at) VALUES (?, ?, ?)
+		 ON CONFLICT (move_id) DO UPDATE SET claim_id = excluded.claim_id WHERE move_destination_claims.claim_id = ''`,
+		moveID, claimID, formatTime(at)); err != nil {
 		return fmt.Errorf("state: claim destination of move %d: %w", moveID, err)
 	}
 	if err := tx.Commit(); err != nil {
@@ -37,16 +38,20 @@ func (j *Journal) ClaimDestination(ctx context.Context, moveID int64, at time.Ti
 	return nil
 }
 
-func (j *Journal) DestinationClaimed(ctx context.Context, moveID int64) (bool, error) {
-	var one int
-	err := j.db.QueryRowContext(ctx, `SELECT 1 FROM move_destination_claims WHERE move_id = ?`, moveID).Scan(&one)
+func (j *Journal) DestinationClaim(ctx context.Context, moveID int64) (claimID string, claimed bool, err error) {
+	err = j.db.QueryRowContext(ctx, `SELECT claim_id FROM move_destination_claims WHERE move_id = ?`, moveID).Scan(&claimID)
 	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
+		return "", false, nil
 	}
 	if err != nil {
-		return false, fmt.Errorf("state: read destination claim of move %d: %w", moveID, err)
+		return "", false, fmt.Errorf("state: read destination claim of move %d: %w", moveID, err)
 	}
-	return true, nil
+	return claimID, true, nil
+}
+
+func (j *Journal) DestinationClaimed(ctx context.Context, moveID int64) (bool, error) {
+	_, claimed, err := j.DestinationClaim(ctx, moveID)
+	return claimed, err
 }
 
 func (j *Journal) ReleaseDestination(ctx context.Context, moveID int64) error {
@@ -54,4 +59,53 @@ func (j *Journal) ReleaseDestination(ctx context.Context, moveID int64) error {
 		return fmt.Errorf("state: release destination claim of move %d: %w", moveID, err)
 	}
 	return nil
+}
+
+func (j *Journal) RefusedDestinations(ctx context.Context, reasonPrefix string) ([]Move, error) {
+	rows, err := j.db.QueryContext(ctx, `SELECT `+moveColumns+`, (
+			SELECT MIN(r.created_at) FROM placement_moves r
+			WHERE r.artifact_id = m.artifact_id AND r.destination_medium = m.destination_medium
+			  AND r.phase = 'ABANDONED' AND instr(r.error, ?) = 1
+			  AND r.id > COALESCE((SELECT MAX(o.id) FROM placement_moves o
+			                       WHERE o.artifact_id = m.artifact_id AND o.destination_medium = m.destination_medium
+			                         AND NOT (o.phase = 'ABANDONED' AND instr(o.error, ?) = 1)), 0)
+		)`+moveFrom+`
+		WHERE m.phase = 'ABANDONED' AND instr(m.error, ?) = 1
+		  AND NOT EXISTS (SELECT 1 FROM placement_moves n
+		                  WHERE n.artifact_id = m.artifact_id AND n.destination_medium = m.destination_medium AND n.id > m.id)
+		  AND NOT EXISTS (SELECT 1 FROM placements q
+		                  WHERE q.artifact_id = m.artifact_id AND q.medium = m.destination_medium AND q.status = ?)
+		ORDER BY m.id`, reasonPrefix, reasonPrefix, reasonPrefix, PlacementActive)
+	if err != nil {
+		return nil, fmt.Errorf("state: list refused destinations: %w", err)
+	}
+	defer rows.Close()
+
+	var out []Move
+	for rows.Next() {
+		var since string
+		mv, err := scanMove(extraScan{row: rows, extra: &since})
+		if err != nil {
+			return nil, err
+		}
+		first, err := parseTime(since)
+		if err != nil {
+			return nil, fmt.Errorf("state: stored move created_at %q is invalid: %w", since, err)
+		}
+		mv.CreatedAt = first
+		out = append(out, mv)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("state: list refused destinations: %w", err)
+	}
+	return out, nil
+}
+
+type extraScan struct {
+	row   scanRow
+	extra any
+}
+
+func (e extraScan) Scan(dest ...any) error {
+	return e.row.Scan(append(dest, e.extra)...)
 }

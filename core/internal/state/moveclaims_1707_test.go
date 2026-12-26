@@ -16,7 +16,7 @@ func TestAMoveHasNoClaimUntilOneIsRecordedAndRecordingTwiceChangesNothing_1707(t
 		t.Fatalf("a planned move reads as claimed=%v, err=%v", claimed, err)
 	}
 	for i := 0; i < 2; i++ {
-		if err := j.ClaimDestination(ctx, mv.ID, time.Now()); err != nil {
+		if err := j.ClaimDestination(ctx, mv.ID, "claim", time.Now()); err != nil {
 			t.Fatalf("ClaimDestination #%d: %v", i+1, err)
 		}
 	}
@@ -34,14 +34,14 @@ func TestAMoveHasNoClaimUntilOneIsRecordedAndRecordingTwiceChangesNothing_1707(t
 func TestAClaimIsRefusedForAMoveThatDoesNotExistOrHasFinished_1707(t *testing.T) {
 	ctx := context.Background()
 	j, artifact := moveJournal(t)
-	if err := j.ClaimDestination(ctx, 4242, time.Now()); !errors.Is(err, ErrMoveNotFound) {
+	if err := j.ClaimDestination(ctx, 4242, "claim", time.Now()); !errors.Is(err, ErrMoveNotFound) {
 		t.Fatalf("a claim for a move that does not exist: %v, want ErrMoveNotFound", err)
 	}
 	mv := planOne(t, j, artifact)
 	if _, err := j.AdvanceMove(ctx, MoveAdvance{MoveID: mv.ID, From: MovePlanned, To: MoveAbandoned, OccurredAt: time.Now(), Error: "stop"}); err != nil {
 		t.Fatalf("abandoning: %v", err)
 	}
-	if err := j.ClaimDestination(ctx, mv.ID, time.Now()); err == nil {
+	if err := j.ClaimDestination(ctx, mv.ID, "claim", time.Now()); err == nil {
 		t.Fatal("a claim was recorded for a finished move")
 	}
 }

@@ -295,7 +295,7 @@ func plantMoveAt(t *testing.T, f *fixture, target placement.Phase) state.Move {
 	}
 
 	advance(state.MovePlanned, state.MoveCopying)
-	if err := f.journal.ClaimDestination(ctx, mv.ID, f.clock); err != nil {
+	if err := f.journal.ClaimDestination(ctx, mv.ID, "planted-claim", f.clock); err != nil {
 		t.Fatalf("planting the claim on the destination key: %v", err)
 	}
 	if target == placement.Copying {

@@ -310,12 +310,12 @@ func (j *watchedJournal) MovesForArtifact(ctx context.Context, a model.ArtifactI
 	return j.inner.MovesForArtifact(ctx, a)
 }
 
-func (j *watchedJournal) ClaimDestination(ctx context.Context, moveID int64, at time.Time) error {
-	return j.inner.ClaimDestination(ctx, moveID, at)
+func (j *watchedJournal) ClaimDestination(ctx context.Context, moveID int64, claimID string, at time.Time) error {
+	return j.inner.ClaimDestination(ctx, moveID, claimID, at)
 }
 
-func (j *watchedJournal) DestinationClaimed(ctx context.Context, moveID int64) (bool, error) {
-	return j.inner.DestinationClaimed(ctx, moveID)
+func (j *watchedJournal) DestinationClaim(ctx context.Context, moveID int64) (string, bool, error) {
+	return j.inner.DestinationClaim(ctx, moveID)
 }
 
 func (j *watchedJournal) ReleaseDestination(ctx context.Context, moveID int64) error {

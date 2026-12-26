@@ -100,8 +100,8 @@ type MoveJournal interface {
 	AdvanceMove(ctx context.Context, a state.MoveAdvance) (state.Move, error)
 	ListMoves(ctx context.Context, phases ...string) ([]state.Move, error)
 	MovesForArtifact(ctx context.Context, artifact model.ArtifactID) ([]state.Move, error)
-	ClaimDestination(ctx context.Context, moveID int64, at time.Time) error
-	DestinationClaimed(ctx context.Context, moveID int64) (bool, error)
+	ClaimDestination(ctx context.Context, moveID int64, claimID string, at time.Time) error
+	DestinationClaim(ctx context.Context, moveID int64) (claimID string, claimed bool, err error)
 	ReleaseDestination(ctx context.Context, moveID int64) error
 }
 
@@ -981,6 +981,21 @@ func (e *Engine) copyToLocal(ctx context.Context, mv state.Move, src state.Place
 	if err != nil {
 		return 0, err
 	}
+	if _, claimed, err := e.Journal.DestinationClaim(ctx, mv.ID); err != nil {
+		return 0, err
+	} else if !claimed {
+		if _, err := e.Local.Stat(ctx, mv.DestinationKey); errors.Is(err, artifactstore.ErrNotPresent) {
+			claimID, err := newClaimID()
+			if err != nil {
+				return 0, err
+			}
+			if err := e.Journal.ClaimDestination(ctx, mv.ID, claimID, e.now()); err != nil {
+				return 0, err
+			}
+		} else if err != nil {
+			return 0, err
+		}
+	}
 	rc, err := e.Store.OpenObject(ctx, medium, src.Location)
 	if err != nil {
 		return 0, err
@@ -1582,6 +1597,11 @@ func (e *Engine) discardDestination(ctx context.Context, mv state.Move) error {
 		if e.Local == nil {
 			return nil
 		}
+		if _, claimed, err := e.Journal.DestinationClaim(ctx, mv.ID); err != nil {
+			return err
+		} else if !claimed {
+			return nil
+		}
 		if err := e.Local.Remove(ctx, mv.DestinationKey); err != nil {
 			return fmt.Errorf("placement: discarding %s's destination copy at %q: %w", mv.Artifact, mv.DestinationKey, err)
 		}
@@ -1593,12 +1613,24 @@ func (e *Engine) discardDestination(ctx context.Context, mv state.Move) error {
 		if e.Store == nil {
 			return nil
 		}
-		claimed, err := e.Journal.DestinationClaimed(ctx, mv.ID)
+		claimID, claimed, err := e.Journal.DestinationClaim(ctx, mv.ID)
 		if err != nil {
 			return err
 		}
 		if !claimed {
 			return nil
+		}
+		if claimID != "" && (medium.Type == transport.MediumTypeS3 || medium.Type == transport.MediumTypeLocalDir) {
+			info, statErr := e.Store.StatObject(ctx, medium, mv.DestinationKey)
+			if statErr != nil {
+				if category, ok := transport.CategoryOf(statErr); ok && category == transport.NotFound {
+					return nil
+				}
+				return fmt.Errorf("placement: checking whose object %q on %q is before discarding it: %w", mv.DestinationKey, mv.DestinationMedium, statErr)
+			}
+			if info.ClaimID != claimID {
+				return nil
+			}
 		}
 		if err := e.Store.DeleteObject(ctx, medium, mv.DestinationKey); err != nil {
 			return fmt.Errorf("placement: discarding %s's destination copy on %q: %w", mv.Artifact, mv.DestinationMedium, err)

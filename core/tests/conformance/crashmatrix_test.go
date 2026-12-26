@@ -117,7 +117,7 @@ func TestTheCrashMatrixAgainstARealS3Endpoint(t *testing.T) {
 			name: "C3b a claimed copy-phase row with a half-written object at the key",
 			kill: []string{"-plan", "-kill-after-claim"},
 			afterCrash: func(t *testing.T, w *crashWorld) {
-				w.plantPartialObject(t, "half an artifact and no more")
+				w.plantOurInterruptedObject(t, "half an artifact and no more")
 			},
 			proves: "the deterministic key means a resumed upload replaces the interrupted object rather than leaving a second one on the bucket",
 			want:   placement.Done,
@@ -476,6 +476,26 @@ func (w *crashWorld) plantPartialObject(t *testing.T, body string) {
 	}
 }
 
+func (w *crashWorld) plantOurInterruptedObject(t *testing.T, body string) {
+	t.Helper()
+	j := w.journalNow()
+	moves, err := j.MovesForArtifact(w.ctx, w.artifact)
+	if err != nil || len(moves) != 1 {
+		t.Fatalf("reading the dead process's move: %v (%d moves)", err, len(moves))
+	}
+	claimID, claimed, err := j.DestinationClaim(w.ctx, moves[0].ID)
+	if err != nil || !claimed || claimID == "" {
+		t.Fatalf("the dead process left no claim id on its move: %q claimed=%v err=%v", claimID, claimed, err)
+	}
+	tmp := filepath.Join(t.TempDir(), "partial")
+	if err := writeFile(tmp, []byte(body)); err != nil {
+		t.Fatalf("writing the partial object's body: %v", err)
+	}
+	if _, err := adapter().UploadFromLocal(w.ctx, w.medium, tmp, w.key, transport.UploadOptions{ClaimID: claimID}); err != nil {
+		t.Fatalf("planting the interrupted object: %v", err)
+	}
+}
+
 // objectCount is what the bucket actually holds, so a cell can prove a
 // resumed upload converged on one key rather than leaving an orphan.
 func (w *crashWorld) objectCount(t *testing.T) int {
@@ -592,7 +612,7 @@ func (s *alwaysWrongEndpoint) UploadFromLocal(ctx context.Context, medium transp
 	if err := tmp.Close(); err != nil {
 		return res, err
 	}
-	if _, err := s.MediumStore.UploadFromLocal(ctx, medium, tmp.Name(), key, transport.UploadOptions{}); err != nil {
+	if _, err := s.MediumStore.UploadFromLocal(ctx, medium, tmp.Name(), key, transport.UploadOptions{ClaimID: opts.ClaimID}); err != nil {
 		return res, err
 	}
 	return res, nil

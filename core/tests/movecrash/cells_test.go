@@ -80,7 +80,7 @@ func TestCrashMatrix(t *testing.T) {
 			name: "C3b a claimed COPYING row with a half-written object at the key",
 			kill: []string{"-plan", "-kill-after-claim"},
 			afterCrash: func(t *testing.T, w *world) {
-				w.plantPartialObject(t, "half a")
+				w.plantOurInterruptedObject(t, "half a")
 			},
 			proves: "the deterministic key means a resumed copy overwrites the interrupted object rather than leaving a second one",
 			want:   placement.Done,

@@ -16,7 +16,7 @@ export const API_BASE_PATH = "/api/v1";
  *  A contract edited without regenerating changes this value, so the
  *  change is visible in review as well as to
  *  scripts/api/check-contract-drift.sh. */
-export const CONTRACT_SHA256 = "cfcb47dc69ac782574d6bcf1b611ed6d9031a657add628ecbaa417027b173284";
+export const CONTRACT_SHA256 = "1f96c31d70e6992baea8430670ecd45b19ca6340198628c314fa5949e9c4b9d0";
 
 /** Codes a server may actually put on the wire. */
 export const WIRE_ERROR_CODES = [
@@ -4136,6 +4136,7 @@ export interface WireArtifact {
   id: string;
   local_path: string;
   name: string;
+  offsite_refusals?: WireOffsiteRefusal[];
   placements: WirePlacement[];
   quarantine_irrecoverable: boolean;
   quarantine_reason?: string;
@@ -5854,6 +5855,15 @@ export interface WireObservabilityWebhookSettings {
   resolve_ttl_seconds: number;
   url_set: boolean;
   url_status?: "ok" | "unresolvable" | "invalid" | "unknown";
+}
+
+/** One medium that refused an upload because its key was taken by an
+ *  object this installation has no record of. */
+export interface WireOffsiteRefusal {
+  medium: string;
+  next_step: string;
+  reason: string;
+  since: string;
 }
 
 /** One durable operation record. Timestamp fields are omitted, not

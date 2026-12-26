@@ -44,10 +44,16 @@ package rclone
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"sort"
+	"strings"
+	"sync"
 
 	"github.com/rclone/rclone/fs"
 	"github.com/rclone/rclone/fs/config/configmap"
@@ -371,8 +377,27 @@ func (a *Adapter) StatObject(ctx context.Context, medium transport.Medium, key s
 		}
 		return transport.ObjectInfo{}, wrapped
 	}
-	return toObjectInfo(ctx, o), nil
+	info := toObjectInfo(ctx, o)
+	if medium.Type == transport.MediumTypeS3 {
+		if meta, err := fs.GetMetadata(ctx, o); err == nil {
+			info.ClaimID = meta[claimMetadataKey]
+		}
+	}
+	if medium.Type == transport.MediumTypeLocalDir {
+		info.ClaimID = localClaimOf(medium, key)
+	}
+	return info, nil
 }
+
+const claimMetadataKey = "retnd-claim"
+
+var conditionalPutRefused sync.Map
+
+func conditionalPutKey(medium transport.Medium) string {
+	return medium.Endpoint + "|" + medium.Bucket
+}
+
+type hidesMetadata struct{ fs.Object }
 
 func (a *Adapter) UploadFromLocal(ctx context.Context, medium transport.Medium, localPath, key string, opts transport.UploadOptions) (transport.UploadResult, error) {
 	ctx = mediumContext(ctx)
@@ -402,31 +427,121 @@ func (a *Adapter) UploadFromLocal(ctx context.Context, medium transport.Medium, 
 		return transport.UploadResult{}, WrapCtx(ctx, "upload_from_local", err)
 	}
 
-	conditional := opts.OnlyIfAbsent && medium.Type == transport.MediumTypeS3
-	if opts.OnlyIfAbsent && !conditional {
-		if _, err := dstFs.NewObject(ctx, key); err == nil {
-			return transport.UploadResult{}, transport.NewError(transport.Conflict, "upload_from_local",
-				fmt.Errorf("%q already holds an object at %q", medium.ID, key))
-		} else if !errors.Is(err, fs.ErrorObjectNotFound) && !errors.Is(err, fs.ErrorDirNotFound) {
-			return transport.UploadResult{}, WrapCtx(ctx, "upload_from_local", err)
-		}
+	claim := ""
+	if medium.Type == transport.MediumTypeS3 {
+		claim = opts.ClaimID
+	}
+	if medium.Type == transport.MediumTypeLocalDir && (opts.OnlyIfAbsent || opts.ClaimID != "") {
+		return a.placeOnLocalDir(ctx, medium, dstFs, key, srcObj, opts.ClaimID, opts.OnlyIfAbsent)
 	}
 
-	dst, err := a.copyToKey(ctx, dstFs, key, srcObj, conditional)
+	_, refused := conditionalPutRefused.Load(conditionalPutKey(medium))
+	conditional := opts.OnlyIfAbsent && medium.Type == transport.MediumTypeS3 && !refused
+	dst, err := a.copyToKey(ctx, dstFs, key, srcObj, conditional, claim)
 	if conditional && err != nil && endpointIgnoresConditionalPut(err) {
-		dst, err = a.copyToKey(ctx, dstFs, key, srcObj, false)
+		conditionalPutRefused.Store(conditionalPutKey(medium), struct{}{})
+		dst, err = a.copyToKey(ctx, dstFs, key, srcObj, false, claim)
 	}
 	if err != nil {
-		return transport.UploadResult{}, WrapCtx(ctx, "upload_from_local", err)
+		wrapped := WrapCtx(ctx, "upload_from_local", err)
+		if conditional && claim != "" {
+			if category, ok := transport.CategoryOf(wrapped); ok && category == transport.Conflict {
+				if info, statErr := a.StatObject(ctx, medium, key); statErr == nil && info.ClaimID == claim {
+					return transport.UploadResult{Key: key, BytesUploaded: info.Size}, nil
+				}
+			}
+		}
+		return transport.UploadResult{}, wrapped
 	}
 	return transport.UploadResult{Key: key, BytesUploaded: dst.Size()}, nil
 }
 
-func (a *Adapter) copyToKey(ctx context.Context, dstFs fs.Fs, key string, srcObj fs.Object, onlyIfAbsent bool) (fs.Object, error) {
-	if onlyIfAbsent {
+const localClaimSuffix = ".retnd-claim"
+
+func localClaimMarkerPath(medium transport.Medium, key string) string {
+	return filepath.Join(medium.Bucket, filepath.FromSlash(key+localClaimSuffix))
+}
+
+func localClaimOf(medium transport.Medium, key string) string {
+	raw, err := os.ReadFile(localClaimMarkerPath(medium, key))
+	if err != nil {
+		return ""
+	}
+	var id string
+	var size, mtime int64
+	if _, err := fmt.Sscanf(string(raw), "%s %d %d", &id, &size, &mtime); err != nil {
+		return ""
+	}
+	st, err := os.Stat(filepath.Join(medium.Bucket, filepath.FromSlash(key)))
+	if err != nil || st.Size() != size || st.ModTime().UnixNano() != mtime {
+		return ""
+	}
+	return id
+}
+
+func isLocalSideFile(key string) bool {
+	return strings.HasSuffix(key, localClaimSuffix) || (strings.Contains(key, ".retnd-") && strings.HasSuffix(key, ".partial"))
+}
+
+func (a *Adapter) placeOnLocalDir(ctx context.Context, medium transport.Medium, dstFs fs.Fs, key string, srcObj fs.Object, claim string, exclusive bool) (transport.UploadResult, error) {
+	suffix := make([]byte, 8)
+	if _, err := rand.Read(suffix); err != nil {
+		return transport.UploadResult{}, transport.NewError(transport.Permanent, "upload_from_local", err)
+	}
+	tempKey := key + ".retnd-" + hex.EncodeToString(suffix) + ".partial"
+	if _, err := a.copyToKey(ctx, dstFs, tempKey, srcObj, false, ""); err != nil {
+		return transport.UploadResult{}, WrapCtx(ctx, "upload_from_local", err)
+	}
+	tempPath := filepath.Join(medium.Bucket, filepath.FromSlash(tempKey))
+	defer os.Remove(tempPath)
+	finalPath := filepath.Join(medium.Bucket, filepath.FromSlash(key))
+	markerPath := localClaimMarkerPath(medium, key)
+	if claim != "" {
+		st, err := os.Stat(tempPath)
+		if err != nil {
+			return transport.UploadResult{}, transport.NewError(transport.Permanent, "upload_from_local", err)
+		}
+		markerTemp := markerPath + "." + hex.EncodeToString(suffix) + ".partial"
+		body := fmt.Sprintf("%s %d %d\n", claim, st.Size(), st.ModTime().UnixNano())
+		if err := os.WriteFile(markerTemp, []byte(body), 0o600); err != nil {
+			return transport.UploadResult{}, transport.NewError(transport.Permanent, "upload_from_local", err)
+		}
+		defer os.Remove(markerTemp)
+		if err := os.Rename(markerTemp, markerPath); err != nil {
+			return transport.UploadResult{}, transport.NewError(transport.Permanent, "upload_from_local", err)
+		}
+	}
+	if !exclusive {
+		if err := os.Rename(tempPath, finalPath); err != nil {
+			return transport.UploadResult{}, transport.NewError(transport.Permanent, "upload_from_local", err)
+		}
+		return transport.UploadResult{Key: key, BytesUploaded: srcObj.Size()}, nil
+	}
+	if err := os.Link(tempPath, finalPath); err != nil {
+		if claim != "" {
+			_ = os.Remove(markerPath)
+		}
+		if errors.Is(err, os.ErrExist) {
+			return transport.UploadResult{}, transport.NewError(transport.Conflict, "upload_from_local",
+				fmt.Errorf("%q already holds an object at %q", medium.ID, key))
+		}
+		return transport.UploadResult{}, transport.NewError(transport.Permanent, "upload_from_local", err)
+	}
+	return transport.UploadResult{Key: key, BytesUploaded: srcObj.Size()}, nil
+}
+
+func (a *Adapter) copyToKey(ctx context.Context, dstFs fs.Fs, key string, srcObj fs.Object, onlyIfAbsent bool, claim string) (fs.Object, error) {
+	if onlyIfAbsent || claim != "" {
 		var cfg *fs.ConfigInfo
 		ctx, cfg = fs.AddConfig(ctx)
-		cfg.UploadHeaders = append(append([]*fs.HTTPOption(nil), cfg.UploadHeaders...), &fs.HTTPOption{Key: "If-None-Match", Value: "*"})
+		if onlyIfAbsent {
+			cfg.UploadHeaders = append(append([]*fs.HTTPOption(nil), cfg.UploadHeaders...), &fs.HTTPOption{Key: "If-None-Match", Value: "*"})
+		}
+		if claim != "" {
+			cfg.Metadata = true
+			cfg.MetadataSet = fs.Metadata{claimMetadataKey: claim}
+			srcObj = hidesMetadata{srcObj}
+		}
 	}
 	var dst fs.Object
 	err := copyWithProgress(ctx, srcObj.Size(), func(ctx context.Context) error {
@@ -600,6 +715,9 @@ func (a *Adapter) DeleteObject(ctx context.Context, medium transport.Medium, key
 		}
 		return WrapCtx(ctx, "delete_object", err)
 	}
+	if medium.Type == transport.MediumTypeLocalDir {
+		_ = os.Remove(localClaimMarkerPath(medium, key))
+	}
 	return WrapCtx(ctx, "delete_object", o.Remove(ctx))
 }
 
@@ -632,6 +750,9 @@ func (a *Adapter) ListObjects(ctx context.Context, medium transport.Medium, pref
 	}
 	out := make([]transport.ObjectInfo, 0, len(objs))
 	for _, o := range objs {
+		if medium.Type == transport.MediumTypeLocalDir && isLocalSideFile(o.Remote()) {
+			continue
+		}
 		out = append(out, toObjectInfo(ctx, o))
 	}
 	// Sorted for List's reason: an unordered listing makes a rebuild's

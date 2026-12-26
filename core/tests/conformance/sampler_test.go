@@ -67,12 +67,12 @@ func (j *earlyRelease) MovesForArtifact(ctx context.Context, a model.ArtifactID)
 	return j.inner.MovesForArtifact(ctx, a)
 }
 
-func (j *earlyRelease) ClaimDestination(ctx context.Context, moveID int64, at time.Time) error {
-	return j.inner.ClaimDestination(ctx, moveID, at)
+func (j *earlyRelease) ClaimDestination(ctx context.Context, moveID int64, claimID string, at time.Time) error {
+	return j.inner.ClaimDestination(ctx, moveID, claimID, at)
 }
 
-func (j *earlyRelease) DestinationClaimed(ctx context.Context, moveID int64) (bool, error) {
-	return j.inner.DestinationClaimed(ctx, moveID)
+func (j *earlyRelease) DestinationClaim(ctx context.Context, moveID int64) (string, bool, error) {
+	return j.inner.DestinationClaim(ctx, moveID)
 }
 
 func (j *earlyRelease) ReleaseDestination(ctx context.Context, moveID int64) error {

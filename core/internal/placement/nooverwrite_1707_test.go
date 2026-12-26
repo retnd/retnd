@@ -136,6 +136,7 @@ func (s *interruptedUploads) UploadFromLocal(ctx context.Context, medium transpo
 	if s.broken {
 		s.f.mu.Lock()
 		s.f.putLocked(key, []byte("half of an earlier attempt"))
+		s.f.claims[key] = opts.ClaimID
 		s.f.mu.Unlock()
 		return transport.UploadResult{}, errors.New("the connection dropped in the middle of the upload")
 	}
