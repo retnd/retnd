@@ -172,6 +172,8 @@ REVALIDATE_GO = "core/internal/revalidate/revalidate.go"
 RETENTIONDELETIONS_GO = "core/internal/state/retentiondeletions.go"
 SELECT_GO = "core/internal/revalidate/select.go"
 DISCOVERY_GO = "core/internal/discovery/discovery.go"
+PIPELINE_GO = "core/internal/app/pipeline.go"
+RETIRE_GO = "core/internal/app/retire.go"
 SERVICE_RETENTION_GO = "core/service/retention.go"
 APP_PRUNE_GO = "core/internal/app/prune.go"
 RETENTIONAPPLY_GO = "core/cmd/retnd/retentionapply.go"
@@ -253,6 +255,18 @@ LOCATION_IGNORED = plant(
 REUSED_NAME_NOT_FLAGGED = plant(
     "func sameObject(recorded, listed state.RemoteIdentity) bool {\n",
     "func sameObject(recorded, listed state.RemoteIdentity) bool {\n\treturn true\n",
+)
+DELETED_SUPERSEDES_FAILED = plant(
+    "candidate.Artifact == failed.Artifact || candidate.DeletedByRetention || ",
+    "candidate.Artifact == failed.Artifact || ",
+)
+FLAG_IGNORES_STATE = plant(
+    "\t\tto := lifecycle.Quarantined\n\t\tif lifecycle.State(rec.State) == lifecycle.Complete {",
+    "\t\tto := lifecycle.Quarantined\n\t\tif true {",
+)
+CLEARS_ON_ANY_LISTING = plant(
+    "\tif res.Listed == nil {\n\t\treturn\n\t}\n",
+    "",
 )
 RESTART_LEAVES_MEDIUM_INTENT = plant(
     "\t\t\tif err := journal.WithdrawRetentionIntent(context.Background(), intent.ID); err != nil {\n\t\t\t\tlogger.Error(context.Background(), \"settle-interrupted-retention-delete\", err)\n\t\t\t}\n\t\t\tcontinue",
@@ -620,6 +634,18 @@ def body(root: Path, dry_run: bool) -> int:
         d = mutant("reused-name-not-flagged")
         tracker.swap(d / DISCOVERY_GO, REUSED_NAME_NOT_FLAGGED[0], REUSED_NAME_NOT_FLAGGED[1])
         expect_gate_fails(tracker, tally, "a new file under a deleted name that reads healthy", d, "not backed up", DELETE_RECORD_PATTERN)
+
+        d = mutant("deleted-supersedes-failed")
+        tracker.swap(d / RETIRE_GO, DELETED_SUPERSEDES_FAILED[0], DELETED_SUPERSEDES_FAILED[1])
+        expect_gate_fails(tracker, tally, "a deleted backup retiring a failed one", d, "supersede", DELETE_RECORD_PATTERN)
+
+        d = mutant("flag-ignores-state")
+        tracker.swap(d / PIPELINE_GO, FLAG_IGNORES_STATE[0], FLAG_IGNORES_STATE[1])
+        expect_gate_fails(tracker, tally, "a reused name flagged with an edge the row does not have", d, "want QUARANTINED", DELETE_RECORD_PATTERN)
+
+        d = mutant("clears-on-any-listing")
+        tracker.swap(d / PIPELINE_GO, CLEARS_ON_ANY_LISTING[0], CLEARS_ON_ANY_LISTING[1])
+        expect_gate_fails(tracker, tally, "a failed listing that clears a flagged row", d, "failed listing", DELETE_RECORD_PATTERN)
 
         d = mutant("restart-leaves-medium-intent")
         tracker.swap(d / SERVICE_RETENTION_GO, RESTART_LEAVES_MEDIUM_INTENT[0], RESTART_LEAVES_MEDIUM_INTENT[1])

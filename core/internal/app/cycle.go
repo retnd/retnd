@@ -633,6 +633,7 @@ func (s *Service) processBackupSet(ctx context.Context, src config.Source, bs co
 		result.Err = err
 		return result
 	}
+	s.clearReusedDeletedNames(ctx, bs, records, discRes)
 	walk := s.processArtifacts(ctx, source, bs, records)
 	result.FailedArtifacts = walk.Failed
 	result.Progress = foldDiscoveryErrors(walk, discRes)

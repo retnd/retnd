@@ -2116,6 +2116,7 @@ function fromWireArtifact(a: WireArtifact): BackupArtifact {
     // below is "pending", and a FAILED row is not quarantined, so
     // `quarantine` is null. The state is the only field that says it.
     state: a.state,
+    ...(a.deleted_by_retention ? { deletedByRetention: true } : {}),
     // Issue #1528: the record behind a RETIRED row, so the Backups table can
     // say what replaced it and notice a retirement the engine made itself.
     ...(a.retirement

@@ -459,6 +459,12 @@ func (b *BackupService) planManyItem(ctx context.Context, a Artifact, copySel st
 	case a.QuarantineIrrecoverable:
 		it.Status, it.Code = RecoverManyUnrecoverable, "ARTIFACT_IRRECOVERABLE"
 		it.Message = "this backup was lost: its only copy is gone and nothing remains to re-ingest it from"
+		for _, p := range a.Placements {
+			if p.Status == "ACTIVE" {
+				it.Message = "this backup was marked lost, but a copy of it is still recorded and may still be there: do not delete the object, and run `" + recoverVerb + " recover " + a.ID + "` to try it (for an encrypted copy that prints the decrypt command)"
+				break
+			}
+		}
 		return it, nil
 	case a.Quarantined:
 		it.Status, it.Code = RecoverManyQuarantined, "ARTIFACT_QUARANTINED"

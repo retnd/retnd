@@ -241,6 +241,7 @@ func (s *Service) fetchPass(ctx context.Context, source transport.Source, bs con
 	if err != nil {
 		return result, fmt.Errorf("app: fetch: listing %s: %w", bs.ID, err)
 	}
+	s.clearReusedDeletedNames(ctx, bs, records, discRes)
 	walk := s.processArtifacts(ctx, source, bs, records)
 	result.FailedArtifacts = walk.Failed
 	// Exactly the arithmetic RunCycle does, through exactly the same

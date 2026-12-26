@@ -1298,8 +1298,9 @@ ways forward, in this order:
 `retnd recover` of one says "deleted by retention" (code `RECOVERY_NO_COPY`), and `retnd recover --set` and its plan list it on a line of its own, outside the lost count and
 outside the exit code, because nothing was lost and nothing is there to recover. `retnd artifacts` and the API (`deleted_by_retention`) mark it the same way.
 It is not counted as a backup that exists: health, the tier guard, scheduled scrubs and recovery tests leave it out. If the source later writes a new
-file under the same name, retnd cannot back it up under that name, so the old row is marked QUARANTINED_LOST with a sentence naming the file, and
-the set reads FAILING until you rename the file at the source.
+file under the same name, retnd cannot back it up under that name, so the old row is flagged with a sentence naming the file (QUARANTINED_LOST for a COMPLETE row,
+QUARANTINED for a row that still held its source, such as a read-only set's), and the set reads FAILING. Rename the file at the source or remove it; the next
+cycle that lists the source completely and no longer sees the name puts the row back and the set reads HEALTHY. A listing that failed or was partial never clears it.
 
 ### A rebuild brings back backups that retention deleted
 

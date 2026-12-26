@@ -160,3 +160,22 @@ describe("backups page filter change mid-flight", () => {
     await screen.findByText(target.filename);
   });
 });
+
+describe("backups page and a backup retention deleted (#1707)", () => {
+  afterEach(() => {
+    resetGraphForTests();
+  });
+
+  it("says deleted by retention instead of a plain remote-source line", async () => {
+    const api = createMockApi();
+    const [first] = await createMockApi().listArtifacts();
+    vi.spyOn(api, "listArtifacts").mockResolvedValue([{ ...first, state: "COMPLETE", deletedByRetention: true } as BackupArtifact]);
+    seedSets(await createMockApi().listSets());
+
+    renderBackups(api);
+
+    const row = (await screen.findByText(first.filename)).closest("tr") as HTMLElement;
+    expect(within(row).getByText("Deleted by retention")).toBeTruthy();
+    expect(within(row).queryByText(/Remote source/)).toBeNull();
+  });
+});

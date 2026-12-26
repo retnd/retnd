@@ -532,6 +532,7 @@ export type ArtifactRetentionPolicy = WireArtifact["retention_policy"] | "unknow
  * able to draw a deletion that has not happened.
  */
 export interface BackupArtifact {
+  deletedByRetention?: boolean;
   id: string;
   setId: string;
   setName: string;

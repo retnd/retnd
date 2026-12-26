@@ -29,8 +29,16 @@
   ones), of the health and tier checks, of the retention preview and of recovery tests. `retnd artifacts`, the
   API (`deleted_by_retention`), and `retnd recover --set` and its plan (own line, outside the lost count and
   the exit code) say "deleted by retention" for the same state. If the source later writes a new file under
-  a name retention deleted, the old row is marked QUARANTINED_LOST with a sentence naming the file, so the
-  set reads FAILING as it did before rather than HEALTHY with data nobody backed up.
+  a name retention deleted, the old row is flagged with a sentence naming the file (QUARANTINED_LOST for a
+  COMPLETE row, QUARANTINED for one still holding its source, a read-only set's included), so the set reads
+  FAILING rather than HEALTHY with data nobody backed up. The flag goes away on its own: once a good, complete
+  listing of the source no longer shows the name, the row goes back to where it was and the set reads HEALTHY
+  again (a failed or partial listing never clears it). A deleted backup no longer counts as the newer good
+  backup that lets a failed one be retired. `validate` and the reconcile pass read the row again right before
+  they mark a copy lost, so a delete that lands in between is not a false alarm. `retnd recover --set` on a
+  row marked lost that still has a recorded copy says it was marked lost but may still be there: don't delete
+  the object, run `retnd recover <id>` (for an encrypted copy that prints the `retnd encryption decrypt`
+  command). The Backups page shows "Deleted by retention" for such a row instead of "Remote source retained".
 
 - Known limit: `retnd quarantine reinstate` does not read and decrypt an encrypted copy, so a good encrypted
   copy that 0.8.1 marked QUARANTINED_LOST by mistake (see the first entry) has no command that brings it back

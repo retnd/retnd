@@ -253,6 +253,8 @@ type Result struct {
 
 	ReusedDeletedName []state.Record
 
+	Listed map[string]bool
+
 	// Pending is the routine one: matched the include patterns, has not
 	// proven complete yet. It is expected to be non-empty on a healthy
 	// system, because a producer that is mid-write is exactly what the
@@ -320,6 +322,10 @@ func Discover(ctx context.Context, deps Deps, source transport.Source, set confi
 	now := deps.now()
 
 	var res Result
+	res.Listed = make(map[string]bool, len(artifacts))
+	for _, a := range artifacts {
+		res.Listed[a.Path] = true
+	}
 	for _, a := range artifacts {
 		relPath := a.Path
 

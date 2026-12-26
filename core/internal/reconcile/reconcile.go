@@ -517,6 +517,10 @@ func reconcileComplete(ctx context.Context, deps Deps, rec state.Record) (Findin
 		return noAction(rec.Artifact, lifecycle.Complete, local.Reason), nil
 	}
 
+	if fresh, getErr := deps.Journal.Get(ctx, rec.Artifact); getErr == nil && fresh.DeletedByRetention {
+		return noAction(rec.Artifact, lifecycle.Complete, "retention deleted every copy of this backup on purpose, so there is nothing to check"), nil
+	}
+
 	out, err := lifecycle.Advance(ctx, deps.lifecycleDeps(), state.Transition{
 		Artifact: rec.Artifact,
 		Key:      reconcileKey(rec.Artifact, lifecycle.Complete, lifecycle.QuarantinedLost, rec.UpdatedAt),

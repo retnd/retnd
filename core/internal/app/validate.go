@@ -185,6 +185,11 @@ func (s *Service) ValidateArtifact(ctx context.Context, id model.ArtifactID, opt
 		}
 	}
 
+	if fresh, getErr := s.Journal.Get(ctx, id); getErr == nil && fresh.DeletedByRetention {
+		result.Checked, result.Passed, result.Reason = false, true, "retention deleted every copy of this backup on purpose, so there is nothing to check"
+		return result, nil
+	}
+
 	to := lifecycle.Quarantined
 	if cur == lifecycle.Complete {
 		to = lifecycle.QuarantinedLost
