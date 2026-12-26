@@ -1314,7 +1314,7 @@ Stated as limitations rather than left to be discovered:
   on a laptop and are not a NAS-class answer.
 - **Going back to 0.8.1 needs the journal copy.**
   0.8.1 refuses a `state.db` this build has migrated (migrations 0024 to
-  0027). Every start that migrates an existing journal keeps a
+  0030). Every start that migrates an existing journal keeps a
   `pre-migration-<time>-schema23` copy of it beside it first, and refuses to
   migrate when it can't, so putting that copy back is the way back
   ([runbook 6](incremental-runbooks.md#runbook-6-upgrading-from-081-and-rolling-back)).

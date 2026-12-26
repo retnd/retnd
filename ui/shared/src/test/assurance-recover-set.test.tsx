@@ -123,4 +123,21 @@ describe("Recover this backup set", () => {
     expect(await screen.findByTestId("refusal")).toBeTruthy();
     expect(screen.queryByTestId("result")).toBeNull();
   });
+
+  it("lists a backup retention deleted on its own, outside the lost count", async () => {
+    const deleted = plan({
+      totals: totals({ count: 2, ready: 1, deletedByRetention: 1, bytes: 1000 }),
+      items: [
+        { artifactId: SET + "/a", name: "a", status: "ready", sizeBytes: 1000 },
+        { artifactId: SET + "/d", name: "d", status: "deleted_by_retention", code: "ARTIFACT_DELETED_BY_RETENTION", message: "deleted by retention: retention removed every copy of this backup on purpose, as the policy says, so there is nothing to recover and nothing is lost" }
+      ]
+    });
+    renderDialog({ planRecoverMany: vi.fn().mockResolvedValue(deleted) });
+    const pre = await screen.findByTestId("preflight-summary");
+    expect(pre.textContent).toContain("0 lost");
+    expect(pre.textContent).toContain("1 deleted by retention");
+    const list = screen.getByRole("list", { name: "Backups in this recovery" });
+    expect(list.textContent).toContain("Deleted by retention");
+    expect(list.textContent).toContain("nothing is lost");
+  });
 });

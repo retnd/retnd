@@ -9,6 +9,63 @@
 - Snapshot retention now reads the restore point it keeps in full, in the same operation, before it deletes an older snapshot of the same backup set, the way file retention does. Every apply that is about to delete something reads it again: no earlier read, no run's own verification and no operator verification stands in for it. The engine reads every file in it back, checks it and proves its packs are there, paced by `assurance.scrub.max_read_rate` for a local repository and counted as `snapshot_read`; the plan says the apply reads it first, with its size and the time that takes at the configured rate. Any file that fails to read means the read is not good and nothing is deleted; the next apply reads again. A repository that stops answering is incomplete, never damage, and the findings so far stay in the reason. A damaged restore point deletes nothing and is recorded; a read that could not run (cancelled, repository offline, no bytes read for 15 minutes; waiting for the read limiter does not count) deletes nothing and is not recorded as damage. Bad news recorded while the read runs holds that apply: a verification at any level that finds damage and a restore that fails reading content. The snapshot that was read has to still be in the repository and still good before every delete. The plan, the result, `retnd snapshot retention`, the operation result and the page say which, including a failure after the 202 and the reason the deletes were held. The apply answers `202` and goes on in the background when the read takes longer than a second, it does not hold the cycle lock while it reads, an operator can cancel it (a cancel answered before the first delete deletes nothing more), the warning is logged when the 15 minute limit fires, and a second apply for the same set is refused while one is reading. A newer snapshot arriving during the read does not make the confirmed deletes stale, as long as nothing else changed: the snapshot that was read is never deleted by that apply. A restore point whose reads keep not finishing is logged as a `snapshot_restore_point_unfinished` warning (#1844).
 - Snapshot retention refuses a new read of a backup set (on the same storage) while an earlier read that was given up on after the 15 minute limit is still blocked in a storage call, and says so, instead of starting another one on top of it (follow-up to #1844).
 
+- Good encrypted copies were marked lost: `retnd validate` on a backup whose only copy is encrypted on a storage medium compared the object's size with the plaintext size and marked it QUARANTINED_LOST (found with a real binary and MinIO).
+  It now compares the stored (ciphertext) size, the way scrub does, and `validate --content` on such a copy is an error that says nothing was checked rather than a verdict when this
+  deployment has no key to open it with. `validate` of a medium copy that retention deleted on purpose now reads the same record
+  as a cycle and a scrub do, so it is no longer reported lost.
+
+- A file that `retnd retention apply` deletes on purpose is no longer reported as lost (#1707, #608). Until
+  now the journal kept saying COMPLETE with an ACTIVE copy, so the next cycle, scrub or `validate` found the
+  file missing, marked the backup QUARANTINED_LOST and turned the set FAILING. An apply now writes each delete
+  into a new table, `retention_deletions` (migration 0030, additive), before it removes the file or object,
+  and confirms it afterwards, and the copy's placement turns GONE. Only a copy that is absent and has such a
+  row is explained. No row, a file that is there with wrong bytes, or a copy that was put back after the
+  delete is still a loss, and a file removed by hand still reads QUARANTINED_LOST. An apply that cannot write
+  the row (a full disk, a locked journal) deletes nothing and says why. After a restart in the middle of an
+  apply, local files it had noted are settled by looking at the disk, and an unfinished note about a copy on
+  a storage medium is dropped, so it can never explain a later loss. A backup whose copies retention deleted
+  is not counted as one that exists: it is left out of scheduled scrubs (55 of them used to starve the real
+  ones), of the health and tier checks, of the retention preview and of recovery tests. `retnd artifacts`, the
+  API (`deleted_by_retention`), and `retnd recover --set` and its plan (own line, outside the lost count and
+  the exit code) say "deleted by retention" for the same state. If the source later writes a new file under
+  a name retention deleted, the old row is flagged with a sentence naming the file (QUARANTINED_LOST for a
+  COMPLETE row, QUARANTINED for one still holding its source, a read-only set's included). A COMPLETE row makes
+  the set read FAILING. A QUARANTINED row makes it read DEGRADED while it is the newest arrival and HEALTHY once a
+  newer backup exists, and stays visible as `quarantined: 1` in `retnd status` and exit code 1 from `retnd run`
+  while flagged. Rename the file at the source; `retnd quarantine retry` does not fetch the new content. The flag
+  goes away on its own: once a good, complete listing of the source no longer shows the name, the row goes back to
+  where it was (a failed or partial listing never clears it, an empty source folder such as an unmounted disk does,
+  and the flag returns in the first cycle that sees the name again). A deleted backup no longer counts as the newer good
+  backup that lets a failed one be retired. `validate` and the reconcile pass read the row again right before
+  they mark a copy lost, so a delete that lands in between is not a false alarm. `retnd recover --set` on a
+  row marked lost that still has a recorded copy says it was marked lost but may still be there: don't delete
+  the object, run `retnd recover <id>` (for an encrypted copy that prints the `retnd encryption decrypt`
+  command). The Backups page shows "Deleted by retention" for such a row instead of "Remote source retained".
+
+- Known limit: `retnd quarantine reinstate` does not read and decrypt an encrypted copy, so a good encrypted
+  copy that 0.8.1 marked QUARANTINED_LOST by mistake (see the first entry) has no command that brings it back
+  yet. Checking it by content needs the key and, on a medium, egress, and the evidence rules of reinstate are
+  outside this change. Fetch the object and open it by hand with `retnd encryption decrypt` to prove it is
+  fine; the row itself stays until a release adds the check.
+
+- `validate` of an encrypted medium copy proves only that an object of the recorded stored size is there. It
+  says so, and `validate --content` is the one that reads and decrypts it.
+
+- Known limit: `retnd catalog rebuild` reads every `<name>.manifest.json` beside the files, and a retention apply leaves those sidecars
+  behind. After a rebuild, backups that retention deleted on purpose have a row again for a copy that is not there, and the next scrub
+  marks them QUARANTINED and the set FAILING. The record that would explain the deletion was in the journal that was lost. Move aside the
+  sidecars of the deleted backups before you rebuild (the DELETE lines of what `retention apply` printed name them). After the fact there is
+  no command that removes such a row, so I don't have a good answer for a rebuild that already ran: those names stay FAILING until a release
+  adds a way to retire a row. Runbook 6 and docs/recovery.md say the same.
+
+- Worth reading before you upgrade: a retention apply on 0.8.1 or earlier wrote nothing down about the files it
+  deleted, so a backup it deleted can already read QUARANTINED_LOST with the set FAILING. 0.9.0 does not
+  change those rows and nothing clears them automatically, because they look exactly like a real loss. To tell
+  them apart, compare each QUARANTINED_LOST backup with what `retnd retention apply` printed when you ran it
+  (the DELETE lines), or with your cycle logs from that day; 0.8.1 itself keeps only the counts. A backup
+  that was on that list was removed by retention, one that was not is a real problem. This does not make a
+  false row harmless: the set stays FAILING until you deal with it.
+
 - Applying retention from the browser no longer dies at the UI host's 5 second cut. The apply answers
   `202` with `running: true` and its operation when it is still reading the restore point after a
   second, goes on in the background, and does not hold up backup cycles while it reads. Calling again
@@ -123,8 +180,9 @@ Worth reading before you upgrade:
   the bucket, and an older build looks for it under the backup root and finds nothing. Roll back
   only a deployment whose domains don't name a medium, or copy the repository down first. A
   config that doesn't set it is untouched.
-- This release adds migrations 0024 to 0028 (`local_content_checks` #1821, `drive_readings` #1826, the
-  scrub budget ledger #1823 with its `changed_bytes` column, and the snapshot reads table), all additive.
+- This release adds migrations 0024 to 0030 (`local_content_checks` #1821, `drive_readings` #1826, the
+  scrub budget ledger #1823 with its `changed_bytes` column, the snapshot reads table, the move destination
+  claims table and `retention_deletions`), all additive.
   That is a one-way door for the journal: 0.8.1 and older refuse a `state.db` that has been migrated past
   them with "database schema is newer than this binary's migrations", whatever `config.yaml` says. The way
   back is the `pre-migration-<UTC time>-schema23/` copy of the journal that the first start that migrates

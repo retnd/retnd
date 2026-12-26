@@ -12,6 +12,7 @@ import (
 	"github.com/retnd/retnd/core/internal/health"
 	"github.com/retnd/retnd/core/internal/lifecycle"
 	"github.com/retnd/retnd/core/internal/state"
+	"github.com/retnd/retnd/core/service"
 )
 
 // cmdArtifacts is `retnd artifacts`.
@@ -373,6 +374,9 @@ func printArtifactDetail(d app.ArtifactDetail) {
 	quarantined, irrecoverable := quarantineFlags(lifecycle.State(rec.State))
 	fmt.Printf("quarantined:         %v\n", quarantined)
 	fmt.Printf("quarantine_irrecoverable: %v\n", irrecoverable)
+	if rec.DeletedByRetention {
+		fmt.Printf("deleted_by_retention: true (%s)\n", service.DeletedByRetentionSentence)
+	}
 
 	if rec.RetentionTier != "" {
 		fmt.Printf("retention_tier:      %s\n", rec.RetentionTier)

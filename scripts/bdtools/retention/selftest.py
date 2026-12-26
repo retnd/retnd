@@ -153,10 +153,29 @@ from bdtools import harness, selftest_swap
 
 PROGRAM = "retention selftest"
 
-PACKAGES = ("./service/", "./internal/retention/", "./cmd/retnd/")
+PACKAGES = (
+    "./service/",
+    "./internal/app/",
+    "./internal/retention/",
+    "./cmd/retnd/",
+    "./internal/state/",
+    "./internal/reconcile/",
+    "./internal/revalidate/",
+    "./internal/discovery/",
+)
 
 PRUNE_GO = "core/internal/retention/prune.go"
+VALIDATE_MEDIUM_GO = "core/internal/app/validatemedium.go"
 LASTKNOWNGOOD_GO = "core/internal/retention/lastknowngood.go"
+LOCALCHECK_GO = "core/internal/reconcile/localcheck.go"
+REVALIDATE_GO = "core/internal/revalidate/revalidate.go"
+RETENTIONDELETIONS_GO = "core/internal/state/retentiondeletions.go"
+SELECT_GO = "core/internal/revalidate/select.go"
+DISCOVERY_GO = "core/internal/discovery/discovery.go"
+PIPELINE_GO = "core/internal/app/pipeline.go"
+RETIRE_GO = "core/internal/app/retire.go"
+SERVICE_RETENTION_GO = "core/service/retention.go"
+APP_PRUNE_GO = "core/internal/app/prune.go"
 RETENTIONAPPLY_GO = "core/cmd/retnd/retentionapply.go"
 RETENTIONAPPLYEVIDENCE_TEST_GO = "core/service/retentionapplyevidence_test.go"
 
@@ -164,6 +183,94 @@ PASS_PATTERN = (
     "TestRetentionApplyEvidence|TestPruneRefusesEveryDelete|TestPruneStillDeletes|"
     "TestPruneDeletesWhenTheOperator|TestPruneConfirmsA|TestPruneReconfirmsTheLastKnownGood|"
     "TestPruneHoldsTheRestOfThePass|TestRun_RetentionApply"
+)
+
+DELETE_RECORD_PATTERN = "_1707|EveryCopyGone"
+
+# -- delete-record controls (#1707): a deletion retention made on purpose is
+# explained by a row written before it, and by nothing else.
+def plant(old: str, new: str) -> tuple[str, str]:
+    return old, "\t// PLANTED VIOLATION (scripts/bdtools/retention/selftest.py)\n" + new
+
+NO_ROW_LOOKUP = plant(
+    "\tif c.explain == nil {\n\t\treturn localValidity{}, false, nil\n\t}",
+    "\tif true {\n\t\treturn localValidity{}, false, nil\n\t}",
+)
+MEDIUM_VALIDATE_EXPLAINS_ANY_FAILURE = plant(
+    "\t\tif !result.Passed && result.Absent {\n",
+    "\t\tif !result.Passed {\n",
+)
+ABSENCE_NOT_REQUIRED = plant(
+    "\t\tif !c.absent {\n\t\t\treturn \"\"\n\t\t}",
+    "\t\t_ = c.absent",
+)
+NO_ROW_READ_AS_EXPLAINED = plant(
+    "\tif medium == \"\" {\n\t\tfor _, d := range all {\n\t\t\tif d.Confirmed() {\n\t\t\t\treturn d, true, nil\n\t\t\t}\n\t\t}\n\t\treturn RetentionDeletion{}, false, nil\n\t}",
+    "\tif medium == \"\" {\n\t\tgone := at\n\t\treturn RetentionDeletion{Medium: MediumLocal, RemovedAt: &gone}, true, nil\n\t}",
+)
+STALE_INTENT_HONOURED = plant(
+    "p.LastCheckedAt != nil && p.LastCheckedAt.After(d.DecidedAt)",
+    "p.LastCheckedAt != nil && false",
+)
+DELETE_NOT_NOTED_FIRST = plant(
+    "\t\tintent, ok := intendDelete(ctx, ledger, now, rec, &verdicts[i])\n\t\tif !ok {\n\t\t\tcontinue\n\t\t}\n\t\tif err := os.Remove(safePath); err != nil {",
+    "\t\tintent, ok := int64(0), true\n\t\tif !ok {\n\t\t\tcontinue\n\t\t}\n\t\tif err := os.Remove(safePath); err != nil {",
+)
+UNWRITABLE_JOURNAL_STILL_DELETES = plant(
+    "\tif err != nil {\n\t\tv.Action = PruneRefuse\n\t\twhy := \"\"",
+    "\tif err != nil {\n\t\tv.Action = PruneDelete\n\t\twhy := \"\"",
+)
+DELETE_NEVER_CONFIRMED = plant(
+    "\t\t\tcontinue\n\t\t}\n\t\t_ = ledger.ConfirmRetentionDeletion(ctx, intent, now)\n",
+    "\t\t\tcontinue\n\t\t}\n\t\t_ = intent\n",
+)
+FAILED_REMOVE_KEEPS_INTENT = plant(
+    "\t\t\t_ = ledger.WithdrawRetentionIntent(ctx, intent)\n\t\t\tverdicts[i].Action = PruneRefuse\n\t\t\tverdicts[i].Reason = fmt.Sprintf(\"delete failed",
+    "\t\t\tverdicts[i].Action = PruneRefuse\n\t\t\tverdicts[i].Reason = fmt.Sprintf(\"delete failed",
+)
+PREVIEW_STILL_LISTS_DELETED = plant(
+    "\tif !hasConfirmedRow || !durableStates[rec.State] {\n\t\treturn false\n\t}",
+    "\tif true {\n\t\treturn false\n\t}",
+)
+SELECT_DUE_KEEPS_DELETED = plant(
+    "\t\tif rec.DeletedByRetention || !eligibleStates[lifecycle.State(rec.State)] {\n\t\t\tcontinue\n\t\t}\n\t\tif key, ok := dueKey(",
+    "\t\tif !eligibleStates[lifecycle.State(rec.State)] {\n\t\t\tcontinue\n\t\t}\n\t\tif key, ok := dueKey(",
+)
+SELECT_ELIGIBLE_KEEPS_DELETED = plant(
+    "\t\tif !rec.DeletedByRetention && eligibleStates[lifecycle.State(rec.State)] {",
+    "\t\tif eligibleStates[lifecycle.State(rec.State)] {",
+)
+EXISTING_BACKUPS_KEEPS_ALL = plant(
+    "\t\tif !rec.DeletedByRetention {\n\t\t\tout = append(out, rec)",
+    "\t\tif true {\n\t\t\tout = append(out, rec)",
+)
+CAME_BACK_STILL_EXPLAINED = plant(
+    "\t\t	\tif p.Medium == medium && p.Status == PlacementActive {\n\t\t\t\t\treturn RetentionDeletion{}, false, nil",
+    "\t\t	\tif false && p.Medium == medium && p.Status == PlacementActive {\n\t\t\t\t\treturn RetentionDeletion{}, false, nil",
+)
+LOCATION_IGNORED = plant(
+    "\t\tif d.Medium != medium || (location != \"\" && d.Location != location) {",
+    "\t\tif d.Medium != medium {",
+)
+REUSED_NAME_NOT_FLAGGED = plant(
+    "func sameObject(recorded, listed state.RemoteIdentity) bool {\n",
+    "func sameObject(recorded, listed state.RemoteIdentity) bool {\n\treturn true\n",
+)
+DELETED_SUPERSEDES_FAILED = plant(
+    "candidate.Artifact == failed.Artifact || candidate.DeletedByRetention || ",
+    "candidate.Artifact == failed.Artifact || ",
+)
+FLAG_IGNORES_STATE = plant(
+    "\t\tto := lifecycle.Quarantined\n\t\tif lifecycle.State(rec.State) == lifecycle.Complete {",
+    "\t\tto := lifecycle.Quarantined\n\t\tif true {",
+)
+CLEARS_ON_ANY_LISTING = plant(
+    "\tif res.Listed == nil || len(res.Errors) > 0 {\n\t\treturn\n\t}\n",
+    "",
+)
+RESTART_LEAVES_MEDIUM_INTENT = plant(
+    "\t\t\tif err := journal.WithdrawRetentionIntent(context.Background(), intent.ID); err != nil {\n\t\t\t\tlogger.Error(context.Background(), \"settle-interrupted-retention-delete\", err)\n\t\t\t}\n\t\t\tcontinue",
+    "\t\t\tcontinue",
 )
 
 # -- apply-deletes-nothing: the cheapest way to pass every "what
@@ -459,6 +566,90 @@ def body(root: Path, dry_run: bool) -> int:
             "which makes every other assertion in this file worthless",
             "TestRetentionApplyEvidence_TheComparisonNoticesWhatItIsAskedTo",
         )
+
+        print()
+        print("==> #1707: a deletion retention made on purpose is a recorded deletion, not a loss")
+        expect_gate_passes(tracker, tally, "the delete-record evidence on an unmutated tree", root, DELETE_RECORD_PATTERN)
+
+        d = mutant("no-row-lookup")
+        tracker.swap(d / LOCALCHECK_GO, NO_ROW_LOOKUP[0], NO_ROW_LOOKUP[1])
+        expect_gate_fails(tracker, tally, "a decider that never looks the row up", d, "reads QUARANTINED_LOST, want COMPLETE", DELETE_RECORD_PATTERN)
+
+        d = mutant("validate-medium-explains-any-failure")
+        tracker.swap(d / VALIDATE_MEDIUM_GO, MEDIUM_VALIDATE_EXPLAINS_ANY_FAILURE[0], MEDIUM_VALIDATE_EXPLAINS_ANY_FAILURE[1])
+        expect_gate_fails(tracker, tally, "validate on a medium copy that explains an object that is there and wrong", d, "a delete row does not excuse that", DELETE_RECORD_PATTERN)
+
+        d = mutant("absence-not-required")
+        tracker.swap(d / REVALIDATE_GO, ABSENCE_NOT_REQUIRED[0], ABSENCE_NOT_REQUIRED[1])
+        expect_gate_fails(tracker, tally, "a decider that explains a copy that is there and wrong", d, "an object that is there and wrong is never explained", DELETE_RECORD_PATTERN)
+
+        d = mutant("no-row-read-as-explained")
+        tracker.swap(d / RETENTIONDELETIONS_GO, NO_ROW_READ_AS_EXPLAINED[0], NO_ROW_READ_AS_EXPLAINED[1])
+        expect_gate_fails(tracker, tally, "no row read as an explanation", d, "no row, no explanation", DELETE_RECORD_PATTERN)
+
+        d = mutant("stale-intent-honoured")
+        tracker.swap(d / RETENTIONDELETIONS_GO, STALE_INTENT_HONOURED[0], STALE_INTENT_HONOURED[1])
+        expect_gate_fails(tracker, tally, "a stale intent that still explains a loss", d, "a stale intent explained a loss", DELETE_RECORD_PATTERN)
+
+        d = mutant("delete-not-noted-first")
+        tracker.swap(d / PRUNE_GO, DELETE_NOT_NOTED_FIRST[0], DELETE_NOT_NOTED_FIRST[1])
+        expect_gate_fails(tracker, tally, "a delete that is not noted before it happens", d, "want an intent then a confirm", DELETE_RECORD_PATTERN)
+
+        d = mutant("unwritable-journal-still-deletes")
+        tracker.swap(d / PRUNE_GO, UNWRITABLE_JOURNAL_STILL_DELETES[0], UNWRITABLE_JOURNAL_STILL_DELETES[1])
+        expect_gate_fails(tracker, tally, "a delete that goes ahead when the journal cannot be written", d, "want REFUSE", DELETE_RECORD_PATTERN)
+
+        d = mutant("delete-never-confirmed")
+        tracker.swap(d / PRUNE_GO, DELETE_NEVER_CONFIRMED[0], DELETE_NEVER_CONFIRMED[1])
+        expect_gate_fails(tracker, tally, "a delete that is never confirmed", d, "want an intent then a confirm", DELETE_RECORD_PATTERN)
+
+        d = mutant("failed-remove-keeps-intent")
+        tracker.swap(d / PRUNE_GO, FAILED_REMOVE_KEEPS_INTENT[0], FAILED_REMOVE_KEEPS_INTENT[1])
+        expect_gate_fails(tracker, tally, "a failed remove that leaves its intent open", d, "want an intent then a withdraw", DELETE_RECORD_PATTERN)
+
+        d = mutant("preview-still-lists-deleted")
+        tracker.swap(d / RETENTIONDELETIONS_GO, PREVIEW_STILL_LISTS_DELETED[0], PREVIEW_STILL_LISTS_DELETED[1])
+        expect_gate_fails(tracker, tally, "a preview that still lists a backup retention deleted", d, "still names a backup that was deleted on purpose", DELETE_RECORD_PATTERN)
+
+        d = mutant("select-due-keeps-deleted")
+        tracker.swap(d / SELECT_GO, SELECT_DUE_KEEPS_DELETED[0], SELECT_DUE_KEEPS_DELETED[1])
+        expect_gate_fails(tracker, tally, "a scrub selection that lets deleted backups take the places", d, "want only the live copy", DELETE_RECORD_PATTERN)
+
+        d = mutant("select-eligible-keeps-deleted")
+        tracker.swap(d / SELECT_GO, SELECT_ELIGIBLE_KEEPS_DELETED[0], SELECT_ELIGIBLE_KEEPS_DELETED[1])
+        expect_gate_fails(tracker, tally, "an eligibility list that includes deleted backups", d, "want only the live copy", DELETE_RECORD_PATTERN)
+
+        d = mutant("existing-backups-keeps-all")
+        tracker.swap(d / RETENTIONDELETIONS_GO, EXISTING_BACKUPS_KEEPS_ALL[0], EXISTING_BACKUPS_KEEPS_ALL[1])
+        expect_gate_fails(tracker, tally, "the one function of existing backups that keeps the deleted ones", d, "ExistingBackups kept", DELETE_RECORD_PATTERN)
+
+        d = mutant("came-back-still-explained")
+        tracker.swap(d / RETENTIONDELETIONS_GO, CAME_BACK_STILL_EXPLAINED[0], CAME_BACK_STILL_EXPLAINED[1])
+        expect_gate_fails(tracker, tally, "a copy that came back and vanished again, explained by the old delete", d, "explained a copy that came back", DELETE_RECORD_PATTERN)
+
+        d = mutant("location-ignored")
+        tracker.swap(d / RETENTIONDELETIONS_GO, LOCATION_IGNORED[0], LOCATION_IGNORED[1])
+        expect_gate_fails(tracker, tally, "an intent for one path explaining the absence of another", d, "another", DELETE_RECORD_PATTERN)
+
+        d = mutant("reused-name-not-flagged")
+        tracker.swap(d / DISCOVERY_GO, REUSED_NAME_NOT_FLAGGED[0], REUSED_NAME_NOT_FLAGGED[1])
+        expect_gate_fails(tracker, tally, "a new file under a deleted name that reads healthy", d, "not backed up", DELETE_RECORD_PATTERN)
+
+        d = mutant("deleted-supersedes-failed")
+        tracker.swap(d / RETIRE_GO, DELETED_SUPERSEDES_FAILED[0], DELETED_SUPERSEDES_FAILED[1])
+        expect_gate_fails(tracker, tally, "a deleted backup retiring a failed one", d, "supersede", DELETE_RECORD_PATTERN)
+
+        d = mutant("flag-ignores-state")
+        tracker.swap(d / PIPELINE_GO, FLAG_IGNORES_STATE[0], FLAG_IGNORES_STATE[1])
+        expect_gate_fails(tracker, tally, "a reused name flagged with an edge the row does not have", d, "want QUARANTINED", DELETE_RECORD_PATTERN)
+
+        d = mutant("clears-on-any-listing")
+        tracker.swap(d / PIPELINE_GO, CLEARS_ON_ANY_LISTING[0], CLEARS_ON_ANY_LISTING[1])
+        expect_gate_fails(tracker, tally, "a partial listing that clears a flagged row", d, "is partial", DELETE_RECORD_PATTERN)
+
+        d = mutant("restart-leaves-medium-intent")
+        tracker.swap(d / SERVICE_RETENTION_GO, RESTART_LEAVES_MEDIUM_INTENT[0], RESTART_LEAVES_MEDIUM_INTENT[1])
+        expect_gate_fails(tracker, tally, "an unfinished medium note that survives a restart", d, "want none", DELETE_RECORD_PATTERN)
 
         tracker.stale_summary()
         stale_count = tracker.stale_count

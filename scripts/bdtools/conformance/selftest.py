@@ -815,14 +815,16 @@ def body(root: Path, dry_run: bool) -> int:
         tracker.swap(
             d / "core/internal/retention/prune.go",
             "\t\t\tif err := medium.DeleteFromMedium(ctx, rec, verdicts[i].Medium); err != nil {\n"
+            "\t\t\t\t_ = ledger.WithdrawRetentionIntent(ctx, intent)\n"
             "\t\t\t\tverdicts[i].Action = PruneRefuse\n"
             '\t\t\t\tverdicts[i].Reason = fmt.Sprintf("nothing was removed from %q: %v", verdicts[i].Medium, err)\n'
+            "\t\t\t\tcontinue\n"
             "\t\t\t}\n"
+            "\t\t\t_ = ledger.ConfirmRetentionDeletion(ctx, intent, now)\n"
             "\t\t\tcontinue",
-            "\t\t\t// PLANTED VIOLATION (scripts/conformance/selftest.sh): report the\n"
-            "\t\t\t// delete without making it.\n"
             "\t\t\t_ = medium\n"
             "\t\t\t_ = rec\n"
+            "\t\t\t_ = intent\n"
             "\t\t\tcontinue",
         )
         expect_check_fails(

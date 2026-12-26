@@ -1056,7 +1056,7 @@ Going back works, and it is not free. Read this part before you stop anything:
 
 ### The journal is a one-way door too
 
-Taking the keys out is not enough. This build carries migrations 0024 to 0028, and 0.8.1 refuses a `state.db` that has been
+Taking the keys out is not enough. This build carries migrations 0024 to 0030, and 0.8.1 refuses a `state.db` that has been
 migrated past it:
 
     retnd: state: state: database schema is newer than this binary's migrations: version 24 ...
@@ -1302,6 +1302,17 @@ fetched again. Leave it where it is and run the rebuild a second time: it gives 
 FAILED row for it stays until you remove it.
 
 #### Why the rebuild is not optional
+
+**A rebuild also brings back backups that `retnd retention apply` deleted on purpose.** Retention removes the file (or the object), the journal
+keeps its row with that copy marked GONE, but it leaves the `<name>.manifest.json` beside the file, and the rebuild reads every sidecar it finds. After a
+rebuild each such backup has a row again, for a copy that is not there, and the next scrub (or cycle) marks it QUARANTINED, which turns
+the set FAILING. I reproduced this with a real binary: the rebuilt row came back as REMOTE_DELETE_PENDING and the scrub quarantined it.
+The retention record that would explain the missing copy lives in the journal that was lost, so a rebuild cannot know. What I can offer:
+before you run the rebuild, move aside the sidecars of the backups retention deleted (the `DELETE` lines of your `retnd retention apply`
+output, or your cycle logs, name them), and run it after that. If the rebuild already ran, the rows stay: there is no command that removes
+a backup row, and `quarantine reinstate` needs the file back. So the set stays FAILING for those names until a release adds a way to retire a
+row. I would rather say that than hand you a step that does not exist.
+
 
 For a set that sends copies to a medium (a retention tier with `medium:`, encrypted or not, on a set that is not read-only) the retention
 move takes the file off the local disk, so the object on the medium is the only copy. 0.8.1 can't see it: it has no row for a file that

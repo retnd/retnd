@@ -1228,6 +1228,46 @@ func PruneApply(ctx context.Context, now time.Time, cfg config.Retention, bs con
 // passes one; PruneApply passes nil, which refuses every delete resting on
 // a slot holder and changes nothing for an overlapping policy.
 func PruneApplyWithCurrent(ctx context.Context, now time.Time, cfg config.Retention, bs config.BackupSet, records []state.Record, where ArtifactLocator, medium MediumPruner, current CurrentRecord) ([]PruneVerdict, error) {
+	return PruneApplyRecorded(ctx, now, cfg, bs, records, where, medium, current, unrecordedDeletes{})
+}
+
+type DeletionLedger interface {
+	RecordRetentionIntent(ctx context.Context, artifact model.ArtifactID, medium string, at time.Time) (int64, error)
+	ConfirmRetentionDeletion(ctx context.Context, id int64, at time.Time) error
+	WithdrawRetentionIntent(ctx context.Context, id int64) error
+}
+
+type unrecordedDeletes struct{}
+
+func (unrecordedDeletes) RecordRetentionIntent(context.Context, model.ArtifactID, string, time.Time) (int64, error) {
+	return 0, nil
+}
+func (unrecordedDeletes) ConfirmRetentionDeletion(context.Context, int64, time.Time) error {
+	return nil
+}
+func (unrecordedDeletes) WithdrawRetentionIntent(context.Context, int64) error { return nil }
+
+func intendDelete(ctx context.Context, ledger DeletionLedger, now time.Time, rec state.Record, v *PruneVerdict) (int64, bool) {
+	if _, unrecorded := ledger.(unrecordedDeletes); unrecorded {
+		return 0, true
+	}
+	id, err := ledger.RecordRetentionIntent(ctx, rec.Artifact, v.Medium, now)
+	if err != nil {
+		v.Action = PruneRefuse
+		why := ""
+		if text := strings.ToLower(err.Error()); strings.Contains(text, "disk is full") || strings.Contains(text, "no space left") {
+			why = " The disk the journal lives on is full: free some space and apply again."
+		}
+		v.Reason = fmt.Sprintf("refusing to delete %s from %q: the journal could not be written, so the delete could not be noted before it happened and nothing was removed.%s (%v)", rec.Artifact, v.Medium, why, err)
+		return 0, false
+	}
+	return id, true
+}
+
+func PruneApplyRecorded(ctx context.Context, now time.Time, cfg config.Retention, bs config.BackupSet, records []state.Record, where ArtifactLocator, medium MediumPruner, current CurrentRecord, ledger DeletionLedger) ([]PruneVerdict, error) {
+	if ledger == nil {
+		return nil, fmt.Errorf("retention: prune apply: no ledger to note deletes in, and a delete nobody wrote down is not one this product makes")
+	}
 	verdicts, err := PruneDecide(now, cfg, bs, records, where)
 	if err != nil {
 		return nil, err
@@ -1319,10 +1359,17 @@ func PruneApplyWithCurrent(ctx context.Context, now time.Time, cfg config.Retent
 					verdicts[i].Artifact, verdicts[i].Medium)
 				continue
 			}
+			intent, ok := intendDelete(ctx, ledger, now, rec, &verdicts[i])
+			if !ok {
+				continue
+			}
 			if err := medium.DeleteFromMedium(ctx, rec, verdicts[i].Medium); err != nil {
+				_ = ledger.WithdrawRetentionIntent(ctx, intent)
 				verdicts[i].Action = PruneRefuse
 				verdicts[i].Reason = fmt.Sprintf("nothing was removed from %q: %v", verdicts[i].Medium, err)
+				continue
 			}
+			_ = ledger.ConfirmRetentionDeletion(ctx, intent, now)
 			continue
 		}
 
@@ -1334,11 +1381,17 @@ func PruneApplyWithCurrent(ctx context.Context, now time.Time, cfg config.Retent
 			continue
 		}
 
+		intent, ok := intendDelete(ctx, ledger, now, rec, &verdicts[i])
+		if !ok {
+			continue
+		}
 		if err := os.Remove(safePath); err != nil {
+			_ = ledger.WithdrawRetentionIntent(ctx, intent)
 			verdicts[i].Action = PruneRefuse
 			verdicts[i].Reason = fmt.Sprintf("delete failed, nothing was removed: %v", err)
 			continue
 		}
+		_ = ledger.ConfirmRetentionDeletion(ctx, intent, now)
 	}
 
 	// A delete this pass refused keeps no DisplacedBy, for the reason

@@ -9,6 +9,7 @@ import (
 
 	"github.com/retnd/retnd/core/internal/config"
 	"github.com/retnd/retnd/core/internal/model"
+	"github.com/retnd/retnd/core/internal/obs"
 	"github.com/retnd/retnd/core/internal/placement"
 	"github.com/retnd/retnd/core/internal/reconcile"
 	"github.com/retnd/retnd/core/internal/retention"
@@ -229,7 +230,7 @@ func (s *Service) pruneApply(ctx context.Context, set model.BackupSetID, at time
 		}
 		if quarantined != nil {
 			setAside = append(setAside, *quarantined)
-			if records, err = s.Journal.ListByBackupSet(ctx, set); err != nil {
+			if records, err = s.existingBackups(ctx, set); err != nil {
 				return PrunePlan{}, fmt.Errorf("app: prune apply: listing %s: %w", set, err)
 			}
 			if readOnlyWhatWasRead {
@@ -241,7 +242,7 @@ func (s *Service) pruneApply(ctx context.Context, set model.BackupSetID, at time
 			verdicts, err = retention.PruneDecide(at, bs.Retention, bs, records, ActiveMediumFromRecords(records))
 			retention.HoldEveryDelete(verdicts, hold)
 		} else {
-			verdicts, err = retention.PruneApplyWithCurrent(ctx, at, bs.Retention, bs, records, ActiveMediumFromRecords(records), s.mediumPruner(), s.currentRecord)
+			verdicts, err = retention.PruneApplyRecorded(ctx, at, bs.Retention, bs, records, ActiveMediumFromRecords(records), s.mediumPruner(), s.currentRecord, s.deletionLedger())
 		}
 		if err != nil {
 			return PrunePlan{}, fmt.Errorf("app: prune apply: %s: %w", set, err)
@@ -259,6 +260,35 @@ func (s *Service) pruneApply(ctx context.Context, set model.BackupSetID, at time
 	s.reportRetentionHold(ctx, set, verdicts)
 	s.recordRetentionRun(set)
 	return PrunePlan{Set: set, Verdicts: verdicts, Records: records, RetentionIsOverride: bs.RetentionIsOverride(), Retention: bs.Retention, HomePlan: homePlan, Slots: slots, SetAside: setAside}, nil
+}
+
+func (s *Service) existingBackups(ctx context.Context, set model.BackupSetID) ([]state.Record, error) {
+	records, err := s.Journal.ListByBackupSet(ctx, set)
+	if err != nil {
+		return nil, err
+	}
+	return state.ExistingBackups(records), nil
+}
+
+type loggedDeletions struct {
+	retention.DeletionLedger
+	logger func() *obs.Logger
+}
+
+func (l loggedDeletions) ConfirmRetentionDeletion(ctx context.Context, id int64, at time.Time) error {
+	err := l.DeletionLedger.ConfirmRetentionDeletion(ctx, id, at)
+	if err != nil {
+		l.logger().Error(ctx, "confirm-retention-deletion", err)
+	}
+	return err
+}
+
+func (s *Service) deletionLedger() retention.DeletionLedger {
+	ledger, ok := s.Journal.(retention.DeletionLedger)
+	if !ok {
+		return nil
+	}
+	return loggedDeletions{DeletionLedger: ledger, logger: s.logger}
 }
 
 // currentRecord is retention.CurrentRecord over this Service's journal:
@@ -457,7 +487,7 @@ func (s *Service) confirmRestorePoint(ctx context.Context, at time.Time, src con
 // set an operator has since removed, but FR-20 has nothing to check
 // containment against for one, so preview/apply refuse rather than guess.
 func (s *Service) pruneInputsFor(ctx context.Context, set model.BackupSetID) ([]state.Record, config.BackupSet, error) {
-	records, err := s.Journal.ListByBackupSet(ctx, set)
+	records, err := s.existingBackups(ctx, set)
 	if err != nil {
 		return nil, config.BackupSet{}, fmt.Errorf("app: prune: listing %s: %w", set, err)
 	}

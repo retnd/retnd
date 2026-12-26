@@ -11,6 +11,7 @@ import (
 	"github.com/retnd/retnd/core/internal/health"
 	"github.com/retnd/retnd/core/internal/model"
 	"github.com/retnd/retnd/core/internal/obs"
+	"github.com/retnd/retnd/core/internal/state"
 )
 
 // Telling the operator that an assurance claim went wrong, or came back
@@ -232,7 +233,7 @@ func (s *Service) settleScrubEpisodes(ctx context.Context, sets []config.BackupS
 			continue
 		}
 		failing := 0
-		for _, rec := range records {
+		for _, rec := range state.ExistingBackups(records) {
 			for _, p := range rec.Placements {
 				if p.Status == "ACTIVE" && p.ConsecutiveFailures >= health.ScrubFailureThreshold {
 					failing++

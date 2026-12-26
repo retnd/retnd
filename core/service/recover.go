@@ -513,6 +513,10 @@ func (b *BackupService) planRecovery(ctx context.Context, artifactID, copySel st
 		return recoveryPlan{}, fmt.Errorf("service: loading artifact %s: %w", artifactID, err)
 	}
 
+	if rec.DeletedByRetention {
+		return recoveryPlan{}, recoveryErr(RecoveryNoCopy, "%s", DeletedByRetentionSentence)
+	}
+
 	copies, err := b.recoveryCopies(ctx, st, rec)
 	if err != nil {
 		return recoveryPlan{}, err

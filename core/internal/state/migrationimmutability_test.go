@@ -79,6 +79,7 @@ var shippedMigrationChecksums = map[int]string{
 	27: "7bf70611ab604a4fd1e55c2303488e9b6e584a1eb982195a6f3cc09dd83f8e0b",
 	28: "7abbd55e840acad4bf98320d9eb9bd55c5ce52401730faed26ccbe25d093985c",
 	29: "275af4feb06f30a403ca6b1d82d10356be92004571e6fc0cc9e88ee686a4ca88",
+	30: "db6b3d7b1991f050f9ba4b80b12c833df3d27593cfd400a7fc4f4d638da70b0a",
 }
 
 // driftConsequence deliberately does not print the file's new checksum. That

@@ -92,6 +92,8 @@ type recoverManyTotalsBody struct {
 	Quarantined   int   `json:"quarantined"`
 	Unrecoverable int   `json:"unrecoverable"`
 	Bytes         int64 `json:"bytes"`
+
+	DeletedByRetention int `json:"deleted_by_retention,omitempty"`
 }
 
 type recoverManyPlanBody struct {
@@ -171,7 +173,7 @@ func itemsBody(items []service.RecoverManyItem) []recoverManyItemBody {
 func totalsBody(t service.RecoverManyTotals) recoverManyTotalsBody {
 	return recoverManyTotalsBody{
 		Count: t.Count, Ready: t.Ready, Recovered: t.Recovered, Failed: t.Failed, Skipped: t.Skipped,
-		NeedsThaw: t.NeedsThaw, Quarantined: t.Quarantined, Unrecoverable: t.Unrecoverable, Bytes: t.Bytes,
+		NeedsThaw: t.NeedsThaw, Quarantined: t.Quarantined, Unrecoverable: t.Unrecoverable, Bytes: t.Bytes, DeletedByRetention: t.DeletedByRetention,
 	}
 }
 

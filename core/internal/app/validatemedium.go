@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/retnd/retnd/core/internal/archive"
+	"github.com/retnd/retnd/core/internal/model"
 	"github.com/retnd/retnd/core/internal/placement"
 	"github.com/retnd/retnd/core/internal/state"
 	"github.com/retnd/retnd/core/internal/transport"
@@ -136,6 +137,7 @@ func (s *Service) checkMediumCopies(ctx context.Context, rec state.Record, ps []
 		anyPassed     bool
 		contentPassed bool
 		unasked       []string
+		explained     []string
 		didNotAnswer  error
 	)
 	now := s.now()
@@ -152,7 +154,7 @@ func (s *Service) checkMediumCopies(ctx context.Context, rec state.Record, ps []
 			continue
 		}
 
-		result, verifyErr := s.verifyMediumCopy(ctx, medium, p, opts, now)
+		result, verifyErr := s.verifyMediumCopy(ctx, rec.Artifact, medium, p, opts, now)
 		if verifyErr != nil {
 			if isCancelledErr(verifyErr) {
 				// A cancelled pass has not measured anything, and a
@@ -166,6 +168,12 @@ func (s *Service) checkMediumCopies(ctx context.Context, rec state.Record, ps []
 			}
 			continue
 		}
+		if !result.Passed && result.Absent {
+			if why, ok := s.retentionDeleted(ctx, rec, p.Medium, p.Location); ok {
+				explained = append(explained, why)
+				continue
+			}
+		}
 		details = append(details, result.Detail)
 		if result.Passed {
 			anyPassed = true
@@ -173,6 +181,10 @@ func (s *Service) checkMediumCopies(ctx context.Context, rec state.Record, ps []
 				contentPassed = true
 			}
 		}
+	}
+
+	if !anyPassed && len(explained) > 0 && len(details) == 0 && didNotAnswer == nil && len(unasked) == 0 {
+		return checkOutcome{Passed: true, Reason: strings.Join(explained, "; ")}, nil
 	}
 
 	// Nothing carried the artifact, so the two ways a copy can go unasked
@@ -236,12 +248,38 @@ func (s *Service) checkMediumCopies(ctx context.Context, rec state.Record, ps []
 // verdict.
 func (s *Service) verifyMediumCopy(
 	ctx context.Context,
+	artifact model.ArtifactID,
 	medium transport.Medium,
 	p state.Placement,
 	opts ValidateOptions,
 	now time.Time,
 ) (placement.Result, error) {
 	obs := s.observeMediumCopy(ctx, medium, p.Location)
+
+	if reader, ok := s.Journal.(interface {
+		PlacementEncryption(ctx context.Context, artifact model.ArtifactID, medium string) (state.PlacementEncryption, bool, error)
+	}); ok {
+		enc, encrypted, err := reader.PlacementEncryption(ctx, artifact, p.Medium)
+		if err != nil {
+			return placement.Result{}, fmt.Errorf("reading the encryption record of the copy on %q: %w", p.Medium, err)
+		}
+		if encrypted {
+			var keys placement.Keys
+			if opts.Content {
+				k, hasKeys := s.Keys.(placement.Keys)
+				if !hasKeys {
+					return placement.Result{}, fmt.Errorf("the copy on %q is encrypted and this deployment has no key custody to open it with, so its content was not checked", p.Medium)
+				}
+				keys = k
+				return placement.VerifyCopy(ctx, s.MediumStore, keys, medium, p, &enc, placement.Content, now)
+			}
+			result, err := placement.VerifyCopy(ctx, s.MediumStore, keys, medium, p, &enc, placement.Existence, now)
+			if err == nil && result.Passed {
+				result.Detail += "; this proves only that an object of the recorded stored size is there, not that its bytes are intact: run validate with --content to read and decrypt it"
+			}
+			return result, err
+		}
+	}
 
 	if opts.Content {
 		// No step-down at all, deliberately. An operator who asked to

@@ -241,6 +241,11 @@ func getByRowID(ctx context.Context, q querier, rowID int64) (Record, error) {
 		return Record{}, err
 	}
 	rec.Placements = placements
+	deleted, err := confirmedDeletionsFor(ctx, q, "a.id = ?", rowID)
+	if err != nil {
+		return Record{}, err
+	}
+	rec.DeletedByRetention = deletedByRetention(rec, deleted[rowID])
 	return rec, nil
 }
 
@@ -262,6 +267,11 @@ func (j *Journal) Get(ctx context.Context, artifact model.ArtifactID) (Record, e
 		return Record{}, err
 	}
 	rec.Placements = placements
+	deleted, err := confirmedDeletionsFor(ctx, j.db, "a.id = ?", rowID)
+	if err != nil {
+		return Record{}, err
+	}
+	rec.DeletedByRetention = deletedByRetention(rec, deleted[rowID])
 	return rec, nil
 }
 
@@ -502,8 +512,13 @@ func scanRecords(ctx context.Context, q querier, rows *sql.Rows, artifactWhere s
 	if err != nil {
 		return nil, err
 	}
+	confirmed, err := confirmedDeletionsFor(ctx, q, artifactWhere, args...)
+	if err != nil {
+		return nil, err
+	}
 	for i, rowID := range rowIDs {
 		out[i].Placements = byArtifact[rowID]
+		out[i].DeletedByRetention = deletedByRetention(out[i], confirmed[rowID])
 	}
 	return out, nil
 }

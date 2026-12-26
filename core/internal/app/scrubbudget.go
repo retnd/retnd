@@ -10,6 +10,7 @@ import (
 	"github.com/retnd/retnd/core/internal/config"
 	"github.com/retnd/retnd/core/internal/model"
 	"github.com/retnd/retnd/core/internal/revalidate"
+	"github.com/retnd/retnd/core/internal/state"
 )
 
 const (
@@ -129,7 +130,7 @@ func (s *Service) setsByOldestDue(ctx context.Context, sets []config.BackupSet) 
 	for i, bs := range sets {
 		turns[i].set = bs
 		if records, err := journal.ListByBackupSet(ctx, bs.ID); err == nil {
-			turns[i].at, turns[i].due = revalidate.OldestDue(records, bs.Assurance.Revalidation(bs.Revalidation), now)
+			turns[i].at, turns[i].due = revalidate.OldestDue(state.ExistingBackups(records), bs.Assurance.Revalidation(bs.Revalidation), now)
 		}
 	}
 	sort.SliceStable(turns, func(i, j int) bool {
@@ -169,6 +170,7 @@ func (s *Service) scrubStarved(ctx context.Context) string {
 				continue
 			}
 			records, err := journal.ListByBackupSet(ctx, bs.ID)
+			records = state.ExistingBackups(records)
 			if err != nil || starved != "" {
 				continue
 			}

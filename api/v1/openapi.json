@@ -3667,6 +3667,11 @@
             "type": "string",
             "x-go-omitempty": true
           },
+          "deleted_by_retention": {
+            "type": "boolean",
+            "description": "True when retention deleted every copy of this backup on purpose, as its policy says. Such a backup is not lost, not counted as a backup that exists, and not recoverable.",
+            "x-go-omitempty": true
+          },
           "validation": {
             "type": "string",
             "description": "Whether this backup's content has been validated. Spelled out rather than left as a nullable boolean, so a caller never has to decide what an absent value means.",
@@ -8412,6 +8417,11 @@
           },
           "unrecoverable": {
             "type": "integer"
+          },
+          "deleted_by_retention": {
+            "type": "integer",
+            "description": "How many backups retention deleted on purpose. They are not lost and do not change the exit code.",
+            "x-go-omitempty": true
           },
           "bytes": {
             "type": "integer",

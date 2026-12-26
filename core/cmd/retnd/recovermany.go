@@ -279,9 +279,13 @@ func manyItemJSON(it service.RecoverManyItem) map[string]any {
 }
 
 func manyTotalsJSON(t service.RecoverManyTotals) map[string]any {
-	return map[string]any{
+	m := map[string]any{
 		"count": t.Count, "ready": t.Ready, "recovered": t.Recovered, "failed": t.Failed, "skipped": t.Skipped, "needs_thaw": t.NeedsThaw, "quarantined": t.Quarantined, "unrecoverable": t.Unrecoverable, "bytes": t.Bytes,
 	}
+	if t.DeletedByRetention > 0 {
+		m["deleted_by_retention"] = t.DeletedByRetention
+	}
+	return m
 }
 
 func manyTargetJSON(t service.RecoveryTarget) map[string]string {
@@ -348,6 +352,9 @@ func printManyPlan(p service.RecoverManyPlan, refused bool) {
 	encrypted := encryptedItems(p.Items)
 	fmt.Printf("  files:               %d (ready %d, needs a thaw %d, quarantined %d, lost %d, not a restore point %d, encrypted and to open by hand %d)\n",
 		t.Count, t.Ready, t.NeedsThaw, t.Quarantined, t.Unrecoverable, t.Skipped-encrypted, encrypted)
+	if t.DeletedByRetention > 0 {
+		fmt.Printf("  deleted by retention: %d (not lost, nothing to recover)\n", t.DeletedByRetention)
+	}
 	fmt.Printf("  size:                %d bytes", t.Bytes)
 	if p.UnknownSizes > 0 {
 		fmt.Printf(" (%d files have no recorded size)", p.UnknownSizes)
@@ -419,10 +426,13 @@ func printManyResult(r service.RecoverManyResult) {
 	fmt.Printf("needs a thaw: %d\n", t.NeedsThaw)
 	fmt.Printf("quarantined: %d\n", t.Quarantined)
 	fmt.Printf("lost: %d\n", t.Unrecoverable)
+	if t.DeletedByRetention > 0 {
+		fmt.Printf("deleted by retention: %d\n", t.DeletedByRetention)
+	}
 	fmt.Printf("bytes: %d\n", t.Bytes)
 	for _, it := range r.Items {
 		switch it.Status {
-		case service.RecoverManyFailed, service.RecoverManyNeedsThaw, service.RecoverManyQuarantined, service.RecoverManyUnrecoverable:
+		case service.RecoverManyFailed, service.RecoverManyNeedsThaw, service.RecoverManyQuarantined, service.RecoverManyUnrecoverable, service.RecoverManyDeletedByRetention:
 			fmt.Printf("  %s: %s (%s)\n", it.Status, it.ArtifactID, firstNonBlank(it.Message, it.Code))
 		case service.RecoverManySkipped:
 			if it.Code == service.RecoveryCopyEncrypted {

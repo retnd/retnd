@@ -51,6 +51,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -731,6 +732,13 @@ func checkArtifact(ctx context.Context, deps Deps, cfg config.Revalidation, opts
 		return Finding{}, 0, &copiesError{err: err, copies: copyResults(res.copies)}
 	}
 
+	if res.checked && !res.passed {
+		if explained := explainDeletedByRetention(ctx, deps, rec, res.copies); explained != "" {
+			res.checked, res.passed, res.class = false, true, ""
+			res.reason = explained
+		}
+	}
+
 	// Before a failure is allowed to stand, look again at what the journal
 	// says about the copy. A scrub reads for a long time, and the cycle that
 	// runs beside it may retire or delete the very copy being read; a file
@@ -828,6 +836,52 @@ func checkArtifact(ctx context.Context, deps Deps, cfg config.Revalidation, opts
 	return finding, bytes, nil
 }
 
+func explainDeletedByRetention(ctx context.Context, deps Deps, rec state.Record, copies []copyOutcome) string {
+	explainer, ok := deps.Journal.(state.AbsenceExplainer)
+	if !ok {
+		return ""
+	}
+	var said []string
+	failed := 0
+	for i := range copies {
+		c := &copies[i]
+		if c.verdict != state.ScrubFailed {
+			continue
+		}
+		failed++
+		if !c.absent {
+			return ""
+		}
+		medium := c.medium
+		if _, active := rec.LocalPlacement(); medium == state.MediumLocal && !active {
+			medium = ""
+		}
+		location := ""
+		for _, p := range rec.Placements {
+			if p.Medium == medium && p.Status == state.PlacementActive {
+				location = p.Location
+			}
+		}
+		d, explained, err := explainer.ExplainAbsence(ctx, rec, medium, location, deps.now())
+		if err != nil || !explained {
+			return ""
+		}
+		said = append(said, fmt.Sprintf("retention deleted the copy on %s at %s", d.Medium, d.RemovedAt.UTC().Format(time.RFC3339)))
+	}
+	if failed == 0 {
+		return ""
+	}
+	for i := range copies {
+		if copies[i].verdict == state.ScrubFailed {
+			copies[i].explained = true
+			copies[i].verdict = state.ScrubNotChecked
+			copies[i].class = ""
+			copies[i].reason = "deleted by retention, so there is nothing to check"
+		}
+	}
+	return strings.Join(said, "; ") + ", so there is nothing to check"
+}
+
 // otherVerifiedCopy reports an ACTIVE copy of rec, not among the ones this
 // pass found failing, whose recorded verification class is a claim about the
 // bytes (content or attested). An existence class says an object of the right
@@ -873,7 +927,7 @@ func recordCopies(ctx context.Context, deps Deps, cfg config.Revalidation, rec s
 	}
 	for i := range copies {
 		c := copies[i]
-		if c.refused || c.deferred {
+		if c.refused || c.deferred || c.explained {
 			continue
 		}
 		prior := byMedium[c.medium]

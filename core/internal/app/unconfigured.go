@@ -278,7 +278,7 @@ func (s *Service) UnconfiguredSets(ctx context.Context) ([]UnconfiguredSet, erro
 		if _, _, configured := s.backupSetConfigFor(id); configured {
 			continue
 		}
-		records, err := s.Journal.ListByBackupSet(ctx, id)
+		records, err := s.existingBackups(ctx, id)
 		if err != nil {
 			return nil, fmt.Errorf("app: unconfigured sets: listing %s: %w", id, err)
 		}

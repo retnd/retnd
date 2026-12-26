@@ -54,6 +54,8 @@ const (
 	// all, and a caller that treats it as localInvalid records a healthy
 	// backup as an irrecoverable loss.
 	localOnMedium localVerdict = "on-medium"
+
+	localDeletedByRetention localVerdict = "deleted-by-retention"
 )
 
 // localValidity is the outcome of checking one artifact's recorded local
@@ -126,6 +128,20 @@ type localChecker struct {
 	op            localread.Op
 	scrubInterval time.Duration
 	settled       *localValidity
+	explain       state.AbsenceExplainer
+}
+
+func (c localChecker) retentionDeleted(ctx context.Context, rec state.Record, medium, location string) (localValidity, bool, error) {
+	if c.explain == nil {
+		return localValidity{}, false, nil
+	}
+	d, ok, err := c.explain.ExplainAbsence(ctx, rec, medium, location, c.now())
+	if err != nil || !ok {
+		return localValidity{}, false, err
+	}
+	return localValidity{Verdict: localDeletedByRetention, Reason: fmt.Sprintf(
+		"retention deleted the copy on %s at %s, so there is nothing to check",
+		d.Medium, d.RemovedAt.UTC().Format(time.RFC3339))}, true, nil
 }
 
 type scrubRecorder interface {
@@ -164,6 +180,9 @@ func (c localChecker) check(ctx context.Context, rec state.Record) (localValidit
 				describeMediumPlacements(mediums))}, nil
 		}
 		if len(rec.Placements) > 0 {
+			if v, ok, err := c.retentionDeleted(ctx, rec, "", ""); err != nil || ok {
+				return v, err
+			}
 			return invalid("no ACTIVE copy of this artifact is recorded anywhere: every placement in the journal is GONE or DELETE_PENDING"), nil
 		}
 		return invalid("no local final path is recorded in the journal"), nil
@@ -172,6 +191,9 @@ func (c localChecker) check(ctx context.Context, rec state.Record) (localValidit
 	info, err := c.reads.Stat(localPath)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
+			if v, ok, err := c.retentionDeleted(ctx, rec, state.MediumLocal, localPath); err != nil || ok {
+				return v, err
+			}
 			return invalid(fmt.Sprintf("local final file %s is missing", localPath)), nil
 		}
 		return readFailure(fmt.Sprintf("stat %s: %v", localPath, err), err), nil

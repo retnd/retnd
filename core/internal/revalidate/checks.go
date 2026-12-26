@@ -169,7 +169,9 @@ type copyOutcome struct {
 	// deferred is set when the read stopped at the day's budget with part of
 	// the copy still unread. Nothing is recorded for it: a budget is not a
 	// fact about the copy, and its due time must stay where it was.
-	deferred bool
+	deferred  bool
+	absent    bool
+	explained bool
 }
 
 func int64p(n int64) *int64 { return &n }
@@ -335,6 +337,7 @@ func checkMediumPlacements(ctx context.Context, deps Deps, cfg config.Revalidati
 		switch {
 		case !result.Passed:
 			out.verdict = state.ScrubFailed
+			out.absent = result.Absent
 		case archived:
 			// The object is there, at the right size, and that is all a
 			// HEAD can say about an object whose bytes need a restore.
@@ -500,6 +503,7 @@ func checkLocalCopy(ctx context.Context, deps Deps, cfg config.Revalidation, rec
 		reasons   []string
 		checked   bool
 		hashRan   bool
+		absent    bool
 		class     placement.Class
 		bytesRead *int64
 	)
@@ -525,6 +529,7 @@ func checkLocalCopy(ctx context.Context, deps Deps, cfg config.Revalidation, rec
 		switch {
 		case !hasLocal:
 			passed = false
+			absent = true
 			reasons = append(reasons, "no local copy of this artifact is recorded, so its content cannot be re-read")
 		default:
 			var (
@@ -572,6 +577,7 @@ func checkLocalCopy(ctx context.Context, deps Deps, cfg config.Revalidation, rec
 				}, errors.New(why)
 			case readErr != nil:
 				passed = false
+				absent = true
 				reasons = append(reasons, fmt.Sprintf("local final file %s could not be read: %v", localPath, readErr))
 			case !strings.EqualFold(sum, baseHash):
 				passed = false
@@ -644,7 +650,7 @@ func checkLocalCopy(ctx context.Context, deps Deps, cfg config.Revalidation, rec
 	}
 	return checkResult{
 		checked: true, passed: passed, class: class, reason: reason,
-		copies: []copyOutcome{{medium: state.MediumLocal, verdict: verdict, class: class, reason: reason, bytesRead: bytesRead}},
+		copies: []copyOutcome{{medium: state.MediumLocal, verdict: verdict, class: class, reason: reason, bytesRead: bytesRead, absent: absent && !passed}},
 	}, nil
 }
 
