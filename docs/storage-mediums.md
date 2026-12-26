@@ -505,6 +505,14 @@ them. Only MinIO has been run here.
 | Backblaze B2 (S3 API) | answers 501 | kept | not tried |
 | Google Cloud Storage (S3 interoperability) | reportedly ignored without an error | uses its own header prefix, so the claim id may not come back | not tried |
 
+Multipart uploads (objects of 200 MiB and more, rclone's default) are conditional too: the header
+applies when the upload is completed, and MinIO answers a completion over a taken key with the same
+412, so I report a conflict and nothing is replaced. A completion whose answer was lost is treated
+like any other lost answer: the next try finds the claim id on the finished object and carries on, with one
+object and the right hash (both tried against MinIO). Whether AWS, R2, Wasabi, B2 or GCS enforce
+`If-None-Match` on completing a multipart upload is not tried and is not assumed: for them the
+check just before the upload is all a large object has.
+
 An endpoint that answers 501 makes me send the object once more without the header,
 and then remember that for the medium for as long as the process lives, so only the
 first upload per process goes out twice. An endpoint that ignores the header
