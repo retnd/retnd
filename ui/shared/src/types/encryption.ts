@@ -70,7 +70,7 @@ export interface EncryptionPolicyPatch {
   /** A suite id from the registry, or "default". */
   suite?: string;
   keepPrevious?: boolean;
-  forgetPrevious?: { index: number; source: string };
+  forgetPrevious?: { index: number; source: string; giveUpKeys?: string[] };
 }
 
 /**

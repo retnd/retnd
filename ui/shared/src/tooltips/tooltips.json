@@ -2269,7 +2269,7 @@
   },
   "encryption.previous.forget": {
     "label": "Forget",
-    "html": "Removes this reference from the ones kept for reading. Refused while it still opens active copies, because they would stop opening, and refused when the engine cannot count them. Off here until the reference has resolved, because until then nothing says what it opens; <code>retnd encryption policy patch --forget-previous</code> still forgets one that resolves to nothing."
+    "html": "Removes this reference from the ones kept for reading. Refused while it still opens active copies, because they would stop opening, and refused when the engine cannot count them. Off here while its key has copies. A reference that has not resolved can be forgotten only by confirming, in the dialog, that the copies no other reference opens are given up for good; <code>retnd encryption policy patch --forget-previous REFERENCE --give-up-copies-of KEYID</code> says the same from a terminal."
   },
   "agents.card": {
     "label": "Agents",

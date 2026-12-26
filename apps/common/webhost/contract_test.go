@@ -281,7 +281,7 @@ var contractBindings = map[string]contractBinding{
 	// Issue #993. The handlers write apicontract's own types.
 	"getEncryptionPolicy":      {nil, apicontract.EncryptionPolicy{}, "/api/v1/encryption/policy"},
 	"patchEncryptionPolicy":    {apicontract.EncryptionPolicyPatch{}, apicontract.EncryptionPolicy{}, "/api/v1/encryption/policy"},
-	"resetEncryptionPolicy":    {nil, apicontract.EncryptionPolicy{}, "/api/v1/encryption/policy/reset"},
+	"resetEncryptionPolicy":    {apicontract.EncryptionPolicyReset{}, apicontract.EncryptionPolicy{}, "/api/v1/encryption/policy/reset"},
 	"setBackupSetEncryption":   {apicontract.EncryptionOverride{}, apicontract.EncryptionSetPolicy{}, "/api/v1/backup-sets/src/set-1/encryption"},
 	"clearBackupSetEncryption": {nil, apicontract.EncryptionSetPolicy{}, "/api/v1/backup-sets/src/set-1/encryption"},
 	"listEncryptionKeys":       {nil, apicontract.ListEncryptionKeysResponse{}, "/api/v1/encryption/keys"},

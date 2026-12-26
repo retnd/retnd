@@ -45,7 +45,7 @@ describe("the echo says what core/cliecho prints for the same route (#995)", () 
     expect(policyPatchCommand({ keyProvider: { external: { file: "/etc/retnd/keys/new.txt" } }, keepPrevious: true })).toBe(
       "retnd encryption policy patch --external-file /etc/retnd/keys/new.txt --keep-previous"
     );
-    expect(policyPatchCommand({ forgetPrevious: 1 })).toBe("retnd encryption policy patch --forget-previous 1");
+    expect(policyPatchCommand({ forgetPrevious: "file /etc/retnd/keys/age-2026.txt" })).toBe("retnd encryption policy patch --forget-previous 'file /etc/retnd/keys/age-2026.txt'");
     expect(reencryptCommand({ key: "mk-1", dryRun: true })).toBe("retnd encryption reencrypt --key mk-1 --dry-run");
     expect(reencryptCommand({ key: "mk-1", to: "offsite_cold" })).toBe("retnd encryption reencrypt --key mk-1 --to offsite_cold");
   });

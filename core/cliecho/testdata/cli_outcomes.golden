@@ -611,7 +611,9 @@ POST /encryption/keys/{id}/supersede
 	body that isn't JSON: command
 
 POST /encryption/policy/reset
+	corpus: command
 	example: command
+	example {"give_up_keys":["xk-2026-03-20-a"]}: command
 	body that isn't JSON: command
 
 POST /encryption/providers/test

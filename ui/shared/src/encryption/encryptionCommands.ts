@@ -63,12 +63,13 @@ function referenceFlags(r: ExternalKeyReference): string[] {
 
 export const policyShowCommand = () => "retnd encryption policy";
 
-export function policyPatchCommand(patch: { mode?: EncryptionMode; keyProvider?: KeyProviderInput; suite?: string; keepPrevious?: boolean; forgetPrevious?: number }): string {
+export function policyPatchCommand(patch: { mode?: EncryptionMode; keyProvider?: KeyProviderInput; suite?: string; keepPrevious?: boolean; forgetPrevious?: string; giveUpCopiesOf?: string[] }): string {
   const parts = ["retnd encryption policy patch"];
   if (patch.mode) parts.push("--mode " + patch.mode);
   parts.push(...providerFlags(patch.keyProvider));
   if (patch.keepPrevious) parts.push("--keep-previous");
-  if (patch.forgetPrevious !== undefined) parts.push("--forget-previous " + patch.forgetPrevious);
+  if (patch.forgetPrevious !== undefined) parts.push("--forget-previous " + shellQuote(patch.forgetPrevious));
+  if (patch.giveUpCopiesOf?.length) parts.push("--give-up-copies-of " + patch.giveUpCopiesOf.join(","));
   if (patch.suite) parts.push("--suite " + shellQuote(patch.suite));
   return parts.join(" ");
 }
@@ -76,7 +77,8 @@ export function policyPatchCommand(patch: { mode?: EncryptionMode; keyProvider?:
 /** The registry with statuses, sentences and counts (EPIC T, #1318). */
 export const suitesCommand = () => "retnd encryption suites";
 
-export const policyResetCommand = () => "retnd encryption policy reset";
+export const policyResetCommand = (giveUpCopiesOf?: string[]) =>
+  "retnd encryption policy reset" + (giveUpCopiesOf?.length ? " --give-up-copies-of " + giveUpCopiesOf.join(",") : "");
 
 export function setEncryptionCommand(setId: string, mode: SetEncryptionMode, keyProvider?: KeyProviderInput, keepPrevious?: boolean): string {
   return ["retnd encryption backup-set " + shellQuote(setId), "--mode " + mode, ...providerFlags(keyProvider), ...(keepPrevious ? ["--keep-previous"] : [])].join(" ");

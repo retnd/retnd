@@ -3,7 +3,7 @@ import type { Locator, Page } from "@playwright/test";
 import { measureContrast, open, setTheme } from "./helpers";
 
 const CARD = "[data-encryption-card]";
-const UNRESOLVED_OFF = "Forget is off until this reference resolves: it may still open copies.";
+const UNRESOLVED_NOTE = "This reference has not resolved, so what it opens cannot be counted: Forget asks you to confirm.";
 const SCENARIO = {
   rotation: "encryption-external-rotation",
   forgettable: "encryption-external-forgettable"
@@ -19,13 +19,13 @@ async function card(page: Page, scenario: string): Promise<Locator> {
 
 const kept = (c: Locator) => c.locator("[data-kept-reference]");
 
-test.describe("#1516 forget-off-while-unresolved", () => {
-  test("a kept reference that has not resolved has Forget off, and says why", async ({ page }) => {
+test.describe("#1516 forget-while-unresolved", () => {
+  test("a kept reference that has not resolved has Forget on, and says it asks you to confirm", async ({ page }) => {
     const c = await card(page, SCENARIO.rotation);
     const unresolved = kept(c).nth(1);
     await expect(unresolved.locator("[data-kept-last]")).toHaveText("not resolved yet");
-    await expect(unresolved.getByRole("button", { name: "Forget" })).toBeDisabled();
-    await expect(unresolved.locator("[data-forget-off]")).toHaveText(UNRESOLVED_OFF);
+    await expect(unresolved.getByRole("button", { name: "Forget" })).toBeEnabled();
+    await expect(unresolved.locator("[data-forget-note]")).toHaveText(UNRESOLVED_NOTE);
   });
 
   test("a reference with copies under its key keeps its own reason, not the unresolved one", async ({ page }) => {
@@ -45,10 +45,10 @@ test.describe("#1516 forget-off-while-unresolved", () => {
   });
 
   for (const theme of ["light", "dark"] as const) {
-    test("the unresolved reason meets AA in " + theme, async ({ page }) => {
+    test("the unresolved note meets AA in " + theme, async ({ page }) => {
       const c = await card(page, SCENARIO.rotation);
       await setTheme(page, theme);
-      await expect(kept(c).nth(1).locator("[data-forget-off]")).toHaveText(UNRESOLVED_OFF);
+      await expect(kept(c).nth(1).locator("[data-forget-note]")).toHaveText(UNRESOLVED_NOTE);
       expect(await measureContrast(page, "1516 forget unresolved " + theme, CARD + " [data-kept-references]")).toEqual([]);
     });
   }
