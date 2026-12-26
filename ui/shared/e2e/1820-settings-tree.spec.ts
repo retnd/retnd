@@ -16,6 +16,26 @@ async function openSettings(page: Page) {
   await expect(page.locator("#system-information")).toHaveCount(1);
 }
 
+async function layoutSettled(page: Page) {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const started = performance.now();
+        let last = -1;
+        let steady = 0;
+        const tick = () => {
+          const height = document.documentElement.scrollHeight;
+          steady = height === last ? steady + 1 : 0;
+          last = height;
+          if (steady >= 30) return resolve();
+          if (performance.now() - started > 10_000) return reject(new Error("the page kept growing for 10 s"));
+          requestAnimationFrame(tick);
+        };
+        tick();
+      })
+  );
+}
+
 test.describe("#1820 the tree lists every panel without a second list", () => {
   test("#1820 one treeitem per anchored panel, in page order, and only on Settings", async ({ page }) => {
     await openSettings(page);
@@ -58,6 +78,7 @@ test.describe("#1820 jumping to a panel", () => {
   test("#1820 the entry for the panel in view is current as the page scrolls, and the hash follows", async ({ page }) => {
     await openSettings(page);
     await expect(tree(page).getByRole("treeitem").first()).toHaveAttribute("aria-current", "location");
+    await layoutSettled(page);
     await page.locator("#system-information").evaluate((el) => el.scrollIntoView({ block: "start", behavior: "instant" }));
     await expect(item(page, "System information")).toHaveAttribute("aria-current", "location");
     await expect(tree(page).locator("[aria-current=location]")).toHaveCount(1);
