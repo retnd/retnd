@@ -57,7 +57,7 @@ func (s *killingStorage) PutBlob(ctx context.Context, id blob.ID, data blob.Byte
 		return err
 	}
 
-	s.dieAfter("put", id)
+	s.dieAt("put", id)
 
 	return nil
 }
@@ -66,19 +66,40 @@ func (s *killingStorage) DeleteBlob(ctx context.Context, id blob.ID) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	if epoch := indexEpoch(string(id)); epoch != "" {
+		left := 0
+
+		err := s.ListBlobs(ctx, blob.ID(epoch), func(blob.Metadata) error {
+			left++
+
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+
+		if left == 1 {
+			s.dieAt("last delete", id)
+		}
+	}
+
 	if err := s.clockedStorage.DeleteBlob(ctx, id); err != nil {
 		return err
 	}
 
-	s.dieAfter("delete", id)
+	s.dieAt("delete", id)
 
 	return nil
 }
 
-func (s *killingStorage) dieAfter(operation string, id blob.ID) {
+func indexEpoch(id string) string {
+	return regexp.MustCompile("^xn[0-9]+_").FindString(id)
+}
+
+func (s *killingStorage) dieAt(operation string, id blob.ID) {
 	for _, p := range s.points {
 		if p.Operation == operation && regexp.MustCompile(p.Blobs).MatchString(string(id)) {
-			fmt.Printf("KILLED_AT %s after %s %s\n", p.Name, operation, id)
+			fmt.Printf("KILLED_AT %s: %s %s\n", p.Name, operation, id)
 
 			_ = syscall.Kill(os.Getpid(), syscall.SIGKILL)
 
@@ -213,14 +234,14 @@ func (f *maintenanceKillFixture) runChild(t *testing.T) string {
 		t.Fatal(err)
 	}
 
-	out, err := killtree.ChildTest("TestMaintenanceKillChildProcess_1872", maintenanceKillChildEnv+"="+string(encoded)).CombinedOutput()
+	out, err := killtree.StartChild(t, "TestMaintenanceKillChildProcess_1872", maintenanceKillChildEnv+"="+string(encoded)).Wait()
 	if err == nil {
 		return ""
 	}
 
-	_, line, announced := strings.Cut(string(out), "KILLED_AT ")
+	_, line, announced := strings.Cut(out, "KILLED_AT ")
 	if !killtree.DiedOfSIGKILL(err) || !announced {
-		t.Fatalf("the maintenance process ended with %v and not at a kill point:\n%s", err, out)
+		t.Fatalf("the maintenance process ended with %v and not at a kill point", err)
 	}
 
 	line, _, _ = strings.Cut(line, "\n")
@@ -228,18 +249,18 @@ func (f *maintenanceKillFixture) runChild(t *testing.T) string {
 	return line
 }
 
-func packBlobs(t *testing.T, rep *repository) []string {
+func blobIDs(t *testing.T, rep *repository, prefix string) []string {
 	t.Helper()
 
 	var ids []string
 
-	err := rep.direct.BlobReader().ListBlobs(context.Background(), "p", func(m blob.Metadata) error {
+	err := rep.direct.BlobReader().ListBlobs(context.Background(), blob.ID(prefix), func(m blob.Metadata) error {
 		ids = append(ids, string(m.BlobID))
 
 		return nil
 	})
 	if err != nil {
-		t.Fatalf("listing the packs: %v", err)
+		t.Fatalf("listing the blobs under %s: %v", prefix, err)
 	}
 
 	return ids
@@ -260,13 +281,13 @@ func TestAKillInsideFullMaintenanceLosesNoRestorePoint_1872(t *testing.T) {
 
 	f.snapshot(t, rep, bigDir, tree)
 
-	beforeDoomed := packBlobs(t, rep)
+	beforeDoomed := blobIDs(t, rep, "p")
 
 	clock.Advance(time.Minute)
 
 	tree.Generation = 2
 	doomed := f.snapshot(t, rep, bigDir, tree)
-	doomedPacks := slices.DeleteFunc(packBlobs(t, rep), func(id string) bool { return slices.Contains(beforeDoomed, id) })
+	doomedPacks := slices.DeleteFunc(blobIDs(t, rep, "p"), func(id string) bool { return slices.Contains(beforeDoomed, id) })
 
 	if len(doomedPacks) < 3 {
 		t.Fatalf("the doomed snapshot wrote %d packs; a kill between two deletes needs more", len(doomedPacks))
@@ -295,7 +316,7 @@ func TestAKillInsideFullMaintenanceLosesNoRestorePoint_1872(t *testing.T) {
 		{"dropping", "put", "^xw", maintenance.TaskDropDeletedContentsFull},
 		{"deleting packs", "delete", "^(" + strings.Join(doomedPacks, "|") + ")$", maintenance.TaskDeleteOrphanedBlobsFull},
 		{"compacting indexes", "put", "^xs", maintenance.TaskEpochCompactSingle},
-		{"deleting indexes", "delete", "^xn", maintenance.TaskEpochDeleteSupersededIndexes},
+		{"deleting indexes", "last delete", "^xn", maintenance.TaskEpochDeleteSupersededIndexes},
 	}
 
 	const days = 40
@@ -308,6 +329,7 @@ func TestAKillInsideFullMaintenanceLosesNoRestorePoint_1872(t *testing.T) {
 
 		rep := f.window.open(t)
 		f.snapshot(t, rep, dailyDir, killtree.Tree{Files: 8, FileBytes: 1 << 10, Generation: day})
+		indexesBefore := blobIDs(t, rep, "xn")
 
 		if err := rep.Close(ctx); err != nil {
 			t.Fatalf("closing the repository: %v", err)
@@ -316,13 +338,13 @@ func TestAKillInsideFullMaintenanceLosesNoRestorePoint_1872(t *testing.T) {
 		line := f.runChild(t)
 
 		rep = f.window.open(t)
-		packs := packBlobs(t, rep)
+		packs := blobIDs(t, rep, "p")
 		left := slices.DeleteFunc(slices.Clone(doomedPacks), func(id string) bool { return !slices.Contains(packs, id) })
 
 		t.Logf("day %d: %d of %d doomed packs left, killed at %q", day, len(left), len(doomedPacks), line)
 
 		if line != "" {
-			i := slices.IndexFunc(f.window.Points, func(p maintenanceKillPoint) bool { return strings.HasPrefix(line, p.Name+" after ") })
+			i := slices.IndexFunc(f.window.Points, func(p maintenanceKillPoint) bool { return strings.HasPrefix(line, p.Name+": ") })
 			point := f.window.Points[i]
 			f.window.Points = slices.Delete(f.window.Points, i, i+1)
 
@@ -343,6 +365,18 @@ func TestAKillInsideFullMaintenanceLosesNoRestorePoint_1872(t *testing.T) {
 
 			if point.Name == "deleting packs" && (len(left) != len(remaining)-1 || len(left) == 0) {
 				t.Errorf("the kill left %d doomed packs of %d; it has to land after the first delete and before the last", len(left), len(remaining))
+			}
+
+			if point.Name == "deleting indexes" {
+				epoch := indexEpoch(line[strings.LastIndex(line, " ")+1:])
+				before := slices.DeleteFunc(indexesBefore, func(id string) bool { return !strings.HasPrefix(id, epoch) })
+				after := blobIDs(t, rep, epoch)
+
+				t.Logf("%d of %d old indexes of %s left", len(after), len(before), epoch)
+
+				if len(after) != 1 || len(before) < 3 {
+					t.Errorf("the kill left %d old indexes of %d; it has to land just before the last delete", len(after), len(before))
+				}
 			}
 
 			if _, err := os.Stat(f.window.Config + ".mlock"); err != nil {

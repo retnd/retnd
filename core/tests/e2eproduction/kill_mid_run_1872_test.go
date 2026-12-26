@@ -1,7 +1,6 @@
 package e2eproduction_test
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -95,22 +94,12 @@ func (d *deployment) killRunAfterPacks(t *testing.T, runID string, packs int) {
 
 	before, _ := d.dataPacks(t)
 
-	var out bytes.Buffer
-
-	cmd := killtree.ChildTest("TestKillMidRunChildProcess_1872", killMidRunRootEnv+"="+d.root, killMidRunIDEnv+"="+runID)
-	cmd.Stdout, cmd.Stderr = &out, &out
-
-	if err := cmd.Start(); err != nil {
-		t.Fatalf("starting the run: %v", err)
-	}
-
-	ended := make(chan error, 1)
-	go func() { ended <- cmd.Wait() }()
+	child := killtree.StartChild(t, "TestKillMidRunChildProcess_1872", killMidRunRootEnv+"="+d.root, killMidRunIDEnv+"="+runID)
 
 	for {
 		select {
-		case err := <-ended:
-			t.Fatalf("run %s ended (%v) before it had written %d packs, so nothing was killed:\n%s", runID, err, packs, out.String())
+		case <-child.Ended:
+			t.Fatalf("run %s ended before it had written %d packs, so nothing was killed", runID, packs)
 		case <-time.After(time.Millisecond):
 		}
 
@@ -119,12 +108,8 @@ func (d *deployment) killRunAfterPacks(t *testing.T, runID string, packs int) {
 		}
 	}
 
-	if err := cmd.Process.Kill(); err != nil {
-		t.Fatalf("killing run %s: %v", runID, err)
-	}
-
-	if err := <-ended; !killtree.DiedOfSIGKILL(err) {
-		t.Fatalf("run %s ended with %v and not by SIGKILL:\n%s", runID, err, out.String())
+	if _, err := child.Kill(); !killtree.DiedOfSIGKILL(err) {
+		t.Fatalf("run %s ended with %v and not by SIGKILL", runID, err)
 	}
 }
 

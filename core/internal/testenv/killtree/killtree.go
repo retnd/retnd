@@ -11,6 +11,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"syscall"
+	"testing"
+	"time"
 )
 
 type Tree struct {
@@ -92,11 +94,61 @@ func relativePath(i int) string {
 	return filepath.Join(fmt.Sprintf("d%05d", i/filesPerDirectory), fmt.Sprintf("f%02d.bin", i%filesPerDirectory))
 }
 
-func ChildTest(name string, env ...string) *exec.Cmd {
-	cmd := exec.Command(os.Args[0], "-test.run=^"+name+"$", "-test.v", "-test.timeout=2h")
-	cmd.Env = append(os.Environ(), env...)
+type Child struct {
+	Ended <-chan struct{}
 
-	return cmd
+	cmd *exec.Cmd
+	out bytes.Buffer
+	err error
+}
+
+func StartChild(t *testing.T, name string, env ...string) *Child {
+	t.Helper()
+
+	limit := 2 * time.Hour
+	if deadline, ok := t.Deadline(); ok {
+		limit = max(time.Until(deadline)*9/10, time.Second)
+	}
+
+	ended := make(chan struct{})
+	c := &Child{
+		Ended: ended,
+		cmd:   exec.Command(os.Args[0], "-test.run=^"+name+"$", "-test.v", "-test.timeout="+limit.String()),
+	}
+	c.cmd.Env = append(os.Environ(), env...)
+	c.cmd.Stdout, c.cmd.Stderr = &c.out, &c.out
+
+	if err := c.cmd.Start(); err != nil {
+		t.Fatalf("starting %s: %v", name, err)
+	}
+
+	go func() {
+		defer close(ended)
+
+		c.err = c.cmd.Wait()
+	}()
+
+	t.Cleanup(func() {
+		_, _ = c.Kill()
+
+		if t.Failed() {
+			t.Logf("%s ended with %v and printed:\n%s", name, c.err, c.out.String())
+		}
+	})
+
+	return c
+}
+
+func (c *Child) Kill() (string, error) {
+	_ = c.cmd.Process.Kill()
+
+	return c.Wait()
+}
+
+func (c *Child) Wait() (string, error) {
+	<-c.Ended
+
+	return c.out.String(), c.err
 }
 
 func DiedOfSIGKILL(waitErr error) bool {
