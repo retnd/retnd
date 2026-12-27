@@ -130,10 +130,12 @@ func TestTheAgentVerbCheckCanActuallyFail(t *testing.T) {
 }
 
 type inventoryField struct {
-	Field    string `json:"field"`
-	YAMLPath string `json:"yaml_path"`
-	Scope    string `json:"scope"`
-	Default  any    `json:"default"`
+	Field    string   `json:"field"`
+	YAMLPath string   `json:"yaml_path"`
+	CLIFlags []string `json:"cli_flags"`
+	Env      []string `json:"env"`
+	Scope    string   `json:"scope"`
+	Default  any      `json:"default"`
 	UI       struct {
 		Configurable   bool    `json:"configurable"`
 		Recommendation *string `json:"recommendation"`
@@ -147,17 +149,14 @@ type inventory struct {
 }
 
 // inventoryProblems is the inventory held to its own rows: the summary counts
-// that are derivable from the fields, and the scope of every field. The
-// yaml_fields and env_reachable counts are not held here because they were
-// already one off from their rows before EPIC U and this guard does not get to
-// quietly redefine them.
+// that are derivable from the fields, and the scope of every field.
 func inventoryProblems(inv inventory) []string {
 	var out []string
 	num := func(v any) int {
 		f, _ := v.(float64)
 		return int(f)
 	}
-	byScope, already, toAdd, fileOnly := map[string]int{}, 0, 0, 0
+	byScope, already, toAdd, fileOnly, yamlFields, cliReachable, envReachable := map[string]int{}, 0, 0, 0, 0, 0, 0
 	scopes := map[string]bool{}
 	for _, s := range inv.ScopeValues {
 		scopes[s] = true
@@ -167,6 +166,15 @@ func inventoryProblems(inv inventory) []string {
 			out = append(out, f.Field+" has scope "+f.Scope+", which is not in scope_values")
 		}
 		byScope[f.Scope]++
+		if f.YAMLPath != "" {
+			yamlFields++
+		}
+		if len(f.CLIFlags) > 0 {
+			cliReachable++
+		}
+		if len(f.Env) > 0 {
+			envReachable++
+		}
 		rec := ""
 		if f.UI.Recommendation != nil {
 			rec = *f.UI.Recommendation
@@ -183,7 +191,7 @@ func inventoryProblems(inv inventory) []string {
 	if got := num(inv.Summary["total"]); got != len(inv.Fields) {
 		out = append(out, "summary.total says "+strconv.Itoa(got)+" and there are "+strconv.Itoa(len(inv.Fields))+" fields")
 	}
-	for name, want := range map[string]int{"ui_already": already, "ui_to_add": toAdd, "file_only": fileOnly} {
+	for name, want := range map[string]int{"ui_already": already, "ui_to_add": toAdd, "file_only": fileOnly, "yaml_fields": yamlFields, "cli_reachable": cliReachable, "env_reachable": envReachable} {
 		if got := num(inv.Summary[name]); got != want {
 			out = append(out, "summary."+name+" says "+strconv.Itoa(got)+" and the fields say "+strconv.Itoa(want))
 		}
@@ -253,9 +261,9 @@ func TestTheInventoryCheckCanActuallyFail(t *testing.T) {
 	rec := "file-only: x"
 	good := func() inventory {
 		inv := inventory{ScopeValues: []string{"deployment"}, Summary: map[string]any{
-			"total": 1.0, "ui_already": 0.0, "ui_to_add": 0.0, "file_only": 1.0, "by_scope": map[string]any{"deployment": 1.0},
+			"total": 1.0, "ui_already": 0.0, "ui_to_add": 0.0, "file_only": 1.0, "yaml_fields": 1.0, "cli_reachable": 1.0, "env_reachable": 1.0, "by_scope": map[string]any{"deployment": 1.0},
 		}}
-		f := inventoryField{Field: "a", Scope: "deployment"}
+		f := inventoryField{Field: "a", Scope: "deployment", YAMLPath: "a", CLIFlags: []string{"--a"}, Env: []string{"A"}}
 		f.UI.Recommendation = &rec
 		inv.Fields = []inventoryField{f}
 		return inv
@@ -268,7 +276,7 @@ func TestTheInventoryCheckCanActuallyFail(t *testing.T) {
 	inv := good()
 	inv.Fields = append(inv.Fields, inv.Fields[0])
 	got := strings.Join(inventoryProblems(inv), "\n")
-	for _, want := range []string{"summary.total", "summary.file_only", "summary.by_scope.deployment"} {
+	for _, want := range []string{"summary.total", "summary.file_only", "summary.by_scope.deployment", "summary.yaml_fields", "summary.cli_reachable", "summary.env_reachable"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("a field added without moving the summary was not reported at %s: %s", want, got)
 		}

@@ -866,6 +866,19 @@ var surfaces = []surface{
 	{verb: "validators", name: "the catalog compiled into this binary", mode: "", exit: 0,
 		note: "the catalog is a property of the binary, so it answers the same with or without a configuration or an engine (#1152)",
 		argv: func(f fixture) []string { return []string{"validators", "--config", f.configPath} }},
+	{verb: "storage-costs", name: "two backups priced from the shipped price file", mode: "", exit: 0, needsArtifacts: true,
+		says: "measured: 2048 (2.0 KiB) stored in 2 objects, 2048 (2.0 KiB) written and 2 writes in the last 30 days",
+		note: "the amounts come from the journal and the prices from a file, and the command opens both itself, so beside an engine it has to count the same two backups (#1827, #1879)",
+		argv: func(f fixture) []string { return []string{"storage-costs", "--config", f.configPath} }},
+	{verb: "drives", name: "with no drives block", mode: "direct", exit: 0,
+		says: "drives: off (there is no drives: block in the configuration)",
+		note: "a read that asks the engine when it can reach it and says which of the two answered (#1826, #1881); with no drives block both say the same",
+		argv: func(f fixture) []string { return []string{"drives", "--config", f.configPath} }},
+	{verb: "drives", name: "one listed device that nothing has read yet", mode: "direct", exit: 0,
+		seed: "drives:\n  report_file: /nonexistent/smart.json\n  devices:\n    - path: /dev/retnd-absent\n",
+		says: "path: /dev/retnd-absent\n  health: unknown\n  missing: smartctl: No reading is on record yet",
+		note: "with no engine to ask, the device comes from the configuration and its readings from the journal, and the command says on standard error that only the running engine knows whether a later attempt failed. Beside an engine it can reach it prints that engine's own answer, the reason of a failed reading included (#1881)",
+		argv: func(f fixture) []string { return []string{"drives", "--config", f.configPath} }},
 	{verb: "storage", name: "the capacity reading", mode: "", exit: 0,
 		note: "this manager's own consumption against the volume it writes to, read from this host's own state; it writes nothing (#1154)",
 		argv: func(f fixture) []string { return []string{"storage", "--config", f.configPath} }},
@@ -1486,8 +1499,8 @@ func TestAReadBesideAnEngineItCannotReachSaysSoRatherThanAnsweringAsIfNothingWer
 			}
 		})
 	}
-	if reads != 7 {
-		t.Fatalf("%d rows are recorded as reads that name a mode; #544 gave four surfaces one, #598 made activity the fifth, #978 made scrub the sixth and #1186 added a second row for artifacts (--count, the console's Backups badge, which announces its mode exactly as the list does), and a table that has lost or gained one is describing a different product", reads)
+	if reads != 9 {
+		t.Fatalf("%d rows are recorded as reads that name a mode; #544 gave four surfaces one, #598 made activity the fifth, #978 made scrub the sixth and #1186 added a second row for artifacts (--count, the console's Backups badge, which announces its mode exactly as the list does), #1881 made drives a surface of its own with two rows, and a table that has lost or gained one is describing a different product", reads)
 	}
 }
 

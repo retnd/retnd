@@ -209,6 +209,115 @@ expect_fail "the declared passthrough beside a moved port is still refused" "$r"
 r="$(make_cut_repo declared-env-value)"; printf 'RETND_INCREMENTAL_ENGINE=1\n' >> "$r/apps/b/compose/.env"; (cd "$r" && git commit -qam x)
 expect_fail "an env file that sets RETND_INCREMENTAL_ENGINE to a value is refused" "$r" "apps/b/compose/.env"
 
+source_deletion_notice='After a verified backup it deletes the source file, in every set that is not read-only (an incremental set never deletes from its source).'
+described_compose() {
+  printf 'x-canonical-runtime:\n  resources:\n    engine:\n      memory_idle: 128Mi\n%s      cpu_recommended: "1"\n    web-ui:\n      memory_idle: 32Mi\n      memory_recommended: 128Mi\nservices:\n  retnd:\n    environment:\n      LOG_LEVEL: info\n  web-ui:\n    command: ["/app/retnd-web"]\n' "$1"
+}
+described_truenas() {
+  printf 'description: >-\n  Pulls backup artifacts off a remote SFTP source on a schedule, verifies\n  them, retains them under a configurable policy, and keeps a durable\n  catalog of everything it holds.%s\nhost_mounts: []\n' "$1"
+}
+described_unraid() {
+  printf '<Container version="2">\n  <Overview>\n    retnd pulls backup artifacts off a remote SFTP source on a schedule, verifies them, retains them under a configurable policy, and keeps a durable catalog of everything it holds.%s\n\n    This is the engine container.\n  </Overview>\n  <PostArgs>/app/retnd-web</PostArgs>\n</Container>\n' "$1"
+}
+sizing_before='      memory_recommended: 512Mi
+'
+sizing_after='      memory_recommended: 1Gi
+      memory_sizing: 250 MiB plus 0.7 KiB each; 1Gi about 500,000, 2Gi for 1m
+      memory_sizing_cpus: sizes are for 4 CPUs; add up to 24Mi per CPU above 4, or use a cpuset
+      memory_sizing_512Mi: about 200,000 entries; 100,000 if most are directories wants 1Gi
+'
+truenas_notice=' After a verified backup it deletes the
+  source file, in every set that is not read-only (an incremental set never
+  deletes from its source).'
+make_undescribed_repo() {
+  local r
+  r="$(make_repo "$1")"
+  mkdir -p "$r/apps/casaos/compose"
+  described_compose "$sizing_before" > "$r/container/compose.yaml"
+  described_compose "$sizing_before" > "$r/apps/casaos/compose/retnd.yml"
+  described_truenas '' > "$r/apps/truenas/catalog/app.yaml"
+  described_unraid '' > "$r/apps/unraid/template/retnd.xml"
+  described_unraid '' > "$r/apps/unraid/template/retnd-ui.xml"
+  printf '%s' "$r"
+}
+describe_repo() {
+  described_compose "$sizing_after" > "$1/container/compose.yaml"
+  described_truenas "$truenas_notice" > "$1/apps/truenas/catalog/app.yaml"
+  described_unraid " $source_deletion_notice" > "$1/apps/unraid/template/retnd.xml"
+}
+commit_as_base() { (cd "$1" && git add -A && git commit -q -m "base" && git rev-parse HEAD > "$SANDBOX/$(basename "$1").base"); }
+make_described_repo() {
+  local r
+  r="$(make_undescribed_repo "$1")"
+  commit_as_base "$r"; add_0022 "$r"; describe_repo "$r"
+  printf '%s' "$r"
+}
+make_already_described_repo() {
+  local r
+  r="$(make_undescribed_repo "$1")"
+  describe_repo "$r"; commit_as_base "$r"; add_0022 "$r"
+  printf '%s' "$r"
+}
+expect_described_fail() { # name repo file old new
+  python3 -I -c 'import sys
+path, old, new = sys.argv[1:]
+text = open(path, encoding="utf-8").read()
+if text.count(old) < 1:
+    sys.exit("the fixture has no " + repr(old))
+open(path, "w", encoding="utf-8").write(text.replace(old, new, 1))' "$2/$3" "$4" "$5" || { fail "$1" "the fixture edit did not apply"; return; }
+  (cd "$2" && git commit -qam x)
+  expect_fail "$1" "$2" "$3"
+}
+r="$(make_described_repo described)"; (cd "$r" && git commit -qam x)
+expect_pass "control: the sizing advice (#1706) and the store listings' source deletion notice (#1707) are not a move" "$r"
+r="$(make_already_described_repo described-already)"
+expect_pass "control: a base that already carries both is not a move" "$r"
+r="$(make_described_repo described-limit)"
+expect_described_fail "a memory limit beside the sizing advice is still refused" "$r" "container/compose.yaml" '    environment:' '    mem_limit: 1g
+    environment:'
+r="$(make_described_repo described-value)"
+expect_described_fail "another recommended size is refused" "$r" "container/compose.yaml" 'memory_recommended: 1Gi' 'memory_recommended: 9Gi'
+r="$(make_described_repo described-note)"
+expect_described_fail "another value in a sizing note is refused" "$r" "container/compose.yaml" '1Gi about 500,000' '1Gi about 900,000'
+r="$(make_described_repo described-key)"
+expect_described_fail "a sizing key nobody declared is refused" "$r" "container/compose.yaml" '      cpu_recommended: "1"' '      memory_sizing_other: 1Gi
+      cpu_recommended: "1"'
+r="$(make_described_repo described-env)"
+expect_described_fail "the sizing lines as environment entries are refused" "$r" "container/compose.yaml" '      LOG_LEVEL: info
+' "      LOG_LEVEL: info
+$sizing_after"
+r="$(make_described_repo described-moved)"; described_compose "$sizing_before" > "$r/container/compose.yaml"
+expect_described_fail "the sizing lines outside x-canonical-runtime only are refused" "$r" "container/compose.yaml" '      LOG_LEVEL: info
+' "      LOG_LEVEL: info
+$sizing_after"
+r="$(make_described_repo described-casaos)"
+expect_described_fail "the sizing lines in the CasaOS compose file are refused" "$r" "apps/casaos/compose/retnd.yml" "$sizing_before" "$sizing_after"
+r="$(make_described_repo described-truenas-key)"
+expect_described_fail "the sizing lines in the TrueNAS app.yaml are refused" "$r" "apps/truenas/catalog/app.yaml" 'host_mounts: []' "host_mounts: []
+$sizing_after"
+r="$(make_described_repo described-nel)"
+expect_described_fail "a mem_limit behind a NEL character on a sizing line is refused" "$r" "container/compose.yaml" '2Gi for 1m' "$(printf '2Gi for 1m\302\205mem_limit: 1g')"
+r="$(make_already_described_repo described-sizing-gone)"
+expect_described_fail "taking the sizing advice out again is refused" "$r" "container/compose.yaml" "$sizing_after" "$sizing_before"
+r="$(make_described_repo described-mount)"
+expect_described_fail "a host mount beside the source deletion notice is still refused" "$r" "apps/truenas/catalog/app.yaml" 'host_mounts: []' 'host_mounts: [/mnt]'
+r="$(make_described_repo described-other)"
+expect_described_fail "any other wording of the source deletion notice is still refused" "$r" "apps/unraid/template/retnd.xml" 'not read-only' 'not disabled'
+r="$(make_already_described_repo described-gone-unraid)"
+expect_described_fail "taking the source deletion notice out of the Unraid template is refused" "$r" "apps/unraid/template/retnd.xml" " $source_deletion_notice" ''
+r="$(make_already_described_repo described-gone-truenas)"
+expect_described_fail "taking the source deletion notice out of the TrueNAS listing is refused" "$r" "apps/truenas/catalog/app.yaml" "$truenas_notice" ''
+r="$(make_described_repo described-twice-unraid)"
+expect_described_fail "the source deletion notice twice in the Unraid template is refused" "$r" "apps/unraid/template/retnd.xml" " $source_deletion_notice" " $source_deletion_notice $source_deletion_notice"
+r="$(make_described_repo described-twice-truenas)"
+expect_described_fail "the source deletion notice twice in the TrueNAS listing is refused" "$r" "apps/truenas/catalog/app.yaml" "$truenas_notice" "$truenas_notice$truenas_notice"
+r="$(make_described_repo described-command)"
+expect_described_fail "the source deletion notice in the web-ui command is refused" "$r" "container/compose.yaml" '["/app/retnd-web"]' "[\"/app/retnd-web $source_deletion_notice\"]"
+r="$(make_described_repo described-postargs)"
+expect_described_fail "the source deletion notice in the Unraid command is refused" "$r" "apps/unraid/template/retnd.xml" '/app/retnd-web</PostArgs>' "/app/retnd-web $source_deletion_notice</PostArgs>"
+r="$(make_described_repo described-ui-template)"
+expect_described_fail "the source deletion notice in the web-ui template is refused" "$r" "apps/unraid/template/retnd-ui.xml" 'it holds.' "it holds. $source_deletion_notice"
+
 # Guard 2, the migration claim: 0022 and nothing else.
 msg='core/migrations must gain exactly'
 r="$(make_repo g2-none)"
