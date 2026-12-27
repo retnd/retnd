@@ -1287,9 +1287,13 @@ tagged rule it finds up there alone, whatever the order, and puts its own below 
 **An upgrade refreshes it.** When `install` finds the service on the host and its text (or the
 timer's) isn't what this version would write, it rewrites both files and reloads systemd. It
 does that with `--fix-network=never` too, because you asked for the unit when you installed
-it. It needs `sudo` for that, starts and enables nothing, and leaves the rules to the timer's
-next fire. When `sudo` says no, the upgrade carries on and prints the command that does it
-later.
+it. That's the last step, after the new version has passed its checks. It needs `sudo`, starts
+and enables nothing, and leaves the rules to the timer's next fire. The unit names every Docker
+bridge on the host, so an upgrade after you added or removed a network asks for `sudo` again.
+When `sudo` says no, or you press Ctrl-C there, the upgrade stays finished and prints the
+command that does it later, and the next upgrade tries again, also when only the reload failed.
+From inside a container the installer can't see the host's systemd, so an upgrade run that way
+says it didn't check the unit and names the command to run on the host.
 
 It is ordered `After=net_serv.service netfilter-persistent.service nftables.service
 docker.service`, so it runs on top of whatever those build rather than underneath it.

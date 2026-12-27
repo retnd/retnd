@@ -4978,7 +4978,10 @@ def cmd_install(args) -> int:
         load_image_archive(args)
 
     if args.cli_only:
-        return finish_cli_only_install(args)
+        code = finish_cli_only_install(args)
+        if installed:
+            refresh_installed_persistence(args)
+        return code
 
     say("==> docker compose up -d")
     # --no-build, not merely pull_policy: never. The canonical definition
@@ -5001,7 +5004,6 @@ def cmd_install(args) -> int:
             "still there to read.",
         )
     say(up.stdout.rstrip() or up.stderr.rstrip())
-    refresh_installed_persistence(args)
 
     say(f"==> Waiting up to {args.timeout}s for the engine's liveness probe")
     health = wait_for_engine_health(args, args.timeout)
@@ -5069,6 +5071,8 @@ def cmd_install(args) -> int:
 
     for line in installed_epilog(args, notice):
         say(line)
+    if installed:
+        refresh_installed_persistence(args)
     return EXIT_OK
 
 
@@ -5187,7 +5191,6 @@ def finish_cli_only_install(args) -> int:
             "still there to read.",
         )
     say(up.stdout.rstrip() or up.stderr.rstrip())
-    refresh_installed_persistence(args)
 
     say(f"==> Waiting up to {args.timeout}s for the daemon to stay up")
     state = wait_for_daemon_settled(args, args.timeout)
@@ -5585,7 +5588,7 @@ class Sudo:
                     "The password was not accepted. Nothing was changed. Run the installer again."
                 ),
             }
-            raise Refusal(code, f"the privileged step did not run:\n{detail}",
+            raise Refusal(code, f"the privileged step did not finish:\n{detail}",
                           remedies.get(code, "Nothing was changed."))
         return proc
 
@@ -6386,26 +6389,49 @@ def install_persistence(doctor, args) -> None:
 
 def refresh_installed_persistence(args) -> None:
     doctor = BridgeDoctor(args)
+    by_hand = "       python3 install_docker_host.py network-doctor --fix-network=persist"
+    in_container = Path("/.dockerenv").exists() or Path("/run/.containerenv").exists()
+    if in_container and not Path("/run/systemd/system").is_dir():
+        say("")
+        say(f"==> {doctor.SERVICE_UNIT} was not checked: this runs in a container, and the host's systemd")
+        say("    can't be seen from here. If you installed that unit, bring it up to date on the host with:")
+        say(by_hand)
+        return
     service = Path(doctor.UNIT_DIR) / doctor.SERVICE_UNIT
-    timer = Path(doctor.UNIT_DIR) / doctor.TIMER_UNIT
     if not service.is_file():
         return
+
+    wanted = {}
+
+    def on_disk() -> bool:
+        try:
+            return bool(wanted) and all(path.read_text(encoding="utf-8") == text for path, text in wanted.items())
+        except OSError:
+            return False
+
     try:
         if doctor.iptables is None:
             raise Refusal(EXIT_NETWORK_UNDIAGNOSED, f"no iptables binary was found on {PRIVILEGED_PATH}.")
-        try:
-            if (service.read_text(encoding="utf-8") == doctor.unit_service_text()
-                    and timer.read_text(encoding="utf-8") == doctor.unit_timer_text()):
+        wanted[service] = doctor.unit_service_text()
+        wanted[Path(doctor.UNIT_DIR) / doctor.TIMER_UNIT] = doctor.unit_timer_text()
+        if on_disk():
+            systemctl = find_tool("systemctl")
+            if systemctl is None or "yes" not in run(
+                    [systemctl, "show", "--property", "NeedDaemonReload", "--value",
+                     doctor.SERVICE_UNIT, doctor.TIMER_UNIT], check=False, timeout=30).stdout.split():
                 return
-        except OSError:
-            pass
         doctor.sudo.run_script(
             doctor.unit_write_script(),
-            purpose=f"Refresh {doctor.SERVICE_UNIT}, which was written by an earlier install")
-    except Refusal as exc:
-        say(f"     {doctor.SERVICE_UNIT} is still the one an earlier install wrote: {exc.message}")
-        say("     The upgrade goes on. Refresh it with:")
-        say("       python3 install_docker_host.py network-doctor --fix-network=persist")
+            purpose=f"The install is done. Bring {doctor.SERVICE_UNIT}, which an earlier one left here, up to date")
+    except (Refusal, KeyboardInterrupt) as exc:
+        reason = exc.message if isinstance(exc, Refusal) else "interrupted"
+        say("")
+        if on_disk():
+            say(f"==> {doctor.SERVICE_UNIT} is written, but systemd has not loaded it: {reason}")
+        else:
+            say(f"==> {doctor.SERVICE_UNIT} may still be the one an earlier install wrote: {reason}")
+        say("    The install itself is finished. Bring the unit up to date with:")
+        say(by_hand)
         return
     say(f"     {doctor.SERVICE_UNIT} is up to date. Its timer runs it within {doctor.REASSERT_INTERVAL}.")
 
