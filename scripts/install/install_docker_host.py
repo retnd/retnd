@@ -4980,8 +4980,7 @@ def cmd_install(args) -> int:
 
     if args.cli_only:
         code = finish_cli_only_install(args)
-        if installed:
-            refresh_installed_persistence(args)
+        refresh_installed_persistence(args, was_installed=installed)
         return code
 
     say("==> docker compose up -d")
@@ -5052,7 +5051,9 @@ def cmd_install(args) -> int:
                 "  docker run --rm --network " + args.project + "_internal alpine wget -T5 -O- "
                 "http://" + ENGINE_SERVICE + ":8080/health/live\n"
                 "A host whose bridge networking cannot pass container-originated traffic cannot run this\n"
-                "deployment, and cannot reach an SFTP source either, so fixing it is not optional."
+                "deployment, and cannot reach an SFTP source either, so fixing it is not optional. This\n"
+                "repairs the firewall rules and their order, and keeps them that way. Run it on the host:\n"
+                "  python3 install_docker_host.py network-doctor --fix-network=persist"
             )
         raise Refusal(
             EXIT_VERIFY,
@@ -5072,8 +5073,7 @@ def cmd_install(args) -> int:
 
     for line in installed_epilog(args, notice):
         say(line)
-    if installed:
-        refresh_installed_persistence(args)
+    refresh_installed_persistence(args, was_installed=installed)
     return EXIT_OK
 
 
@@ -6388,11 +6388,13 @@ def install_persistence(doctor, args) -> None:
         )
 
 
-def refresh_installed_persistence(args) -> None:
+def refresh_installed_persistence(args, *, was_installed: bool) -> None:
     doctor = BridgeDoctor(args)
     by_hand = "       python3 install_docker_host.py network-doctor --fix-network=persist"
     in_container = Path("/.dockerenv").exists() or Path("/run/.containerenv").exists()
     if in_container and not Path("/run/systemd/system").is_dir():
+        if not was_installed:
+            return
         say("")
         say(f"==> {doctor.SERVICE_UNIT} was not checked: this runs in a container, and the host's systemd")
         say("    can't be seen from here. If you installed that unit, bring it up to date on the host with:")

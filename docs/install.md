@@ -1295,6 +1295,10 @@ command that does it later, and the next upgrade tries again, also when only the
 From inside a container the installer can't see the host's systemd, so an upgrade run that way
 says it didn't check the unit and names the command to run on the host.
 
+`uninstall` leaves the unit on the host, so a fresh `install` after it refreshes it the same way.
+If the Web UI can't reach the engine, `install` stops before the refresh and names
+`network-doctor --fix-network=persist`, which repairs the rules and rewrites the unit.
+
 It is ordered `After=net_serv.service netfilter-persistent.service nftables.service
 docker.service`, so it runs on top of whatever those build rather than underneath it.
 `After=` only, never `Requires=`: a host without one of them should still get its rules
