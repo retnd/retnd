@@ -1301,8 +1301,9 @@ It is not counted as a backup that exists: health, the tier guard, scheduled scr
 file under the same name, retnd cannot back it up under that name, so the old row is flagged with a sentence naming the file (QUARANTINED_LOST for a COMPLETE row,
 QUARANTINED for a row that still held its source, such as a read-only set's). A COMPLETE row makes the set read FAILING. A QUARANTINED row makes it read DEGRADED
 while that row is the newest arrival and HEALTHY once a newer backup exists, so what stays visible is `quarantined: 1` in `retnd status` and exit code 1 from `retnd run`
-while the flag stands. Rename the file at the source instead; `retnd quarantine retry` does not help here, because it does not fetch the new content.
-The next cycle that lists the source completely and no longer sees the name puts the row back. A listing that failed or was partial never clears it,
+while the flag stands. Rename the file at the source instead, or leave it out of the set with `include` or `exclude_paths` when you don't want it backed up (a log that changes every day, say);
+`retnd quarantine retry` does not help here, because it does not fetch the new content.
+The next cycle that lists the source completely puts the row back when the name is gone or the set no longer collects the file, and the reason it records says which. The row stays marked as deleted by retention. A listing that failed or was partial never clears it,
 but an empty source folder (an unmounted disk, say) is a complete listing and clears the flag too; the flag comes back in the first cycle that sees the name again.
 
 ### A rebuild brings back backups that retention deleted
