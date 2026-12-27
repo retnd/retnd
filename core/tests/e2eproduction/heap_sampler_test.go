@@ -86,6 +86,25 @@ func TestTheHeapSamplerSeesGrowthNoCollectionHasMarked_1879(t *testing.T) {
 	}
 }
 
+func TestTheHeapSamplerKeepsACollectedPeakReleasedJustBeforeStop_1879(t *testing.T) {
+	old := debug.SetGCPercent(-1)
+	t.Cleanup(func() { debug.SetGCPercent(old) })
+
+	peak := newHeapSampler()
+
+	held := make([]byte, 400<<20)
+	for i := 0; i < len(held); i += 4096 {
+		held[i] = 1
+	}
+
+	runtime.GC()
+	runtime.KeepAlive(held)
+
+	if got := peak.stop(); got < 400<<20 {
+		t.Fatalf("the sampler read %d bytes after a collection that marked 400 MiB, released just before stop; a peak the collector recorded must count", got)
+	}
+}
+
 // TestTheHeapSamplerStillSeesWhatIsHeld is the control: a sampler that
 // always reads zero would pass the test above, so a buffer that really is
 // held must still show.
