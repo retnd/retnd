@@ -34,6 +34,40 @@ test("#1871 a set's page sets an entry ceiling, shows it and takes it away", asy
   await expect(page.getByTestId("max-entries-row")).toContainText("No ceiling");
 });
 
+test("#1871 a set's page refuses text that is not a number instead of taking the ceiling away", async ({ page }) => {
+  await editCard(page);
+  await page.getByLabel(LABEL).fill("500000");
+  await page.getByRole("button", { name: "Save incremental settings" }).click();
+  await expect(page.getByTestId("max-entries-row")).toContainText("500,000");
+  await page.getByRole("button", { name: "Edit incremental settings" }).click();
+  const save = page.getByRole("button", { name: "Save incremental settings" });
+  for (const typed of ["5e", "-"]) {
+    await page.getByLabel(LABEL).fill("");
+    await page.getByLabel(LABEL).pressSequentially(typed);
+    await expect(save, typed).toBeDisabled();
+    await expect(page.getByTestId("max-entries-field")).toContainText("Enter a whole number");
+  }
+  await page.getByLabel(LABEL).press("ControlOrMeta+a");
+  await page.getByLabel(LABEL).press("Delete");
+  await save.click();
+  await expect(page.getByTestId("max-entries-row")).toContainText("No ceiling");
+});
+
+for (const [label, refusal] of [
+  ["Sampled share of files (%)", "Enter a whole percentage between 1 and 100."],
+  ["Read every file every (days)", "Enter a number of days"],
+  ["Restore drill every (days)", "Enter a number of days"]
+] as const) {
+  test("#1871 a set's page refuses text that is not a number in " + label, async ({ page }) => {
+    await editCard(page);
+    await page.getByLabel(LABEL).fill("500000");
+    await page.getByLabel(label).fill("");
+    await page.getByLabel(label).pressSequentially("5e");
+    await expect(page.getByText(refusal)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Save incremental settings" })).toBeDisabled();
+  });
+}
+
 test("#1871 the wizard takes the ceiling into its review and refuses a value that is not a count", async ({ page }) => {
   await toVerification(page);
   await page.getByLabel(LABEL).fill("many");

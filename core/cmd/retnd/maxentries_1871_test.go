@@ -1,11 +1,51 @@
 package main
 
 import (
+	"bytes"
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
+
+	"github.com/retnd/retnd/core/internal/obs"
 )
+
+func TestRunPrintsAMemoryWarningOnceAndBeforeTheRunStarts_1871(t *testing.T) {
+	f := aFreshInstall(t)
+	if code, out, errOut := runCaptured(t, f.create(
+		"--repository-domain", "home", "--repository-isolation", "isolated", "--generate-repository-passphrase",
+		"--repository-location", f.root,
+	)...); code != exitOK {
+		t.Fatalf("create exited %d\n%s%s", code, out, errOut)
+	}
+
+	ctx := context.Background()
+	svc, _, cleanup, err := openBackupDataPlane(ctx, f.config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanup()
+
+	var printed bytes.Buffer
+	svc.MachineRoot = fstest.MapFS{"proc/meminfo": {Data: []byte("MemTotal: 1024 kB\n")}}
+	svc.Logger = obs.New(&printed, obs.LevelInfo)
+
+	if code := runCycle(ctx, svc, &printed); code != exitOK {
+		t.Fatalf("the run exited %d\n%s", code, printed.String())
+	}
+
+	const line = "retnd: nas/docs: warning: this run may not fit in memory"
+	if n := strings.Count(printed.String(), line); n != 1 {
+		t.Errorf("printed the warning %d times, want once:\n%s", n, printed.String())
+	}
+	warned := strings.Index(printed.String(), line)
+	started := strings.Index(printed.String(), `"event":"snapshot_phase"`)
+	if started < 0 || warned > started {
+		t.Errorf("the warning is not on stderr before the run's first phase:\n%s", printed.String())
+	}
+}
 
 func TestBackupSetMaxEntriesFromATerminal_1871(t *testing.T) {
 	configPath := aDeploymentWithARepositoryDomain(t)
