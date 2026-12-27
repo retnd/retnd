@@ -22,13 +22,13 @@ export function incrementalCostSentence(baseline: IncrementalCostBaseline | null
   const shape =
     "Every run reads the whole tree to find what changed and stores only that, so a large tree costs source reads on every run.";
   if (baseline === null) {
-    return shape + " " + MEMORY_COST + ". How long that takes on a NAS has not been measured yet.";
+    return shape + " " + MEMORY_COST + ". There is no recorded time to quote, and only one NAS, with one array of spinning disks, has been measured.";
   }
   return (
     shape +
     " On " + baseline.host + ", a tree of " + baseline.tree + " took " + baseline.firstRun +
     " the first time and " + baseline.laterRun + " on each later run, reading " + baseline.sourceRead + " each time." +
     " " + MEMORY_COST + ", and that run peaked at " + baseline.peakMemory + "." +
-    " A NAS has not been measured, and it will read a large tree more slowly."
+    " One NAS with one array of spinning disks took several times longer in one recorded run. No other NAS has been measured."
   );
 }

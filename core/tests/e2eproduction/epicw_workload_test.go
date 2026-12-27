@@ -17,6 +17,7 @@ type epicWWorkload struct {
 	filesPerGroup int
 	groupDepth    int
 	fileBytes     int
+	dropSource    bool
 }
 
 func (w epicWWorkload) groups() int { return w.entries / (w.groupDepth + w.filesPerGroup) }

@@ -116,7 +116,7 @@ func TestNothingIsGatedUntilItIsRecorded(t *testing.T) {
 	}
 
 	if strings.Contains(string(raw), "epic_w") {
-		t.Errorf("%s carries an epic_w entry; a metric is gated only after the owner's recorded run says it is stable", epicWGatePath)
+		t.Errorf("%s carries an epic_w entry; a metric is gated only after a recorded run says it is stable", epicWGatePath)
 	}
 }
 
