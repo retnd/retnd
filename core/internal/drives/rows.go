@@ -150,7 +150,7 @@ func buildRow(in rowInput) apicontract.Drive {
 }
 
 func missingReading(in rowInput) apicontract.DriveMissing {
-	reason := "No reading has been taken yet; the first one is taken when retnd starts and then every " + in.readEvery.String() + "."
+	reason := "No reading is on record yet; one is taken when retnd starts and then every " + in.readEvery.String() + "."
 	what := "smartctl"
 	var allow *string
 	if why, ok := in.failed[in.setting.Path]; ok {
