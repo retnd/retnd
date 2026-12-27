@@ -2924,17 +2924,6 @@ class TestRemediationIsSafe(unittest.TestCase):
         for chain, spec in d.rule_specs():
             self.assertIn(installer.RULE_TAG, spec, f"{chain} rule is not removable: {spec}")
 
-    def test_insertion_checks_before_it_inserts(self):
-        """Idempotence by construction. Re-running must not stack
-        duplicates, and `iptables -C` is the only thing that can say
-        whether the exact rule is already there."""
-        d = self.doctor()
-        lines = [ln for ln in d.insert_script().splitlines() if "iptables" in ln]
-        self.assertTrue(lines)
-        for line in lines:
-            self.assertIn(" -C ", line, f"inserts without checking first: {line}")
-            self.assertIn("||", line, f"the insert is not conditional on the check: {line}")
-
     def test_every_iptables_invocation_waits_for_the_xtables_lock(self):
         """The stated threat model is literally that the host's own
         firewall management process may be rewriting the ruleset around
@@ -2956,12 +2945,9 @@ class TestRemediationIsSafe(unittest.TestCase):
                               f"a delete that does not name the tag can remove somebody else's rule: {line}")
 
     def test_insert_and_delete_describe_the_same_rules(self):
-        """Anything the installer adds it has to be able to take back."""
         d = self.doctor()
-        ins = {ln.split(" -I ")[1] for ln in d.insert_script().splitlines() if " -I " in ln}
-        dele = {ln.split(" -D ")[1].split(" || ")[0] for ln in d.delete_script().splitlines() if " -D " in ln}
-        inserted = {i.replace(" 1 ", " ", 1) for i in ins}
-        self.assertEqual(inserted, dele)
+        self.assertEqual(set(re.findall(r" -I (\S+) 1 (-i .+? -j \w+)", d.insert_script())),
+                         set(re.findall(r" -D (\S+) (-i .+? -j \w+)", d.delete_script())))
 
 
 class TestSudoRefusals(unittest.TestCase):
@@ -3152,20 +3138,9 @@ class TestPersistenceUnit(unittest.TestCase):
         re-asserting a different set from the one that was verified."""
         d = self.doctor()
         interactive = {f"{chain} {' '.join(spec)}" for chain, spec in d.rule_specs()}
-        in_unit = set()
-        for line in d.unit_service_text().splitlines():
-            if line.startswith("ExecStart="):
-                after_c = line.split(" -C ", 1)[1]
-                in_unit.add(after_c.split(" || ")[0].strip())
+        in_unit = {f"{chain} {tail}" for chain, tail
+                   in re.findall(r" -I (\S+) 1 (-i .+? -j \w+)", d.unit_service_text())}
         self.assertEqual(in_unit, interactive)
-
-    def test_the_unit_checks_before_it_inserts(self):
-        d = self.doctor()
-        execs = [ln for ln in d.unit_service_text().splitlines() if ln.startswith("ExecStart=")]
-        self.assertEqual(len(execs), 4, "one ExecStart per rule, so systemd names the one that failed")
-        for line in execs:
-            self.assertIn(" -C ", line, f"the unit inserts without checking: {line}")
-            self.assertIn(" || ", line, f"the insert is not conditional on the check: {line}")
 
     def test_a_single_rules_failure_never_stops_the_others_from_being_tried(self):
         """systemd runs multiple ExecStart= lines in order and STOPS AT THE
@@ -3226,9 +3201,6 @@ class TestPersistenceUnit(unittest.TestCase):
         self.assertIn(f"Unit={installer.BridgeDoctor.SERVICE_UNIT}", timer)
 
     def test_a_healthy_run_produces_no_output_from_the_unit(self):
-        """`iptables -C` prints nothing on success, so a fire that changes
-        nothing says nothing. LogLevelMax keeps systemd's own start and
-        finish lines out of the journal as well."""
         self.assertIn("LogLevelMax=", self.doctor().unit_service_text())
 
     def test_everything_the_install_writes_the_remove_deletes(self):
@@ -3253,6 +3225,486 @@ class TestPersistenceUnit(unittest.TestCase):
         for line in self.doctor().unit_remove_script().splitlines():
             if "systemctl" in line and "daemon-reload" not in line:
                 self.assertIn("|| true", line, f"this aborts on an already-absent unit: {line}")
+
+
+FAKE_IPTABLES = """#!{python}
+import json
+import sys
+from pathlib import Path
+
+store = Path({store!r})
+book = json.loads(store.read_text())
+argv = sys.argv[1:]
+book["log"].append(argv)
+
+
+def finish(code, message=""):
+    store.write_text(json.dumps(book))
+    if message:
+        print(message, file=sys.stderr)
+    sys.exit(code)
+
+
+if argv[:2] != ["-w", "5"]:
+    finish(4, "Another app is currently holding the xtables lock.")
+verb, chain, rest = argv[2], argv[3], argv[4:]
+rules = book["chains"].get(chain)
+if rules is None:
+    finish(1, "iptables: No chain/target/match by that name.")
+if verb == "-S":
+    print(f"-P {{chain}} ACCEPT" if chain == "INPUT" else f"-N {{chain}}")
+    for rule in rules:
+        print(f"-A {{chain}} {{rule}}")
+    finish(0)
+position = 1
+if verb == "-I" and rest[0].isdigit():
+    position = int(rest.pop(0))
+rule = " ".join(rest)
+if verb == "-I":
+    if position > min(len(rules) + 1, book["highest_index"]):
+        finish(1, "iptables: Index of insertion too big.")
+    rules.insert(position - 1, rule)
+elif verb in ("-C", "-D"):
+    if rule not in rules:
+        finish(1, "iptables: Bad rule (does a matching rule exist in that chain?).")
+    if verb == "-D":
+        rules.remove(rule)
+        book["removed"].append(rule)
+else:
+    finish(2, f"unexpected {{verb}}")
+if verb != "-C":
+    book["states"].append(json.loads(json.dumps(book["chains"])))
+finish(0)
+"""
+
+
+class FakeFirewall:
+    FOREIGN: ClassVar[dict[str, list[str]]] = {
+        "DOCKER-USER": ["-j UG_FORWARD", "! -i docker0 ! -o docker0 -j ACCEPT",
+                        "-i docker0 -m comment --comment retnd-bridge-guest -j DROP"],
+        "INPUT": ["-j UG_SSH_INPUT", "-j UG_INPUT"],
+    }
+
+    def __init__(self, case: unittest.TestCase) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        case.addCleanup(tmp.cleanup)
+        self.store = Path(tmp.name) / "firewall.json"
+        self.iptables = Path(tmp.name) / "iptables"
+        self.iptables.write_text(FAKE_IPTABLES.format(python=sys.executable, store=str(self.store)))
+        self.iptables.chmod(0o755)
+        self.doctor = installer.BridgeDoctor(Fixture(case).args())
+        self.doctor.iptables = str(self.iptables)
+        self.doctor._bridge_interfaces = ["docker0", "br-0123456789ab"]
+        self.ours: dict[str, list[str]] = {"DOCKER-USER": [], "INPUT": []}
+        for chain, spec in self.doctor.rule_specs():
+            self.ours[chain].append(" ".join(spec))
+
+    def load(self, chains: dict[str, list[str]], *, highest_index: int = 99) -> None:
+        self.store.write_text(json.dumps({"chains": chains, "log": [], "removed": [], "states": [],
+                                          "highest_index": highest_index}))
+
+    def book(self):
+        return json.loads(self.store.read_text())
+
+    def interactive_repair(self):
+        return [subprocess.run(["/bin/sh", "-s"], input=self.doctor.insert_script(),
+                               capture_output=True, text=True, timeout=60, check=False)]
+
+    def timer_fire(self):
+        return [subprocess.run(argv_systemd_would_run(line), capture_output=True, text=True,
+                               timeout=60, check=False)
+                for line in self.doctor.unit_service_text().splitlines()
+                if line.startswith("ExecStart=")]
+
+
+def argv_systemd_would_run(directive: str) -> list[str]:
+    words: list[str] = []
+    word: str | None = None
+    quote = ""
+    chars = iter(directive.split("=", 1)[1].lstrip("-"))
+    for char in chars:
+        if char == "\\":
+            escaped = next(chars)
+            if escaped not in "\\\"'":
+                raise AssertionError(f"systemd reads \\{escaped} as an escape: {directive}")
+            word = (word or "") + escaped
+        elif quote:
+            if char == quote:
+                quote = ""
+            else:
+                word = (word or "") + char
+        elif char in "\"'":
+            quote, word = char, word or ""
+        elif char.isspace():
+            if word is not None:
+                words.append(word)
+            word = None
+        else:
+            word = (word or "") + char
+    if quote:
+        raise AssertionError(f"an unbalanced quote: {directive}")
+    if word is not None:
+        words.append(word)
+    if any("%" in w.replace("%%", "") for w in words):
+        raise AssertionError(f"systemd expands a single percent sign: {directive}")
+    return [re.sub(r"\$(\$|\{\w+\}|\w+)", lambda m: "$" if m[1] == "$" else "", w.replace("%%", "%"))
+            for w in words]
+
+
+class _OurRulesStandAboveEverybodyElses:
+    path: ClassVar[str]
+
+    def start(self, layout, **load):
+        self.firewall = FakeFirewall(self)
+        self.firewall.load({chain: layout(ours, FakeFirewall.FOREIGN[chain])
+                            for chain, ours in self.firewall.ours.items()}, **load)
+        self.before = self.firewall.book()["chains"]
+
+    def repair(self):
+        return getattr(self.firewall, self.path)()
+
+    def assert_ours_lead(self):
+        book = self.firewall.book()
+        for chain, ours in self.firewall.ours.items():
+            rules = book["chains"][chain]
+            self.assertEqual(sorted(rules[:len(ours)]), sorted(ours),
+                             f"something stands above our rules in {chain}: {rules}")
+            self.assertEqual(rules[len(ours):], FakeFirewall.FOREIGN[chain],
+                             f"only our own rules may move in {chain}: {rules}")
+        self.assertLessEqual(set(book["removed"]), {r for ours in self.firewall.ours.values() for r in ours})
+
+    def test_1885_rules_below_a_foreign_jump_go_back_to_the_top(self):
+        self.start(lambda ours, foreign: foreign + ours)
+        for proc in self.repair():
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assert_ours_lead()
+
+    def test_1885_rules_between_foreign_ones_go_back_to_the_top(self):
+        self.start(lambda ours, foreign: foreign[:1] + ours + foreign[1:])
+        self.repair()
+        self.assert_ours_lead()
+
+    def test_1885_rules_already_on_top_are_left_alone_and_nothing_is_said(self):
+        for order in (1, -1):
+            with self.subTest(order=order):
+                self.start(lambda ours, foreign, order=order: ours[::order] + foreign)
+                for proc in self.repair():
+                    self.assertEqual((proc.returncode, proc.stdout, proc.stderr), (0, "", ""))
+                self.assertEqual(self.firewall.book()["chains"], self.before)
+                self.assertEqual(self.firewall.book()["states"], [], "a healthy chain must not be written to")
+
+    def test_1885_duplicates_end_as_one_copy_on_top(self):
+        for name, layout in {
+            "above and below": lambda ours, foreign: ours + foreign + ours,
+            "both below": lambda ours, foreign: foreign + ours + ours,
+            "both above": lambda ours, foreign: ours + ours + foreign,
+        }.items():
+            with self.subTest(layout=name):
+                self.start(layout)
+                self.repair()
+                self.assert_ours_lead()
+
+    def test_1885_one_rule_on_top_stays_while_the_missing_one_joins_it(self):
+        self.start(lambda ours, foreign: ours[:1] + foreign)
+        self.repair()
+        self.assert_ours_lead()
+        self.assertEqual(self.firewall.book()["removed"], [], "the rule already on top was fine")
+
+    def test_1885_one_rule_below_and_one_missing_both_end_on_top(self):
+        self.start(lambda ours, foreign: foreign + ours[:1])
+        self.repair()
+        self.assert_ours_lead()
+
+    def test_1885_never_more_than_one_rule_is_away_at_a_time(self):
+        self.start(lambda ours, foreign: foreign + ours)
+        self.repair()
+        states = self.firewall.book()["states"]
+        self.assertTrue(states, "rules below a foreign jump were left where they are")
+        for state in states:
+            away = [r for c, ours in self.firewall.ours.items() for r in ours if r not in state[c]]
+            self.assertLessEqual(len(away), 1, f"more than one rule was missing at once: {away}")
+
+    def test_1885_a_second_run_finds_nothing_to_do(self):
+        self.start(lambda ours, foreign: foreign + ours)
+        self.repair()
+        settled = self.firewall.book()["states"]
+        self.assertTrue(settled, "rules below a foreign jump were left where they are")
+        self.repair()
+        self.assertEqual(self.firewall.book()["states"], settled)
+
+    def test_1885_a_position_that_is_gone_falls_back_to_the_first(self):
+        self.start(lambda ours, foreign: [ours[0].replace("docker0", "br-+"), *foreign, *ours],
+                   highest_index=1)
+        self.repair()
+        for chain, ours in self.firewall.ours.items():
+            self.assertEqual(sorted(self.firewall.book()["chains"][chain][:2]), sorted(ours))
+
+
+class TestTheInteractiveRepairPutsOurRulesFirst(_OurRulesStandAboveEverybodyElses, unittest.TestCase):
+    path = "interactive_repair"
+
+
+class TestTheTimerPutsOurRulesFirst(_OurRulesStandAboveEverybodyElses, unittest.TestCase):
+    path = "timer_fire"
+
+    def test_1885_a_chain_that_is_missing_fails_and_the_unit_still_does_the_other(self):
+        firewall = FakeFirewall(self)
+        firewall.load({"INPUT": FakeFirewall.FOREIGN["INPUT"] + firewall.ours["INPUT"]})
+        self.assertNotEqual(firewall.interactive_repair()[0].returncode, 0)
+        self.assertEqual([p.returncode == 0 for p in firewall.timer_fire()], [False, False, True, True])
+        self.assertEqual(sorted(firewall.book()["chains"]["INPUT"][:2]), sorted(firewall.ours["INPUT"]))
+
+    def test_1885_a_drop_in_that_keeps_its_own_tagged_rules_first_is_not_fought(self):
+        firewall = FakeFirewall(self)
+        firewall.load({c: FakeFirewall.FOREIGN[c] + firewall.ours[c] for c in firewall.ours})
+        targets = {"DOCKER-USER": "RETURN", "INPUT": "ACCEPT"}
+
+        def drop_in():
+            book = firewall.book()
+            moved = False
+            for chain, target in targets.items():
+                wanted = [f"-i {i} -m comment --comment retnd-bridge -j {target}" for i in ("br-+", "docker0")]
+                rules = book["chains"][chain]
+                if rules[:2] != wanted:
+                    book["chains"][chain] = wanted + [r for r in rules if r not in wanted]
+                    moved = True
+            firewall.store.write_text(json.dumps(book))
+            return moved
+
+        firewall.timer_fire()
+        drop_in()
+        firewall.timer_fire()
+        drop_in()
+        settled = firewall.book()
+        for _ in range(3):
+            firewall.timer_fire()
+            self.assertFalse(drop_in(), "the unit moved a rule the drop-in had just put first")
+        self.assertEqual(firewall.book()["states"], settled["states"], "the two take turns forever")
+        for chain, ours in firewall.ours.items():
+            rules = settled["chains"][chain]
+            self.assertLess(max(rules.index(r) for r in ours), rules.index(FakeFirewall.FOREIGN[chain][0]))
+
+
+SHADOWED_RULESET = REAL_RULESET_BEFORE.replace(
+    "2        0     0 RETURN     0    --  *      *       0.0.0.0/0            0.0.0.0/0\n",
+    "2        0     0 RETURN     0    --  docker0 *       0.0.0.0/0            0.0.0.0/0            /* retnd-bridge */\n")
+
+
+class TestTheReportNamesRulesThatStandTooLow(unittest.TestCase):
+    def report(self, ruleset, *, healthy=False, passwordless=True):
+        printed = []
+        probe = {"gateway": healthy, "egress": healthy, "gateway_ip": "172.17.0.1", "raw": ""}
+        dump = unittest.mock.Mock(return_value=installer.Ruleset(ruleset))
+        with unittest.mock.patch.multiple(
+                installer, say=printed.append,
+                detect_existing=lambda args: (True, [{"Service": "retnd", "State": "running"}], {}),
+                find_tool=lambda name: f"/sbin/{name}",
+                run=lambda argv, **kw: subprocess.CompletedProcess(argv, 0, "enabled\n", "")), \
+                unittest.mock.patch.multiple(
+                    installer.BridgeDoctor, ensure_probe_image=lambda d: None,
+                    probe=lambda d, network: probe, _iptables_dump=dump), \
+                unittest.mock.patch.object(installer.Sudo, "passwordless", lambda s: passwordless):
+            self.assertEqual(installer.cmd_status(Fixture(self).args(command="status")), installer.EXIT_OK)
+        return "\n".join(printed), dump
+
+    def test_1885_status_says_the_rules_are_there_but_below_another(self):
+        printed, _ = self.report(SHADOWED_RULESET)
+        self.assertIn("DOCKER-USER rule 2 stands below rule 1", printed)
+        self.assertIn("UG_FORWARD", printed)
+
+    def test_1885_status_does_not_claim_it_when_no_rule_of_ours_is_there(self):
+        self.assertNotIn("stands below", self.report(REAL_RULESET_BEFORE)[0])
+
+    def test_1885_status_never_asks_for_a_password_and_says_who_can_answer(self):
+        printed, dump = self.report(SHADOWED_RULESET, passwordless=False)
+        dump.assert_not_called()
+        self.assertIn("reading their order needs root", printed)
+
+    def test_1885_status_on_a_healthy_host_reads_no_ruleset(self):
+        printed, dump = self.report(SHADOWED_RULESET, healthy=True)
+        dump.assert_not_called()
+        self.assertNotIn("stands below", printed)
+
+    def test_1885_the_doctor_names_them_too(self):
+        printed = []
+        with unittest.mock.patch.object(installer, "say", printed.append):
+            installer.report_findings(
+                installer.BridgeDoctor(Fixture(self).args("--fix-network", "diagnose", command="install")),
+                installer.Ruleset(SHADOWED_RULESET),
+                {"gateway": False, "egress": False, "gateway_ip": "172.17.0.1"}, [])
+        self.assertIn("DOCKER-USER rule 2 stands below rule 1", "\n".join(printed))
+
+    def test_1885_a_copy_on_top_means_the_lower_one_hides_nothing(self):
+        ours = "0        0     0 RETURN     0    --  docker0 *       0.0.0.0/0            0.0.0.0/0            /* retnd-bridge */\n"
+        twice = SHADOWED_RULESET.replace("1      169 10236 UG_FORWARD", ours + "1      169 10236 UG_FORWARD")
+        self.assertNotIn("stands below", self.report(twice)[0])
+
+
+class TestAnUpgradeRefreshesTheInstalledUnit(unittest.TestCase):
+    OLD_UNIT = "[Service]\nExecStart=-/bin/sh -c \"iptables -C || iptables -I\"\n"
+
+    def upgrade(self, *flags, unit=OLD_UNIT, sudo_ends_in="", mode="upgrade", systemd_visible=True,
+                in_container=False, need_daemon_reload="no", web_index=200, web_ready=(200, "")):
+        fx = Fixture(self)
+        args = fx.args("--mode", mode, *flags, command="install")
+        if mode == "upgrade":
+            installer.stage_payload(args)
+        args.state_dir.mkdir(parents=True, exist_ok=True)
+        args.config_dir.mkdir(parents=True, exist_ok=True)
+        (args.config_dir / "config.yaml").write_text("{}\n")
+        self.units = fx.prefix.parent / "units"
+        self.units.mkdir()
+        self.printed, self.scripts = [], []
+        tools = {}
+        for tool in ("systemctl", "iptables"):
+            tools[tool] = fx.prefix.parent / tool
+            tools[tool].write_text(f"#!/bin/sh\necho {tool} \"$@\" >> '{fx.prefix.parent}/calls'\n")
+            tools[tool].chmod(0o755)
+
+        def run_script(sudo, script, *, purpose, timeout=300):
+            self.scripts.append(script)
+            self.printed_before_sudo = list(self.printed)
+            if sudo_ends_in == "refusal":
+                raise installer.Refusal(installer.EXIT_SUDO_NO_TTY, "no terminal to prompt on")
+            if sudo_ends_in == "ctrl-c":
+                raise KeyboardInterrupt
+            subprocess.run(["/bin/sh", "-s"], input=script, text=True, check=True,
+                           capture_output=True, timeout=60)
+            if sudo_ends_in == "failed reload":
+                raise installer.Refusal(installer.EXIT_RUNTIME, "Failed to reload daemon")
+
+        def fake_run(argv, **kwargs):
+            out = f"{need_daemon_reload}\n\n{need_daemon_reload}\n" if "NeedDaemonReload" in argv else ""
+            return subprocess.CompletedProcess(argv, 0, out, "")
+
+        host = {"/run/systemd/system": systemd_visible, "/.dockerenv": in_container,
+                "/run/.containerenv": False}
+        real_is_dir, real_exists = Path.is_dir, Path.exists
+
+        with unittest.mock.patch.multiple(
+                installer, say=self.printed.append, find_tool=lambda name: str(tools.get(name, f"/bin/{name}")),
+                run=fake_run,
+                ensure_credentials=lambda a: None, diagnose_and_fix=lambda *a, **kw: {},
+                wait_for_engine_health=lambda *a: "healthy", provision_workflow_runner=lambda a: "",
+                probe_web_ui=lambda *a: {"index": web_index, "ready": web_ready},
+                wait_for_enrollment_notice=lambda a: "", take_down_web_ui=lambda a: None,
+                wait_for_daemon_settled=lambda *a: "running"), \
+                unittest.mock.patch.multiple(
+                    installer.BridgeDoctor, UNIT_DIR=str(self.units),
+                    bridge_interfaces=lambda d: ["docker0", "br-0123456789ab"]), \
+                unittest.mock.patch.multiple(
+                    Path, is_dir=lambda p: host[str(p)] if str(p) in host else real_is_dir(p),
+                    exists=lambda p, **kw: host[str(p)] if str(p) in host else real_exists(p, **kw)), \
+                unittest.mock.patch.object(installer.Preflight, "check_all", lambda p: None), \
+                unittest.mock.patch.object(installer.Sudo, "run_script", run_script):
+            doctor = installer.BridgeDoctor(args)
+            self.current = {doctor.SERVICE_UNIT: doctor.unit_service_text(),
+                            doctor.TIMER_UNIT: doctor.unit_timer_text()}
+            if unit == "current":
+                for name, text in self.current.items():
+                    (self.units / name).write_text(text)
+            elif unit:
+                (self.units / doctor.SERVICE_UNIT).write_text(unit)
+            try:
+                self.ended_in = installer.cmd_install(args)
+            except KeyboardInterrupt:
+                self.ended_in = "a traceback"
+            except installer.Refusal as refusal:
+                self.ended_in = refusal.code
+                self.remedy = refusal.remedy
+        self.output = "\n".join(self.printed)
+        calls = fx.prefix.parent / "calls"
+        self.calls = calls.read_text().splitlines() if calls.exists() else []
+
+    def test_1885_an_old_unit_is_rewritten_whatever_fix_network_says(self):
+        for flags in (["--fix-network", "never"], ["--fix-network", "auto"],
+                      ["--fix-network", "never", "--cli-only"]):
+            with self.subTest(flags=flags):
+                self.upgrade(*flags)
+                self.assertEqual(self.ended_in, installer.EXIT_OK)
+                self.assertEqual({p.name: p.read_text() for p in self.units.iterdir()}, self.current,
+                                 "the unit that was installed before the upgrade is still the old one")
+                self.assertEqual(self.calls, ["systemctl daemon-reload"],
+                                 "a refresh runs no rule and starts or enables nothing")
+
+    def test_1885_an_install_after_an_uninstall_refreshes_the_unit_that_stayed(self):
+        for flags in (["--fix-network", "never"], ["--fix-network", "never", "--cli-only"]):
+            with self.subTest(flags=flags):
+                self.upgrade(*flags, mode="fresh")
+                self.assertEqual(self.ended_in, installer.EXIT_OK)
+                self.assertEqual({p.name: p.read_text() for p in self.units.iterdir()}, self.current)
+                self.assertEqual(self.calls, ["systemctl daemon-reload"])
+
+    def test_1885_a_web_ui_that_cannot_reach_the_engine_names_the_repair(self):
+        self.upgrade("--fix-network", "never", web_ready="timed out")
+        self.assertEqual(self.ended_in, installer.EXIT_VERIFY)
+        self.assertEqual(self.scripts, [])
+        self.assertIn("python3 install_docker_host.py network-doctor --fix-network=persist", self.remedy)
+
+    def test_1885_a_unit_that_is_already_current_asks_for_nothing(self):
+        self.upgrade("--fix-network", "never", unit="current")
+        self.assertEqual(self.scripts, [])
+
+    def test_1885_a_host_without_the_unit_gets_none(self):
+        self.upgrade("--fix-network", "never", unit="")
+        self.assertEqual(self.scripts, [])
+        self.assertEqual(list(self.units.iterdir()), [])
+
+    def test_1885_a_refused_sudo_leaves_the_upgrade_standing_and_says_what_to_run(self):
+        self.upgrade("--fix-network", "never", sudo_ends_in="refusal")
+        self.assertEqual(self.ended_in, installer.EXIT_OK)
+        self.assertEqual(len(self.scripts), 1, "the old unit was never noticed")
+        self.assertIn("still be the one an earlier install wrote", self.output)
+        self.assertIn("network-doctor --fix-network=persist", self.output)
+
+    def test_1885_an_upgrade_from_a_container_says_the_unit_was_not_checked(self):
+        for flags in (["--fix-network", "never"], ["--cli-only"]):
+            with self.subTest(flags=flags):
+                self.upgrade(*flags, unit="", in_container=True, systemd_visible=False)
+                self.assertEqual(self.ended_in, installer.EXIT_OK)
+                self.assertEqual(self.scripts, [])
+                self.assertIn("retnd-bridge.service was not checked", self.output)
+                self.assertIn("network-doctor --fix-network=persist", self.output)
+
+    def test_1885_nothing_is_said_where_no_unit_can_be_waiting(self):
+        for name, host in {
+            "a fresh install from a container": {"mode": "fresh", "in_container": True, "systemd_visible": False},
+            "a host without systemd": {"systemd_visible": False},
+            "a host with systemd and no unit": {},
+        }.items():
+            with self.subTest(host=name):
+                self.upgrade("--fix-network", "never", unit="", **host)
+                self.assertEqual(self.ended_in, installer.EXIT_OK)
+                self.assertNotIn("retnd-bridge", self.output)
+
+    def test_1885_a_reload_that_failed_is_told_as_it_is(self):
+        self.upgrade("--fix-network", "never", sudo_ends_in="failed reload")
+        self.assertEqual(self.ended_in, installer.EXIT_OK)
+        self.assertNotIn("an earlier install wrote", self.output)
+        self.assertIn("written, but systemd has not loaded it", self.output)
+        self.assertIn("network-doctor --fix-network=persist", self.output)
+
+    def test_1885_the_next_upgrade_reloads_what_systemd_never_loaded(self):
+        self.upgrade("--fix-network", "never", unit="current", need_daemon_reload="yes")
+        self.assertEqual(self.ended_in, installer.EXIT_OK)
+        self.assertEqual(self.calls, ["systemctl daemon-reload"])
+
+    def test_1885_the_refresh_waits_until_the_install_is_verified_and_announced(self):
+        for flags in (["--fix-network", "never"], ["--fix-network", "never", "--cli-only"]):
+            with self.subTest(flags=flags):
+                self.upgrade(*flags)
+                self.assertIn("==> Installed.", self.printed_before_sudo)
+
+    def test_1885_a_stack_that_fails_its_checks_never_gets_to_the_sudo_prompt(self):
+        self.upgrade("--fix-network", "never", web_index=500)
+        self.assertEqual(self.ended_in, installer.EXIT_VERIFY)
+        self.assertEqual(self.scripts, [])
+
+    def test_1885_ctrl_c_at_the_prompt_leaves_a_finished_upgrade(self):
+        self.upgrade("--fix-network", "never", sudo_ends_in="ctrl-c")
+        self.assertEqual(self.ended_in, installer.EXIT_OK)
+        self.assertIn("==> Installed.", self.printed)
+        self.assertIn("network-doctor --fix-network=persist", self.output)
 
 
 class TestPersistenceVerification(unittest.TestCase):
