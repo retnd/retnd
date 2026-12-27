@@ -387,6 +387,7 @@ func (s *heapSampler) sample() {
 }
 
 func (s *heapSampler) stop() uint64 {
+	runtime.GC()
 	close(s.done)
 	<-s.sunk
 

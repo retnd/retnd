@@ -40,9 +40,9 @@
       "retention": 1,
       "source": 1
     },
-    "yaml_fields": 110,
-    "cli_reachable": 81,
-    "env_reachable": 14
+    "yaml_fields": 112,
+    "cli_reachable": 82,
+    "env_reachable": 15
   },
   "known_asymmetries": [
     "storage_mediums[].path (a local_volume's directory) is configurable in the web UI through the manifest-driven destination wizard and has NO CLI flag at all: `medium add`/`medium edit` parse --type, --region, --endpoint, --bucket, --prefix, --storage-class, --upload-verification and the four credential spellings, and nothing else. The gap is the CLI's, not the UI's.",
