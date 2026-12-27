@@ -462,6 +462,7 @@ export interface BackupSetPatch {
   verificationFullEverySeconds?: number;
   /** How often a run performs a restore drill, in seconds. 0 is "never". */
   verificationRestoreDrillEverySeconds?: number;
+  maxEntries?: number;
 }
 
 /** What a run cycle is doing for one backup set right now: the content of
@@ -583,6 +584,7 @@ export interface CreateBackupSetRequest {
   verificationSamplePercent?: number;
   verificationFullEverySeconds?: number;
   verificationRestoreDrillEverySeconds?: number;
+  maxEntries?: number;
 }
 
 /** What a submitted run_cycle operation looks like from

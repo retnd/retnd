@@ -332,6 +332,7 @@ func backupSetSpecToWire(req service.CreateBackupSetRequest) (apicontract.Backup
 		SourceConsistency:                    req.SourceConsistency,
 		VerificationLevel:                    req.VerificationLevel,
 		VerificationSamplePercent:            req.VerificationSamplePercent,
+		MaxEntries:                           req.MaxEntries,
 		VerificationFullEverySeconds:         verificationFullEvery,
 		VerificationRestoreDrillEverySeconds: verificationRestoreDrill,
 		RemoteType:                           req.RemoteType,
@@ -407,6 +408,7 @@ func (r *engineRoute) UpdateBackupSet(ctx context.Context, id string, req servic
 		SourceConsistency:         req.SourceConsistency,
 		VerificationLevel:         req.VerificationLevel,
 		VerificationSamplePercent: req.VerificationSamplePercent,
+		MaxEntries:                req.MaxEntries,
 	}
 	if req.ValidatorID != nil {
 		v := string(*req.ValidatorID)
@@ -658,6 +660,7 @@ func backupSetFromWire(s apicontract.BackupSet) service.BackupSet {
 		SourceConsistency:             s.SourceConsistency,
 		VerificationLevel:             s.VerificationLevel,
 		VerificationSamplePercent:     s.VerificationSamplePercent,
+		MaxEntries:                    s.MaxEntries,
 		VerificationFullEvery:         time.Duration(s.VerificationFullEverySeconds) * time.Second,
 		VerificationRestoreDrillEvery: time.Duration(s.VerificationRestoreDrillEverySeconds) * time.Second,
 		SourceMountPrefix:             s.SourceMountPrefix,

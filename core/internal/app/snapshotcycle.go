@@ -265,6 +265,7 @@ func (s *Service) runSnapshot(
 	}
 
 	transportSource := sourceFor(s.Config, src, bs)
+	s.warnWhenMemoryIsShort(ctx, catalog, adapter, transportSource, bs)
 	runID := uuid.NewString()
 
 	runner := &snapshotlifecycle.Runner{
@@ -295,6 +296,7 @@ func (s *Service) runSnapshot(
 		Source:            identity,
 		Description:       "retnd " + bs.ID.String(),
 		Repository:        repo,
+		MaxEntries:        int64(bs.MaxEntries),
 		OpenTree: func(ctx context.Context) (snapshotlifecycle.SourceTree, error) {
 			t, err := adapter.OpenTree(ctx, transportSource)
 			if err != nil {

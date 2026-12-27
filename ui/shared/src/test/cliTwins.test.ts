@@ -383,7 +383,7 @@ cases("pages/backupSetCommands", [
       name: "photos", remoteType: "local", remotePath: "/srv/photos", localPath: "/data/backups/photos", include: ["*.jpg", "*.raw"],
       completionStrategy: "marker", engine: "kopia", repositoryDomain: "primary-nas", sourceConsistency: "live_best_effort",
       verificationLevel: "content_sample", verificationSamplePercent: 5, verificationFullEverySeconds: 604800,
-      verificationRestoreDrillEverySeconds: 2592000, disabled: true, readOnly: true, run: true
+      verificationRestoreDrillEverySeconds: 2592000, maxEntries: 500000, disabled: true, readOnly: true, run: true
     }
   ],
   [

@@ -16,7 +16,7 @@ export const API_BASE_PATH = "/api/v1";
  *  A contract edited without regenerating changes this value, so the
  *  change is visible in review as well as to
  *  scripts/api/check-contract-drift.sh. */
-export const CONTRACT_SHA256 = "890be5b3a6ce0237c238d5accfc89e361b3ff7600064c68f5b05ee3b5be9dba6";
+export const CONTRACT_SHA256 = "338eac91a1c3032b7522c1c3ae067ee2c299e2bab6bb7071db732d64adc423c8";
 
 /** Codes a server may actually put on the wire. */
 export const WIRE_ERROR_CODES = [
@@ -4412,6 +4412,7 @@ export interface WireBackupSet {
   id: string;
   include: string[];
   local_path: string;
+  max_entries?: number;
   name: string;
   poll_interval_seconds: number | null;
   port: number;
@@ -4565,6 +4566,7 @@ export interface WireBackupSetSpec {
   include?: string[];
   known_hosts_line: string;
   local_path: string;
+  max_entries?: number;
   name: string;
   port: number;
   read_only?: boolean;
@@ -7619,6 +7621,7 @@ export interface WireUpdateBackupSetRequest {
   include?: string[];
   known_hosts_line?: string;
   local_path?: string;
+  max_entries?: number;
   poll_interval_seconds?: number;
   port?: number;
   remote_path?: string;

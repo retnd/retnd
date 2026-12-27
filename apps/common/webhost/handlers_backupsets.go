@@ -121,6 +121,7 @@ type backupSetSpec struct {
 	SourceConsistency                    string                       `json:"source_consistency,omitempty"`
 	VerificationLevel                    string                       `json:"verification_level,omitempty"`
 	VerificationSamplePercent            *int                         `json:"verification_sample_percent,omitempty"`
+	MaxEntries                           *int                         `json:"max_entries,omitempty"`
 	VerificationFullEverySeconds         *int64                       `json:"verification_full_every_seconds,omitempty"`
 	VerificationRestoreDrillEverySeconds *int64                       `json:"verification_restore_drill_every_seconds,omitempty"`
 	SourceMountPrefix                    string                       `json:"source_mount_prefix,omitempty"`
@@ -294,6 +295,7 @@ type backupSetResponse struct {
 	SourceConsistency                    string `json:"source_consistency,omitempty"`
 	VerificationLevel                    string `json:"verification_level,omitempty"`
 	VerificationSamplePercent            int    `json:"verification_sample_percent,omitempty"`
+	MaxEntries                           int    `json:"max_entries,omitempty"`
 	VerificationFullEverySeconds         int64  `json:"verification_full_every_seconds,omitempty"`
 	VerificationRestoreDrillEverySeconds int64  `json:"verification_restore_drill_every_seconds,omitempty"`
 	SourceMountPrefix                    string `json:"source_mount_prefix,omitempty"`
@@ -348,6 +350,7 @@ func toBackupSetResponse(bs service.BackupSet) backupSetResponse {
 		SourceConsistency:                    bs.SourceConsistency,
 		VerificationLevel:                    bs.VerificationLevel,
 		VerificationSamplePercent:            bs.VerificationSamplePercent,
+		MaxEntries:                           bs.MaxEntries,
 		VerificationFullEverySeconds:         int64(bs.VerificationFullEvery / time.Second),
 		VerificationRestoreDrillEverySeconds: int64(bs.VerificationRestoreDrillEvery / time.Second),
 		SourceMountPrefix:                    bs.SourceMountPrefix,
@@ -472,6 +475,7 @@ func (h *handlers) createBackupSet(w http.ResponseWriter, r *http.Request) {
 		SourceConsistency:             body.SourceConsistency,
 		VerificationLevel:             body.VerificationLevel,
 		VerificationSamplePercent:     body.VerificationSamplePercent,
+		MaxEntries:                    body.MaxEntries,
 		VerificationFullEvery:         secondsPointerToDurationFromInt64(body.VerificationFullEverySeconds),
 		VerificationRestoreDrillEvery: secondsPointerToDurationFromInt64(body.VerificationRestoreDrillEverySeconds),
 		SourceMountPrefix:             body.SourceMountPrefix,
@@ -927,13 +931,10 @@ type updateBackupSetRequest struct {
 	// reason the two acknowledgements above are not.
 	SkipConnectionCheck bool `json:"skip_connection_check"`
 
-	// EPIC K's editable verification budget (#788). Five fields and no
-	// more: engine, uuid and repository_domain are create-only, because
-	// changing any of them is a migration rather than an edit. See
-	// core/service's own note above UpdateBackupSetRequest.isEmpty.
 	SourceConsistency                    *string `json:"source_consistency,omitempty"`
 	VerificationLevel                    *string `json:"verification_level,omitempty"`
 	VerificationSamplePercent            *int    `json:"verification_sample_percent,omitempty"`
+	MaxEntries                           *int    `json:"max_entries,omitempty"`
 	VerificationFullEverySeconds         *int64  `json:"verification_full_every_seconds,omitempty"`
 	VerificationRestoreDrillEverySeconds *int64  `json:"verification_restore_drill_every_seconds,omitempty"`
 }
@@ -998,6 +999,7 @@ func (h *handlers) updateBackupSet(w http.ResponseWriter, r *http.Request) {
 		SourceConsistency:             body.SourceConsistency,
 		VerificationLevel:             body.VerificationLevel,
 		VerificationSamplePercent:     body.VerificationSamplePercent,
+		MaxEntries:                    body.MaxEntries,
 		VerificationFullEvery:         secondsPointerToDurationFromInt64(body.VerificationFullEverySeconds),
 		VerificationRestoreDrillEvery: secondsPointerToDurationFromInt64(body.VerificationRestoreDrillEverySeconds),
 	}

@@ -798,6 +798,7 @@ var exemptFromIsolationFixture = map[string]string{
 	// verification_level above -- a key nothing will ever read is dead
 	// configuration.
 	"VerificationSamplePercentConfig": "how much of a snapshot's file list a sampled verification reads, refused by Validate on an artifact set alongside verification_level",
+	"MaxEntries":                      "the most files and directories one snapshot run may hold, refused by Validate on an artifact set, which takes no snapshot",
 	"VerificationFullEvery":           "how often a snapshot gets a full content read regardless of its configured level, refused by Validate on an artifact set alongside verification_level",
 	"VerificationRestoreDrillEvery":   "how often a snapshot gets an actual restore drill, refused by Validate on an artifact set alongside verification_level",
 	"SourceMountPrefix":               "the part of remote_path that is this deployment's mount rather than the source's own identity; it only feeds a source identity, so Validate refuses it on an artifact set",

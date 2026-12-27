@@ -552,6 +552,7 @@ func (e *fakeEngine) createBackupSet(w http.ResponseWriter, r *http.Request) {
 		SourceConsistency:             body.SourceConsistency,
 		VerificationLevel:             body.VerificationLevel,
 		VerificationSamplePercent:     body.VerificationSamplePercent,
+		MaxEntries:                    body.MaxEntries,
 		VerificationFullEvery:         wireDurationPointer(body.VerificationFullEverySeconds),
 		VerificationRestoreDrillEvery: wireDurationPointer(body.VerificationRestoreDrillEverySeconds),
 		RemoteType:                    body.RemoteType,
@@ -606,6 +607,7 @@ func (e *fakeEngine) updateBackupSet(w http.ResponseWriter, r *http.Request, id 
 	req.SourceConsistency = body.SourceConsistency
 	req.VerificationLevel = body.VerificationLevel
 	req.VerificationSamplePercent = body.VerificationSamplePercent
+	req.MaxEntries = body.MaxEntries
 	if body.VerificationFullEverySeconds != nil {
 		d := time.Duration(*body.VerificationFullEverySeconds) * time.Second
 		req.VerificationFullEvery = &d
@@ -797,6 +799,7 @@ func toContractBackupSet(s service.BackupSet) apicontract.BackupSet {
 		SourceConsistency:                    s.SourceConsistency,
 		VerificationLevel:                    s.VerificationLevel,
 		VerificationSamplePercent:            s.VerificationSamplePercent,
+		MaxEntries:                           s.MaxEntries,
 		VerificationFullEverySeconds:         int64(s.VerificationFullEvery / time.Second),
 		VerificationRestoreDrillEverySeconds: int64(s.VerificationRestoreDrillEvery / time.Second),
 		SourceMountPrefix:                    s.SourceMountPrefix,
@@ -889,6 +892,7 @@ func TestTheFixtureCarriesEveryFieldTheContractHas(t *testing.T) {
 		SourceConsistency:             "externally_quiesced",
 		VerificationLevel:             "content_sample",
 		VerificationSamplePercent:     11,
+		MaxEntries:                    19,
 		VerificationFullEvery:         13 * time.Hour,
 		VerificationRestoreDrillEvery: 17 * time.Hour,
 		SourceMountPrefix:             "/srv/control-mount",
