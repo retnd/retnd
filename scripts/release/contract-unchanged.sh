@@ -47,6 +47,8 @@ release = re.compile(r"((?:ghcr\.io/)?retnd/retnd):[0-9]+\.[0-9]+\.[0-9]+(?:-[0-
 comment_line = re.compile(r"^[ \t]*#.*$\n?", re.MULTILINE)
 arm64_line = re.compile(r"^[ \t]*-[ \t]*arm64[ \t]*\r?$\n?", re.MULTILINE)
 incremental_engine_line = re.compile(r"^[ \t]*RETND_INCREMENTAL_ENGINE[ \t]*[:=][ \t]*(?:\"?\$\{RETND_INCREMENTAL_ENGINE:-\}\"?|\"\")?[ \t]*\r?$\n?", re.MULTILINE)
+sizing_advice_line = re.compile(r"^[ \t]*memory_(?:recommended|sizing(?:_\w+)?):.*$\n?", re.MULTILINE)
+source_deletion_notice = re.compile(r"\s+" + r"\s+".join(map(re.escape, "After a verified backup it deletes the source file, in every set that is not read-only (an incremental set never deletes from its source).".split())))
 def drop_arm64(node):
     if isinstance(node, dict):
         return {k: drop_arm64(v) for k, v in node.items()}
@@ -69,6 +71,7 @@ def norm(text, name):
         text = json.dumps(drop_arm64(doc), sort_keys=True, indent=1)
     else:
         text = incremental_engine_line.sub("", comment_line.sub("", arm64_line.sub("", text)))
+        text = source_deletion_notice.sub("", sizing_advice_line.sub("", text))
     return release.sub(r"\1:<release>", text)
 name = sys.argv[1]
 with open(name, encoding="utf-8", errors="surrogateescape") as fh:
