@@ -433,16 +433,6 @@ func TestDriveWithAnUnknownPriceOrRatingIsNullWithAReason_1827(t *testing.T) {
 	}
 }
 
-func TestDrivePowerNotEnteredIsLeftOutAndSaid_1827(t *testing.T) {
-	d := ssd()
-	d.Watts = nil
-	row := Drive(d, Usage{StoredBytes: 500_000_000_000})
-	noLine(t, row, "Power")
-	if row.Month.Amount == nil || len(row.Caveats) == 0 {
-		t.Fatalf("want a total and a caveat: %+v", row)
-	}
-}
-
 func TestCompareKeepsEveryRowAndItsCurrency_1827(t *testing.T) {
 	usd, eur := base("GB"), base("GB")
 	usd.ID, eur.ID, eur.Currency = "a/usd", "b/eur", "EUR"

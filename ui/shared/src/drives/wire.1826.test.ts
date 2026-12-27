@@ -108,12 +108,12 @@ describe("the settings wire shapes (#1826, #1827)", () => {
   it("round-trips a device", () => {
     const s = fromWireDriveSettings({
       enabled: true, read_every_seconds: 86400,
-      devices: [{ path: "/dev/nvme0", type: "nvme", rated_tbw: 600, bought_for: 100, currency: "USD", bought: "2025-03-01", life_limit_months: 60, watts: 5 }]
+      devices: [{ path: "/dev/nvme0", type: "nvme", rated_tbw: 600, bought_for: 100, currency: "USD", bought: "2025-03-01", life_limit_months: 60, watts: 5, replacement_price: 120 }]
     });
     expect(s.configured).toBe(true);
     expect(s.readEvery).toBe("1d");
     expect(wireDrivePatch({ devices: s.devices })).toEqual({
-      devices: [{ path: "/dev/nvme0", type: "nvme", rated_tbw: 600, bought_for: 100, currency: "USD", bought: "2025-03-01", life_limit_months: 60, watts: 5 }]
+      devices: [{ path: "/dev/nvme0", type: "nvme", rated_tbw: 600, bought_for: 100, currency: "USD", bought: "2025-03-01", life_limit_months: 60, watts: 5, replacement_price: 120 }]
     });
   });
 });

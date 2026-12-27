@@ -57,13 +57,15 @@ func TestADriveInAnotherCurrencyLeavesPowerAndHostShareOutWithAReason_1832(t *te
 			col = &resp.Columns[i]
 		}
 	}
-	if col == nil || col.Currency != "EUR" || col.Cells.MonthlyForSet.Value == nil {
-		t.Fatalf("%+v", col)
+	if col == nil || col.Currency != "EUR" || col.Cells.MonthlyForSet.Value != nil {
+		t.Fatalf("a month without its power is not the whole month (#1889): %+v", col)
 	}
-	alone := specs[0]
-	want := storagecost.Drive(alone, storagecost.Usage{StoredBytes: size}).Month.Amount
-	if want == nil || *col.Cells.MonthlyForSet.Value != microText(want.Micro) {
-		t.Fatalf("the month is the drive's own price only: %v", *col.Cells.MonthlyForSet.Value)
+	month := col.Cells.MonthlyForSet
+	if month.AtLeast == nil || *month.AtLeast != "1.666667" {
+		t.Fatalf("the drive's own price is what it is at least: %+v", month.AtLeast)
+	}
+	if month.Reason == nil || !strings.Contains(*month.Reason, "USD") || !strings.Contains(*month.Reason, "EUR") || strings.Contains(*month.Reason, "not entered") {
+		t.Fatalf("the power price is entered, in the other currency, and the reason says that: %+v", month.Reason)
 	}
 	said := false
 	for _, c := range col.Caveats {
