@@ -26,7 +26,7 @@ var defaultStorageCostsCompare = []string{"aws/standard/us-east-1", "backblaze/b
 
 var currencyCode = regexp.MustCompile(`^[A-Z]{3}$`)
 
-func decimalOf(f *float64) *big.Rat {
+func DecimalOf(f *float64) *big.Rat {
 	if f == nil {
 		return nil
 	}
@@ -40,8 +40,8 @@ func (c *Config) StorageCostsResolved() ResolvedStorageCosts {
 		return out
 	}
 	s := c.StorageCosts
-	out.PowerPricePerKWh = decimalOf(s.PowerPricePerKWh)
-	out.HostSharePerMonth = decimalOf(s.HostSharePerMonth)
+	out.PowerPricePerKWh = DecimalOf(s.PowerPricePerKWh)
+	out.HostSharePerMonth = DecimalOf(s.HostSharePerMonth)
 	out.PriceFile = s.PriceFile
 	if s.Currency != "" {
 		out.Currency = s.Currency

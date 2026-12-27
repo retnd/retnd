@@ -58,13 +58,19 @@ func ownedDrives(set string, rows []apicontract.Drive, cfg *config.Config, resol
 		spec := storagecost.DriveSpec{
 			ID: row.ID, Label: "Own " + row.Model, Kind: kind, Currency: resolved.Currency, Count: 1, Copies: 1, LocalCopies: local,
 			CapacityBytes: *row.SizeBytes, PowerPricePerKWh: resolved.PowerPricePerKWh, HostSharePerMonth: resolved.HostSharePerMonth,
-			LimitMonths: device.LifeLimitMonths, Watts: decimalFloat(device.Watts),
-			PricePerDrive: decimalFloat(device.Price),
+			LimitMonths: device.LifeLimitMonths, Watts: config.DecimalOf(device.Watts),
+			PricePerDrive: config.DecimalOf(device.ReplacementPrice),
+		}
+		if device.ReplacementPrice == nil {
+			spec.PricePerDrive, spec.PriceIsPricePaid = config.DecimalOf(device.Price), true
 		}
 		if device.Currency != "" {
 			spec.Currency = device.Currency
 		}
 		if spec.Currency != resolved.Currency {
+			if resolved.PowerPricePerKWh != nil {
+				spec.PowerPriceUnusable = "the price of power is in " + resolved.Currency + " and this drive is priced in " + spec.Currency + ", and currencies are never added"
+			}
 			spec.PowerPricePerKWh, spec.HostSharePerMonth = nil, nil
 		}
 		if row.Model == "" {
@@ -84,11 +90,4 @@ func ownedDrives(set string, rows []apicontract.Drive, cfg *config.Config, resol
 		out = append(out, spec)
 	}
 	return out
-}
-
-func decimalFloat(f *float64) *big.Rat {
-	if f == nil {
-		return nil
-	}
-	return new(big.Rat).SetFloat64(*f)
 }

@@ -95,7 +95,7 @@ func printStorageCosts(costs apicontract.StorageCostsResponse) {
 			} else if line.Reason != nil {
 				value = "unknown (" + *line.Reason + ")"
 			}
-			fmt.Printf("    %-48s %s\n", line.Item, value)
+			fmt.Printf("    %-61s %s\n", line.Item, value)
 		}
 		for _, caveat := range col.Caveats {
 			fmt.Printf("  note: %s\n", caveat)

@@ -1,10 +1,13 @@
 package storagecost
 
-import "math/big"
+import (
+	"math/big"
+	"strings"
+)
 
 const (
-	lifeLine = "Drive price over its life (charged to storage)"
-	wearLine = "Drive wear (charged to writes)"
+	lifeLine = "Replacing the drive, spread over its life"
+	wearLine = "Replacing the drive, spread over its life (charged to writes)"
 )
 
 func Drive(d DriveSpec, u Usage) Row {
@@ -55,11 +58,14 @@ func Drive(d DriveSpec, u Usage) Row {
 	var poolPrice *big.Rat
 	if d.PricePerDrive != nil {
 		poolPrice = mul(d.PricePerDrive, rat(count))
+		if d.PriceIsPricePaid {
+			l.note("the replacement price is not entered, so the price paid is used")
+		}
 	}
 	fixed := new(big.Rat)
 	switch {
 	case poolPrice == nil:
-		l.missing(lifeLine, "the price paid is not entered, set drives.devices[].price for this drive")
+		l.missing(lifeLine, "neither the replacement price nor the price paid is entered, set drives.devices[].replacement_price (or drives.devices[].price) for this drive")
 	case age == nil:
 		l.missing(lifeLine, "there is no life estimate and no life limit")
 	case endurance == nil:
@@ -79,13 +85,23 @@ func Drive(d DriveSpec, u Usage) Row {
 		}
 	}
 
-	var power *big.Rat
-	if d.Watts != nil && d.PowerPricePerKWh != nil {
-		power = mul(mul(mul(quo(d.Watts, rat(1000)), rat(count)), hoursInMonth), d.PowerPricePerKWh)
+	var powerUnknown []string
+	if d.Watts == nil {
+		powerUnknown = append(powerUnknown, "the watts are not entered, set drives.devices[].watts for this drive")
+	}
+	switch {
+	case d.PowerPricePerKWh != nil:
+	case d.PowerPriceUnusable != "":
+		powerUnknown = append(powerUnknown, d.PowerPriceUnusable)
+	default:
+		powerUnknown = append(powerUnknown, "the price of power is not entered, set storage_costs.power_price_per_kwh")
+	}
+	if len(powerUnknown) == 0 {
+		power := mul(mul(mul(quo(d.Watts, rat(1000)), rat(count)), hoursInMonth), d.PowerPricePerKWh)
 		fixed = add(fixed, power)
 		l.add("Power", mul(power, share))
 	} else {
-		l.note("the watts or the price of power are not entered, so power is not counted")
+		l.missing("Power", strings.Join(powerUnknown, " and "))
 	}
 	if d.HostSharePerMonth != nil && d.HostSharePerMonth.Sign() > 0 {
 		fixed = add(fixed, d.HostSharePerMonth)
@@ -113,20 +129,24 @@ func Drive(d DriveSpec, u Usage) Row {
 		}
 		return mul(mul(r, rat(u.MeanOpBytes)), rat(1000))
 	}
-	var stored *big.Rat
-	if row.LimitedBy != "" {
-		stored = quo(mul(fixed, rat(bytesPerGB)), usable)
+	stored := Rate{Item: "Stored", Per: "GB month", Reason: row.Month.Reason}
+	storedKnown := decimal(quo(mul(fixed, rat(bytesPerGB)), usable))
+	switch {
+	case row.Month.Amount != nil:
+		stored.Decimal = storedKnown
+	case fixed.Sign() > 0:
+		stored.AtLeast = storedKnown
 	}
 	written := perByte(int64(copies))
 	rates := []Rate{
-		rateWithReason("Stored", "GB month", stored, "the price (drives.devices[].price), the rating or the life is not known"),
-		rateWithReason("Written", "GB", perGB(written), "the price (drives.devices[].price) or the rating is not known"),
-		rateWithReason("1,000 writes", "1,000", perThousand(written), "the price (drives.devices[].price), the rating or the mean write size is not known"),
+		stored,
+		rateWithReason("Written", "GB", perGB(written), "the price (drives.devices[].replacement_price, or drives.devices[].price) or the rating is not known"),
+		rateWithReason("1,000 writes", "1,000", perThousand(written), "the price (drives.devices[].replacement_price, or drives.devices[].price), the rating or the mean write size is not known"),
 	}
 	if hdd {
 		read := perByte(1)
 		rates = append(rates,
-			rateWithReason("Read back", "GB", perGB(read), "the price (drives.devices[].price) or the rating is not known"),
+			rateWithReason("Read back", "GB", perGB(read), "the price (drives.devices[].replacement_price, or drives.devices[].price) or the rating is not known"),
 			rateWithReason("1,000 reads", "1,000", perThousand(read), "the price, the rating or the mean read size is not known"))
 	} else {
 		free := Rate{Item: "Read back", Per: "GB", Decimal: decimal(new(big.Rat)), Reason: "reads do not wear flash, and power is in the monthly figure"}
@@ -157,7 +177,7 @@ func driveRestore(d DriveSpec, u Usage, limitedBy string, poolPrice, endurance *
 		return Total{Amount: amount(new(big.Rat))}
 	}
 	if poolPrice == nil || endurance == nil {
-		return Total{Reason: "the price (drives.devices[].price) or the rating is not known"}
+		return Total{Reason: "the price (drives.devices[].replacement_price, or drives.devices[].price) or the rating is not known"}
 	}
 	return Total{Amount: amount(mul(poolPrice, quo(ratio(u.RestoreBytes, count), endurance)))}
 }

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- The storage cost comparison prices your own drives at what it costs to replace them, spread over the life they have, plus the electricity they use (#1889). Each device under `drives.devices` takes a `replacement_price`, what a new drive like it costs today, in `config.yaml`, over `PATCH /api/v1/settings/drives` and on the Drives card. It's the price in every figure of the drive's column. Without it the price paid is used, and the column says so. Power now counts: when the watts or the price per kWh are missing, or the power price is in another currency than the drive, the month and the price per GB and month are unknown, with "at least" what the rest adds up to, where they used to look complete. The lines under a drive read "Replacing the drive, spread over its life" and "Power". A config with only `price` keeps working, and 0.8.1 and older refuse the new key like the rest of the `drives` block.
+
 - The installer refuses over too many archives before it stops the deployment (#1886). With five `archive-*` folders in place, `install --mode upgrade` passed its preflight, stopped the containers and only then refused, so the engine stayed down. `preflight` and `install` now check the limit first. If the archive fails after the stop for another reason, like a full disk, an upgrade starts the services that were running again before it exits.
 
 - `retnd-bridge.timer` now checks where its firewall rules stand, not only that they exist (#1885). On a NAS whose own firewall had put a jump above them, ending in a DROP, the containers had no way out for days while the timer reported success every two minutes. When one of our tagged rules in `DOCKER-USER` or `INPUT` has somebody else's rule above it, or is there twice, the unit and `network-doctor` take out our copies of it and put it back on top. Nobody else's rule is touched, and a run that finds everything in place still changes and says nothing. An upgrade rewrites a unit that's already installed when it's out of date, with `--fix-network never` too. It does that last, after the new version has passed its checks, and needs `sudo` for it, again whenever a Docker network was added or removed since. If that doesn't work out, the upgrade stays finished and prints the command. An upgrade run from inside a container can't see the host's systemd, so it doesn't refresh the unit: it says so and names the command to run on the host. `status` (when the network is broken) and `network-doctor` say when the rules are there but below another one.
@@ -259,7 +261,7 @@ Worth reading before you upgrade:
   (`last_good_read_at`), names the failure under missing, and reads health `unknown` once the reading is older than two
   `read_every` (part of #1832, #1836). The drives' `smartctl` can only be named in the config file; `PATCH /settings/drives` refuses it.
   A btrfs volume on device mapper maps to its drive, a table rating needs a capacity within 5%, and a drive priced in
-  another currency leaves power and the host share out of its column (part of #1832, #1837).
+  another currency leaves power and the host share out of its column, so its month is unknown (part of #1832, #1837, #1889).
 - **What my own drives cost against S3 and the rest** (#1827). `retnd storage-costs [--set source/set] [--json]` and
   `GET /api/v1/storage-costs` put an owned drive or pool next to the providers in `storage_costs.compare`: per GB and
   month, per 1,000 writes and reads, per GB written, read back and sent out, per month for the set at the rate it is used,

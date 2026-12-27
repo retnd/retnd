@@ -31,19 +31,38 @@ The shipped file is `core/internal/storagecost/prices.json`. It has the provider
 * **Minimum monthly charge.** Wasabi, iDrive and Storj bill at least that much (a floor). Hetzner and DigitalOcean have a base price that includes the first tier, so it's added.
 * **Valid from.** An entry can carry `valid_from` and `valid_until`, and the comparison uses the entry in force today. Cloudflare R2 goes from 0.015 to 0.0185 per GB and month on 2027-01-01 for new subscriptions (2027-03-15 for existing ones, which the file doesn't model: it follows the new-subscription date).
 * **Currencies.** Hetzner, OVHcloud and Scaleway are in EUR, the rest in USD. A column keeps its own currency and nothing adds them up. A rate to convert isn't part of the configuration yet.
-* **Unknown is null.** A price the provider doesn't publish is null with the reason, never 0. A total with a missing part is null, with what the known parts add up to as `at_least`. A few things only give a note and leave the total alone: no published price for data sent in, no published small object minimum, power not entered.
+* **Unknown is null.** A price the provider doesn't publish is null with the reason, never 0. A total with a missing part is null, with what the known parts add up to as `at_least`. A few things only give a note and leave the total alone: no published price for data sent in, no published small object minimum, the price paid standing in for a replacement price.
 
 Refreshing the file is `python3 -I scripts/storage-costs/build-prices.py object-storage.json README.md core/internal/storagecost/prices.json`, from the collected source files. The script refuses to run if a note it reads a rule from (a minimum charge, a free allowance) no longer says it.
 
 ## What an owned drive costs
 
-You enter the price paid, optionally the price of power, the watts and what the machine around it costs. The rest is known: capacity, redundancy, the rated endurance and the use measured by the drive readings.
+It costs what it takes to replace it, spread over the life it has, plus the electricity it uses. You enter four things and the rest is known (capacity, redundancy, the rated endurance and the use measured by the drive readings):
 
-* **Per GB written** is the price divided by the rated endurance. A 100 dollar drive rated for 600 TB is 0.000167 dollars per GB, about 0.017 cents.
+```yaml
+drives:
+  devices:
+    - path: /dev/nvme0
+      price: 100
+      replacement_price: 120
+      currency: USD
+      life_limit_months: 60
+      watts: 5
+storage_costs:
+  power_price_per_kwh: 0.15
+```
+
+* **The price** is `replacement_price`, what a new drive like it costs today, in the drive's `currency`. It's the price in every figure of the column: per month, per GB stored, per GB written and read, and a full restore. When it isn't entered the price paid (`price`) is used and the column says so. With neither, the price is unknown. Nothing looks a drive price up on the internet, so it's as current as your last edit.
+* **Power** is the watts times 730.5 hours times `power_price_per_kwh`. It's part of the figure: when the watts or the kWh price are missing, the monthly total and the price per GB and month are unknown, with what the known parts add up to as "at least". A 0 you enter yourself (solar, say) is a known price.
+* **The share of the machine** (`host_share_per_month`) is optional, 0 unless you set it, and on its own line.
+* **Per GB written** is the price divided by the rated endurance. A drive that costs 120 dollars to replace and is rated for 600 TB is 0.0002 dollars per GB, 0.02 cents.
 * **Per GB and month** is (price / months of life + power + share of the machine) / usable GB, after the mirror. Months of life is the shorter of the estimate from the drive readings and the limit you set.
-* **Wear is charged to writes or to storage, never to both.** If the rated endurance runs out before the age limit, the price is charged to what is written (and for a hard disk, read: its rating is a yearly workload that counts both) and the monthly figure keeps only power and the machine. Otherwise the price is spread over the months of life and writes cost nothing for wear. The column says which one limits the drive.
+* **Wear is charged to writes or to storage, never to both.** If the rated endurance runs out before the age limit, the price is charged to what is written (and for a hard disk, read: its rating is a yearly workload that counts both) and the monthly figure keeps only power and the machine. Otherwise the price is spread over the months of life and writes cost nothing for wear. The column says which one limits the drive, and the lines under it are "Replacing the drive, spread over its life" (with "(charged to writes)" behind it when that's where it goes) and "Power", so you can add up the total by hand.
 * **Reads** don't wear flash, so a flash drive's read price is 0 with that said, and its power sits in the monthly figure. A hard disk's reads count against the yearly workload.
 * **Restore.** Flash costs nothing extra. A hard disk that is limited by its workload pays its share of the price for the bytes read.
+* **Another currency.** The price of power is in `storage_costs.currency`. A drive priced in another one can't have it added, so its month is unknown with its own price as "at least". Enter the replacement price in the same currency to get the whole figure.
+
+A config that has `price` and no `replacement_price` keeps working. 0.8.1 and older refuse `replacement_price` like the rest of the `drives` block, so take the block out before you roll back.
 
 Not modelled: RAID with parity (a mirror is "copies"), the drive's own failure rate, and spares.
 
@@ -64,9 +83,13 @@ AWS is 931.32 GiB x 0.023 = 21.42, plus 0.05 for the writes and 0.04 for the rea
 
 Owned drives, same style (power 0.15 per kWh, a 60 month limit):
 
-* **SSD**, 100 dollars, rated 600 TB, 5 W, 500 GB of a 1 TB drive, 100 GB written a month: 1.11 a month, all of it charged to storage (833,333 millionths for the price, 273,938 for power).
-* The same SSD with 20 TB written a month: its rating runs out after 30 months, so wear is charged to writes: 3.33 for wear and 0.27 for power, 3.61 in all.
-* **Hard disk mirror**, two 80 dollar disks of 4 TB, 6 W each, 3 a month for the machine, 2 TB stored: 3.49 a month.
+* **SSD**, 120 dollars to replace, rated 600 TB, 5 W, 500 GB of a 1 TB drive, 100 GB written a month: 1.27 a month, all of it charged to storage (1.000000 for replacing it, 0.273938 for power).
+* The same SSD without a replacement price, 100 dollars paid: 1.11 a month (0.833333 and 0.273938), and the column says the price paid is used.
+* The same SSD without the kWh price: unknown, at least 1.00 a month, and at least 0.002 per GB and month.
+* The same SSD with 20 TB written a month: its rating runs out after 30 months, so the price is charged to writes: 4.00 for replacing it and 0.27 for power, 4.27 in all.
+* **Hard disk mirror**, two 4 TB disks that cost 110 dollars each to replace, 6 W each, 3 a month for the machine, 2 TB stored: 3.99 a month (1.833333 for replacing them, 0.657450 for power, 1.500000 for the machine). With the 80 dollars each that were paid for them it was 3.49.
+
+A page column is one drive, not a pool. A disk of that mirror on its own reads 2.75 a month (0.916667, 0.328725 and 1.500000), because the share of the machine is charged in full to every drive column.
 
 ## What isn't proven
 

@@ -37,7 +37,7 @@ const (
 // hashes api/v1/openapi.json and compares. The full byte-for-byte
 // comparison still lives in scripts/api/check-contract-drift.sh, which is
 // the only thing that can also catch a hand edit to the body of this file.
-const ContractSHA256 = "338eac91a1c3032b7522c1c3ae067ee2c299e2bab6bb7071db732d64adc423c8"
+const ContractSHA256 = "84f5ca2d91a4ce1c9d1c088b524ea51c6e9f65a42e4c3add6b8f3ce26a179f60"
 
 // ErrorCode is a stable, machine-readable failure token. The human-readable
 // message beside it on the wire MAY change without notice; this may not.
@@ -3592,14 +3592,15 @@ type Drive struct {
 // DriveDeviceSetting is one drive retnd may read, as written under drives.devices in the
 // configuration.
 type DriveDeviceSetting struct {
-	Bought          string   `json:"bought"`
-	BoughtFor       *float64 `json:"bought_for"`
-	Currency        string   `json:"currency"`
-	LifeLimitMonths *int64   `json:"life_limit_months"`
-	Path            string   `json:"path"`
-	RatedTbw        *float64 `json:"rated_tbw"`
-	Type            string   `json:"type"`
-	Watts           *float64 `json:"watts"`
+	Bought           string   `json:"bought"`
+	BoughtFor        *float64 `json:"bought_for"`
+	Currency         string   `json:"currency"`
+	LifeLimitMonths  *int64   `json:"life_limit_months"`
+	Path             string   `json:"path"`
+	RatedTbw         *float64 `json:"rated_tbw"`
+	ReplacementPrice *float64 `json:"replacement_price"`
+	Type             string   `json:"type"`
+	Watts            *float64 `json:"watts"`
 }
 
 // DriveMissing is something that stops a number from being shown, and what to do
@@ -5886,8 +5887,8 @@ type StartReencryptRequest struct {
 // StorageCostCell is one figure in the comparison. value is an exact decimal in the
 // column's currency, or null when it cannot be worked out, and then
 // reason says why. A null is never a zero. at_least is only set on a
-// total with some of its parts missing, and is what the known parts
-// add up to.
+// total, or on a drive's price per GB and month, with some of its
+// parts missing, and is what the known parts add up to.
 type StorageCostCell struct {
 	AtLeast *string `json:"at_least"`
 	Reason  *string `json:"reason"`

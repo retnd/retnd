@@ -1,7 +1,7 @@
 import type { RetndApi } from "@shared/api/contracts";
 import { COST_ROWS } from "./types";
 import type {
-  CostCell, CostColumn, CostRedundancy, CostRowKey, DriveDeviceSetting, DriveReading, DriveSettings, DrivesReport,
+  CostCell, CostColumn, CostLine, CostRedundancy, CostRowKey, DriveDeviceSetting, DriveReading, DriveSettings, DrivesReport,
   StorageCostSettings, StorageCostTable
 } from "./types";
 
@@ -39,6 +39,15 @@ const cell = (value: number): CostCell => ({ value, atLeast: null, reason: null 
 const noRedundancy: CostRedundancy = {
   copiesReason: null, scheme: null, placesAtLeast: null, placesKind: null, designedDurability: null, quote: null, sourceUrl: null
 };
+
+const line = (item: string, value: number | null, reason: string): CostLine => ({ item, value, reason: value === null ? reason : null });
+const totalOf = (lines: CostLine[], per = 1): CostCell => {
+  const unknown = lines.filter((l) => l.value === null);
+  const sum = lines.reduce((s, l) => s + (l.value ?? 0), 0) / per;
+  if (unknown.length === 0) return cell(sum);
+  return { value: null, atLeast: sum > 0 ? sum : null, reason: unknown.map((l) => l.item + ": " + l.reason).join("; ") };
+};
+const NO_PRICE = "neither the replacement price nor the price paid is entered, set drives.devices[].replacement_price (or drives.devices[].price) for this drive";
 
 const missingAll = (reason: string): Record<CostRowKey, CostCell> =>
   Object.fromEntries(COST_ROWS.map((k) => [k, noCell(reason)])) as Record<CostRowKey, CostCell>;
@@ -126,7 +135,7 @@ const defaultDriveSettings = (scenario: string): DriveSettings =>
     ? { configured: false, readEvery: "24h", devices: [] }
     : {
         configured: true, readEvery: "24h",
-        devices: [{ path: "/dev/nvme0", type: "", ratedTbw: 600, boughtFor: 100, currency: "USD", bought: "2025-03-01", lifeLimitMonths: 60, watts: 5 }]
+        devices: [{ path: "/dev/nvme0", type: "", ratedTbw: 600, boughtFor: 100, replacementPrice: 120, currency: "USD", bought: "2025-03-01", lifeLimitMonths: 60, watts: 5 }]
       };
 
 const defaultCostSettings = (): StorageCostSettings => ({
@@ -146,21 +155,34 @@ export function createMockDrives(scenario: string, setIds: () => string[]) {
     const scale = set === undefined ? 1 : 0.2 + 0.1 * (setIds().indexOf(set) + 1);
     const drives = reportFor(scenario).drives.filter((d) => d.kind === "nvme" || d.kind === "hdd");
     const base = { currency: costSettings.currency, minimumStorageDays: null, earlyDeleteCharged: false, pricesFrom: null, sourceUrl: null, converted: null, lines: [] };
+    const setting = driveSettings.devices.find((d) => d.path === "/dev/nvme0");
+    const price = setting?.replacementPrice ?? setting?.boughtFor ?? null;
+    const watts = setting?.watts ?? null;
+    const kwh = costSettings.powerPricePerKwh;
+    const powerReason = [
+      watts === null ? "the watts are not entered, set drives.devices[].watts for this drive" : null,
+      kwh === null ? "the price of power is not entered, set storage_costs.power_price_per_kwh" : null
+    ].filter((r) => r !== null).join(" and ");
+    const replacing = line("Replacing the drive, spread over its life (charged to writes)", price === null ? null : price * 0.0175 * scale, NO_PRICE);
+    const power = line("Power", watts === null || kwh === null ? null : (watts / 1000) * 730.5 * kwh * scale, powerReason);
+    const perGbWritten = price === null ? noCell(NO_PRICE) : cell(price / 600_000);
     const driveColumns: CostColumn[] = scenario === "costs-empty" ? [] : drives.map((d) =>
       d.kind === "nvme"
         ? {
             ...base, id: d.id, kind: "drive", label: d.model + " (" + d.path + ")", copies: 1, places: 1, limitedBy: "writes",
-            caveats: ["One copy in one place."], redundancy: noRedundancy,
+            caveats: ["One copy in one place.", ...(price !== null && setting?.replacementPrice === null ? ["the replacement price is not entered, so the price paid is used"] : [])],
+            redundancy: noRedundancy, lines: [replacing, power],
             cells: {
-              storedPerGbMonth: cell(0.0011), perThousandWrites: cell(0.0042), perThousandReads: cell(0),
-              perGbWritten: cell(0.00017), perGbReadBack: cell(0), perGbSentOut: noCell("a drive at home has no egress price"),
-              monthlyForSet: cell(+(2.4 * scale).toFixed(2)), fullRestore: cell(0)
+              storedPerGbMonth: totalOf([power], 1000 * scale), perThousandWrites: price === null ? noCell(NO_PRICE) : cell(price / 24_000), perThousandReads: cell(0),
+              perGbWritten, perGbReadBack: cell(0), perGbSentOut: noCell("a drive at home has no egress price"),
+              monthlyForSet: totalOf([replacing, power]), fullRestore: cell(0)
             }
           }
         : {
             ...base, id: d.id, kind: "drive", label: d.model + " (" + d.path + ")", copies: 1, places: 1, limitedBy: "age",
             caveats: [], redundancy: noRedundancy,
-            cells: { ...missingAll("no price has been entered for this drive"), monthlyForSet: { value: null, atLeast: 0.6, reason: "no price has been entered for this drive" } }
+            lines: [line("Replacing the drive, spread over its life", null, "no price has been entered for this drive"), line("Power", 0.6, "")],
+            cells: { ...missingAll("no price has been entered for this drive"), storedPerGbMonth: { value: null, atLeast: 0.000075, reason: "no price has been entered for this drive" }, monthlyForSet: { value: null, atLeast: 0.6, reason: "no price has been entered for this drive" } }
           }
     );
     const providerColumns: CostColumn[] = costSettings.compare.flatMap((id) => {

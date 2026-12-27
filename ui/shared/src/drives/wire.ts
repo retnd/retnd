@@ -81,11 +81,11 @@ export const fromWireStorageCosts = (r: WireStorageCostsResponse): StorageCostTa
 });
 
 const fromDevice = (d: WireDriveDeviceSetting): DriveDeviceSetting => ({
-  path: d.path ?? "", type: d.type ?? "", ratedTbw: n(d.rated_tbw), boughtFor: n(d.bought_for), currency: d.currency ?? "",
+  path: d.path ?? "", type: d.type ?? "", ratedTbw: n(d.rated_tbw), boughtFor: n(d.bought_for), replacementPrice: n(d.replacement_price), currency: d.currency ?? "",
   bought: d.bought ? d.bought : null, lifeLimitMonths: n(d.life_limit_months), watts: n(d.watts)
 });
 const toDevice = (d: DriveDeviceSetting): WireDriveDeviceSetting => ({
-  path: d.path, type: d.type, rated_tbw: d.ratedTbw, bought_for: d.boughtFor, currency: d.currency, bought: d.bought ?? "",
+  path: d.path, type: d.type, rated_tbw: d.ratedTbw, bought_for: d.boughtFor, replacement_price: d.replacementPrice, currency: d.currency, bought: d.bought ?? "",
   life_limit_months: d.lifeLimitMonths, watts: d.watts
 });
 

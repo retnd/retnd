@@ -192,6 +192,9 @@ export function StorageCostsPage({ readOnly }: { readOnly: boolean }) {
             <p className="cost-note" data-testid="cost-units">
               A GB here is 1,000,000,000 bytes, like the sizes above. A provider that bills per GiB (1,073,741,824 bytes) is priced per GiB, as the price file says.
             </p>
+            <p className="cost-note" data-testid="cost-own-drives">
+              Your own drives are priced at what replacing them costs today, spread over the life they have, plus the electricity they use. When a part is missing the figure says at least what the rest adds up to.
+            </p>
             {first.priceFile.problem ? <p className="cost-note" role="alert" data-testid="price-file-problem">{first.priceFile.problem}</p> : null}
             <p className="cost-note" data-testid="cost-caveat">
               A drive at home is one copy in one place, while object storage keeps several copies in separate buildings. They are not the same product, so read the copies and places rows beside the price. This is an estimate: taxes and discounts are left out.

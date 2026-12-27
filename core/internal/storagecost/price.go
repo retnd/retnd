@@ -58,6 +58,7 @@ type DriveSpec struct {
 	Copies                    int
 	LocalCopies               int
 	PricePerDrive             *big.Rat
+	PriceIsPricePaid          bool
 	CapacityBytes             int64
 	RatedWriteBytes           *int64
 	RatedWorkloadBytesPerYear *int64
@@ -65,6 +66,7 @@ type DriveSpec struct {
 	LimitMonths               *int
 	Watts                     *big.Rat
 	PowerPricePerKWh          *big.Rat
+	PowerPriceUnusable        string
 	HostSharePerMonth         *big.Rat
 }
 

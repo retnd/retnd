@@ -19,7 +19,7 @@ func drivesSettingsWire(c config.Drives) apicontract.DrivesSettings {
 	}
 	for _, d := range c.Devices {
 		row := apicontract.DriveDeviceSetting{
-			Path: d.Path, Type: d.Type, RatedTbw: d.RatedTBW, BoughtFor: d.Price,
+			Path: d.Path, Type: d.Type, RatedTbw: d.RatedTBW, BoughtFor: d.Price, ReplacementPrice: d.ReplacementPrice,
 			Currency: d.Currency, Bought: d.Bought, Watts: d.Watts,
 		}
 		if d.LifeLimitMonths != nil {
@@ -72,7 +72,7 @@ func (b *BackupService) UpdateDrivesSettings(ctx context.Context, req apicontrac
 			blk.Devices = make([]config.DriveDevice, 0, len(*req.Devices))
 			for _, d := range *req.Devices {
 				row := config.DriveDevice{
-					Path: d.Path, Type: d.Type, RatedTBW: d.RatedTbw, Price: d.BoughtFor,
+					Path: d.Path, Type: d.Type, RatedTBW: d.RatedTbw, Price: d.BoughtFor, ReplacementPrice: d.ReplacementPrice,
 					Currency: d.Currency, Bought: d.Bought, Watts: d.Watts,
 				}
 				if d.LifeLimitMonths != nil {

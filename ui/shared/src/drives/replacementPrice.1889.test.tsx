@@ -7,6 +7,7 @@ import { ApiProvider } from "@shared/api/ApiContext";
 import { createMockApi } from "@shared/api/mock";
 import { DriveSettingsCard } from "./DriveSettingsCard";
 import { StorageCostsPage } from "./StorageCostsPage";
+import { fromWireDriveSettings } from "./wire";
 
 afterEach(cleanup);
 
@@ -45,6 +46,16 @@ describe("the replacement price on the Drives card (#1889)", () => {
     await userEvent.clear(await screen.findByLabelText("Device 1 replacement price"));
     await userEvent.click(screen.getByRole("button", { name: "Save drives" }));
     await waitFor(async () => expect((await api.getDriveSettings()).devices[0]).toMatchObject({ replacementPrice: null, boughtFor: 100 }));
+  });
+
+  it("has nothing to save when the settings came over the wire and nobody touched them", async () => {
+    const settings = fromWireDriveSettings({
+      enabled: true, read_every_seconds: 86400,
+      devices: [{ path: "/dev/nvme0", type: "", rated_tbw: 600, bought_for: 100, replacement_price: 120, currency: "USD", bought: "2025-03-01", life_limit_months: 60, watts: 5 }]
+    });
+    wrap({ ...createMockApi(), getDriveSettings: () => Promise.resolve(settings) }, <DriveSettingsCard readOnly={false} />);
+    expect(await screen.findByLabelText("Device 1 replacement price")).toHaveValue(120);
+    expect(screen.getByRole("button", { name: "Save drives" })).toBeDisabled();
   });
 
   it("refuses a negative one before offering Save", async () => {
