@@ -6396,7 +6396,7 @@ def refresh_installed_persistence(args) -> None:
             say(f"==> {doctor.SERVICE_UNIT} is written, but systemd has not loaded it: {reason}")
         else:
             say(f"==> {doctor.SERVICE_UNIT} may still be the one an earlier install wrote: {reason}")
-        say("    The install itself is finished and verified. Bring the unit up to date with:")
+        say("    The install itself is finished. Bring the unit up to date with:")
         say(by_hand)
         return
     say(f"     {doctor.SERVICE_UNIT} is up to date. Its timer runs it within {doctor.REASSERT_INTERVAL}.")
