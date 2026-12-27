@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"runtime/metrics"
 	"strconv"
 	"sync/atomic"
@@ -322,6 +323,8 @@ type heapSampler struct {
 }
 
 func newHeapSampler() *heapSampler {
+	runtime.GC()
+
 	s := &heapSampler{done: make(chan struct{}), sunk: make(chan struct{})}
 
 	go func() {
