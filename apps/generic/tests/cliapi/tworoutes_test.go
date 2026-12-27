@@ -121,6 +121,7 @@ const aKnownHostsLine = "[source.example.internal]:2222 ssh-ed25519 AAAAC3NzaC1l
 // stack is one deployment with an engine serving it: the announcement a
 // CLI probes for, the real /api/v1, and the real UI host in front of it.
 type stack struct {
+	backend    *service.BackupService
 	configPath string
 	engineURL  string
 	uiURL      string
@@ -193,7 +194,7 @@ func startStack(t *testing.T, configPath string) *stack {
 	}))
 	t.Cleanup(ui.Close)
 
-	return &stack{configPath: configPath, engineURL: engine.URL, uiURL: ui.URL}
+	return &stack{backend: backend, configPath: configPath, engineURL: engine.URL, uiURL: ui.URL}
 }
 
 // browser is what the Web UI is, from the outside: a cookie jar, a session,
