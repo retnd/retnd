@@ -95,7 +95,9 @@ moved. Remediation escalates through one announced `sudo` call, inserts
 only interface-scoped rules, never flushes anything, never changes a chain
 policy, is idempotent and is reversible with `network-undo`. A host whose
 bridge networking already works is a no-op and is never asked for a
-password. `--fix-network=never` skips all of it.
+password. `--fix-network=never` skips all of it. One thing happens either way:
+a unit an earlier `persist` installed is rewritten when it is out of date, and
+that needs sudo.
 
 Usage:
     python3 install_docker_host.py preflight  [options]
@@ -4965,6 +4967,7 @@ def cmd_install(args) -> int:
             "still there to read.",
         )
     say(up.stdout.rstrip() or up.stderr.rstrip())
+    refresh_installed_persistence(args)
 
     say(f"==> Waiting up to {args.timeout}s for the engine's liveness probe")
     health = wait_for_engine_health(args, args.timeout)
@@ -5150,6 +5153,7 @@ def finish_cli_only_install(args) -> int:
             "still there to read.",
         )
     say(up.stdout.rstrip() or up.stderr.rstrip())
+    refresh_installed_persistence(args)
 
     say(f"==> Waiting up to {args.timeout}s for the daemon to stay up")
     state = wait_for_daemon_settled(args, args.timeout)
@@ -5369,9 +5373,6 @@ def cli_only_staged_epilog(args: argparse.Namespace) -> list[str]:
 # account this runs as very likely does not have /sbin.
 PRIVILEGED_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
-# Every rule this installer adds carries this comment, which is what makes
-# the set idempotent (check before insert) and reversible (delete by
-# comment). Nothing else in the ruleset is ever touched.
 RULE_TAG = "retnd-bridge"
 
 # docker0 is the default bridge's interface, unconditionally: it is a
@@ -5891,21 +5892,28 @@ class BridgeDoctor:
             specs.append(("INPUT", ["-i", iface, "-m", "comment", "--comment", RULE_TAG, "-j", "ACCEPT"]))
         return specs
 
-    def insert_script(self) -> str:
-        """Insert-if-absent, one line per rule. Idempotent by
-        construction: `iptables -C` asks whether the exact rule is already
-        there, and only a miss inserts.
+    def keep_on_top_command(self, chain: str, spec: list[str]) -> str:
+        iptables = f"{self.iptables} -w 5"
+        rule = " ".join(spec)
+        position_unless_in_place = (
+            '/^-A /{gsub(/"/,"");'
+            'if($0==own){mine++;if(foreign)low=1}'
+            'else if(index($0 " ",tag)){if(!foreign)lead++}'
+            'else foreign=1}'
+            'END{if(!NR)exit 1;if(mine!=1||low)print lead+1}'
+        )
+        return (
+            f"at=$({iptables} -S {chain} | awk -v own='-A {chain} {rule}' "
+            f"-v tag='--comment {RULE_TAG} ' '{position_unless_in_place}') || exit 1; "
+            f'if [ -n "$at" ]; then '
+            f"while {iptables} -D {chain} {rule} 2>/dev/null; do :; done; "
+            f'{iptables} -I {chain} "$at" {rule} 2>/dev/null || {iptables} -I {chain} 1 {rule} || exit 1; '
+            f'echo "<4>retnd: put our {chain} rule for {spec[1]} above the rules that are not ours"; fi'
+        )
 
-        There is no flush here, no policy change and no whole-ruleset
-        restore, and there never will be. This runs on a machine reachable
-        only over SSH.
-        """
-        lines = ["set -e"]
-        for chain, spec in self.rule_specs():
-            tail = " ".join(spec)
-            lines.append(f"{self.iptables} -w 5 -C {chain} {tail} 2>/dev/null || "
-                         f"{self.iptables} -w 5 -I {chain} 1 {tail}")
-        return "\n".join(lines) + "\n"
+    def insert_script(self) -> str:
+        return "\n".join(["set -e", *(self.keep_on_top_command(chain, spec)
+                                      for chain, spec in self.rule_specs())]) + "\n"
 
     def delete_script(self) -> str:
         """Remove exactly the rules this installer inserted, and nothing else.
@@ -5924,68 +5932,11 @@ class BridgeDoctor:
                          f"{self.iptables} -w 5 -D {chain} {tail} || true")
         return "\n".join(lines) + "\n"
 
-    # -- persistence ---------------------------------------------------
-    #
-    # Issue #273. The rules above are runtime inserts: a reboot loses them
-    # and so does UGOS rewriting its own ruleset, and the containers come
-    # back either way, so the product stops working silently.
-    #
-    # NOT `netfilter-persistent save`, even though the mechanism is
-    # installed, enabled and active on this host with /etc/iptables/rules.v4
-    # sitting right there. That command snapshots the ENTIRE live ruleset,
-    # so the first save would take UG_INPUT, UG_FORWARD, UG_SSH_INPUT and
-    # everything else UGOS owns and write them into a file this project then
-    # restores at every boot. rules.v4 being zero bytes today is the whole
-    # argument in one fact: nothing has claimed that file yet, and the first
-    # thing to claim it inherits somebody else's firewall. It would fight
-    # the Control Panel the moment an operator changed anything there, it
-    # would silently restore stale UGOS rules after a UGOS update, and it
-    # breaks the one property the rules above are careful to keep: never
-    # own, reorder or replace a ruleset this installer did not create.
-    #
-    # So: a unit that owns exactly the four tagged rules and nothing else,
-    # re-asserting them with the same check-before-insert the interactive
-    # path uses.
-    #
-    # ONESHOT PLUS TIMER, and the alternatives were considered rather than
-    # skipped:
-    #
-    #   Restart= needs a process to restart. There is nothing here that
-    #   stays alive: the work is four checks that take milliseconds. A
-    #   Type=oneshot unit with Restart=always and a RestartSec is a timer
-    #   built out of the wrong primitive, and it reports as perpetually
-    #   activating rather than as a scheduled job anybody can read.
-    #
-    #   A .path unit watches the filesystem, and netfilter rules are not a
-    #   file. There is no path whose modification corresponds to UGOS
-    #   rewriting the live ruleset; /etc/iptables/rules.v4 is zero bytes and
-    #   nothing here writes it, so watching it would watch nothing happen.
-    #
-    #   oneshot plus timer is auditable in a way neither of those is:
-    #   `systemctl cat` shows every command that will run, and
-    #   `systemctl list-timers` shows when it last did and when it next
-    #   will. For something that edits a firewall unattended, being legible
-    #   afterwards matters more than being clever.
-    #
-    # The service is ALSO enabled in its own right, ordered after the four
-    # units that construct the ruleset, so at boot the rules are in place as
-    # part of the boot sequence rather than up to a timer interval later.
-    # The timer's OnBootSec is the safety net for the case where that
-    # ordering turns out to be wrong on some host.
     SERVICE_UNIT = "retnd-bridge.service"
     TIMER_UNIT = "retnd-bridge.timer"
 
     UNIT_DIR = SYSTEMD_UNIT_DIR
 
-    # Two minutes, chosen rather than inherited. The work is four
-    # `iptables -C` calls, single-digit milliseconds, so the cost of the
-    # interval is not the consideration. What sets it is the failure mode:
-    # UGOS rewriting its ruleset is human-triggered, plausibly whenever the
-    # Control Panel is touched, so the question is how long a person may be
-    # left with a deployment that has quietly stopped working. Two minutes
-    # bounds that well inside the time it takes anyone to notice, and it is
-    # a small fraction of the engine's own default one-hour poll interval,
-    # so a gap cannot swallow a backup cycle.
     REASSERT_INTERVAL = "2min"
 
     def unit_service_text(self) -> str:
@@ -6009,9 +5960,9 @@ class BridgeDoctor:
             "[Service]",
             "Type=oneshot",
             "RemainAfterExit=no",
-            "# Quiet on a healthy host. `iptables -C` prints nothing when the rule is already",
-            "# there, so a fire that changes nothing says nothing, and this keeps systemd's own",
-            "# start and finish lines out of the journal too.",
+            "# Quiet on a healthy host. Each line below reads its chain and stops there when our",
+            "# rule stands above every rule that isn't ours. When it had to move one it says so as a",
+            "# warning, and this keeps systemd's own start and finish lines out of the journal.",
             "LogLevelMax=warning",
             "# Bounded rather than left to whatever this host's systemd default happens to be",
             "# (typically 90s, not guaranteed): the one place in this feature a timeout would",
@@ -6019,20 +5970,10 @@ class BridgeDoctor:
             "TimeoutStartSec=30s",
         ]
         for chain, spec in self.rule_specs():
-            tail = " ".join(spec)
-            # The leading `-` matters: systemd runs multiple ExecStart= lines in
-            # order and STOPS AT THE FIRST NON-ZERO EXIT by default, skipping the
-            # rest. These four rules are independent corrections, and this unit
-            # fires unattended every REASSERT_INTERVAL for the life of the
-            # machine - if the first rule's check-and-insert fails for any
-            # reason (xtables lock contention with the host's own firewall
-            # process, most plausibly, during exactly the window this unit
-            # exists to react to), the remaining rules must still be attempted
-            # rather than silently skipped. `-` keeps systemd logging and
-            # naming the one that failed; it only stops treating that failure
-            # as a reason to abandon the rest.
-            lines.append(f'ExecStart=-/bin/sh -c "{self.iptables} -w 5 -C {chain} {tail} '
-                         f'|| {self.iptables} -w 5 -I {chain} 1 {tail}"')
+            command = self.keep_on_top_command(chain, spec)
+            for char, escaped in (("\\", "\\\\"), ('"', '\\"'), ("%", "%%"), ("$", "$$")):
+                command = command.replace(char, escaped)
+            lines.append(f'ExecStart=-/bin/sh -c "{command}"')
         lines += [
             "",
             "[Install]",
@@ -6067,8 +6008,7 @@ class BridgeDoctor:
             "",
         ])
 
-    def unit_install_script(self) -> str:
-        """Write both units, reload, enable, and assert the rules once now."""
+    def unit_write_script(self) -> str:
         systemctl = find_tool("systemctl") or "/bin/systemctl"
         service = f"{self.UNIT_DIR}/{self.SERVICE_UNIT}"
         timer = f"{self.UNIT_DIR}/{self.TIMER_UNIT}"
@@ -6077,6 +6017,12 @@ class BridgeDoctor:
             f"cat > {service} <<'RETND_UNIT'\n{self.unit_service_text()}RETND_UNIT\n"
             f"cat > {timer} <<'RETND_UNIT'\n{self.unit_timer_text()}RETND_UNIT\n"
             f"{systemctl} daemon-reload\n"
+        )
+
+    def unit_install_script(self) -> str:
+        systemctl = find_tool("systemctl") or "/bin/systemctl"
+        return (
+            f"{self.unit_write_script()}"
             f"{systemctl} enable {self.SERVICE_UNIT}\n"
             f"{systemctl} enable --now {self.TIMER_UNIT}\n"
             f"{systemctl} start {self.SERVICE_UNIT}\n"
@@ -6113,6 +6059,21 @@ class BridgeDoctor:
         systemctl = find_tool("systemctl") or "/bin/systemctl"
         return f"{systemctl} restart docker\n"
 
+def report_rules_below_others(ruleset) -> None:
+    for chain in ("DOCKER-USER", "INPUT"):
+        above = None
+        on_top = set()
+        for _, rule in sorted((num, rule) for (name, num), rule in ruleset.rules.items() if name == chain):
+            matches = rule["text"].split(maxsplit=3)[3]
+            if f"/* {RULE_TAG} */" not in rule["text"]:
+                above = above or rule
+            elif above is None:
+                on_top.add(matches)
+            elif matches not in on_top:
+                say(f"     our {chain} rule {rule['num']} stands below rule {above['num']}, which can keep "
+                    f"traffic from reaching it: {above['text']}")
+
+
 def report_findings(doctor, before, result, moved) -> None:
     """Print what was measured, not what was concluded.
 
@@ -6138,6 +6099,7 @@ def report_findings(doctor, before, result, moved) -> None:
         say(f"     Docker chains MISSING: {', '.join(missing)}")
     else:
         say(f"     Docker chains present: {', '.join(sorted(c for c in DOCKER_CHAINS if c in before.chains))}")
+    report_rules_below_others(before)
 
     say("")
     if moved:
@@ -6388,6 +6350,32 @@ def install_persistence(doctor, args) -> None:
         )
 
 
+def refresh_installed_persistence(args) -> None:
+    doctor = BridgeDoctor(args)
+    service = Path(doctor.UNIT_DIR) / doctor.SERVICE_UNIT
+    timer = Path(doctor.UNIT_DIR) / doctor.TIMER_UNIT
+    if not service.is_file():
+        return
+    try:
+        if doctor.iptables is None:
+            raise Refusal(EXIT_NETWORK_UNDIAGNOSED, f"no iptables binary was found on {PRIVILEGED_PATH}.")
+        try:
+            if (service.read_text(encoding="utf-8") == doctor.unit_service_text()
+                    and timer.read_text(encoding="utf-8") == doctor.unit_timer_text()):
+                return
+        except OSError:
+            pass
+        doctor.sudo.run_script(
+            doctor.unit_write_script(),
+            purpose=f"Refresh {doctor.SERVICE_UNIT}, which was written by an earlier install")
+    except Refusal as exc:
+        say(f"     {doctor.SERVICE_UNIT} is still the one an earlier install wrote: {exc.message}")
+        say("     The upgrade goes on. Refresh it with:")
+        say("       python3 install_docker_host.py network-doctor --fix-network=persist")
+        return
+    say(f"     {doctor.SERVICE_UNIT} is up to date. Its timer runs it within {doctor.REASSERT_INTERVAL}.")
+
+
 def cmd_network_doctor(args) -> int:
     """Run the bridge diagnosis on its own, outside an install.
 
@@ -6615,8 +6603,15 @@ def cmd_status(args) -> int:
                     "--fix-network=persist installs a unit that keeps them.")
         if not ok:
             say("  A bridged container cannot originate traffic, so the Web UI cannot reach the engine")
-            say("  and no SFTP transfer can run. If this worked before a reboot, the inserted rules were")
-            say("  lost: python3 install_docker_host.py network-doctor")
+            say("  and no SFTP transfer can run. If this worked before, the inserted rules are gone, or")
+            say("  another rule stands above them: python3 install_docker_host.py network-doctor")
+            if doctor.iptables and doctor.sudo.passwordless():
+                try:
+                    report_rules_below_others(doctor._iptables_dump())
+                except Refusal as exc:
+                    say(f"  The order of the rules: not read ({exc.message.splitlines()[0]})")
+            else:
+                say("  I can't tell which from here: reading their order needs root, and network-doctor asks for it.")
     return EXIT_OK
 
 
@@ -6886,7 +6881,8 @@ def _add_fix_network_flag(sp: argparse.ArgumentParser, *, default: str, why_this
                           "reboot. persist does the same and additionally installs a systemd unit and "
                           "timer that re-assert those same rules, which survives a reboot and a runtime "
                           "rewrite of the host firewall. diagnose stops after naming the rule. never "
-                          f"skips the check entirely and touches no firewall. {why_this_default}")
+                          "skips the check and runs no firewall command. Whatever this says, install rewrites "
+                          f"a unit an earlier persist left here when it is out of date. {why_this_default}")
 
 
 class _IfInstalledRemoved(argparse.Action):

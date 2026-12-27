@@ -705,7 +705,7 @@ python3 install_docker_host.py install</code></pre>
           <tr><td><code>--confirm-factory-reset</code></td><td>install</td><td>Confirms <code>--mode factory-reset</code> without a terminal. On a terminal the word is typed at the prompt instead, after the list of what is about to be destroyed.</td></tr>
 
           <tr><td colspan="3"><strong>bridge networking</strong></td></tr>
-          <tr><td><code>--fix-network</code></td><td>install, network-doctor</td><td><code>auto</code> diagnoses and repairs Docker bridge networking when a bridged container cannot originate traffic, with rules that are lost on reboot. <code>persist</code> also installs a systemd unit and timer. <code>never</code> touches no firewall at all. A healthy host is a strict no-op either way, which is why <code>auto</code> is the default.</td></tr>
+          <tr><td><code>--fix-network</code></td><td>install, network-doctor</td><td><code>auto</code> diagnoses and repairs Docker bridge networking when a bridged container cannot originate traffic, with rules that are lost on reboot. <code>persist</code> also installs a systemd unit and timer. <code>never</code> skips the check and runs no firewall command. Whatever it says, an upgrade rewrites a unit an earlier <code>persist</code> installed when it is out of date. A healthy host is a strict no-op either way, which is why <code>auto</code> is the default.</td></tr>
           <tr><td><code>--check-network</code></td><td>status</td><td>Asks the same question read-only and unprivileged, and reports the timer's own state alongside it. <code>never</code> skips the check.</td></tr>
 
           <tr><td colspan="3"><strong>bridge probe</strong> &mdash; how the question above is asked</td></tr>

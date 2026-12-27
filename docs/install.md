@@ -1169,13 +1169,13 @@ positive result says this is a boot-ordering problem rather than a rule problem.
 the chains are all present, a restart reinstalls what is already there, so it is skipped
 rather than tried out of ritual.
 
-Otherwise, four scoped rules:
+Otherwise, two scoped rules per bridge. With the default bridge and one network that's:
 
 ```
-iptables -I DOCKER-USER 1 -i docker0 -m comment --comment retnd-bridge -j RETURN
-iptables -I DOCKER-USER 1 -i br-+    -m comment --comment retnd-bridge -j RETURN
-iptables -I INPUT       1 -i docker0 -m comment --comment retnd-bridge -j ACCEPT
-iptables -I INPUT       1 -i br-+    -m comment --comment retnd-bridge -j ACCEPT
+iptables -I DOCKER-USER 1 -i docker0         -m comment --comment retnd-bridge -j RETURN
+iptables -I DOCKER-USER 1 -i br-<12 hex>     -m comment --comment retnd-bridge -j RETURN
+iptables -I INPUT       1 -i docker0         -m comment --comment retnd-bridge -j ACCEPT
+iptables -I INPUT       1 -i br-<12 hex>     -m comment --comment retnd-bridge -j ACCEPT
 ```
 
 `RETURN` in `DOCKER-USER`, not `ACCEPT`, and the difference matters. An `ACCEPT` there
@@ -1185,24 +1185,32 @@ Web UI because they share a network nothing else joins. `RETURN` skips whatever 
 firewall jumped to from inside `DOCKER-USER` and hands the decision back to Docker's own
 chains, isolation included.
 
-`br-+` is iptables' wildcard for Docker's user-defined bridges, which are always
-`br-<12 hex>`. It keeps the hyphen so it cannot match a host bridge called `br0`.
+There's one pair per bridge, and I ask Docker for the exact interface names. The `br-+`
+wildcard an earlier version used would also match a bridge you made yourself, like `br-lan`.
+
+Where a rule stands matters as much as whether it's there. A host firewall that puts its own
+jump above ours, and ends that chain in a DROP, keeps ours from ever being reached. So a rule
+of ours counts as in place only when there's exactly one copy of it and nothing but rules with
+our tag above it. Otherwise I take out the copies of that one rule and put it back above the
+first rule that isn't ours, one rule at a time, so the others stay in force meanwhile.
 
 ### The safety rules it holds itself to
 
 This edits a firewall on a machine reachable only over SSH.
 
-- Inserts only. No `-F`, no `-P`, no `iptables-restore`, no `-X`, no `-Z`. There is a
+- Inserts, and deletes of our own tagged rules. No `-F`, no `-P`, no `iptables-restore`, no `-X`, no `-Z`. There is a
   test asserting each of those strings is absent from every generated script.
 - Every rule is scoped to a Docker bridge interface. Never a blanket ACCEPT.
-- Idempotent by construction: each line is `iptables -C … || iptables -I …`.
+- Idempotent: each line reads its chain first (`iptables -S`), and when our rule is already in
+  place it writes nothing and says nothing.
 - Reversible: every rule carries the `retnd-bridge` comment, and
   `network-undo` removes exactly those and nothing else. It also deletes rules
   carrying the previous `retnd-bridge` comment, because a host repaired before
   the rename (issue #890) is still carrying those and nothing else will ever look
   for them again; new rules only ever get the current comment.
 - The host's own rules are never touched, replaced or reordered.
-- A healthy host is a no-op and is never asked for a password.
+- A healthy host is a no-op and is never asked for a password, except to refresh a unit that
+  [an earlier `persist` installed](#what-is-installed-instead).
 
 ### Sudo
 
@@ -1226,7 +1234,7 @@ The containers come back either way, so the deployment stops working silently an
 nothing re-runs the installer.
 
 `--fix-network=persist` fixes that. It does everything `auto` does and additionally
-installs a systemd unit and timer that re-assert the same four rules.
+installs a systemd unit and timer that re-assert the same rules and their place at the top.
 
 `auto` is `install`'s default and `persist` has to be asked for, because installing a
 systemd unit is a larger commitment than inserting a runtime rule and an operator should
@@ -1262,10 +1270,21 @@ A test asserts no generated script ever invokes it, or `iptables-save`.
 /etc/systemd/system/retnd-bridge.timer
 ```
 
-The service owns exactly the four tagged rules and nothing else. Each is one `ExecStart`
-running the same `iptables -C … || iptables -I …` the interactive path uses, so it is
-idempotent, and one line per rule so systemd names the one that failed. `systemctl cat`
-shows every command that will ever run.
+The service owns exactly the tagged rules above and nothing else. Each is one `ExecStart`
+running the same command the interactive path uses, so it checks the position too, and one
+line per rule so systemd names the one that failed. `systemctl cat` shows every command that
+will ever run.
+
+A drop-in of your own in `retnd-bridge.service.d/` stays where it is. If it keeps rules with
+the `retnd-bridge` comment at the top as well, the two don't fight: the unit leaves every
+tagged rule it finds up there alone, whatever the order, and puts its own below them.
+
+**An upgrade refreshes it.** When `install` finds the service on the host and its text (or the
+timer's) isn't what this version would write, it rewrites both files and reloads systemd. It
+does that with `--fix-network=never` too, because you asked for the unit when you installed
+it. It needs `sudo` for that, starts and enables nothing, and leaves the rules to the timer's
+next fire. When `sudo` says no, the upgrade carries on and prints the command that does it
+later.
 
 It is ordered `After=net_serv.service netfilter-persistent.service nftables.service
 docker.service`, so it runs on top of whatever those build rather than underneath it.
@@ -1275,7 +1294,7 @@ rather than a failed unit.
 **oneshot plus timer**, and the alternatives were weighed rather than skipped:
 
 - `Restart=` needs a process to restart, and there is nothing here that stays alive: the
-  work is four checks that take milliseconds. A `Type=oneshot` unit with `Restart=always`
+  work is a few checks that take milliseconds. A `Type=oneshot` unit with `Restart=always`
   and a `RestartSec` is a timer built out of the wrong primitive, and it reports as
   perpetually activating rather than as a scheduled job anyone can read.
 - A `.path` unit watches the filesystem, and netfilter rules are not a file. There is no
@@ -1286,8 +1305,8 @@ rather than a failed unit.
   `systemctl list-timers` for when it last did and next will. For something that edits a
   firewall unattended, that matters more than being clever.
 
-**The interval is two minutes**, chosen rather than inherited. The work is four
-`iptables -C` calls, single-digit milliseconds, so cost is not what sets it. The failure
+**The interval is two minutes**, chosen rather than inherited. The work is one
+read per rule, a few milliseconds each, so cost is not what sets it. The failure
 mode is: the host rewriting its ruleset is human-triggered, plausibly whenever the
 Control Panel is touched, so the question is how long someone may be left with a
 deployment that has quietly stopped working. Two minutes is well inside the time it takes
@@ -1300,9 +1319,11 @@ the safety net for a host where that ordering turns out not to be enough.
 
 #### Quiet when there is nothing to do
 
-`iptables -C` prints nothing when the rule is already there, and `LogLevelMax=warning`
-keeps systemd's own start and finish lines out of the journal too. Measured on the target
-host: `journalctl -u retnd-bridge.service --since -12min` is empty across
+A fire that finds every rule in place writes nothing and prints nothing, and
+`LogLevelMax=warning` keeps systemd's own start and finish lines out of the journal too. When
+it had to put a rule back it leaves one warning per rule, so the journal says how often the
+host pushes them down. Measured on the target host, with the version that only checked whether
+the rules existed: `journalctl -u retnd-bridge.service --since -12min` is empty across
 several fires.
 
 #### What it still does not guarantee
@@ -1326,7 +1347,7 @@ python3 install_docker_host.py network-undo
 ```
 
 Stops and disables the timer and the service, deletes both unit files, reloads systemd,
-and deletes the four tagged rules, in that order. Units first, because the other order
+and deletes the tagged rules, in that order. Units first, because the other order
 leaves a window in which the timer fires and puts back rules that were just deleted.
 Every step tolerates the thing already being gone, so undo works on a half-installed
 machine too.
@@ -1337,6 +1358,10 @@ machine too.
 bridge networking: ok (gateway yes, egress yes)
   persistence: retnd-bridge.timer enabled, next fire Mon 2026-08-31 22:26:26
 ```
+
+When the network is broken it also says whether our rules are there but below somebody else's.
+Reading the order takes root, so `status` does that only where `sudo` needs no password, and
+otherwise points at `network-doctor`, which asks and reports the same thing.
 
 ### Verified, not assumed
 
