@@ -902,10 +902,11 @@ commands:
                                                   smartctl on the path or a report_file; what is missing is named with how
                                                   to allow it. Only reads, never runs a self-test. Asks the running
                                                   engine, which knows when a reading failed and why; without one it prints
-                                                  the last readings on record and says so. When the engine holds another
-                                                  configuration (config.yaml edited without a restart) or cannot answer,
-                                                  it prints nothing and exits with an error. --json prints GET
-                                                  /api/v1/drives (#1826, #1881)
+                                                  the last readings on record and says so, and exits 0; an engine that
+                                                  fails the version check (a wrong password, a timeout) counts as none.
+                                                  When the engine holds another configuration (config.yaml edited without
+                                                  a restart) or cannot answer /drives, it prints nothing and exits with an
+                                                  error. --json prints GET /api/v1/drives (#1826, #1881)
   retry <source/backup-set/artifact> [--note T]   put one FAILED backup back into the pipeline so it is attempted
                                                   again. FAILED means an attempt did not finish, which is not the
                                                   same thing as quarantine, so this is its own command and not a
