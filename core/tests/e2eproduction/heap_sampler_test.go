@@ -37,8 +37,8 @@ func TestTheHeapSamplerIgnoresGarbageTheCollectorHasNotCollected(t *testing.T) {
 		}
 	}
 
-	// stop() takes one last sample, so no sleep is needed to let the
-	// sampler see the garbage.
+	peak.sample()
+
 	got := peak.stop()
 
 	runtime.KeepAlive(sink)
@@ -63,6 +63,26 @@ func TestTheHeapSamplerDoesNotCountWhatAnEarlierTestLeft_1879(t *testing.T) {
 
 	if got := newHeapSampler().stop(); got > limit {
 		t.Fatalf("a sampler that watched nothing read %d bytes, which is what the last collection before it counted (limit %d)", got, uint64(limit))
+	}
+}
+
+func TestTheHeapSamplerSeesGrowthNoCollectionHasMarked_1879(t *testing.T) {
+	old := debug.SetGCPercent(-1)
+	t.Cleanup(func() { debug.SetGCPercent(old) })
+
+	peak := newHeapSampler()
+
+	held := make([]byte, 192<<20)
+	for i := 0; i < len(held); i += 4096 {
+		held[i] = 1
+	}
+
+	got := peak.stop()
+
+	runtime.KeepAlive(held)
+
+	if got < 192<<20 {
+		t.Fatalf("the sampler read %d bytes with 192 MiB held and no collection since they were allocated; it must see growth since the last collection", got)
 	}
 }
 
