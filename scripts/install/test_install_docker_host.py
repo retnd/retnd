@@ -3544,7 +3544,7 @@ class TestAnUpgradeRefreshesTheInstalledUnit(unittest.TestCase):
     OLD_UNIT = "[Service]\nExecStart=-/bin/sh -c \"iptables -C || iptables -I\"\n"
 
     def upgrade(self, *flags, unit=OLD_UNIT, sudo_ends_in="", mode="upgrade", systemd_visible=True,
-                in_container=False, need_daemon_reload="no", web_index=200):
+                in_container=False, need_daemon_reload="no", web_index=200, web_ready=(200, "")):
         fx = Fixture(self)
         args = fx.args("--mode", mode, *flags, command="install")
         if mode == "upgrade":
@@ -3586,7 +3586,7 @@ class TestAnUpgradeRefreshesTheInstalledUnit(unittest.TestCase):
                 run=fake_run,
                 ensure_credentials=lambda a: None, diagnose_and_fix=lambda *a, **kw: {},
                 wait_for_engine_health=lambda *a: "healthy", provision_workflow_runner=lambda a: "",
-                probe_web_ui=lambda *a: {"index": web_index, "ready": (200, "")},
+                probe_web_ui=lambda *a: {"index": web_index, "ready": web_ready},
                 wait_for_enrollment_notice=lambda a: "", take_down_web_ui=lambda a: None,
                 wait_for_daemon_settled=lambda *a: "running"), \
                 unittest.mock.patch.multiple(
@@ -3611,6 +3611,7 @@ class TestAnUpgradeRefreshesTheInstalledUnit(unittest.TestCase):
                 self.ended_in = "a traceback"
             except installer.Refusal as refusal:
                 self.ended_in = refusal.code
+                self.remedy = refusal.remedy
         self.output = "\n".join(self.printed)
         calls = fx.prefix.parent / "calls"
         self.calls = calls.read_text().splitlines() if calls.exists() else []
@@ -3625,6 +3626,20 @@ class TestAnUpgradeRefreshesTheInstalledUnit(unittest.TestCase):
                                  "the unit that was installed before the upgrade is still the old one")
                 self.assertEqual(self.calls, ["systemctl daemon-reload"],
                                  "a refresh runs no rule and starts or enables nothing")
+
+    def test_1885_an_install_after_an_uninstall_refreshes_the_unit_that_stayed(self):
+        for flags in (["--fix-network", "never"], ["--fix-network", "never", "--cli-only"]):
+            with self.subTest(flags=flags):
+                self.upgrade(*flags, mode="fresh")
+                self.assertEqual(self.ended_in, installer.EXIT_OK)
+                self.assertEqual({p.name: p.read_text() for p in self.units.iterdir()}, self.current)
+                self.assertEqual(self.calls, ["systemctl daemon-reload"])
+
+    def test_1885_a_web_ui_that_cannot_reach_the_engine_names_the_repair(self):
+        self.upgrade("--fix-network", "never", web_ready="timed out")
+        self.assertEqual(self.ended_in, installer.EXIT_VERIFY)
+        self.assertEqual(self.scripts, [])
+        self.assertIn("python3 install_docker_host.py network-doctor --fix-network=persist", self.remedy)
 
     def test_1885_a_unit_that_is_already_current_asks_for_nothing(self):
         self.upgrade("--fix-network", "never", unit="current")
