@@ -107,6 +107,8 @@ func openServingDataPlane(ctx context.Context, configPath string) (*app.Service,
 		}
 	}
 
+	svc.SettleInterruptedOperations()
+
 	// Before the reconciliation, because the reconciliation is the first
 	// thing that can reach the host workflow runner, and the runner
 	// refuses a hello whose version is not its own: a process that never

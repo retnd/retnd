@@ -353,13 +353,6 @@ type configState struct {
 // not silently un-validated either: internal/lifecycle/verify.go refuses
 // an artifact whose backup set names a validator that was never resolved,
 // rather than reading it as "no validator configured".
-//
-// New also sweeps journal for any operation left at "queued" or "running"
-// by a previous process using it (see
-// internal/state.Journal.FailInterruptedOperations's own doc): a fresh
-// BackupService has made no SubmitRunCycle call of its own yet, so any row
-// in either status cannot belong to this instance, and nothing would ever
-// move it out of that state otherwise.
 func New(cfg *config.Config, journal *state.Journal, tr transport.Transport, logger *obs.Logger) *BackupService {
 	ctx, cancel := context.WithCancel(context.Background())
 	b := &BackupService{
@@ -463,6 +456,11 @@ func New(cfg *config.Config, journal *state.Journal, tr transport.Transport, log
 	// constructor every test calls.
 	b.workflow = newWorkflowRuntime(b)
 
+	return b
+}
+
+func (b *BackupService) SettleInterruptedOperations() {
+	interruptedRetentionApplies(b.journal, b.logger)
 	// The sweep skips actions whose work does not happen in this process.
 	// A restore runs at the storage provider for hours and is entirely
 	// unaffected by this process restarting, so marking its row failed
@@ -470,12 +468,9 @@ func New(cfg *config.Config, journal *state.Journal, tr transport.Transport, log
 	// a job somebody else is still doing and still billing for (EPIC E,
 	// FR-34). Its real state is re-derived by asking the provider; see
 	// internal/archive.Restorer.Derive.
-	interruptedRetentionApplies(journal, logger)
-	if _, err := journal.FailInterruptedOperations(context.Background(), now(), "interrupted by restart", externallyExecutedActions...); err != nil {
-		logger.Error(context.Background(), "sweep-interrupted-operations", err)
+	if _, err := b.journal.FailInterruptedOperations(context.Background(), now(), "interrupted by restart", externallyExecutedActions...); err != nil {
+		b.logger.Error(context.Background(), "sweep-interrupted-operations", err)
 	}
-
-	return b
 }
 
 // OpenConfigAndJournal loads and validates configPath and opens (migrating)

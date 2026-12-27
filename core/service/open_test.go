@@ -10,8 +10,8 @@
 //
 // The sweep case is the one that is easy to get wrong. An operation left
 // at queued or running by a process that died is not going to be picked
-// up by anybody, so Open fails it; and readiness is proved to be Open's
-// own answer rather than something re-derived from the configuration,
+// up by anybody, so the process that serves fails it (Open alone leaves
+// it, #1883); and readiness is proved to be Open's own answer rather than something re-derived from the configuration,
 // because a service that reports ready by reading a file is a service
 // that reports ready before it has opened anything.
 package service
@@ -159,15 +159,15 @@ func TestOpen_InvalidConfigPathFails(t *testing.T) {
 	}
 }
 
-// TestOpen_SweepsInterruptedOperationsFromAPreviousProcess is issue #118
-// item 2's startup-sweep requirement, proven at Open itself (the
-// production entry point), not just at New (which Open calls and which
-// this file's other tests exercise indirectly): an operation row left at
+// TestSettleInterruptedOperations_SweepsWhatAPreviousProcessLeft is issue #118
+// item 2's startup-sweep requirement, proven on a service Open built (the
+// production entry point): opening alone leaves the row as it is (#1883),
+// and once the process that serves asks for the sweep, an operation left at
 // "running" by a process that was killed mid-cycle must not go on
 // reporting "running" forever to a client polling
 // GET /api/v1/operations/{id} against the next process that opens this
 // same journal.
-func TestOpen_SweepsInterruptedOperationsFromAPreviousProcess(t *testing.T) {
+func TestSettleInterruptedOperations_SweepsWhatAPreviousProcessLeft(t *testing.T) {
 	configPath := writeTestConfigFile(t)
 
 	cfg, err := config.LoadAndValidate(configPath)
@@ -180,7 +180,7 @@ func TestOpen_SweepsInterruptedOperationsFromAPreviousProcess(t *testing.T) {
 	// journal file Open (below) will itself open, seed a "running" row
 	// directly against it, and close it. This deliberately does not go
 	// through New/Open's own path to create the row, so the assertion
-	// below actually proves Open's sweep found a row it did not create,
+	// below actually proves the sweep found a row it did not create,
 	// not merely that this test's own process behaves consistently.
 	seedJournal, err := state.Open(context.Background(), cfg.State.Database)
 	if err != nil {
@@ -215,8 +215,18 @@ func TestOpen_SweepsInterruptedOperationsFromAPreviousProcess(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetOperation: %v", err)
 	}
+	if op.Status != "running" {
+		t.Fatalf("Status = %q after Open alone, want %q (the process that serves settles it, not every process that opens the journal)", op.Status, "running")
+	}
+
+	svc.SettleInterruptedOperations()
+
+	op, err = svc.GetOperation(context.Background(), "op_interrupted")
+	if err != nil {
+		t.Fatalf("GetOperation: %v", err)
+	}
 	if op.Status != "failed" {
-		t.Fatalf("Status = %q, want %q (Open must sweep an operation left running by a previous process)", op.Status, "failed")
+		t.Fatalf("Status = %q, want %q (the sweep must reach an operation left running by a previous process)", op.Status, "failed")
 	}
 	if op.Error == "" {
 		t.Error("Error is empty on a swept operation, want a reason")

@@ -165,6 +165,8 @@ const modeLinePrefix = "mode: "
 var (
 	detectRunningEngine           = service.DetectRunningEngine
 	detectRunningEngineForJournal = service.DetectRunningEngineForJournal
+
+	beginConfigWrite = service.BeginConfigWrite
 )
 
 // modeDecision is the one answer an invocation gets, and the value every

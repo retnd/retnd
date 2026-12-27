@@ -32,6 +32,7 @@ func TestIssue1831_ARestartInTheMiddleOfTheDeletesSaysSomeFilesMayBeGone(t *test
 	}
 	svc := New(retentionTestConfig(bs, restorePointRetention()), journal, nil, nil)
 	t.Cleanup(func() { svc.cancel() })
+	svc.SettleInterruptedOperations()
 
 	deleting, err := svc.GetOperation(ctx, "op_deleting")
 	if err != nil {
