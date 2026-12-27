@@ -433,10 +433,6 @@ function IncrementalConfiguration({
   );
 }
 
-/** One number of this set's settings, with the sentence that refuses
- *  it underneath. A number input, because these are all numbers and a
- *  NAS console is frequently driven on a tablet where that is the
- *  difference between a keypad and a keyboard. */
 function BudgetField({
   label,
   wire,
@@ -458,9 +454,8 @@ function BudgetField({
         <span className="field__label">{label}</span>
         <input
           className="input input--mono input--strong-edge"
-          type="number"
-          min={0}
-          step="any"
+          type="text"
+          inputMode="decimal"
           value={value}
           placeholder={placeholder}
           aria-invalid={error ? true : undefined}

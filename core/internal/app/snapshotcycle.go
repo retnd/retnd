@@ -95,8 +95,6 @@ type SnapshotSetResult struct {
 	Reconcile snapshotlifecycle.ReconcileReport
 	Run       snapshotlifecycle.RunResult
 	Err       error
-
-	MemoryWarning string
 }
 
 // Succeeded reports whether this pass produced a restore point.
@@ -201,7 +199,7 @@ func (s *Service) processIncrementalSet(ctx context.Context, src config.Source, 
 		return result
 	}
 
-	result.Run, result.MemoryWarning, result.Err = s.runSnapshot(ctx, catalog, src, bs, tree, identity)
+	result.Run, result.Err = s.runSnapshot(ctx, catalog, src, bs, tree, identity)
 
 	return result
 }
@@ -260,14 +258,14 @@ func (s *Service) runSnapshot(
 	bs config.BackupSet,
 	repo snapshotlifecycle.Repository,
 	identity backupengine.Source,
-) (snapshotlifecycle.RunResult, string, error) {
+) (snapshotlifecycle.RunResult, error) {
 	adapter, err := s.sourceAdapter(bs)
 	if err != nil {
-		return snapshotlifecycle.RunResult{}, "", err
+		return snapshotlifecycle.RunResult{}, err
 	}
 
 	transportSource := sourceFor(s.Config, src, bs)
-	warning := s.warnWhenMemoryIsShort(ctx, catalog, adapter, transportSource, bs)
+	s.warnWhenMemoryIsShort(ctx, catalog, adapter, transportSource, bs)
 	runID := uuid.NewString()
 
 	runner := &snapshotlifecycle.Runner{
@@ -316,7 +314,7 @@ func (s *Service) runSnapshot(
 		s.logger().Error(ctx, "snapshot-run", err)
 	}
 
-	return res, warning, err
+	return res, err
 }
 
 // sourceAdapter builds the reading side for one incremental set.

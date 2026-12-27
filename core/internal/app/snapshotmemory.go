@@ -18,7 +18,7 @@ func (s *Service) warnWhenMemoryIsShort(
 	adapter *source.Adapter,
 	src transport.Source,
 	bs config.BackupSet,
-) string {
+) {
 	root := s.MachineRoot
 	if root == nil {
 		root = os.DirFS("/")
@@ -26,29 +26,29 @@ func (s *Service) warnWhenMemoryIsShort(
 
 	limit, known := snapshotmemory.ReadLimit(root)
 	if !known {
-		return ""
+		return
 	}
 
 	fits := snapshotmemory.Capacity(limit.Bytes)
 	if bs.MaxEntries > 0 && int64(bs.MaxEntries) <= fits {
-		return ""
+		return
 	}
 
 	entries, recorded, err := lastRecordedEntries(ctx, catalog, bs)
 	if err != nil {
-		return ""
+		return
 	}
 
 	howMany := "about"
 	if !recorded {
 		howMany = "at least"
 		if entries, err = adapter.CountEntries(ctx, src, fits); err != nil {
-			return ""
+			return
 		}
 	}
 
 	if entries <= fits {
-		return ""
+		return
 	}
 
 	const mib = float64(1 << 20)
@@ -58,7 +58,9 @@ func (s *Service) warnWhenMemoryIsShort(
 		howMany, entries, float64(estimate)/mib, limit.Source, float64(limit.Bytes)/mib)
 	s.logger().SnapshotMemoryWarning(ctx, bs.ID.String(), warning, entries, estimate, limit.Bytes, limit.Source)
 
-	return warning
+	if s.OnMemoryWarning != nil {
+		s.OnMemoryWarning(bs.ID, warning)
+	}
 }
 
 func lastRecordedEntries(ctx context.Context, catalog snapshotlifecycle.Catalog, bs config.BackupSet) (int64, bool, error) {

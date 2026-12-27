@@ -12,6 +12,7 @@ import (
 	"testing/fstest"
 
 	"github.com/retnd/retnd/core/internal/backupengine"
+	"github.com/retnd/retnd/core/internal/model"
 	"github.com/retnd/retnd/core/internal/obs"
 	"github.com/retnd/retnd/core/internal/snapshotlifecycle"
 	"github.com/retnd/retnd/core/internal/state"
@@ -56,13 +57,19 @@ func TestRunCycle_WarnsBeforeATreeThatDoesNotFitInMemory_1871(t *testing.T) {
 	var log bytes.Buffer
 	svc.Logger = obs.New(&log, obs.LevelInfo)
 
+	var warnings []string
+	svc.OnMemoryWarning = func(set model.BackupSetID, warning string) { warnings = append(warnings, set.String()+": "+warning) }
+
 	first := svc.RunCycle(context.Background()).Sets[0]
 	if first.Err != nil || !first.Snapshot.Succeeded() {
 		t.Fatalf("a warning stopped the run: %v", first.Err)
 	}
-	for _, want := range []string{"at least 3", "250.0 MiB", "/sys/fs/cgroup/memory.max", "exclude_paths", "max_entries"} {
-		if !strings.Contains(first.Snapshot.MemoryWarning, want) {
-			t.Errorf("the first run's warning does not say %q: %q", want, first.Snapshot.MemoryWarning)
+	if len(warnings) != 1 {
+		t.Fatalf("the first run warned %d times, want once: %q", len(warnings), warnings)
+	}
+	for _, want := range []string{"production/uploads-tree: ", "at least 3", "250.0 MiB", "/sys/fs/cgroup/memory.max", "exclude_paths", "max_entries"} {
+		if !strings.Contains(warnings[0], want) {
+			t.Errorf("the first run's warning does not say %q: %q", want, warnings[0])
 		}
 	}
 	if walks.walks != 2 {
@@ -80,8 +87,8 @@ func TestRunCycle_WarnsBeforeATreeThatDoesNotFitInMemory_1871(t *testing.T) {
 	if second.Err != nil {
 		t.Fatalf("second run: %v", second.Err)
 	}
-	if w := second.Snapshot.MemoryWarning; !strings.Contains(w, "about 5 ") || strings.Contains(w, "at least") {
-		t.Errorf("the second run does not warn with the recorded count of 5: %q", w)
+	if len(warnings) != 2 || !strings.Contains(warnings[1], "about 5 ") || strings.Contains(warnings[1], "at least") {
+		t.Errorf("the second run does not warn once with the recorded count of 5: %q", warnings)
 	}
 	if walks.walks != 1 {
 		t.Errorf("the second run walked the source %d times, want only the snapshot's own walk", walks.walks)
@@ -112,13 +119,11 @@ func TestRunCycle_SaysNothingWithoutAReasonToWarn_1871(t *testing.T) {
 			walks := &countingWalks{Adapter: rclone.New()}
 			svc.Transport = walks
 			svc.MachineRoot = tc.root
+			svc.OnMemoryWarning = func(_ model.BackupSetID, warning string) { t.Errorf("warned: %q", warning) }
 
 			set := svc.RunCycle(context.Background()).Sets[0]
 			if set.Err != nil {
 				t.Fatalf("run: %v", set.Err)
-			}
-			if set.Snapshot.MemoryWarning != "" {
-				t.Errorf("warned: %q", set.Snapshot.MemoryWarning)
 			}
 			if walks.walks != tc.walks {
 				t.Errorf("walked the source %d times, want %d", walks.walks, tc.walks)

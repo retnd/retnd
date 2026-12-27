@@ -372,6 +372,8 @@ type Service struct {
 
 	MachineRoot fs.FS
 
+	OnMemoryWarning func(set model.BackupSetID, warning string)
+
 	MaintenanceOwner backupengine.MaintenanceOwner
 
 	MaintenanceFence *repomaintenance.Fence
