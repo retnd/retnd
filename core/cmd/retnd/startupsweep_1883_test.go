@@ -2,7 +2,12 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -97,6 +102,7 @@ func TestAReadLeavesTheRunningEnginesWorkAlone_1883(t *testing.T) {
 		{"encryption", "policy"},
 		{"encryption", "key", "list"},
 		{"repository", "health"},
+		{"status"},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			configPath := seededDeployment(t)
@@ -132,5 +138,80 @@ func TestAStartSettlesWhatAStoppedProcessLeft_1883(t *testing.T) {
 	after := workInFlight_1883(t, configPath)
 	if strings.Count(after, " failed \"interrupted by restart") != len(inFlight_1883) || !strings.Contains(after, "0 open delete(s)") {
 		t.Errorf("a start left work of the process before it unsettled:\n%s", after)
+	}
+}
+
+func TestRetentionApplySettlesAKilledApplyWhenNothingServes_1883(t *testing.T) {
+	configPath := seededDeployment(t)
+	dir := filepath.Dir(configPath)
+	if err := os.WriteFile(filepath.Join(dir, "remote", "newer.dump"), []byte("newer payload"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := runReadCapturingBothStreams(t, []string{"run", "--config", configPath}); code != exitOK {
+		t.Fatalf("run: exit %d\n%s", code, out)
+	}
+	leaveWorkInFlight_1883(t, configPath)
+	if err := os.Remove(filepath.Join(dir, "local", "backup.dump")); err != nil {
+		t.Fatal(err)
+	}
+
+	code, out := runReadCapturingBothStreams(t, []string{"retention", "apply", set1609, "--acknowledge", "--config", configPath})
+
+	if code != exitOK || strings.Contains(out, "REFUSE") {
+		t.Errorf("an apply after a killed one: exit %d, want 0 and no REFUSE for the file that one deleted\n%s", code, out)
+	}
+	after := workInFlight_1883(t, configPath)
+	if strings.Count(after, " failed \"interrupted by restart") != len(inFlight_1883) || !strings.Contains(after, "0 open delete(s)") {
+		t.Errorf("an apply with nothing serving left the killed one unsettled:\n%s", after)
+	}
+	j := openJournal_1883(t, configPath)
+	defer func() { _ = j.Close() }()
+	rec, err := j.Get(context.Background(), model.ArtifactID{Set: model.BackupSetID{Source: "production", Set: "postgres-primary"}, Name: "backup.dump"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rec.Placements) != 1 || rec.Placements[0].Status != state.PlacementGone {
+		t.Errorf("the deleted copy is recorded as %+v, want one placement that is gone", rec.Placements)
+	}
+}
+
+func TestRetentionApplyLeavesAServingEnginesWorkAlone_1883(t *testing.T) {
+	announce := func(t *testing.T, configPath string) {
+		release, err := service.AnnounceServing(configPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = release() })
+	}
+	for name, serve := range map[string]func(*testing.T, string){
+		"an engine with a route": func(t *testing.T, configPath string) {
+			announce(t, configPath)
+			engine := httptest.NewServer(http.NotFoundHandler())
+			t.Cleanup(engine.Close)
+			t.Setenv(apiURLEnv, engine.URL)
+		},
+		"an engine without a route": func(t *testing.T, configPath string) {
+			announce(t, configPath)
+			t.Setenv(apiURLEnv, "")
+		},
+		"a detection that fails": func(t *testing.T, _ string) {
+			real := detectRunningEngine
+			detectRunningEngine = func(string) (*service.RunningEngine, error) { return nil, errors.New("the lock file cannot be read") }
+			t.Cleanup(func() { detectRunningEngine = real })
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			configPath := seededDeployment(t)
+			leaveWorkInFlight_1883(t, configPath)
+			serve(t, configPath)
+			before := workInFlight_1883(t, configPath)
+
+			code, out := runReadCapturingBothStreams(t, []string{"retention", "apply", set1609, "--acknowledge", "--config", configPath})
+
+			t.Logf("exit %d", code)
+			if after := workInFlight_1883(t, configPath); after != before {
+				t.Errorf("retention apply changed what the running engine is doing\nbefore:\n%s\nafter:\n%s\nit printed:\n%s", before, after, out)
+			}
+		})
 	}
 }
