@@ -458,6 +458,19 @@ func Discover(ctx context.Context, deps Deps, source transport.Source, set confi
 	return res, nil
 }
 
+func (r Result) NoLongerCollected(set config.BackupSet, relPath string) (why string, ok bool) {
+	name := path.Base(relPath)
+	if r.Listed[relPath] {
+		return "the backup set no longer collects " + name + ", its include leaves it out, so the file at the source is not meant to be backed up", !includeMatches(set.Include, name)
+	}
+	for _, dir := range set.ExcludePaths {
+		if strings.HasPrefix(relPath, strings.Trim(dir, "/")+"/") {
+			return "the backup set no longer collects " + name + ", its exclude_paths leaves out " + dir + ", so whatever is there is not meant to be backed up", true
+		}
+	}
+	return "a complete listing of the source no longer shows " + name + ", so nothing is left unbacked under that name", true
+}
+
 func sameObject(recorded, listed state.RemoteIdentity) bool {
 	if recorded.Hash != "" && listed.Hash != "" && recorded.HashAlg == listed.HashAlg {
 		return recorded.Hash == listed.Hash

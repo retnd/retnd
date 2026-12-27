@@ -93,7 +93,7 @@ func (s *Service) flagReusedDeletedNames(ctx context.Context, res discovery.Resu
 			Key:      "reused-deleted-name:" + rec.Artifact.String() + ":" + fmt.Sprint(rec.UpdatedAt.UnixNano()),
 			From:     rec.State,
 			To:       string(to),
-			Detail:   fmt.Sprintf("%s%s, and retention had deleted the backup of the old one on purpose, so the new content is not backed up: rename it at the source or remove the old name from the source, then run a cycle", reusedDeletedNameDetail, rec.Artifact.Name),
+			Detail:   fmt.Sprintf("%s%s, and retention had deleted the backup of the old one on purpose, so the new content is not backed up: rename it at the source, remove the old name from the source, or leave it out of the set with include, then run a cycle", reusedDeletedNameDetail, rec.Artifact.Name),
 		})
 		if err != nil {
 			s.logger().Error(ctx, "reused-deleted-name", fmt.Errorf("flagging %s: %w", rec.Artifact, err))
@@ -110,7 +110,8 @@ func (s *Service) clearReusedDeletedNames(ctx context.Context, bs config.BackupS
 		if st != lifecycle.QuarantinedLost && st != lifecycle.Quarantined {
 			continue
 		}
-		if res.Listed[rec.RemotePath] || rec.DeletedByRetention {
+		why, ok := res.NoLongerCollected(bs, rec.RemotePath)
+		if !ok {
 			continue
 		}
 		detail, _, found, err := s.Journal.LastEnteredDetail(ctx, rec.Artifact, rec.State)
@@ -129,7 +130,7 @@ func (s *Service) clearReusedDeletedNames(ctx context.Context, bs config.BackupS
 			Key:      "reused-deleted-name-cleared:" + rec.Artifact.String() + ":" + fmt.Sprint(rec.UpdatedAt.UnixNano()),
 			From:     rec.State,
 			To:       string(to),
-			Detail:   "a complete listing of the source no longer shows " + rec.Artifact.Name + ", so nothing is left unbacked under that name",
+			Detail:   why,
 		})
 		if err != nil {
 			s.logger().Error(ctx, "reused-deleted-name-cleared", fmt.Errorf("clearing %s: %w", rec.Artifact, err))
