@@ -3543,10 +3543,12 @@ class TestTheReportNamesRulesThatStandTooLow(unittest.TestCase):
 class TestAnUpgradeRefreshesTheInstalledUnit(unittest.TestCase):
     OLD_UNIT = "[Service]\nExecStart=-/bin/sh -c \"iptables -C || iptables -I\"\n"
 
-    def upgrade(self, *flags, unit=OLD_UNIT, sudo_refuses=False):
+    def upgrade(self, *flags, unit=OLD_UNIT, sudo_ends_in="", mode="upgrade", systemd_visible=True,
+                in_container=False, need_daemon_reload="no", web_index=200):
         fx = Fixture(self)
-        args = fx.args("--mode", "upgrade", *flags, command="install")
-        installer.stage_payload(args)
+        args = fx.args("--mode", mode, *flags, command="install")
+        if mode == "upgrade":
+            installer.stage_payload(args)
         args.state_dir.mkdir(parents=True, exist_ok=True)
         args.config_dir.mkdir(parents=True, exist_ok=True)
         (args.config_dir / "config.yaml").write_text("{}\n")
@@ -3561,22 +3563,38 @@ class TestAnUpgradeRefreshesTheInstalledUnit(unittest.TestCase):
 
         def run_script(sudo, script, *, purpose, timeout=300):
             self.scripts.append(script)
-            if sudo_refuses:
+            self.printed_before_sudo = list(self.printed)
+            if sudo_ends_in == "refusal":
                 raise installer.Refusal(installer.EXIT_SUDO_NO_TTY, "no terminal to prompt on")
-            return subprocess.run(["/bin/sh", "-s"], input=script, text=True, check=True,
-                                  capture_output=True, timeout=60)
+            if sudo_ends_in == "ctrl-c":
+                raise KeyboardInterrupt
+            subprocess.run(["/bin/sh", "-s"], input=script, text=True, check=True,
+                           capture_output=True, timeout=60)
+            if sudo_ends_in == "failed reload":
+                raise installer.Refusal(installer.EXIT_RUNTIME, "Failed to reload daemon")
+
+        def fake_run(argv, **kwargs):
+            out = f"{need_daemon_reload}\n\n{need_daemon_reload}\n" if "NeedDaemonReload" in argv else ""
+            return subprocess.CompletedProcess(argv, 0, out, "")
+
+        host = {"/run/systemd/system": systemd_visible, "/.dockerenv": in_container,
+                "/run/.containerenv": False}
+        real_is_dir, real_exists = Path.is_dir, Path.exists
 
         with unittest.mock.patch.multiple(
                 installer, say=self.printed.append, find_tool=lambda name: str(tools.get(name, f"/bin/{name}")),
-                run=lambda argv, **kw: subprocess.CompletedProcess(argv, 0, "", ""),
+                run=fake_run,
                 ensure_credentials=lambda a: None, diagnose_and_fix=lambda *a, **kw: {},
                 wait_for_engine_health=lambda *a: "healthy", provision_workflow_runner=lambda a: "",
-                probe_web_ui=lambda *a: {"index": 200, "ready": (200, "")},
+                probe_web_ui=lambda *a: {"index": web_index, "ready": (200, "")},
                 wait_for_enrollment_notice=lambda a: "", take_down_web_ui=lambda a: None,
                 wait_for_daemon_settled=lambda *a: "running"), \
                 unittest.mock.patch.multiple(
                     installer.BridgeDoctor, UNIT_DIR=str(self.units),
                     bridge_interfaces=lambda d: ["docker0", "br-0123456789ab"]), \
+                unittest.mock.patch.multiple(
+                    Path, is_dir=lambda p: host[str(p)] if str(p) in host else real_is_dir(p),
+                    exists=lambda p, **kw: host[str(p)] if str(p) in host else real_exists(p, **kw)), \
                 unittest.mock.patch.object(installer.Preflight, "check_all", lambda p: None), \
                 unittest.mock.patch.object(installer.Sudo, "run_script", run_script):
             doctor = installer.BridgeDoctor(args)
@@ -3587,8 +3605,13 @@ class TestAnUpgradeRefreshesTheInstalledUnit(unittest.TestCase):
                     (self.units / name).write_text(text)
             elif unit:
                 (self.units / doctor.SERVICE_UNIT).write_text(unit)
-            code = installer.cmd_install(args)
-        self.assertEqual(code, installer.EXIT_OK)
+            try:
+                self.ended_in = installer.cmd_install(args)
+            except KeyboardInterrupt:
+                self.ended_in = "a traceback"
+            except installer.Refusal as refusal:
+                self.ended_in = refusal.code
+        self.output = "\n".join(self.printed)
         calls = fx.prefix.parent / "calls"
         self.calls = calls.read_text().splitlines() if calls.exists() else []
 
@@ -3597,6 +3620,7 @@ class TestAnUpgradeRefreshesTheInstalledUnit(unittest.TestCase):
                       ["--fix-network", "never", "--cli-only"]):
             with self.subTest(flags=flags):
                 self.upgrade(*flags)
+                self.assertEqual(self.ended_in, installer.EXIT_OK)
                 self.assertEqual({p.name: p.read_text() for p in self.units.iterdir()}, self.current,
                                  "the unit that was installed before the upgrade is still the old one")
                 self.assertEqual(self.calls, ["systemctl daemon-reload"],
@@ -3612,9 +3636,60 @@ class TestAnUpgradeRefreshesTheInstalledUnit(unittest.TestCase):
         self.assertEqual(list(self.units.iterdir()), [])
 
     def test_1885_a_refused_sudo_leaves_the_upgrade_standing_and_says_what_to_run(self):
-        self.upgrade("--fix-network", "never", sudo_refuses=True)
+        self.upgrade("--fix-network", "never", sudo_ends_in="refusal")
+        self.assertEqual(self.ended_in, installer.EXIT_OK)
         self.assertEqual(len(self.scripts), 1, "the old unit was never noticed")
-        self.assertIn("network-doctor --fix-network=persist", "\n".join(self.printed))
+        self.assertIn("still be the one an earlier install wrote", self.output)
+        self.assertIn("network-doctor --fix-network=persist", self.output)
+
+    def test_1885_an_upgrade_from_a_container_says_the_unit_was_not_checked(self):
+        for flags in (["--fix-network", "never"], ["--cli-only"]):
+            with self.subTest(flags=flags):
+                self.upgrade(*flags, unit="", in_container=True, systemd_visible=False)
+                self.assertEqual(self.ended_in, installer.EXIT_OK)
+                self.assertEqual(self.scripts, [])
+                self.assertIn("retnd-bridge.service was not checked", self.output)
+                self.assertIn("network-doctor --fix-network=persist", self.output)
+
+    def test_1885_nothing_is_said_where_no_unit_can_be_waiting(self):
+        for name, host in {
+            "a fresh install from a container": {"mode": "fresh", "in_container": True, "systemd_visible": False},
+            "a host without systemd": {"systemd_visible": False},
+            "a host with systemd and no unit": {},
+        }.items():
+            with self.subTest(host=name):
+                self.upgrade("--fix-network", "never", unit="", **host)
+                self.assertEqual(self.ended_in, installer.EXIT_OK)
+                self.assertNotIn("retnd-bridge", self.output)
+
+    def test_1885_a_reload_that_failed_is_told_as_it_is(self):
+        self.upgrade("--fix-network", "never", sudo_ends_in="failed reload")
+        self.assertEqual(self.ended_in, installer.EXIT_OK)
+        self.assertNotIn("an earlier install wrote", self.output)
+        self.assertIn("written, but systemd has not loaded it", self.output)
+        self.assertIn("network-doctor --fix-network=persist", self.output)
+
+    def test_1885_the_next_upgrade_reloads_what_systemd_never_loaded(self):
+        self.upgrade("--fix-network", "never", unit="current", need_daemon_reload="yes")
+        self.assertEqual(self.ended_in, installer.EXIT_OK)
+        self.assertEqual(self.calls, ["systemctl daemon-reload"])
+
+    def test_1885_the_refresh_waits_until_the_install_is_verified_and_announced(self):
+        for flags in (["--fix-network", "never"], ["--fix-network", "never", "--cli-only"]):
+            with self.subTest(flags=flags):
+                self.upgrade(*flags)
+                self.assertIn("==> Installed.", self.printed_before_sudo)
+
+    def test_1885_a_stack_that_fails_its_checks_never_gets_to_the_sudo_prompt(self):
+        self.upgrade("--fix-network", "never", web_index=500)
+        self.assertEqual(self.ended_in, installer.EXIT_VERIFY)
+        self.assertEqual(self.scripts, [])
+
+    def test_1885_ctrl_c_at_the_prompt_leaves_a_finished_upgrade(self):
+        self.upgrade("--fix-network", "never", sudo_ends_in="ctrl-c")
+        self.assertEqual(self.ended_in, installer.EXIT_OK)
+        self.assertIn("==> Installed.", self.printed)
+        self.assertIn("network-doctor --fix-network=persist", self.output)
 
 
 class TestPersistenceVerification(unittest.TestCase):
