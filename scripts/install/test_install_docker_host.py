@@ -2419,6 +2419,13 @@ class TestTheArchiveLimitIsKnownBeforeTheStop(unittest.TestCase):
         self.failed_copy()
         self.assertEqual(self.compose_calls, [["stop"]], "it was down before the upgrade")
 
+    def test_1886_a_container_that_was_restarting_is_started_again_too(self):
+        self.deployment("--mode", "upgrade", archives=0, containers=[
+            {"Service": "retnd", "State": "restarting"}, {"Service": "web-ui", "State": "running"}])
+        self.failed_copy()
+        self.assertEqual(self.compose_calls, [["stop"], ["start", "retnd", "web-ui"]])
+        self.assertIn("2 container(s), 1 running", "\n".join(self.printed))
+
     def test_1886_a_start_that_fails_too_says_so_and_keeps_the_first_reason(self):
         self.deployment("--mode", "upgrade", archives=0)
         self.start_exit = 1
