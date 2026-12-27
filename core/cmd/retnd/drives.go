@@ -6,11 +6,13 @@ import (
 	"os"
 
 	"github.com/retnd/retnd/core/apicontract"
+	"github.com/retnd/retnd/core/cliecho"
+	"github.com/retnd/retnd/core/service"
 )
 
 func cmdDrives(args []string) int {
 	fs, cfgPath := newFlagSet("drives")
-	asJSON := fs.Bool("json", false, "emit JSON, the same body GET /api/v1/drives serves, instead of text")
+	asJSON := fs.Bool("json", false, "emit JSON instead of text: the body the running engine serves at GET /api/v1/drives, or the last readings on record when none answers")
 	operands, err := parseFlagsAroundOperands(fs, args)
 	if err != nil {
 		return exitUsage
@@ -20,15 +22,43 @@ func cmdDrives(args []string) int {
 	}
 
 	ctx := context.Background()
-	svc, cleanup, err := openBackupServiceLoggingTo(ctx, *cfgPath, readsConfig, os.Stderr)
+	if err := checkPreRenamePath(*cfgPath); err != nil {
+		return fail(err)
+	}
+	cfg, journal, releaseJournal, err := service.OpenConfigAndJournal(ctx, *cfgPath)
 	if err != nil {
 		return fail(err)
 	}
-	defer cleanup()
-
-	resp, err := svc.Drives(ctx)
+	defer func() {
+		if err := journal.Close(); err != nil {
+			fmt.Fprintf(os.Stderr, cliecho.Binary+": closing state database: %v\n", err)
+		}
+		if err := releaseJournal(); err != nil {
+			fmt.Fprintf(os.Stderr, cliecho.Binary+": releasing the state database lock: %v\n", err)
+		}
+	}()
+	mode, err := enterReadMode(ctx, *cfgPath, cfg, os.Stderr)
 	if err != nil {
-		return fail(fmt.Errorf("could not read the drives: %w", err))
+		return fail(err)
+	}
+
+	var resp apicontract.DrivesResponse
+	if mode.attached() {
+		resp, err = mode.client.ListDrives(ctx)
+		if err != nil {
+			return fail(mode.unanswered("what its drives say", err))
+		}
+	} else {
+		resp, err = service.New(cfg, journal, nil, nil).Drives(ctx)
+		if err != nil {
+			return fail(fmt.Errorf("could not read the drives: %w", err))
+		}
+		for i := range resp.Drives {
+			resp.Drives[i].RetndReadBytes, resp.Drives[i].RetndWrittenBytes, resp.Drives[i].RetndCountedSince = nil, nil, nil
+		}
+		if resp.Enabled {
+			fmt.Fprintln(os.Stderr, "note: these are the last readings on record; only the running engine knows whether a later attempt to read a drive failed, and why")
+		}
 	}
 	if *asJSON {
 		return printMediumJSON(resp)
@@ -43,6 +73,9 @@ func printDrives(resp apicontract.DrivesResponse) {
 		return
 	}
 	fmt.Printf("reader: %s\n", resp.Reader)
+	if resp.ReadAt != nil {
+		fmt.Printf("read_at: %s\n", *resp.ReadAt)
+	}
 	for _, m := range resp.Missing {
 		fmt.Printf("missing: %s: %s\n", m.What, m.Why)
 		if m.Allow != nil {
@@ -56,6 +89,9 @@ func printDrives(resp apicontract.DrivesResponse) {
 		fmt.Printf("%s (%s) %s\n", d.ID, d.Kind, d.Model)
 		fmt.Printf("  path: %s\n", d.Path)
 		fmt.Printf("  health: %s\n", d.Health)
+		if d.LastGoodReadAt != nil {
+			fmt.Printf("  last_good_read_at: %s\n", *d.LastGoodReadAt)
+		}
 		if d.ReadBytes != nil {
 			fmt.Printf("  read_bytes: %d\n", *d.ReadBytes)
 		}
