@@ -434,8 +434,13 @@ Archives are not pruned, and they are not unlimited either. Each one holds a cop
 `config/ssh_keys`, which is where the engine keeps the keys imported through the Web UI,
 and of `config/retained_copy_keys`, where it keeps the managed encryption keys, so an
 unbounded pile is an installer that multiplies private key material every time it
-runs. Past five, `install` refuses and names them: deleting one for you would take back
-the recoverability that moving rather than deleting is there to provide.
+runs. Once there are five, `install` refuses and names them: deleting one for you would take
+back the recoverability that moving rather than deleting is there to provide. `preflight` and
+`install` both check that before anything is stopped, so the deployment keeps running while you
+make room. If the archive itself fails after the stop (a full disk, say, or a folder that
+appeared in between), an upgrade starts the services that were running again before it exits,
+because it has only copied by then. A factory reset doesn't, because it may have moved part of
+the state already.
 
 If you turned on retained-copy encryption with a managed key, that key is a file under
 `config/retained_copy_keys`, beside `config.yaml`. The installer treats it like `ssh_keys`:

@@ -2309,6 +2309,137 @@ class TestTheStackIsStoppedBeforeItsStateMoves(unittest.TestCase):
         installer.stop_stack(args, remove=True)
 
 
+class TestTheArchiveLimitIsKnownBeforeTheStop(unittest.TestCase):
+    RUNNING: ClassVar[list[dict[str, str]]] = [
+        {"Service": "retnd", "State": "running"}, {"Service": "web-ui", "State": "running"}]
+
+    def deployment(self, *flags, archives, command="install", containers=RUNNING):
+        self.fx = Fixture(self)
+        self.args = self.fx.args(*flags, command=command)
+        self.containers = containers
+        if containers:
+            installer.stage_payload(self.args)
+            self.args.state_dir.mkdir(parents=True, exist_ok=True)
+            (self.args.state_dir / "state.db").write_text("SQLite format 3")
+        for number in range(archives):
+            (self.fx.prefix / f"archive-20261227-00000{number}").mkdir()
+        self.compose_calls, self.printed, self.on_stop = [], [], lambda: None
+        self.start_exit = 0
+
+    def fake_run(self, argv, **kwargs):
+        code, out = 0, ""
+        if argv[:2] == ["docker", "compose"]:
+            verb = next(word for word in argv if word in ("ps", "stop", "down", "start", "up"))
+            if verb == "ps":
+                out = "\n".join(json.dumps(c) for c in self.containers)
+            else:
+                self.compose_calls.append(argv[argv.index(verb):])
+            if verb in ("stop", "down"):
+                self.on_stop()
+            if verb == "start":
+                code = self.start_exit
+        return subprocess.CompletedProcess(argv, code, out, "")
+
+    def refusal(self, handler):
+        other_checks = {name: lambda preflight: None for name in dir(installer.Preflight)
+                        if name.startswith("check_") and name not in ("check_all", "check_archives")}
+        with unittest.mock.patch.multiple(
+                installer, run=self.fake_run, say=self.printed.append,
+                ensure_credentials=lambda a: None, diagnose_and_fix=lambda *a, **kw: {},
+                wait_for_engine_health=lambda *a: "healthy", provision_workflow_runner=lambda a: "",
+                probe_web_ui=lambda *a: {"index": 200, "ready": (200, "")},
+                wait_for_enrollment_notice=lambda a: ""), \
+                unittest.mock.patch.multiple(installer.Preflight, **other_checks):
+            return refusal_from(handler, self.args)
+
+    def verbs(self):
+        return [call[0] for call in self.compose_calls]
+
+    def assert_refused_over_the_limit(self, refusal):
+        self.assertIsNotNone(refusal, "five archives are there and it went on")
+        self.assertEqual(refusal.code, installer.EXIT_RUNTIME)
+        self.assertIn("5 archives are already under", refusal.message)
+        self.assertIn("archive-20261227-000004", refusal.message)
+        self.assertIn("remove the rest by hand", refusal.remedy)
+
+    def test_1886_preflight_refuses_with_five_archives(self):
+        self.deployment(archives=5, command="preflight")
+        self.assert_refused_over_the_limit(self.refusal(installer.cmd_preflight))
+        self.assertNotIn("==> Every prerequisite is satisfied.", self.printed)
+        self.assertEqual(self.compose_calls, [])
+
+    def test_1886_both_archiving_modes_refuse_without_stopping_anything(self):
+        for flags in (["--mode", "upgrade"], ["--mode", "factory-reset", "--confirm-factory-reset"]):
+            with self.subTest(flags=flags):
+                self.deployment(*flags, archives=5)
+                self.assert_refused_over_the_limit(self.refusal(installer.cmd_install))
+                self.assertEqual(self.compose_calls, [], "the deployment was taken down for a refusal")
+
+    def test_1886_four_archives_change_nothing(self):
+        self.deployment(archives=4, command="preflight")
+        self.assertIsNone(self.refusal(installer.cmd_preflight))
+        self.deployment("--mode", "upgrade", archives=4)
+        self.assertIsNone(self.refusal(installer.cmd_install))
+        self.assertEqual(self.verbs(), ["stop", "up"])
+        self.assertEqual(len(installer.existing_archives(self.fx.prefix)), 5)
+
+    def test_1886_a_run_that_archives_nothing_does_not_care_about_the_limit(self):
+        self.deployment(archives=5, command="preflight", containers=[])
+        self.assertIsNone(self.refusal(installer.cmd_preflight))
+
+    def test_1886_mode_fresh_still_refuses_over_the_install_that_is_here(self):
+        self.deployment("--mode", "fresh", archives=5)
+        self.assertEqual(self.refusal(installer.cmd_install).code, installer.EXIT_EXISTING_INSTALL)
+
+    def test_1886_an_archive_that_appears_in_between_does_not_keep_the_deployment_down(self):
+        self.deployment("--mode", "upgrade", archives=4)
+        self.on_stop = (self.fx.prefix / "archive-20261227-000004").mkdir
+        self.assert_refused_over_the_limit(self.refusal(installer.cmd_install))
+        self.assertEqual(self.compose_calls, [["stop"], ["start", "retnd", "web-ui"]])
+
+    def failed_copy(self, handler=installer.cmd_install):
+        with unittest.mock.patch.object(installer.shutil, "copy2",
+                                        side_effect=OSError(28, "No space left on device")):
+            return self.refusal(handler)
+
+    def test_1886_a_copy_that_fails_after_the_stop_starts_the_deployment_again(self):
+        self.deployment("--mode", "upgrade", archives=0)
+        refusal = self.failed_copy()
+        self.assertEqual(refusal.code, installer.EXIT_RUNTIME)
+        self.assertIn("No space left on device", refusal.message)
+        self.assertEqual(self.compose_calls, [["stop"], ["start", "retnd", "web-ui"]])
+
+    def test_1886_only_what_was_running_is_started_again(self):
+        self.deployment("--mode", "upgrade", archives=0, containers=[
+            {"Service": "retnd", "State": "running"}, {"Service": "web-ui", "State": "exited"}])
+        self.failed_copy()
+        self.assertEqual(self.compose_calls, [["stop"], ["start", "retnd"]])
+
+        self.deployment("--mode", "upgrade", archives=0, containers=[{"Service": "retnd", "State": "exited"}])
+        self.failed_copy()
+        self.assertEqual(self.compose_calls, [["stop"]], "it was down before the upgrade")
+
+    def test_1886_a_container_that_was_restarting_is_started_again_too(self):
+        self.deployment("--mode", "upgrade", archives=0, containers=[
+            {"Service": "retnd", "State": "restarting"}, {"Service": "web-ui", "State": "running"}])
+        self.failed_copy()
+        self.assertEqual(self.compose_calls, [["stop"], ["start", "retnd", "web-ui"]])
+        self.assertIn("2 container(s), 1 running", "\n".join(self.printed))
+
+    def test_1886_a_start_that_fails_too_says_so_and_keeps_the_first_reason(self):
+        self.deployment("--mode", "upgrade", archives=0)
+        self.start_exit = 1
+        self.assertIn("No space left on device", self.failed_copy().message)
+        self.assertIn("did not start again", "\n".join(self.printed))
+
+    def test_1886_a_factory_reset_that_fails_half_way_starts_nothing(self):
+        self.deployment("--mode", "factory-reset", "--confirm-factory-reset", archives=0)
+        with unittest.mock.patch.object(installer.shutil, "move",
+                                        side_effect=OSError(28, "No space left on device")):
+            self.assertIsNotNone(self.refusal(installer.cmd_install))
+        self.assertEqual(self.verbs(), ["down"])
+
+
 class TestTheEngineOwnedConfigDirectories(unittest.TestCase):
     """The engine refuses an SSH key when any directory in its ancestry is
     group- or world-writable, and it named config/ssh_keys, then config,
