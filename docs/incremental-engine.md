@@ -263,7 +263,7 @@ anything the baseline page does not. Nothing is gated.
 | retention apply, seconds | 0.54 (0.50 to 0.56) | 19.08 (17.20 to 21.45) | 7.11 (6.72 to 7.31) |
 | restore throughput, MB/s | 96.5 (91.1 to 103.9) | 28.8 (25.0 to 33.1) | 3.5 (3.0 to 4.2) |
 
-None of these figures come from a NAS. I ran two of the sizes once each on one NAS with
+None of these figures come from a NAS. I have one recorded run each of two sizes on one NAS with
 spinning disks (one RAID1 array of two 2 TB disks, a container with 3 CPUs and 2 GiB, a box doing other
 work, so indicative): 990,000 files took about 579 seconds the first time and
 about 949 on the next run, and 99,000 files took about 32 and 29
@@ -370,7 +370,7 @@ I also recorded runs inside a hard 2 GiB limit with no swap on the benchmark hos
 2026-12-26). At a million entries 3 of 3 runs finished, peaking at 783 to 795 MiB, before a verify let go of the
 directories it had read (#1875), and with that change 3 of 3 runs finished, peaking at 781 to 855 MiB. The change
 lowers what the later run holds but not the peak, which full maintenance sets. At three million entries, with the
-change, 2 of 3 runs finished, peaking at 1791 to 1997 MiB, and the kernel killed the third in
+change, 2 of 3 runs finished, peaking at 1792 to 1997 MiB, and the kernel killed the third in
 full maintenance. So 2 GiB isn't enough for three million small files: a run can finish, and
 it can't be counted on. Those are one set in a test process, and the whole daemon needs more. I'd
 give a tree of that size 3 GiB, which I haven't run
@@ -387,7 +387,9 @@ MiB), 100,000 entries that are nearly all directories in 512 MiB were killed thr
 of three within 11 seconds, 500,000 in 1 GiB finished once in three (peaking at 537 MiB),
 and a million in 2 GiB finished twice in two (peaking at 981 and 1021 MiB). So on a host
 with many CPUs, add up to 24 MiB for every CPU above 4 to the container, or give it a
-cpuset of 4 to 8 CPUs, and read the sizes above as 4 CPU numbers. I ran both pieces of
+cpuset of 4 to 8 CPUs. The sizes from the diagnosis runs above (512 MiB, 1 GiB, 1.5 GiB and the first
+three runs of a million in 2 GiB) are 4 CPU numbers, and the recorded runs in 2 GiB at one and three million are 8 CPU
+numbers. I ran both pieces of
 advice on that host the same day. With 28 CPUs visible and 24 MiB for each CPU above 4
 added, 100,000 mostly-directory entries in 1088 MiB (512 plus 576) finished three times out
 of three, peaking at 632, 596 and 599 MiB, and 500,000 in 1600 MiB (1 GiB plus 576)
@@ -1364,7 +1366,7 @@ Stated as limitations rather than left to be discovered:
   on a reference host and quoted where the engine is chosen. The run (#1706) was
   recorded once on MERCURY (arm64, 8 CPUs, its Docker disk on an external drive) and
   the numbers above are its medians. Beside it there are the runs inside a 2 GiB limit on the
-  same host, up to three million entries, and one run each of two sizes on one NAS with one array of spinning
+  same host, up to three million entries, and one recorded run each of two sizes on one NAS with one array of spinning
   disks. No other NAS or array was measured, and memory past three million entries is
   extrapolated. The enumeration figures in ADR 0008 were taken on a laptop and are not a
   NAS-class answer.

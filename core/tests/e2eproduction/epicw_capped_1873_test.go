@@ -219,7 +219,7 @@ func TestTheBaselineDocQuotesTheCappedRuns_1873(t *testing.T) {
 				for _, phase := range rec.Phases {
 					if phase.Name == name {
 						took = append(took, phase.Seconds)
-						held = append(held, float64(phase.AnonPeakBytes>>20))
+						held = append(held, float64(phase.AnonPeakBytes)/epicWBytesPerMiB)
 					}
 				}
 			}
@@ -263,7 +263,7 @@ func TestTheEngineDocSaysWhatTheCappedRunsShowed_1873(t *testing.T) {
 
 		_, lowest, highest := epicWSpread(records, epicWPeakRSS)
 
-		want := fmt.Sprintf("%d of %d runs finished, peaking at %d to %d MiB", finished, len(records), lowest>>20, highest>>20)
+		want := fmt.Sprintf("%d of %d runs finished, peaking at %.0f to %.0f MiB", finished, len(records), float64(lowest)/epicWBytesPerMiB, float64(highest)/epicWBytesPerMiB)
 		if !strings.Contains(doc, want) {
 			t.Errorf("%s does not say %q for %s, which is what the records hold", epicWEngineDocPath, want, group.label)
 		}

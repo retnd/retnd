@@ -173,15 +173,15 @@ times a second, so a short spike can be missed):
 
 | runs | first run | steady-state run | retention apply | full maintenance | restore |
 |---|---|---|---|---|---|
-| `wide-1m` before #1875 | 761 | 690 | 735 | 786 | 620 |
-| `wide-1m` with #1875 | 735 | 439 | 477 | 814 | 653 |
-| `wide-3m` with #1875 | 1591 | 884 | 946 | 1919 | 1537 |
+| `wide-1m` before #1875 | 762 | 690 | 736 | 787 | 621 |
+| `wide-1m` with #1875 | 736 | 439 | 478 | 815 | 654 |
+| `wide-3m` with #1875 | 1591 | 884 | 946 | 1920 | 1537 |
 
 #1875 shows up in the steady-state run and the retention apply, which both read back what is
 stored. It doesn't bring the whole workload's peak down, because full maintenance holds at
 least as much and didn't change. From `wide-1m` to `wide-3m` the median peak grows by 0.56 KiB per entry, and three million
-entries took a median of 1907 MiB. That's less than the 2.3 GiB the operator formula gives, and still
-too much for this container. The three runs peaked at 1,792, 1,919 and 2,011 MiB of anonymous memory, all in full
+entries took a median of 1,908 MiB. That's less than the 2.3 GiB the operator formula gives, and still
+too much for this container. The three runs peaked at 1,792, 1,920 and 2,011 MiB of anonymous memory, all in full
 maintenance, and the last one was killed there. So 2 GiB isn't enough for three million
 entries: a run can finish, and it can't be counted on. The two backups and the retention apply had
 finished in all three. I didn't open the killed run's repository afterwards. The
@@ -198,7 +198,8 @@ writes the record shares the limit (at most 36 MiB resident), which is why a run
 a record with the phase it was in. The runs are also slower than the baseline's: the first
 `wide-1m` run took a median of 207 seconds before #1875, against 117.6 without a
 limit. At most 2 GiB of the 4 GB source can stay cached here, so each phase
-reads from the disk again, and the records hold the bytes it read.
+reads from the disk again, and the records hold the bytes it read. The second `wide-3m` run read
+138 GB in its first backup where the first one read 20 GB, and I don't know why.
 
 `wide-3m` took about 25 GB of disk at once, not three times its 12 GB. MERCURY had about 38 GB and
 3.6 million inodes free, and three copies of three million files fit in neither. So the harness removes the source after maintenance
@@ -211,9 +212,9 @@ Nothing here is gated.
 
 ## On spinning disks
 
-One run each of `wide-100k` and `wide-1m` on HIGARA on 2026-12-26: a UGREEN NAS (linux/amd64, Pentium
+One recorded run each of `wide-100k` and `wide-1m` on HIGARA on 2026-12-26: a UGREEN NAS (linux/amd64, Pentium
 Gold 8505) with the work tree on md2, a RAID1 of two 2 TB spinning disks (WD20EARX and
-WD20EFAX) under LVM and ext4. The container had 3 CPUs, 2 GiB and no swap. Both runs
+WD20EFAX) under LVM and ext4. The container had 3 CPUs, 2 GiB and no swap. Both
 finished.
 
 | workload | first run, s | steady-state run, s | retention apply, s | full maintenance, s | restore, s | peak resident memory, bytes |
@@ -221,7 +222,7 @@ finished.
 | `wide-100k` | 32 | 29 | 13 | 1 | 34 | 301174784 |
 | `wide-1m` | 579 | 949 | 217 | 8 | 697 | 873615360 |
 
-**Read these as indicative.** It's one NAS, one array and one run per size, on a box that was
+**Read these as indicative.** It's one NAS, one array and one recorded run per size, on a box that was
 serving other containers at the time. They measured commit `7ee5bc682`, which doesn't have #1875. They
 aren't a baseline, they aren't comparable with MERCURY's as a benchmark, and nothing is gated on them. The larger pair of
 disks in the same box, other arrays and other NAS models weren't measured.
@@ -230,7 +231,7 @@ The page cache would have hidden the disk, and I can't drop a shared host's cach
 timed phase the harness flushes the filesystem and asks the kernel to let go of every file
 under the work tree. The records hold what stayed cached (at most 1.1 MB for `wide-100k`, 242 to
 312 MB for `wide-1m`) and how many bytes each phase read from the disk, and both backup
-runs read at least the whole source from it. The kernel's cache of directory entries and
+runs of each read at least as many bytes as the source holds. The kernel's cache of directory entries and
 inodes doesn't go away like that, so a run after a reboot could be slower still.
 
 The records are `higara-2gib-wide-100k.jsonl` and `higara-2gib-wide-1m.jsonl`. I ran `wide-100k` twice and
@@ -256,7 +257,8 @@ entries) on every gate. It asserts, and times nothing:
 
 `TestTheEpicWSmokeModeTimesNothing` fails if the smoke files read a clock, a
 heap sampler or the process's resident size. All measurement lives in
-`core/tests/e2eproduction/epicw_measure_full_test.go`, behind the
+`epicw_measure_full_test.go`, `epicw_capped_full_test.go` (the memory limit) and
+`epicw_evict_linux_test.go` (the page cache and the disk reads) in `core/tests/e2eproduction`, behind the
 `kopiabench` build tag, so the ordinary `go test ./...` cannot reach it.
 
 ## Running it
@@ -318,5 +320,7 @@ The spinning-disk runs are the same test built for amd64, with `RETND_W24_EVICT=
 eviction, in a container started with `--memory 2g --memory-swap 2g --cpus 3` and a volume on the
 array.
 
-Every record carries `workloads_before_in_process`, which has to be `0` for the
-resident-memory figure to mean anything.
+Every record of a run that finished carries `workloads_before_in_process` (inside `run` in the
+records of this section), which has to be `0` for the resident-memory figure to mean anything. The killed
+`wide-3m` run's record doesn't have it, because the process died before it wrote its counters. Each
+run here starts a process of its own, so its peak is still that of one workload.
