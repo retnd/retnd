@@ -697,6 +697,8 @@ type BackupSet struct {
 	// time rather than on average.
 	VerificationSamplePercentConfig int `yaml:"verification_sample_percent,omitempty"`
 
+	MaxEntries int `yaml:"max_entries,omitempty"`
+
 	// VerificationFullEvery is how often this set's restore points get a
 	// FULL content read regardless of the level above, and
 	// VerificationRestoreDrillEvery is how often one gets an actual

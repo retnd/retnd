@@ -729,6 +729,22 @@
       }
     },
     {
+      "field": "sources[].backup_sets[].max_entries",
+      "yaml_path": "sources[].backup_sets[].max_entries",
+      "cli_flags": ["backup-set create --max-entries", "backup-set patch --max-entries"],
+      "env": [],
+      "type": "int (1 or more)",
+      "default": "no ceiling",
+      "required": false,
+      "scope": "backup_set",
+      "description": "The most files and directories one run of an incremental set may hold. A run that finds more stops with SNAPSHOT_ENTRY_CEILING_EXCEEDED and stores no restore point.",
+      "ui": {
+        "configurable": true,
+        "location": "Backup set detail > Configuration; Add backup set > Verification",
+        "recommendation": "keep"
+      }
+    },
+    {
       "field": "sources[].backup_sets[].verification_sample_percent",
       "yaml_path": "sources[].backup_sets[].verification_sample_percent",
       "cli_flags": [],

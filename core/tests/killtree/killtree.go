@@ -102,7 +102,7 @@ type Child struct {
 	err error
 }
 
-func StartChild(t *testing.T, name string, env ...string) *Child {
+func StartChild(t *testing.T, testBinary, name string, env ...string) *Child {
 	t.Helper()
 
 	limit := 2 * time.Hour
@@ -113,7 +113,7 @@ func StartChild(t *testing.T, name string, env ...string) *Child {
 	ended := make(chan struct{})
 	c := &Child{
 		Ended: ended,
-		cmd:   exec.Command(os.Args[0], "-test.run=^"+name+"$", "-test.v", "-test.timeout="+limit.String()),
+		cmd:   exec.Command(testBinary, "-test.run=^"+name+"$", "-test.v", "-test.timeout="+limit.String()),
 	}
 	c.cmd.Env = append(os.Environ(), env...)
 	c.cmd.Stdout, c.cmd.Stderr = &c.out, &c.out

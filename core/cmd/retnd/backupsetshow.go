@@ -197,6 +197,7 @@ func backupSetToWire(s service.BackupSet) apicontract.BackupSet {
 		SourceConsistency:                    s.SourceConsistency,
 		VerificationLevel:                    s.VerificationLevel,
 		VerificationSamplePercent:            s.VerificationSamplePercent,
+		MaxEntries:                           s.MaxEntries,
 		VerificationFullEverySeconds:         int64(s.VerificationFullEvery / time.Second),
 		VerificationRestoreDrillEverySeconds: int64(s.VerificationRestoreDrillEvery / time.Second),
 		SourceMountPrefix:                    s.SourceMountPrefix,
@@ -263,6 +264,9 @@ func printBackupSetDetail(s service.BackupSet) {
 	}
 	if s.VerificationSamplePercent != 0 {
 		fmt.Printf("  verification_sample_percent: %d\n", s.VerificationSamplePercent)
+	}
+	if s.MaxEntries != 0 {
+		fmt.Printf("  max_entries: %d\n", s.MaxEntries)
 	}
 	if s.VerificationFullEvery != 0 {
 		fmt.Printf("  verification_full_every: %s\n", s.VerificationFullEvery)

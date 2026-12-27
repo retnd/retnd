@@ -559,7 +559,8 @@ const SETS: BackupSet[] = [
       verificationLevel: "content_sample",
       verificationSamplePercent: 5,
       verificationFullEverySeconds: 7 * 24 * 3600,
-      verificationRestoreDrillEverySeconds: 30 * 24 * 3600
+      verificationRestoreDrillEverySeconds: 30 * 24 * 3600,
+      maxEntries: null
     }
   },
   {
@@ -601,7 +602,8 @@ const SETS: BackupSet[] = [
       verificationLevel: "structural",
       verificationSamplePercent: null,
       verificationFullEverySeconds: null,
-      verificationRestoreDrillEverySeconds: null
+      verificationRestoreDrillEverySeconds: null,
+      maxEntries: null
     },
     // The same key as the set above, so the listing has a row that is
     // genuinely used by two sets: "used by nothing" and "used by four
@@ -671,7 +673,8 @@ const SETS: BackupSet[] = [
       verificationLevel: "content_full",
       verificationSamplePercent: null,
       verificationFullEverySeconds: 24 * 3600,
-      verificationRestoreDrillEverySeconds: 0
+      verificationRestoreDrillEverySeconds: 0,
+      maxEntries: null
     },
     // The set on a key this deployment does not manage: a mounted or
     // hand-provisioned key.file resolves to no store id, and "" is the
@@ -2464,7 +2467,8 @@ function mockBackupSetFromCreateRequest(req: CreateBackupSetRequest): BackupSet 
             verificationSamplePercent: req.verificationSamplePercent ?? null,
             verificationFullEverySeconds: req.verificationFullEverySeconds ?? null,
             verificationRestoreDrillEverySeconds:
-              req.verificationRestoreDrillEverySeconds ?? null
+              req.verificationRestoreDrillEverySeconds ?? null,
+            maxEntries: req.maxEntries || null
           }
         : null
   };
@@ -5552,7 +5556,7 @@ export function createMockApi(
         found.pollIntervalSeconds = patch.pollIntervalSeconds === 0 ? null : patch.pollIntervalSeconds;
         found.effectivePollIntervalSeconds = found.pollIntervalSeconds ?? 15 * 60;
       }
-      // EPIC K's four editable incremental settings (issue #788),
+      // EPIC K's editable incremental settings (issue #788),
       // applied for the reason every field above is: a configuration
       // card that sent the wrong field, or sent one it should have left
       // alone, has to be visible in the dev server and in the browser
@@ -5574,6 +5578,7 @@ export function createMockApi(
         if (patch.verificationRestoreDrillEverySeconds !== undefined) {
           incremental.verificationRestoreDrillEverySeconds = patch.verificationRestoreDrillEverySeconds;
         }
+        if (patch.maxEntries !== undefined) incremental.maxEntries = patch.maxEntries || null;
       }
       return delay({ ...found });
     },
@@ -5816,7 +5821,8 @@ export function createMockApi(
           verificationLevel: "content_sample",
           verificationSamplePercent: 5,
           verificationFullEverySeconds: 7 * 86_400,
-          verificationRestoreDrillEverySeconds: 30 * 86_400
+          verificationRestoreDrillEverySeconds: 30 * 86_400,
+          maxEntries: null
         },
         includePatterns: [],
         validations: [],

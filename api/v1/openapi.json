@@ -2194,6 +2194,11 @@
             "description": "The sample size a content_sample verification reads, 0 for a set that configures none.",
             "x-go-omitempty": true
           },
+          "max_entries": {
+            "type": "integer",
+            "description": "The most files and directories one run of this set may hold, 0 for a set with no ceiling.",
+            "x-go-omitempty": true
+          },
           "verification_full_every_seconds": {
             "type": "integer",
             "format": "int64",
@@ -3509,6 +3514,12 @@
             "x-go-omitempty": true,
             "x-go-pointer": true
           },
+          "max_entries": {
+            "type": "integer",
+            "description": "The most files and directories one run of an incremental set may hold. A run that finds more stops with SNAPSHOT_ENTRY_CEILING_EXCEEDED at the start of its operation error, stores no restore point and leaves the earlier ones as they are. Omitted or 0 means no ceiling. Refused for an artifact set.",
+            "x-go-pointer": true,
+            "x-go-omitempty": true
+          },
           "verification_full_every_seconds": {
             "type": "integer",
             "format": "int64",
@@ -4357,6 +4368,12 @@
           "verification_sample_percent": {
             "type": "integer",
             "description": "Change the sampled verification's size, 1 to 100.",
+            "x-go-pointer": true,
+            "x-go-omitempty": true
+          },
+          "max_entries": {
+            "type": "integer",
+            "description": "Change the most files and directories one run may hold; 0 takes the ceiling away.",
             "x-go-pointer": true,
             "x-go-omitempty": true
           },

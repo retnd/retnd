@@ -620,6 +620,12 @@ Two additions to `BackupSetSpec`, both backward compatible:
   `0` ("never"). On the wire nothing changes: the same integers, still
   optional.
 
+Added in #1871, backward compatible: `max_entries` on `BackupSet`, `BackupSetSpec` and
+`UpdateBackupSetRequest`, the most files and directories one incremental run may hold. Left out
+means no ceiling, and `0` in an update takes one away. A run over it ends as a failed
+operation whose error starts with `SNAPSHOT_ENTRY_CEILING_EXCEEDED`. That code is not an
+`ErrorCode`: no request is refused with it.
+
 ## Recorded decision: EPIC K adds six reads and no mutating route
 
 The incremental engine's operator surface (#788) grows six **read** routes:

@@ -27,7 +27,7 @@
     },
     {
       "path": "ui/shared/src/pages/backupSetCommands.ts",
-      "sha256": "eba633c0a444e6c6fd26c6a5a191e7e6d500e1f57f9c214443789c399a82eae1"
+      "sha256": "eeee221d470ade4b987746e9d92da3076b41c78f5c62d08b739e6907859cf30b"
     },
     {
       "path": "ui/shared/src/pages/destinationConfigureCommands.ts",
@@ -51,7 +51,7 @@
     },
     {
       "path": "ui/shared/src/test/cliTwins.test.ts",
-      "sha256": "633fa2cfcb985d85c99ef1b60b7d97d22d4bdc4c78ef0a680060c920286ce1a7"
+      "sha256": "2086533b0d55025344df31e73ae18c6e8fef16b265a6ea700d8b63e924b68d61"
     }
   ],
   "twins": [
@@ -929,7 +929,7 @@
       "module": "pages/backupSetCommands",
       "fn": "backupSetCreateCommand",
       "case": "a directory, every verification budget",
-      "line": "retnd backup-set create api/photos --remote-path /srv/photos --local-path /data/backups/photos --completion-strategy marker --include '*.jpg,*.raw' --engine kopia --repository-domain primary-nas --source-consistency live_best_effort --verification-level content_sample --verification-sample-percent 5 --verification-full-every 168h --verification-restore-drill-every 720h --remote-type local --disabled --read-only --run"
+      "line": "retnd backup-set create api/photos --remote-path /srv/photos --local-path /data/backups/photos --completion-strategy marker --include '*.jpg,*.raw' --engine kopia --repository-domain primary-nas --source-consistency live_best_effort --verification-level content_sample --verification-sample-percent 5 --verification-full-every 168h --verification-restore-drill-every 720h --max-entries 500000 --remote-type local --disabled --read-only --run"
     },
     {
       "module": "pages/backupSetCommands",

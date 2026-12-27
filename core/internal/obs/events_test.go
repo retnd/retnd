@@ -51,6 +51,7 @@ var eventNameCases = []struct {
 	{"EventRetentionHold", EventRetentionHold, "retention_hold"},
 	{"EventSnapshotRetentionApply", EventSnapshotRetentionApply, "snapshot_retention_apply"},
 	{"EventSnapshotRestorePointUnfinished", EventSnapshotRestorePointUnfinished, "snapshot_restore_point_unfinished"},
+	{"EventSnapshotMemoryWarning", EventSnapshotMemoryWarning, "snapshot_memory_warning"},
 	{"EventRepositoryMaintenance", EventRepositoryMaintenance, "repository_maintenance"},
 	{"EventRetry", EventRetry, "retry"},
 	{"EventCycleOverran", EventCycleOverran, "cycle_overran"},

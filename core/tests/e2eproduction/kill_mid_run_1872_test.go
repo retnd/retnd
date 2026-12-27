@@ -15,7 +15,7 @@ import (
 	"github.com/retnd/retnd/core/internal/repomaintenance"
 	"github.com/retnd/retnd/core/internal/snapshotlifecycle"
 	"github.com/retnd/retnd/core/internal/state"
-	"github.com/retnd/retnd/core/internal/testenv/killtree"
+	"github.com/retnd/retnd/core/tests/killtree"
 )
 
 const (
@@ -94,7 +94,7 @@ func (d *deployment) killRunAfterPacks(t *testing.T, runID string, packs int) {
 
 	before, _ := d.dataPacks(t)
 
-	child := killtree.StartChild(t, "TestKillMidRunChildProcess_1872", killMidRunRootEnv+"="+d.root, killMidRunIDEnv+"="+runID)
+	child := killtree.StartChild(t, os.Args[0], "TestKillMidRunChildProcess_1872", killMidRunRootEnv+"="+d.root, killMidRunIDEnv+"="+runID)
 
 	for {
 		select {

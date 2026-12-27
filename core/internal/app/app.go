@@ -43,6 +43,7 @@ package app
 
 import (
 	"context"
+	"io/fs"
 	"strings"
 	"sync"
 	"time"
@@ -368,6 +369,10 @@ type Service struct {
 	// as a struct literal (which is every test double in this package)
 	// leaves it nil and gets the refusal.
 	Repositories backupengine.Engine
+
+	MachineRoot fs.FS
+
+	OnMemoryWarning func(set model.BackupSetID, warning string)
 
 	MaintenanceOwner backupengine.MaintenanceOwner
 

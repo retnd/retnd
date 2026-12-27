@@ -42,6 +42,7 @@ export function backupSetCreateCommand(args: {
   verificationSamplePercent?: number;
   verificationFullEverySeconds?: number;
   verificationRestoreDrillEverySeconds?: number;
+  maxEntries?: number;
   disabled?: boolean;
   readOnly?: boolean;
   run?: boolean;
@@ -76,6 +77,7 @@ export function backupSetCreateCommand(args: {
   if (args.verificationFullEverySeconds !== undefined) words.push("--verification-full-every", goSeconds(args.verificationFullEverySeconds));
   if (args.verificationRestoreDrillEverySeconds !== undefined)
     words.push("--verification-restore-drill-every", goSeconds(args.verificationRestoreDrillEverySeconds));
+  if (args.maxEntries !== undefined) words.push("--max-entries", String(args.maxEntries));
   flag("remote-type", args.remoteType);
   if (args.disabled) words.push("--disabled");
   if (args.readOnly) words.push("--read-only");

@@ -22,7 +22,7 @@ import (
 	"github.com/retnd/retnd/core/internal/backupengine"
 	"github.com/retnd/retnd/core/internal/model"
 	"github.com/retnd/retnd/core/internal/repomaintenance"
-	"github.com/retnd/retnd/core/internal/testenv/killtree"
+	"github.com/retnd/retnd/core/tests/killtree"
 )
 
 const maintenanceKillChildEnv = "RETND_1872_MAINTENANCE_CHILD"
@@ -234,7 +234,7 @@ func (f *maintenanceKillFixture) runChild(t *testing.T) string {
 		t.Fatal(err)
 	}
 
-	out, err := killtree.StartChild(t, "TestMaintenanceKillChildProcess_1872", maintenanceKillChildEnv+"="+string(encoded)).Wait()
+	out, err := killtree.StartChild(t, os.Args[0], "TestMaintenanceKillChildProcess_1872", maintenanceKillChildEnv+"="+string(encoded)).Wait()
 	if err == nil {
 		return ""
 	}

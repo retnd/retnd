@@ -369,6 +369,7 @@ type backupSetFlags struct {
 	sourceConsistency             *string
 	verificationLevel             *string
 	verificationSamplePercent     *int
+	maxEntries                    *int
 	verificationFullEvery         *time.Duration
 	verificationRestoreDrillEvery *time.Duration
 
@@ -520,6 +521,7 @@ func declareBackupSetFlags() *backupSetFlags {
 	f.sourceConsistency = fs.String("source-consistency", "", `create, patch: what the operator has arranged around this source while a run reads it, one of "live_best_effort" (the default and the weakest claim), "externally_quiesced" or "external_snapshot"`)
 	f.verificationLevel = fs.String("verification-level", "", `create, patch: how far this set's restore points are proven, one of "structural" (the default), "content_sample", "content_full" or "restore_drill"`)
 	f.verificationSamplePercent = fs.Int("verification-sample-percent", 0, `create, patch: what percentage of a snapshot's files a "content_sample" verification reads back, 1 to 100; unset takes the engine's own default`)
+	f.maxEntries = fs.Int("max-entries", 0, "create, patch: the most files and directories one run of an incremental set may hold; a run that finds more stops and stores nothing. 0 is no ceiling, which is the default")
 	f.verificationFullEvery = fs.Duration("verification-full-every", 0, "create, patch: how often a FULL read-back is performed regardless of the level above; 0 is never, which is the default")
 	f.verificationRestoreDrillEvery = fs.Duration("verification-restore-drill-every", 0, "create, patch: how often a real restore of this set is performed and compared; 0 is never, which is the default. A drill reads the whole snapshot back, so this is a budget rather than a preference")
 
@@ -688,6 +690,9 @@ func backupSetCreateRequest(f *backupSetFlags, given map[string]bool, sourceName
 	}
 	if given["verification-sample-percent"] {
 		req.VerificationSamplePercent = new(*f.verificationSamplePercent)
+	}
+	if given["max-entries"] {
+		req.MaxEntries = new(*f.maxEntries)
 	}
 	if given["verification-full-every"] {
 		req.VerificationFullEvery = new(*f.verificationFullEvery)
@@ -1336,6 +1341,9 @@ func buildBackupSetPatch(f *backupSetFlags) (service.UpdateBackupSetRequest, boo
 		case "verification-sample-percent":
 			v := *f.verificationSamplePercent
 			req.VerificationSamplePercent = &v
+		case "max-entries":
+			v := *f.maxEntries
+			req.MaxEntries = &v
 		case "verification-full-every":
 			v := *f.verificationFullEvery
 			req.VerificationFullEvery = &v

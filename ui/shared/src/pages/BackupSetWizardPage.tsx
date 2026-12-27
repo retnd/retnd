@@ -272,6 +272,7 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
   const verificationLevel = pickedLevel ?? suggestion?.verificationLevel ?? null;
   const [editedSample, setSamplePercent] = useState<string | null>(null);
   const samplePercent = editedSample ?? (suggestion ? String(suggestion.verificationSamplePercent) : "");
+  const [maxEntries, setMaxEntries] = useState("");
   const [editedFull, setFullEveryDays] = useState<string | null>(null);
   const fullEveryDays = editedFull ?? (suggestion ? String(suggestion.verificationFullEverySeconds / 86_400) : "");
   const [editedDrill, setDrillEveryDays] = useState<string | null>(null);
@@ -596,7 +597,11 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
     // something that is not a number, which optionalCount would drop on
     // the floor and silently inherit instead (see its own doc).
     !incremental ||
-      (isBudgetField(samplePercent) && isBudgetField(fullEveryDays) && isBudgetField(drillEveryDays)),
+      (isBudgetField(samplePercent) &&
+        isBudgetField(fullEveryDays) &&
+        isBudgetField(drillEveryDays) &&
+        isBudgetField(maxEntries) &&
+        Number.isSafeInteger(Number(maxEntries))),
     incremental || (localDestination.trim() !== "" && (acknowledged || readOnlyEffective)),
     // 8 Review. Nothing is typed here; what makes it finished is that
     // the flow can actually be committed, which is the same question the
@@ -844,7 +849,8 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
               // reach the wire.
               verificationSamplePercent: optionalCount(samplePercent),
               verificationFullEverySeconds: optionalDays(fullEveryDays),
-              verificationRestoreDrillEverySeconds: optionalDays(drillEveryDays)
+              verificationRestoreDrillEverySeconds: optionalDays(drillEveryDays),
+              maxEntries: optionalCount(maxEntries)
             }
           : {})
       };
@@ -1953,6 +1959,20 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
                         " level on a schedule."}
                     </WarningBanner>
                   </div>
+                  <div
+                    data-testid="max-entries-field"
+                    style={{ marginTop: 16, display: "flex", flexDirection: "column", gap: 6, maxWidth: 420 }}
+                  >
+                    <Field
+                      label="Most files and directories in one run"
+                      value={maxEntries}
+                      onChange={setMaxEntries}
+                      mono
+                    />
+                    <span style={{ fontSize: "var(--text-sm)", color: "var(--text-3)" }}>
+                      A run that finds more stops and stores no restore point. Leave this empty for no ceiling.
+                    </span>
+                  </div>
                 </>
               ) : (
                 <>
@@ -2274,7 +2294,10 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
                       ? [
                           verificationLevel === null ? "the engine's answer" : VERIFICATION_COPY[verificationLevel].name,
                           samplePercent.trim() === "" ? "sample inherited" : samplePercent.trim() + "% sampled",
-                          fullEveryDays.trim() === "" ? "cadence inherited" : "every file every " + fullEveryDays.trim() + " days"
+                          fullEveryDays.trim() === "" ? "cadence inherited" : "every file every " + fullEveryDays.trim() + " days",
+                          Number(maxEntries) > 0
+                            ? "at most " + Number(maxEntries).toLocaleString() + " files and directories"
+                            : "no entry ceiling"
                         ]
                       : ["checksum on arrival"]
                   }
@@ -2420,6 +2443,7 @@ export function BackupSetWizardPage({ readOnly, firstRun = false, onFirstRunComp
                       verificationSamplePercent: incremental ? optionalCount(samplePercent) : undefined,
                       verificationFullEverySeconds: incremental ? optionalDays(fullEveryDays) : undefined,
                       verificationRestoreDrillEverySeconds: incremental ? optionalDays(drillEveryDays) : undefined,
+                      maxEntries: incremental ? optionalCount(maxEntries) : undefined,
                       readOnly: readOnlyEffective
                     })
                   ]}
@@ -2588,7 +2612,7 @@ function Field(
 ) {
   const { label, mono, span, help } = props;
   const style = span ? { gridColumn: "1 / -1", maxWidth: 420 } : undefined;
-  const className = "input" + (mono ? " input--mono" : "");
+  const className = "input input--strong-edge" + (mono ? " input--mono" : "");
   const input = (helpId?: string) =>
     "onChange" in props && props.onChange ? (
       <input

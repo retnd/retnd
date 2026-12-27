@@ -375,6 +375,7 @@ export interface IncrementalSettings {
   /** How often a run performs a restore drill, in seconds. Same 0 / null
    *  distinction as the cadence above. */
   verificationRestoreDrillEverySeconds: number | null;
+  maxEntries: number | null;
 }
 
 /** One pinned host key, in the two strings an operator compares against

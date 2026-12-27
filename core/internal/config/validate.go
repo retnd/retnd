@@ -648,6 +648,10 @@ func (v *validator) resolveBackupSetEngine(path string, bs *BackupSet) bool {
 
 	v.resolveVerificationCadence(path, bs)
 
+	if bs.MaxEntries < 0 {
+		v.addf("%s: max_entries is %d; it is the most files and directories one run may hold and must be 1 or more, or omitted for no ceiling", path, bs.MaxEntries)
+	}
+
 	v.resolveSourceIdentity(path, bs)
 
 	return true
@@ -670,6 +674,7 @@ func (v *validator) refuseIncrementalKeys(path string, bs *BackupSet) {
 		{"source_consistency", bs.ConsistencyConfig},
 		{"verification_level", bs.VerificationLevelConfig},
 		{"verification_sample_percent", nonZero(bs.VerificationSamplePercentConfig)},
+		{"max_entries", nonZero(bs.MaxEntries)},
 		{"verification_full_every", nonZeroDuration(bs.VerificationFullEvery)},
 		{"verification_restore_drill_every", nonZeroDuration(bs.VerificationRestoreDrillEvery)},
 		{"source_mount_prefix", bs.SourceMountPrefix},
@@ -741,7 +746,7 @@ func (v *validator) resolveVerificationCadence(path string, bs *BackupSet) {
 
 // nonZero and nonZeroDuration render a numeric key for the dead-key
 // refusal above, which asks "was this written" and can only ask it of a
-// string. A zero is indistinguishable from an omission for both of these
+// string. A zero is indistinguishable from an omission for all of these
 // keys, deliberately: omission is their legal spelling.
 func nonZero(v int) string {
 	if v == 0 {
