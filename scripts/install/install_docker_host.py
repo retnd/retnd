@@ -4952,7 +4952,8 @@ def cmd_install(args) -> int:
 
     say(f"==> Mode: {mode}")
     prepare_for_mode(args, mode, installed=installed,
-                     running=sorted({c["Service"] for c in running if c.get("Service")}))
+                     running=sorted({c["Service"] for c in containers if c.get("Service")
+                                     and str(c.get("State", "")).lower() in ("running", "restarting")}))
     if mode == "upgrade" and installed and compare_versions(here, target) == "same":
         say(f"==> Already {target}. Converging in place rather than claiming a version moved.")
 
