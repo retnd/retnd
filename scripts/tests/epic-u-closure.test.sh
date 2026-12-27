@@ -209,6 +209,30 @@ expect_fail "the declared passthrough beside a moved port is still refused" "$r"
 r="$(make_cut_repo declared-env-value)"; printf 'RETND_INCREMENTAL_ENGINE=1\n' >> "$r/apps/b/compose/.env"; (cd "$r" && git commit -qam x)
 expect_fail "an env file that sets RETND_INCREMENTAL_ENGINE to a value is refused" "$r" "apps/b/compose/.env"
 
+source_deletion_notice='After a verified backup it deletes the source file, in every set that is not read-only (an incremental set never deletes from its source).'
+make_described_repo() {
+  local r
+  r="$(make_repo "$1")"
+  printf 'x-canonical-runtime:\n  resources:\n    engine:\n      memory_recommended: 512Mi\nservices: {}\n' > "$r/container/compose.yaml"
+  printf 'description: >-\n  Keeps a catalog of everything it holds.\nhost_mounts: []\n' > "$r/apps/truenas/catalog/app.yaml"
+  printf '<x>\n  <Overview>\n    Keeps a catalog of everything it holds.\n  </Overview>\n</x>\n' > "$r/apps/unraid/template/retnd.xml"
+  (cd "$r" && git add -A && git commit -q -m "described" && git rev-parse HEAD > "$SANDBOX/$1.base")
+  add_0022 "$r"
+  printf 'x-canonical-runtime:\n  resources:\n    engine:\n      memory_recommended: 1Gi\n      memory_sizing: 1Gi about 500,000\n      memory_sizing_512Mi: about 200,000\nservices: {}\n' > "$r/container/compose.yaml"
+  printf 'description: >-\n  Keeps a catalog of everything it holds. %s\nhost_mounts: []\n' "${source_deletion_notice/the source/the
+  source}" > "$r/apps/truenas/catalog/app.yaml"
+  printf '<x>\n  <Overview>\n    Keeps a catalog of everything it holds. %s\n  </Overview>\n</x>\n' "$source_deletion_notice" > "$r/apps/unraid/template/retnd.xml"
+  printf '%s' "$r"
+}
+r="$(make_described_repo described)"; (cd "$r" && git commit -qam x)
+expect_pass "control: the sizing advice (#1706) and the store listings' source deletion notice (#1707) are not a move" "$r"
+r="$(make_described_repo described-limit)"; printf 'mem_limit: 1g\n' >> "$r/container/compose.yaml"; (cd "$r" && git commit -qam x)
+expect_fail "a memory limit beside the sizing advice is still refused" "$r" "container/compose.yaml"
+r="$(make_described_repo described-mount)"; sed -i.bak 's/host_mounts: \[\]/host_mounts: [\/mnt]/' "$r/apps/truenas/catalog/app.yaml" && rm -f "$r/apps/truenas/catalog/app.yaml.bak"; (cd "$r" && git commit -qam x)
+expect_fail "a host mount beside the source deletion notice is still refused" "$r" "apps/truenas/catalog/app.yaml"
+r="$(make_described_repo described-other)"; sed -i.bak 's/not read-only/not disabled/' "$r/apps/unraid/template/retnd.xml" && rm -f "$r/apps/unraid/template/retnd.xml.bak"; (cd "$r" && git commit -qam x)
+expect_fail "any other wording of the source deletion notice is still refused" "$r" "apps/unraid/template/retnd.xml"
+
 # Guard 2, the migration claim: 0022 and nothing else.
 msg='core/migrations must gain exactly'
 r="$(make_repo g2-none)"

@@ -50,6 +50,22 @@ func TestTheHeapSamplerIgnoresGarbageTheCollectorHasNotCollected(t *testing.T) {
 	}
 }
 
+func TestTheHeapSamplerDoesNotCountWhatAnEarlierTestLeft_1879(t *testing.T) {
+	left := make([]byte, 320<<20)
+	for i := 0; i < len(left); i += 4096 {
+		left[i] = 1
+	}
+
+	runtime.GC()
+	runtime.KeepAlive(left)
+
+	const limit = 256 << 20
+
+	if got := newHeapSampler().stop(); got > limit {
+		t.Fatalf("a sampler that watched nothing read %d bytes, which is what the last collection before it counted (limit %d)", got, uint64(limit))
+	}
+}
+
 // TestTheHeapSamplerStillSeesWhatIsHeld is the control: a sampler that
 // always reads zero would pass the test above, so a buffer that really is
 // held must still show.
