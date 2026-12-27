@@ -19,13 +19,13 @@
   ],
   "what_is_in_here": "One entry per CONFIGURATION field: something that changes what this deployment is, and that persists. Purely operational CLI flags are deliberately excluded, because they select an action rather than configure anything: --dry-run, --json, --limit, --follow, --scope, --severity, --source/--backup-set filters, --note, --content, --days, --medium, --acknowledge, --acknowledge-repoint, --acknowledge-host-key-change, --acknowledge-medium-disclosure, --release, --run, --inherit, --candidate, --stdin, --policy-file and --tier/--tier-medium as a preview override. Where such a flag is the only way to write a persistent field (--no-verify writing connection_unverified, --policy-file and --tier writing a retention chain) it is listed on that field instead.",
   "summary": {
-    "total": 137,
-    "ui_already": 59,
+    "total": 138,
+    "ui_already": 60,
     "ui_to_add": 29,
     "file_only": 49,
     "by_scope": {
       "auth_smtp": 9,
-      "backup_set": 51,
+      "backup_set": 52,
       "capacity": 5,
       "deployment": 42,
       "medium": 13,
