@@ -158,6 +158,7 @@ export interface DriveDeviceSetting {
   type: string;
   ratedTbw: number | null;
   boughtFor: number | null;
+  replacementPrice: number | null;
   currency: string;
   bought: string | null;
   lifeLimitMonths: number | null;

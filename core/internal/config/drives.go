@@ -26,14 +26,15 @@ type DrivesBlock struct {
 }
 
 type DriveDevice struct {
-	Path            string   `yaml:"path"`
-	Type            string   `yaml:"type,omitempty"`
-	RatedTBW        *float64 `yaml:"rated_tbw,omitempty"`
-	Price           *float64 `yaml:"price,omitempty"`
-	Currency        string   `yaml:"currency,omitempty"`
-	Bought          string   `yaml:"bought,omitempty"`
-	LifeLimitMonths *int     `yaml:"life_limit_months,omitempty"`
-	Watts           *float64 `yaml:"watts,omitempty"`
+	Path             string   `yaml:"path"`
+	Type             string   `yaml:"type,omitempty"`
+	RatedTBW         *float64 `yaml:"rated_tbw,omitempty"`
+	Price            *float64 `yaml:"price,omitempty"`
+	ReplacementPrice *float64 `yaml:"replacement_price,omitempty"`
+	Currency         string   `yaml:"currency,omitempty"`
+	Bought           string   `yaml:"bought,omitempty"`
+	LifeLimitMonths  *int     `yaml:"life_limit_months,omitempty"`
+	Watts            *float64 `yaml:"watts,omitempty"`
 }
 
 type Drives struct {
@@ -82,10 +83,13 @@ func (c *Config) resolveDrives(v *validator) {
 		if d.RatedTBW != nil && *d.RatedTBW <= 0 {
 			v.addf("%s.rated_tbw: must be above 0 terabytes written", dp)
 		}
-		if d.Price != nil {
-			if *d.Price < 0 {
-				v.addf("%s.price: must not be negative", dp)
-			}
+		if d.Price != nil && *d.Price < 0 {
+			v.addf("%s.price: must not be negative", dp)
+		}
+		if d.ReplacementPrice != nil && *d.ReplacementPrice < 0 {
+			v.addf("%s.replacement_price: must not be negative", dp)
+		}
+		if d.Price != nil || d.ReplacementPrice != nil {
 			if !drivesCurrency.MatchString(d.Currency) {
 				v.addf("%s.currency: a price needs a three letter currency code such as USD", dp)
 			}

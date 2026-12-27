@@ -19,7 +19,7 @@ describe("the drive settings (#1826)", () => {
     const path = await screen.findByLabelText("Device 1 path");
     expect(path).toHaveValue("/dev/nvme0");
     expect(screen.getByLabelText("Device 1 rated TBW")).toHaveValue(600);
-    expect(screen.getByLabelText("Device 1 price")).toHaveValue(100);
+    expect(screen.getByLabelText("Device 1 price paid")).toHaveValue(100);
     expect(screen.getByLabelText("Device 1 life limit in months")).toHaveValue(60);
     expect(screen.getByLabelText("Read every")).toHaveValue("24h");
   });
@@ -27,7 +27,7 @@ describe("the drive settings (#1826)", () => {
   it("saves only what changed, and the page reads it back", async () => {
     const api = createMockApi();
     wrap(api, <DriveSettingsCard readOnly={false} />);
-    const price = await screen.findByLabelText("Device 1 price");
+    const price = await screen.findByLabelText("Device 1 price paid");
     const save = screen.getByRole("button", { name: "Save drives" });
     expect(save).toBeDisabled();
     await userEvent.clear(price);
@@ -57,7 +57,7 @@ describe("the drive settings (#1826)", () => {
 
   it("is read only when the page is", async () => {
     wrap(createMockApi(), <DriveSettingsCard readOnly={true} />);
-    expect(await screen.findByLabelText("Device 1 price")).toBeDisabled();
+    expect(await screen.findByLabelText("Device 1 price paid")).toBeDisabled();
   });
 
   it("says the feature is off when nothing is configured, and writes nothing until asked", async () => {

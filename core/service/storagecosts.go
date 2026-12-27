@@ -104,7 +104,7 @@ func storageCostColumn(r storagecost.Row) apicontract.StorageCostColumn {
 			reason := "this column has no such price"
 			return apicontract.StorageCostCell{Reason: &reason}
 		}
-		cell := apicontract.StorageCostCell{Value: rate.Decimal}
+		cell := apicontract.StorageCostCell{Value: rate.Decimal, AtLeast: rate.AtLeast}
 		if rate.Reason != "" {
 			cell.Reason = &rate.Reason
 		}

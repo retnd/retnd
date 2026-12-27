@@ -19,15 +19,15 @@
   ],
   "what_is_in_here": "One entry per CONFIGURATION field: something that changes what this deployment is, and that persists. Purely operational CLI flags are deliberately excluded, because they select an action rather than configure anything: --dry-run, --json, --limit, --follow, --scope, --severity, --source/--backup-set filters, --note, --content, --days, --medium, --acknowledge, --acknowledge-repoint, --acknowledge-host-key-change, --acknowledge-medium-disclosure, --release, --run, --inherit, --candidate, --stdin, --policy-file and --tier/--tier-medium as a preview override. Where such a flag is the only way to write a persistent field (--no-verify writing connection_unverified, --policy-file and --tier writing a retention chain) it is listed on that field instead.",
   "summary": {
-    "total": 138,
-    "ui_already": 60,
+    "total": 139,
+    "ui_already": 61,
     "ui_to_add": 29,
     "file_only": 49,
     "by_scope": {
       "auth_smtp": 9,
       "backup_set": 52,
       "capacity": 5,
-      "deployment": 42,
+      "deployment": 43,
       "medium": 13,
       "retention": 14,
       "source": 2,
@@ -40,7 +40,7 @@
       "retention": 1,
       "source": 1
     },
-    "yaml_fields": 112,
+    "yaml_fields": 113,
     "cli_reachable": 82,
     "env_reachable": 15
   },
@@ -2016,6 +2016,22 @@
         "configurable": false,
         "location": null,
         "recommendation": "file-only: a deployment-wide agent-access setting, read by the engine at start; the Agents card states whether the HTTP transport is on but does not change it"
+      }
+    },
+    {
+      "field": "drives.devices[].replacement_price",
+      "yaml_path": "drives.devices[].replacement_price",
+      "cli_flags": [],
+      "env": [],
+      "type": "*float64",
+      "default": "null (the price paid, drives.devices[].price, is used and the column says so)",
+      "required": false,
+      "scope": "deployment",
+      "description": "What a new drive like this one costs today, in the device's currency (#1889). It is the price in every figure of the drive's column in the storage cost comparison. Validate refuses a negative one, and one without a currency. The API calls it replacement_price too. 0.8.1 and older refuse the key like the rest of the drives block (KnownFields).",
+      "ui": {
+        "configurable": true,
+        "location": "Settings > Drives",
+        "recommendation": null
       }
     },
     {

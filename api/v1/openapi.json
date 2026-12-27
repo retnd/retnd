@@ -1017,7 +1017,7 @@
               "number",
               "null"
             ],
-            "description": "What a kilowatt hour costs, in the currency below. Null means it is not entered, so a drive's power is left out and said so."
+            "description": "What a kilowatt hour costs, in the currency below. Null means it is not entered, so a drive's monthly figure is unknown, with what the rest adds up to as at_least."
           },
           "currency": {
             "type": "string",
@@ -1282,7 +1282,7 @@
               "age",
               null
             ],
-            "description": "For a drive: what ends its life first. writes means the rated endurance, and the price is charged to writes. age means the life limit, and the price is charged to storage. Never both."
+            "description": "For a drive: what ends its life first. writes means the rated endurance, and the price of replacing it is charged to writes. age means the life limit, and that price is charged to storage. Never both."
           },
           "prices_from": {
             "type": [
@@ -1385,7 +1385,7 @@
       },
       "StorageCostCell": {
         "type": "object",
-        "description": "One figure in the comparison. value is an exact decimal in the column's currency, or null when it cannot be worked out, and then reason says why. A null is never a zero. at_least is only set on a total with some of its parts missing, and is what the known parts add up to.",
+        "description": "One figure in the comparison. value is an exact decimal in the column's currency, or null when it cannot be worked out, and then reason says why. A null is never a zero. at_least is only set on a total, or on a drive's price per GB and month, with some of its parts missing, and is what the known parts add up to.",
         "additionalProperties": false,
         "properties": {
           "value": {
@@ -9535,11 +9535,18 @@
             "number",
             "null"
           ],
-          "description": "What the drive was bought for, in currency. For the storage comparison only."
+          "description": "What the drive was bought for, in currency. The storage comparison uses it only when replacement_price is null, and says so."
+        },
+        "replacement_price": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "What a new drive like it costs today, in currency, as the operator entered it. It is the price in every figure of the drive's column in the storage comparison. Null when it is not entered."
         },
         "currency": {
           "type": "string",
-          "description": "Three-letter currency code of bought_for. Empty when bought_for is null."
+          "description": "Three-letter currency code of bought_for and replacement_price. Empty when both are null."
         },
         "bought": {
           "type": "string",
@@ -9558,7 +9565,7 @@
             "number",
             "null"
           ],
-          "description": "What it draws, for the storage comparison only."
+          "description": "What it draws, for the storage comparison only. Null makes the drive's monthly figure unknown, with what the rest adds up to as at_least."
         }
       }
     },

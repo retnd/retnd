@@ -16,7 +16,7 @@ export const API_BASE_PATH = "/api/v1";
  *  A contract edited without regenerating changes this value, so the
  *  change is visible in review as well as to
  *  scripts/api/check-contract-drift.sh. */
-export const CONTRACT_SHA256 = "338eac91a1c3032b7522c1c3ae067ee2c299e2bab6bb7071db732d64adc423c8";
+export const CONTRACT_SHA256 = "84f5ca2d91a4ce1c9d1c088b524ea51c6e9f65a42e4c3add6b8f3ce26a179f60";
 
 /** Codes a server may actually put on the wire. */
 export const WIRE_ERROR_CODES = [
@@ -4969,6 +4969,7 @@ export interface WireDriveDeviceSetting {
   life_limit_months?: number | null;
   path?: string;
   rated_tbw?: number | null;
+  replacement_price?: number | null;
   type?: string;
   watts?: number | null;
 }
@@ -7257,8 +7258,8 @@ export interface WireStartReencryptRequest {
 /** One figure in the comparison. value is an exact decimal in the
  *  column's currency, or null when it cannot be worked out, and then
  *  reason says why. A null is never a zero. at_least is only set on a
- *  total with some of its parts missing, and is what the known parts
- *  add up to. */
+ *  total, or on a drive's price per GB and month, with some of its
+ *  parts missing, and is what the known parts add up to. */
 export interface WireStorageCostCell {
   at_least: string | null;
   reason: string | null;

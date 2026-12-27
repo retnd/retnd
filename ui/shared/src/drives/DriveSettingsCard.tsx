@@ -5,23 +5,23 @@ import { useMounted } from "@shared/hooks/useMounted";
 import { apiErrorOf, describeFailure, isNotConfigured } from "@shared/api/failure";
 import type { DriveDeviceSetting, DriveSettings, DriveSettingsPatch } from "./types";
 
-interface DeviceDraft { path: string; type: string; ratedTbw: string; boughtFor: string; currency: string; bought: string; lifeLimitMonths: string; watts: string }
+interface DeviceDraft { path: string; type: string; ratedTbw: string; boughtFor: string; replacementPrice: string; currency: string; bought: string; lifeLimitMonths: string; watts: string }
 
 const text = (v: number | null) => (v === null ? "" : String(v));
 const num = (s: string): number | null => (s.trim() === "" ? null : Number(s));
 
 const toDraft = (d: DriveDeviceSetting): DeviceDraft => ({
-  path: d.path, type: d.type, ratedTbw: text(d.ratedTbw), boughtFor: text(d.boughtFor), currency: d.currency, bought: d.bought ?? "",
+  path: d.path, type: d.type, ratedTbw: text(d.ratedTbw), boughtFor: text(d.boughtFor), replacementPrice: text(d.replacementPrice), currency: d.currency, bought: d.bought ?? "",
   lifeLimitMonths: text(d.lifeLimitMonths), watts: text(d.watts)
 });
 const fromDraft = (d: DeviceDraft): DriveDeviceSetting => ({
-  path: d.path.trim(), type: d.type, ratedTbw: num(d.ratedTbw), boughtFor: num(d.boughtFor), currency: d.currency.trim(), bought: d.bought === "" ? null : d.bought,
+  path: d.path.trim(), type: d.type, ratedTbw: num(d.ratedTbw), boughtFor: num(d.boughtFor), replacementPrice: num(d.replacementPrice), currency: d.currency.trim(), bought: d.bought === "" ? null : d.bought,
   lifeLimitMonths: num(d.lifeLimitMonths), watts: num(d.watts)
 });
-const blank: DeviceDraft = { path: "", type: "", ratedTbw: "", boughtFor: "", currency: "USD", bought: "", lifeLimitMonths: "", watts: "" };
+const blank: DeviceDraft = { path: "", type: "", ratedTbw: "", boughtFor: "", replacementPrice: "", currency: "USD", bought: "", lifeLimitMonths: "", watts: "" };
 
 const FIELDS: Array<[keyof DeviceDraft, string, "text" | "number" | "date"]> = [
-  ["path", "path", "text"], ["ratedTbw", "rated TBW", "number"], ["boughtFor", "price", "number"], ["currency", "currency", "text"],
+  ["path", "path", "text"], ["ratedTbw", "rated TBW", "number"], ["replacementPrice", "replacement price", "number"], ["boughtFor", "price paid", "number"], ["currency", "currency", "text"],
   ["bought", "bought", "date"], ["lifeLimitMonths", "life limit in months", "number"], ["watts", "watts", "number"]
 ];
 
@@ -53,7 +53,7 @@ export function DriveSettingsCard({ readOnly }: { readOnly: boolean }) {
     setDone(false);
   };
   const pathProblem = (d: DeviceDraft) => (d.path.trim().startsWith("/dev/") ? null : "A device path starts with /dev/.");
-  const numberProblem = devices.some((d) => [d.ratedTbw, d.boughtFor, d.lifeLimitMonths, d.watts].some((v) => v !== "" && !(Number(v) >= 0)));
+  const numberProblem = devices.some((d) => [d.ratedTbw, d.boughtFor, d.replacementPrice, d.lifeLimitMonths, d.watts].some((v) => v !== "" && !(Number(v) >= 0)));
   const invalid = devices.some((d) => pathProblem(d) !== null) || numberProblem || readEvery.trim() === "";
 
   const patch = (): DriveSettingsPatch => {
@@ -82,6 +82,9 @@ export function DriveSettingsCard({ readOnly }: { readOnly: boolean }) {
       <div className="card__body" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
         <p style={{ margin: 0 }}>
           Name the drives under your backups and retnd reads their health once a day. Without devices nothing is read and nothing changes. A container also needs each device passed in, for example <span className="mono">--device /dev/nvme0</span>.
+        </p>
+        <p className="cost-note" data-testid="drive-price-help">
+          The replacement price is what a new drive like it costs today, and the cost comparison is worked out from it. Leave it empty and the price paid is used. Without the watts, and the price per kWh under Storage prices, what a drive costs a month is unknown.
         </p>
         {saved && devices.length === 0 ? (
           <p style={{ margin: 0 }} data-testid="drive-settings-off">Drives stay off until you add a device.</p>

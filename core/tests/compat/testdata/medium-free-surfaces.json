@@ -5462,6 +5462,7 @@
         "schema DriveDeviceSetting.life_limit_months type=(untyped)/int64 required=false",
         "schema DriveDeviceSetting.path type=string required=false",
         "schema DriveDeviceSetting.rated_tbw type=(untyped) required=false",
+        "schema DriveDeviceSetting.replacement_price type=(untyped) required=false",
         "schema DriveDeviceSetting.type type=string required=false",
         "schema DriveDeviceSetting.watts type=(untyped) required=false",
         "schema DriveMissing type=object",

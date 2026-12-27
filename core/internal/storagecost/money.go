@@ -20,6 +20,7 @@ type Rate struct {
 	Item    string  `json:"item"`
 	Per     string  `json:"per"`
 	Decimal *string `json:"decimal"`
+	AtLeast *string `json:"at_least,omitempty"`
 	Reason  string  `json:"reason,omitempty"`
 }
 

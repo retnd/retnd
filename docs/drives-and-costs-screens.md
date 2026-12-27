@@ -19,7 +19,7 @@ A value that could not be read says "missing", with the reason and, where there 
 
 ## The Storage costs page
 
-`/storage-costs` has one table for everything and one for each backup set. A column for each owned drive and for each provider picked under `storage_costs.compare`, and rows for the price stored, 1,000 writes, 1,000 reads, per GB written, read back and sent out, the minimum storage time, what limits a drive's life, the monthly total at the rate retnd uses the set, and one full restore. The number of copies and places sits above the prices. The date of the price file is on the page, and nothing is fetched from the internet. A price or rating that is not known shows as "missing" with its reason, never as zero.
+`/storage-costs` has one table for everything and one for each backup set. A column for each owned drive and for each provider picked under `storage_costs.compare`, and rows for the price stored, 1,000 writes, 1,000 reads, per GB written, read back and sent out, the minimum storage time, what limits a drive's life, the monthly total at the rate retnd uses the set, and one full restore. The number of copies and places sits above the prices. The date of the price file is on the page, and nothing is fetched from the internet. An owned drive is priced at what replacing it costs, spread over its life, plus the electricity it uses, and "What is in it" under the monthly total lists both. Without a replacement price the price paid is used and the Notes row says so. Without the watts or the kWh price the monthly total and the price per GB and month read "at least" what the rest adds up to, with the reason. A price or rating that is not known shows as "missing" with its reason, never as zero.
 
 The page says outright that a drive at home and object storage are not the same product, and that taxes and discounts are left out.
 
@@ -27,4 +27,4 @@ On a narrow screen the table scrolls inside its frame with the row names held in
 
 ## Settings
 
-Two cards on the Settings page, after Assurance. **Drives** lists the devices (path, rated TBW, price, currency, date bought, life limit in months, watts) and how often to read them. **Storage prices** takes the price of power, the currency, the host share per month, the providers to compare and an optional price file of your own. Save sends only what you changed, so nothing is written to `config.yaml` until you press it.
+Two cards on the Settings page, after Assurance. **Drives** lists the devices (path, rated TBW, replacement price, price paid, currency, date bought, life limit in months, watts) and how often to read them. **Storage prices** takes the price of power, the currency, the host share per month, the providers to compare and an optional price file of your own. Save sends only what you changed, so nothing is written to `config.yaml` until you press it.
