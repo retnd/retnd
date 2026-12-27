@@ -546,6 +546,7 @@ class Preflight:
         self.check_source_port()
         self.check_port()
         self.check_space()
+        self.check_archives()
         # Before check_image, which is the step that PULLS. An operator
         # should be told which reference is about to be installed, and
         # that its identity is the recorded one, before a 2 GB download
@@ -1106,6 +1107,13 @@ class Preflight:
                 "not starting. Free space, or point --backup-dir at a larger volume.",
             )
         self.note(f"{usage.free // (1024 ** 3)} GiB free on the filesystem holding {target}")
+
+    def check_archives(self) -> None:
+        if getattr(self.args, "mode", None) == "fresh":
+            return
+        payload, containers, _ = detect_existing(self.args)
+        if payload or containers:
+            refuse_over_the_archive_limit(self.args.prefix)
 
     def check_release(self) -> None:
         """Which reference is about to be installed, and whether the tag
@@ -2235,6 +2243,21 @@ def existing_archives(prefix: Path):
     return sorted(p for p in prefix.glob("archive-*") if p.is_dir())
 
 
+def refuse_over_the_archive_limit(prefix: Path) -> None:
+    archives = existing_archives(prefix)
+    if len(archives) >= ARCHIVE_LIMIT:
+        raise Refusal(
+            EXIT_RUNTIME,
+            f"{len(archives)} archives are already under {prefix}, and the limit is "
+            f"{ARCHIVE_LIMIT}:\n" + "\n".join(f"  {a}" for a in archives),
+            "Each one holds a copy of config/ssh_keys, which is where the engine keeps the SSH keys "
+            "you imported, and of config/retained_copy_keys, its managed encryption keys, so leaving them to pile up spreads private key material with every "
+            "upgrade. This will not delete them for you, because moving rather than deleting is the "
+            "whole reason the archive is recoverable. Look at what you still need, then remove the "
+            "rest by hand and re-run.",
+        )
+
+
 def archive_state(args, *, move: bool):
     """Put everything in archive_plan() into one timestamped directory.
 
@@ -2259,18 +2282,7 @@ def archive_state(args, *, move: bool):
     administrator record was moved" call for completely different next
     steps.
     """
-    archives = existing_archives(args.prefix)
-    if len(archives) >= ARCHIVE_LIMIT:
-        raise Refusal(
-            EXIT_RUNTIME,
-            f"{len(archives)} archives are already under {args.prefix}, and the limit is "
-            f"{ARCHIVE_LIMIT}:\n" + "\n".join(f"  {a}" for a in archives),
-            "Each one holds a copy of config/ssh_keys, which is where the engine keeps the SSH keys "
-            "you imported, and of config/retained_copy_keys, its managed encryption keys, so leaving them to pile up spreads private key material with every "
-            "upgrade. This will not delete them for you, because moving rather than deleting is the "
-            "whole reason the archive is recoverable. Look at what you still need, then remove the "
-            "rest by hand and re-run.",
-        )
+    refuse_over_the_archive_limit(args.prefix)
 
     # Second granularity collides. Two runs inside the same second reused
     # the directory (mkdir was exist_ok=True), and then copytree, which is
@@ -4666,6 +4678,12 @@ def cmd_preflight(args) -> int:
 FACTORY_RESET_TOKEN = "factory-reset"
 
 
+def installed_stack_argv(args):
+    if (args.prefix / "compose.yaml").is_file() and (args.prefix / ".env").is_file():
+        return compose_argv(args), str(args.prefix)
+    return ["docker", "compose", "-p", args.project], None
+
+
 def stop_stack(args, *, remove: bool) -> None:
     """Bring the running stack down before its state is copied or moved.
 
@@ -4696,12 +4714,8 @@ def stop_stack(args, *, remove: bool) -> None:
     command reports failure and there is nothing wrong.
     """
     verb = "down" if remove else "stop"
-    if (args.prefix / "compose.yaml").is_file() and (args.prefix / ".env").is_file():
-        argv = [*compose_argv(args), verb]
-        cwd = str(args.prefix)
-    else:
-        argv = ["docker", "compose", "-p", args.project, verb]
-        cwd = None
+    stack, cwd = installed_stack_argv(args)
+    argv = [*stack, verb]
     if remove:
         argv.append("--remove-orphans")
     say(f"==> docker compose {verb}, so nothing is holding the state open while it is "
@@ -4713,6 +4727,20 @@ def stop_stack(args, *, remove: bool) -> None:
     if proc.returncode != 0:
         say(f"     (docker compose {verb} exited {proc.returncode}; continuing, because a stack "
             f"that is already gone reports the same thing)")
+
+
+def start_stack_again(args, services) -> None:
+    say("==> The upgrade has changed nothing yet, so I'm starting what was running before it")
+    stack, cwd = installed_stack_argv(args)
+    argv = [*stack, "start", *services]
+    try:
+        proc = run(argv, check=False, timeout=600, cwd=cwd)
+        failure = "" if proc.returncode == 0 else (proc.stderr or proc.stdout).strip() or f"exit {proc.returncode}"
+    except Refusal as exc:
+        failure = exc.message
+    if failure:
+        say(f"     The deployment did not start again: {failure}")
+        say(f"     Start it yourself with: {' '.join(argv)}")
 
 
 def _ask_install_mode(here: str, target: str, preview) -> str:
@@ -4819,7 +4847,7 @@ def choose_install_mode(args, *, installed, here, target, interactive):
     return mode, True
 
 
-def prepare_for_mode(args, mode, *, installed):
+def prepare_for_mode(args, mode, *, installed, running=()):
     """Everything between choosing a mode and staging the deployment.
 
     One function for the same reason as choose_install_mode: the ORDER is
@@ -4833,14 +4861,19 @@ def prepare_for_mode(args, mode, *, installed):
     if mode not in ("factory-reset", "upgrade") or not installed:
         return None, []
 
-    stop_stack(args, remove=(mode == "factory-reset"))
-
     if mode == "factory-reset":
+        stop_stack(args, remove=True)
         archive, captured = archive_state(args, move=True)
         say(f"==> Moved {len(captured)} item(s) out to {archive}. Recoverable from there, "
             f"and gone from here.")
     else:
-        archive, captured = archive_state(args, move=False)
+        try:
+            stop_stack(args, remove=False)
+            archive, captured = archive_state(args, move=False)
+        except BaseException:
+            if running:
+                start_stack_again(args, running)
+            raise
         say(f"==> Archived {len(captured)} item(s) to {archive} before touching anything.")
         say(f"     The retained backups under {args.backup_dir} are not copied: an upgrade does not "
             f"modify them and duplicating them would protect nothing.")
@@ -4918,7 +4951,8 @@ def cmd_install(args) -> int:
         confirm_factory_reset(args, destroy_preview(args))
 
     say(f"==> Mode: {mode}")
-    prepare_for_mode(args, mode, installed=installed)
+    prepare_for_mode(args, mode, installed=installed,
+                     running=sorted({c["Service"] for c in running if c.get("Service")}))
     if mode == "upgrade" and installed and compare_versions(here, target) == "same":
         say(f"==> Already {target}. Converging in place rather than claiming a version moved.")
 
