@@ -121,6 +121,7 @@ const aKnownHostsLine = "[source.example.internal]:2222 ssh-ed25519 AAAAC3NzaC1l
 // stack is one deployment with an engine serving it: the announcement a
 // CLI probes for, the real /api/v1, and the real UI host in front of it.
 type stack struct {
+	backend    *service.BackupService
 	configPath string
 	engineURL  string
 	uiURL      string
@@ -193,7 +194,7 @@ func startStack(t *testing.T, configPath string) *stack {
 	}))
 	t.Cleanup(ui.Close)
 
-	return &stack{configPath: configPath, engineURL: engine.URL, uiURL: ui.URL}
+	return &stack{backend: backend, configPath: configPath, engineURL: engine.URL, uiURL: ui.URL}
 }
 
 // browser is what the Web UI is, from the outside: a cookie jar, a session,
@@ -869,14 +870,14 @@ var surfaces = []surface{
 		says: "measured: 2048 (2.0 KiB) stored in 2 objects, 2048 (2.0 KiB) written and 2 writes in the last 30 days",
 		note: "the amounts come from the journal and the prices from a file, and the command opens both itself, so beside an engine it has to count the same two backups (#1827, #1879)",
 		argv: func(f fixture) []string { return []string{"storage-costs", "--config", f.configPath} }},
-	{verb: "drives", name: "with no drives block", mode: "", exit: 0,
+	{verb: "drives", name: "with no drives block", mode: "direct", exit: 0,
 		says: "drives: off (there is no drives: block in the configuration)",
-		note: "read from this host's own config.yaml, never from the engine, and it names no mode (#1826, #1879)",
+		note: "a read that asks the engine when it can reach it and says which of the two answered (#1826, #1881); with no drives block both say the same",
 		argv: func(f fixture) []string { return []string{"drives", "--config", f.configPath} }},
-	{verb: "drives", name: "one listed device that nothing has read yet", mode: "", exit: 0,
+	{verb: "drives", name: "one listed device that nothing has read yet", mode: "direct", exit: 0,
 		seed: "drives:\n  report_file: /nonexistent/smart.json\n  devices:\n    - path: /dev/retnd-absent\n",
-		says: "path: /dev/retnd-absent\n  health: unknown\n  missing: smartctl: No reading has been taken yet",
-		note: "the device comes from the configuration and its readings from the journal. Why the last reading failed is kept only in the memory of the process that tried it, so beside an engine whose reading failed this still says none was taken; the announcement in these tests has no engine behind it and does not reach that case (#1879)",
+		says: "path: /dev/retnd-absent\n  health: unknown\n  missing: smartctl: No reading is on record yet",
+		note: "with no engine to ask, the device comes from the configuration and its readings from the journal, and the command says on standard error that only the running engine knows whether a later attempt failed. Beside an engine it can reach it prints that engine's own answer, the reason of a failed reading included (#1881)",
 		argv: func(f fixture) []string { return []string{"drives", "--config", f.configPath} }},
 	{verb: "storage", name: "the capacity reading", mode: "", exit: 0,
 		note: "this manager's own consumption against the volume it writes to, read from this host's own state; it writes nothing (#1154)",
@@ -1498,8 +1499,8 @@ func TestAReadBesideAnEngineItCannotReachSaysSoRatherThanAnsweringAsIfNothingWer
 			}
 		})
 	}
-	if reads != 7 {
-		t.Fatalf("%d rows are recorded as reads that name a mode; #544 gave four surfaces one, #598 made activity the fifth, #978 made scrub the sixth and #1186 added a second row for artifacts (--count, the console's Backups badge, which announces its mode exactly as the list does), and a table that has lost or gained one is describing a different product", reads)
+	if reads != 9 {
+		t.Fatalf("%d rows are recorded as reads that name a mode; #544 gave four surfaces one, #598 made activity the fifth, #978 made scrub the sixth and #1186 added a second row for artifacts (--count, the console's Backups badge, which announces its mode exactly as the list does), #1881 made drives a surface of its own with two rows, and a table that has lost or gained one is describing a different product", reads)
 	}
 }
 

@@ -108,7 +108,7 @@ A figure is not shown, and the drive says so (`retnd_share` under `missing`), wh
 
 ## Where it shows
 
-`GET /api/v1/drives`, `retnd drives [--json]` and the `retnd_drive_*` metrics on the scrape endpoint. The metrics carry no series for what a drive did not report.
+`GET /api/v1/drives`, `retnd drives [--json]` and the `retnd_drive_*` metrics on the scrape endpoint. `retnd drives` asks the running engine (`RETND_API_URL` and its credentials), because a failed attempt is kept in the engine's memory and nowhere else. With no engine, or no route to it, it prints the last readings on record, says so on standard error, and leaves out `read_at` and the `retnd_*` counters. When the engine holds another configuration (`config.yaml` edited without a restart, for example) or can't answer `/drives`, it prints nothing and exits with an error. An engine that fails the version check (a wrong password, a timeout) counts as no route, so then you get the readings on record and exit 0. The metrics carry no series for what a drive did not report.
 
 Rates come from `/proc/diskstats`, counting each physical drive once however many partitions, LVM, md or device-mapper layers sit above it.
 

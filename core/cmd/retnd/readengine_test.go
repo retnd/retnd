@@ -255,6 +255,14 @@ func (e *readEngine) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		e.write(w, out)
 
+	case rel == "/drives":
+		resp, err := e.svc.Drives(ctx)
+		if err != nil {
+			e.fail(w, err)
+			return
+		}
+		e.write(w, resp)
+
 	case len(segments) == 5 && segments[0] == "backup-sets" && segments[3] == "retention" && segments[4] == "preview":
 		plan, err := e.svc.PreviewRetention(ctx, segments[1], segments[2])
 		if err != nil {
