@@ -97,6 +97,13 @@ func cmdRetentionApply(args []string) int {
 
 	logStartup(ctx, logger(), app.BuildVersionInfo(version, commit))
 
+	if guard, err := beginConfigWrite(*cfgPath); err == nil {
+		if engine, err := detectRunningEngine(*cfgPath); err == nil && engine == nil {
+			svc.SettleInterruptedOperations()
+		}
+		_ = guard.Release()
+	}
+
 	// The preview is not decoration and it is not a second decision: it
 	// is what issues the plan_id the apply below is checked against, and
 	// printing it is what leaves an operator a record of the reasoning

@@ -262,10 +262,11 @@ func TestGetOperation_OperationRunningBeforeARestartReportsNoProgress(t *testing
 		t.Fatalf("MarkOperationRunning: %v", err)
 	}
 
-	// The restart: a brand new BackupService over the same journal, which
-	// is what core/service.Open does on start.
+	// The restart: a brand new BackupService over the same journal, and the
+	// sweep the serving process asks for on start.
 	restarted := New(testConfig(config.Source{Name: "alpha"}), journal, nil, nil)
 	t.Cleanup(func() { _ = restarted.Close() })
+	restarted.SettleInterruptedOperations()
 
 	op, err := restarted.GetOperation(ctx, id)
 	if err != nil {

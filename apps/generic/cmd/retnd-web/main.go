@@ -879,6 +879,8 @@ func enableAlerts(backend *service.BackupService, platformAdapter capabilities.P
 // Outstanding holds are NOT an error -- they are the normal answer after
 // an interrupted run -- so they are announced and nothing else.
 func openWorkflowEngineOn(ctx context.Context, backend *service.BackupService, platformAdapter capabilities.PlatformAdapter) error {
+	backend.SettleInterruptedOperations()
+
 	// The host's limits for recovery (EPIC Q, #983) before anything can
 	// start one. A platform with no opinion leaves the engine's defaults;
 	// one whose limits cannot mean anything stops the start, because

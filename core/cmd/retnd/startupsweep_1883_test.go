@@ -199,6 +199,11 @@ func TestRetentionApplyLeavesAServingEnginesWorkAlone_1883(t *testing.T) {
 			detectRunningEngine = func(string) (*service.RunningEngine, error) { return nil, errors.New("the lock file cannot be read") }
 			t.Cleanup(func() { detectRunningEngine = real })
 		},
+		"a lock that cannot be taken": func(t *testing.T, _ string) {
+			real := beginConfigWrite
+			beginConfigWrite = func(string) (*service.ConfigWriteGuard, error) { return nil, service.ErrStartupLocked }
+			t.Cleanup(func() { beginConfigWrite = real })
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			configPath := seededDeployment(t)

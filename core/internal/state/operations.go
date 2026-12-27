@@ -277,10 +277,10 @@ func (j *Journal) GetOperationByIdempotencyKey(ctx context.Context, key string) 
 // FailInterruptedOperations transitions every operation still at queued or
 // running to failed, recording finishedAt and reason, EXCEPT those whose
 // action appears in exceptActions. This is the startup
-// sweep core/service.Open calls once, before serving any request: a row
-// still at queued or running when a BackupService is constructed cannot
-// belong to anything this process itself has done (this journal, this
-// process, has made no SubmitRunCycle call yet), so it can only be left
+// sweep a process about to serve calls once, before serving any request
+// (core/service's SettleInterruptedOperations): a row still at queued or
+// running then cannot belong to anything this process itself has done (it
+// has made no SubmitRunCycle call yet), so it can only be left
 // over from an earlier process that was killed, or crashed, before it ever
 // reached a terminal status. Nothing would otherwise ever move such a row
 // out of that state; a client polling GET /api/v1/operations/{id} against
